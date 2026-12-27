@@ -22,8 +22,6 @@ If the concept describes a feature that the stage list does not place, treat it 
 
 ## Repository layout
 
-Design stage: until the initial setup pull request is merged, the repository holds only the documents in `docs/` and `.claude/settings.json`. The other paths below, and the commands in the next section, do not exist yet.
-
 - `docs/concept.md`: the concept, read-only for agents.
 - `docs/kickoff.md`: the prompt the person pastes to start the main session. It addresses the main session only; role sessions do not act on it.
 - `docs/open-questions.md`: open questions and assumptions.
@@ -33,8 +31,27 @@ Design stage: until the initial setup pull request is merged, the repository hol
 - `scripts/check.sh`: build, formatting, linter and tests in one command.
 - `.claude/agents/`: the six role definitions.
 - `.claude/settings.json`: the permission allowlist for the commands the loop runs, and the setting that keeps the co-author line out of commit messages.
-- Crates: one Rust workspace, one crate per part of the “Build plan for the first version” table. The main session lists the crates here once the workspace exists.
-- Dashboard: React, built with Vite and Bun into static files that are embedded in the binary.
+- `.worktrees/<id>/`: the git worktree of one task, created by the main session inside the main checkout and ignored by git. Role sessions work only there.
+- Crates: one Rust workspace, one crate per part of the “Build plan for the first version” table, in `crates/`:
+
+  | Crate | Part |
+  | --- | --- |
+  | `pero-contracts` | Contracts |
+  | `pero-workflow` | Workflow |
+  | `pero-state` | State store |
+  | `pero-wrapper` | Wrapper |
+  | `pero-api` | API, CLI, MCP |
+  | `pero-dashboard` | Dashboard |
+  | `pero-config` | Config and spaces |
+  | `pero-access` | Access |
+  | `pero-engine` | Run engine |
+  | `pero-scheduler` | Scheduler |
+  | `pero-preflight` | Preflight and apply |
+  | `pero-ops` | Operations |
+  | `pero` | Assembly: the one binary |
+
+- Dashboard: React, built with Vite and Bun into static files that are embedded in the binary. The project lives in `crates/pero-dashboard/ui/`; `bun run check` there runs the Biome linter, the type check and the build.
+- `rust-toolchain.toml` pins the Rust version, so the linter gives the same result locally and in CI.
 
 ## Commands
 

@@ -1,0 +1,11 @@
+[package]
+name = "pero-dashboard"
+description = "Pero dashboard: the read-only pages and the pero ui command"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
