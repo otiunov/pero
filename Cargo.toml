@@ -20,6 +20,7 @@ pero-contracts = { path = "crates/pero-contracts" }
 pero-dashboard = { path = "crates/pero-dashboard" }
 pero-engine = { path = "crates/pero-engine" }
 pero-ops = { path = "crates/pero-ops" }
+pero-platform = { path = "crates/pero-platform" }
 pero-preflight = { path = "crates/pero-preflight" }
 pero-scheduler = { path = "crates/pero-scheduler" }
 pero-state = { path = "crates/pero-state" }
@@ -35,6 +36,7 @@ hyper = { version = "1.13", default-features = false, features = ["http1"] }
 hyper-util = { version = "0.1.22", default-features = false, features = ["tokio"] }
 jiff = { version = "1.1", default-features = false, features = ["std", "tzdb-zoneinfo"] }
 jsonschema = { version = "0.67", default-features = false }
+libc = { version = "0.2.192", default-features = false }
 log = { version = "0.4.35", default-features = false, features = ["std"] }
 schemars = { version = "1.2", default-features = false, features = ["std", "derive"] }
 serde = { version = "1.0.230", default-features = false, features = ["std", "derive"] }

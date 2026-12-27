@@ -280,3 +280,49 @@ Finding 15 is about case 83, of kind C; no acceptance test depends on it.
 
 - `target/acceptance-probe-014/` in the task worktree, 428 KB after `cargo clean` there: the scratch workspace described above, with the throwaway implementation in `crates/pero-platform/` and the script `mutate.py` that applied the deliberate defects. It is under `target/`, ignored by git, and goes with the next `cargo clean` in the worktree. It is not a leftover.
 - Nothing was written outside `target/`. The tests create their own temporary folders and remove them. The 24 busy processes of the measurement under load were stopped by their process ids.
+
+## Development, iteration 1
+
+Written from `spec.md` alone; the prototype and the probes under `target/` were not opened and went with one `cargo clean` in the worktree once the workspace loaded.
+
+### What was done
+
+- The crate `crates/pero-platform`, with the manifest of section 4 and the files of its table: `lib.rs`, `os.rs`, `clock.rs`, `process.rs`, `signal.rs`, `user.rs`, `host.rs`, `fs.rs`, `sys/mod.rs`, `sys/linux.rs`, `sys/macos.rs`, `sys/procfs.rs`.
+- The root `Cargo.toml`: the two lines of section 3.1. `CLAUDE.md`: the row of section 3.2. `Cargo.lock`: updated by Cargo alone (no `cargo update`); it gained `pero-platform`, `tokio`, `tokio-macros`, `pin-project-lite`, `tempfile` and what `tempfile` needs (`fastrand`, `once_cell`, `rustix`, `bitflags`, `errno`, `linux-raw-sys`, `windows-link`, `windows-sys`).
+- Nothing under `tests/acceptance/` was touched: `git diff --exit-code 22cb969 HEAD -- tests/acceptance/` is empty. No acceptance test defect was found.
+
+### Results
+
+- `scripts/check.sh`: exit 0. Acceptance tests: `platform` 64 passed, `contracts_foundation` 92 passed. Unit tests: `pero-platform` 31 passed, `pero-contracts` 48 passed.
+- Lint for `x86_64-unknown-linux-gnu` (W5, test case 83), run after `scripts/check.sh`: `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` exited with 0.
+- Test case 81: `cargo build --workspace --locked 2>&1 | grep -c "unused"` prints 0.
+- Test case 82: ten runs of `cargo test -p pero-acceptance --test platform` in a row, all 64 passed each time, in 0.35 to 0.39 s. No slow run, so nothing was repeated. No `sleep 30` was left behind.
+- Nothing ran on Linux. The Linux branch (`sys/linux.rs`, `sys/procfs.rs`, the type of the group list) was linted for the Linux target and read; the unit tests of `procfs.rs` run on the Mac against a folder.
+
+### The kind U cases and their unit tests
+
+| Case | Unit test |
+| --- | --- |
+| 13 | `clock::tests::case_13_the_time_is_read_at_every_poll_and_a_jump_is_noticed_within_the_longest_wait` |
+| 14 | `clock::tests::case_14_a_clock_that_is_set_back_keeps_the_sleep_waiting` |
+| 15 | `clock::tests::case_15_the_timer_is_set_for_the_time_that_is_left` |
+| 16 | `clock::tests::case_16_a_system_time_becomes_a_timestamp_within_the_range` |
+| 42 | `sys::procfs::tests::case_42_the_start_is_the_boot_id_and_field_22` |
+| 43 | `sys::procfs::tests::case_43_other_stat_lines_that_are_read` (parts a to d) |
+| 44 | `sys::procfs::tests::case_44_what_cannot_be_read_is_an_error_and_not_a_dead_process` (parts a to e; e returns when the user is root) |
+
+The time source of cases 13 to 15 is a `pero_contracts::ManualClock` that the test sets; the tests run under the paused Tokio timer and never await the sleep.
+
+### For the reviewer
+
+- **SG3 is kept twice.** `send_signal` refuses the id 1 first (`signal::is_protected`), before anything else. `sys::kill` computes its number with `sys::kill_argument`, which gives nothing for the id 1, and checks the number once more against -1, 0 and 1; its answer `KillAnswer::Refused` becomes `SignalError::Protected`. Both guards have unit tests that are pure functions and do not reach the system: `signal::tests::process_one_and_its_group_are_protected`, `sys::tests::the_id_one_has_no_number_for_kill`, `sys::tests::the_number_for_kill_is_the_id_or_its_negation_and_never_near_zero`. No build without the refusal was ever run.
+- **Finding 14 of design review 2** is followed: the `passwd`, the `group` and the `proc_bsdinfo` are `MaybeUninit::zeroed()`, the result pointer of the two lookups is null before the call, and the fields are read through the result pointer.
+- **The waiting loop** (`clock::WaitUntil`) holds its deadline, its time source, its timer and one more small value, the rule for the length of the timer (`TimerWait`: the time that is left with a longest wait, or a fixed interval), so that both clocks share the one loop of L5.
+- **The system time and the timer** are used in three functions of `clock.rs` with the `allow` and its reason: `system_now`, `new_timer`, and nothing else. The unit tests use `tokio::time::advance` only, which is not a disallowed method.
+- Small decisions where the specification is silent, none of which changes a statement: a user entry whose name pointer is null gives `UserError::Lookup`; a group entry whose name pointer is null is a group without a name and is left out (US3); the primary group id of the user is added to the group list before the names are looked up, so it is there whatever the system's list holds; a timer that fires at its first poll wakes the sleep at once and is not kept; on macOS a `proc_pidinfo` that writes some bytes but not the whole structure is `ProcessError::Os`; `Pid::current()` trusts the id that `std::process::id()` gives.
+- The group list of `getgrouplist` has the type `gid_t` on Linux and `c_int` on macOS; the two modules give the type and the two conversions, without an `as` cast.
+
+### Scratch files
+
+- `target/check-014.log` in the worktree: the output of `scripts/check.sh`. It goes with the next `cargo clean`.
+- Nothing was written outside `target/`. No leftover.
