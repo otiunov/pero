@@ -187,7 +187,7 @@ Outside the folder, the one edit of section 3: in `crates/pero-contracts/Cargo.t
 
 ### What the reviewer should know
 
-- `from_json`, step 1 and 2 of F7. A private reader (`FormatProbe`, a `DeserializeSeed`) accepts a JSON object only, puts the first member `format` into a slot as soon as it is read and skips the other members with `serde::de::IgnoredAny`. The slot survives an error later in the document. So a newer format gives `Unsupported` also when the rest of the document does not parse: that is how `{"format":2,"x":<100 000 brackets>}` gives `Unsupported` (acceptance case 27) although `serde_json` stops at 128 levels, and it follows “the rest of the document is not looked at: it may hold anything” of F7. A consequence that no test pins: `{"format":2` followed by text that is not JSON is `Unsupported` too, while the same with `format` after the broken part is `Invalid`. With the member `format` twice, the first one decides step 2, and a readable version then fails the strict read as a duplicate member (F15 leaves this open).
+- `from_json`, step 1 and 2 of F7. A private reader (`FormatProbe`, a `DeserializeSeed`) accepts a JSON object only, puts the first member `format` into a slot as soon as it is read and skips the other members with `serde::de::IgnoredAny`. Corrected in iteration 2, after finding 1 of `code-review-1.md`: this bullet first said that a newer format gives `Unsupported` also when the rest of the document does not parse, and that acceptance case 27 needs that. Both were wrong. The reader now fails with `Invalid` whenever the bytes are not one JSON document, before the versions are compared, and case 27 gives `Unsupported` because skipping a value as `IgnoredAny` has no depth limit. With the member `format` twice, the first one decides step 2, and a readable version then fails the strict read as a duplicate member (F15 leaves this open).
 - A document is parsed twice, once for the format version and once strictly. State files are small, and the first pass builds nothing.
 - The three enums with a tag that have a variant without members (`Actor`, `Trigger`, `NotRunReason`) derive `Serialize` and `JsonSchema` and read through a private copy whose variants all have braces, with a hand-written `Deserialize` that converts. This is the first developer note of section 8, without `#[serde(from = "…")]`, so `schemars` sees only the public enum. `Exit` and `AuditEvent` have no such variant and derive `Deserialize`.
 - No open question was needed: nothing was decided beyond the specification.
@@ -200,3 +200,31 @@ Outside the folder, the one edit of section 3: in `crates/pero-contracts/Cargo.t
 ### Scratch files
 
 `target/check-012.log`, the output of the check, inside `target/`, which git ignores and `cargo clean` removes. Nothing needs `rm`.
+
+## Development, iteration 2
+
+After `code-review-1.md`: changes requested, with one P1, one P2 and four P3 findings. Changed: `file.rs`, `run.rs` and `step.rs` in `crates/pero-contracts/src/state/`, and this file. Nothing outside `src/state/` was touched, and nothing under `tests/acceptance/`.
+
+### How each finding was closed
+
+| Finding | Level | Resolution |
+| --- | --- | --- |
+| 1. A newer format is reported for bytes that are not a JSON document | P1 | Closed. `from_json` in `file.rs` now follows the order of F7: the first pass and the check for bytes after the document return their error as `Invalid` before the format version is compared with `FORMAT`. The reader of the format version no longer writes into a slot that survives an error; it returns the version when the whole object was read. The documentation comment of `from_json`, the comments inside it and the comment on `FormatProbe` say this now, and the first bullet of “Development, iteration 1”, “What the reviewer should know”, is corrected in place. New unit test `a_newer_format_does_not_hide_bytes_that_are_not_one_json_document` in `file.rs`: the eight inputs of the table in the review, plus `{"format":2}]`, `{"format":2,`, a broken member after format 1 and after 4294967295, and a byte order mark before `{"format":2}`, each `Invalid`; and a whole document with format 2 and white space on both sides, `Unsupported` |
+| 2. The unit test of case 25 is missing | P2 | Closed. `a_key_that_occurs_twice_in_a_map_keeps_the_last_value` in `run.rs` reads a `RunContext` with `"params":{"a":1,"a":2}` and `"vars":{"X":"1","X":"2"}` and expects `a` → 2 and `X` → `"2"`, one entry each. `a_key_that_occurs_twice_in_env_keeps_the_last_value` in `step.rs` does the same for `env`, which F13 names and case 25 does not |
+| 3. Bytes that are not UTF-8 inside a skipped string of a newer document | P3 | Left for the backlog |
+| 4. The errors of three enums name a private type | P3 | Left for the backlog |
+| 5. Comments on variants state rules of the life cycle | P3 | Left for the backlog |
+| 6. Nothing keeps the public enum and its private copy in step | P3 | Left for the backlog |
+
+### What the reviewer should know
+
+- Acceptance case 27 still passes, as the review predicted: with format 2 and 100 000 nested lists the first pass returns `Ok`, so step 2 answers `Unsupported`. No acceptance test defect was found.
+- The member `format` twice: unchanged and still pinned by no test, because F15 leaves it open. The first one decides step 2; a second one that is no format version fails step 1.
+
+### Result
+
+`scripts/check.sh` passes: 89 unit tests in `pero-contracts` (41 of them in `state`, 3 new), the 50 acceptance tests of `contracts_state` and the 92 of `contracts_foundation`. `git diff --exit-code 8b3f2f8 HEAD -- tests/acceptance/` shows no difference.
+
+### Scratch files
+
+`target/check-012.log`, the output of the check, replaced by this run. `target/review-012/` belongs to the code reviewer and was not touched. Nothing needs `rm`.

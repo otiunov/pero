@@ -277,6 +277,20 @@ mod tests {
     }
 
     #[test]
+    fn a_key_that_occurs_twice_in_a_map_keeps_the_last_value() {
+        let text = String::from_utf8(context().to_json().unwrap()).unwrap();
+        assert!(text.contains("\"params\": {}") && text.contains("\"vars\": {}"));
+        let text = text
+            .replace("\"params\": {}", r#""params":{"a":1,"a":2}"#)
+            .replace("\"vars\": {}", r#""vars":{"X":"1","X":"2"}"#);
+        let value = RunContext::from_json(text.as_bytes()).unwrap();
+        assert_eq!(value.params.len(), 1);
+        assert_eq!(value.params["a"], serde_json::json!(2));
+        assert_eq!(value.vars.len(), 1);
+        assert_eq!(value.vars["X"], "2");
+    }
+
+    #[test]
     fn an_empty_context_writes_empty_maps_inline() {
         let text = String::from_utf8(context().to_json().unwrap()).unwrap();
         assert!(text.ends_with("  \"params\": {},\n  \"overridden\": [],\n  \"vars\": {}\n}\n"));

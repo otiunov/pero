@@ -310,6 +310,16 @@ mod tests {
     }
 
     #[test]
+    fn a_key_that_occurs_twice_in_env_keeps_the_last_value() {
+        assert!(STATE.contains(r#""env":{}"#));
+        let text = STATE.replace(r#""env":{}"#, r#""env":{"X":"1","X":"2"}"#);
+        let value = StepState::from_json(text.as_bytes()).unwrap();
+        let env = value.invocation.unwrap().env;
+        assert_eq!(env.len(), 1);
+        assert_eq!(env["X"], "2");
+    }
+
+    #[test]
     fn the_plain_enums_have_their_texts() {
         assert_texts(StepStatus::ALL, StepStatus::as_str);
         assert_texts(FailureReason::ALL, FailureReason::as_str);

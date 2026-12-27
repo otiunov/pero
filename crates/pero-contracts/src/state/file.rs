@@ -47,73 +47,74 @@ pub trait StateFile: Serialize + DeserializeOwned {
 
     /// The value that the bytes of a file hold.
     ///
-    /// The format version is read first and compared with [`Self::FORMAT`]; only then is the
-    /// content read. So a file of a newer Pero gives [`ReadError::Unsupported`] whatever
-    /// else it holds, and not an error about an unknown member.
+    /// The bytes must be one JSON object with a format version in the member `format`,
+    /// or the result is [`ReadError::Invalid`]. That version is compared with
+    /// [`Self::FORMAT`] before the content is read. So a file of a newer Pero gives
+    /// [`ReadError::Unsupported`] whatever its other members hold, as long as the whole
+    /// file is JSON, and not an error about an unknown member.
     fn from_json(bytes: &[u8]) -> Result<Self, ReadError> {
         let invalid = |source| ReadError::Invalid {
             kind: Self::KIND,
             source,
         };
 
-        let mut found = None;
+        // Step 1: the bytes are one JSON object with a format version, and nothing but
+        // white space follows it. A failure here comes before the comparison of the
+        // versions, also when a newer version was already read.
         let mut deserializer = serde_json::Deserializer::from_slice(bytes);
-        let mut probed = FormatProbe(&mut found).deserialize(&mut deserializer);
-        if probed.is_ok() {
-            probed = deserializer.end();
-        }
+        let found = FormatProbe
+            .deserialize(&mut deserializer)
+            .map_err(invalid)?;
+        deserializer.end().map_err(invalid)?;
+        let Some(version) = found else {
+            return Err(invalid(de::Error::missing_field("format")));
+        };
 
-        // A newer format is reported as soon as the member is found: the rest of such a
-        // document may hold anything, so an error behind the member does not count.
-        if let Some(version) = found
-            && let Err(source) = version.check_supported(Self::FORMAT)
-        {
-            return Err(ReadError::Unsupported {
+        // Step 2: a newer format is reported whatever the other members hold.
+        version
+            .check_supported(Self::FORMAT)
+            .map_err(|source| ReadError::Unsupported {
                 kind: Self::KIND,
                 source,
-            });
-        }
-        probed.map_err(invalid)?;
-        if found.is_none() {
-            return Err(invalid(de::Error::missing_field("format")));
-        }
+            })?;
 
+        // Step 3: the strict read.
         serde_json::from_slice(bytes).map_err(invalid)
     }
 }
 
-/// Reads the member `format` of a JSON object into its slot and skips every other member
-/// without building it. Anything but an object is an error.
+/// Reads the member `format` of a JSON object and skips every other member without
+/// building it, to the end of the object. Anything but an object is an error.
 ///
-/// The slot is filled as soon as the member is read, so it keeps the version also when a
-/// later member fails to parse. When the member occurs twice, the first one counts.
-struct FormatProbe<'a>(&'a mut Option<FormatVersion>);
+/// When the member occurs twice, the first one counts.
+struct FormatProbe;
 
-impl<'de> DeserializeSeed<'de> for FormatProbe<'_> {
-    type Value = ();
+impl<'de> DeserializeSeed<'de> for FormatProbe {
+    type Value = Option<FormatVersion>;
 
-    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<(), D::Error> {
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Self::Value, D::Error> {
         deserializer.deserialize_map(self)
     }
 }
 
-impl<'de> Visitor<'de> for FormatProbe<'_> {
-    type Value = ();
+impl<'de> Visitor<'de> for FormatProbe {
+    type Value = Option<FormatVersion>;
 
     fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("a JSON object with the member format")
     }
 
-    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<(), A::Error> {
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+        let mut found = None;
         while let Some(MemberName { is_format }) = map.next_key()? {
             if is_format {
                 let version: FormatVersion = map.next_value()?;
-                self.0.get_or_insert(version);
+                found.get_or_insert(version);
             } else {
                 map.next_value::<IgnoredAny>()?;
             }
         }
-        Ok(())
+        Ok(found)
     }
 }
 
@@ -297,6 +298,36 @@ mod tests {
             "the active run marker has a format that this version of Pero does not read"
         );
         assert_eq!(error.source().unwrap().to_string(), newer.to_string());
+    }
+
+    #[test]
+    fn a_newer_format_does_not_hide_bytes_that_are_not_one_json_document() {
+        let inputs: [&[u8]; 9] = [
+            br#"{"format":2} x"#,
+            br#"{"format":2}{"format":1}"#,
+            br#"{"format":2}]"#,
+            br#"{"format":2"#,
+            br#"{"format":2,"#,
+            br#"{"format":2,"space":"te"#,
+            br#"{"format":2,"x":nope}"#,
+            br#"{"format":2,"x":[1,2}"#,
+            br#"{"x":nope,"format":2}"#,
+        ];
+        for input in inputs {
+            invalid(input);
+        }
+        // The same failures with a readable format, and with the newest number there is.
+        invalid(br#"{"format":1} x"#);
+        invalid(br#"{"format":1,"x":nope}"#);
+        invalid(br#"{"format":4294967295,"x":nope}"#);
+        invalid(format!("\u{feff}{}", r#"{"format":2}"#).as_bytes());
+
+        // White space around a whole document is no failure.
+        let newer = FormatVersionError::Unsupported {
+            found: 2,
+            newest: 1,
+        };
+        assert_eq!(unsupported(b" \n{\"format\":2,\"x\":{}}\t\n "), newer);
     }
 
     #[test]
