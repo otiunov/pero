@@ -81,3 +81,15 @@ Not checked: the command of W5 for a Linux machine, with `--target aarch64-apple
 - `target/aarch64-unknown-linux-gnu/`: build output of the try with a target that is not installed. It goes with the next `cargo clean` in the worktree.
 
 No new leftover outside `target/`.
+
+## Design review 2
+
+The verdict and the findings are in `design-review-2.md`, which also lists the scratch files of the review under `target/`.
+
+### Leftovers
+
+Cannot be removed without `rm`, in the system temp directory:
+
+- `/private/tmp/claude-502/s/192299795534/scratchpad/ps-multi.txt`: 13 KB, the output of `ps` in the form of test case 52.
+- `/private/tmp/claude-502/s/192299795534/scratchpad/ps-comma.txt`: 13 KB, the output of `ps` in the form with commas.
+- `/private/tmp/claude-502/s/192299795534/scratchpad/bins.txt`: 1 KB, a list of the test executables of the prototype.
