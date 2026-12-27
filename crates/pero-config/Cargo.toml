@@ -1,0 +1,11 @@
+[package]
+name = "pero-config"
+description = "Pero config and spaces: configuration, spaces, sources and secrets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
