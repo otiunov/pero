@@ -197,3 +197,11 @@ Result of `scripts/check.sh`: green, exit code 0. Unit tests of `pero-contracts`
 Acceptance test defects: none found.
 
 Scratch files: `target/check-011-dev2.log` in the task worktree, the output of the check. The next `cargo clean` removes it with the rest of `target/`. Nothing is left that needs `rm`.
+
+## Code review, iteration 2
+
+The review is `code-review-2.md`. Only the leftovers are recorded here.
+
+Scratch files under `target/` of the task worktree: `target/code-review-2-011/`, `target/check-011-review2.log` and three files named `target/review2-*.txt`. The next `cargo clean` removes them with the rest of `target/`.
+
+Left in place, removable only with `rm` or by the system when it clears its temp directory: `/private/tmp/claude-502/s/192299795534/scratchpad/kinds.txt`, 81 short lines, the count of the test cases by kind. It is outside the repository.
