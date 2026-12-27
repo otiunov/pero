@@ -4,7 +4,7 @@ Written only by the main session. This file lives on the `board` branch, which i
 
 ## Loop state
 
-- Check on main: green at 7c05490.
+- Check on main: 7c05490 passed `scripts/check.sh` locally and on both platforms in pull request #2. In the run on main itself the Linux job passed and the macOS job never started: GitHub cancelled it after 15 minutes for lack of a macOS runner. The job was rerun on 2026-12-27; result pending.
 - Running now (at most 3): 010-contracts-foundation.
 - Tasks blocked in a row for the same reason: 0.
 - Required check on main: set on 2026-12-27 in the repository ruleset “PR rule”: `check (ubuntu-latest)` and `check (macos-latest)`, and the branch must be up to date with main before merge.
@@ -89,3 +89,4 @@ None.
 
 - 2026-12-27: board created. The task list is the first split of the build plan; designers may split further.
 - 2026-12-27: 000-setup merged as pull request #2 (7c05490). The check is required on main. 010-contracts-foundation started: design, iteration 1.
+- 2026-12-27: the macOS job of the run on main (52147248380) was cancelled by GitHub, “The job was not acquired by Runner of type hosted even after multiple attempts”. Not a code failure; rerun requested. Both jobs are required for merge, so a shortage of macOS runners delays merges.
