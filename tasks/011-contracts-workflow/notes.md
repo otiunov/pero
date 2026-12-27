@@ -177,3 +177,23 @@ Result of `scripts/check.sh`: green. Acceptance target `contracts_workflow`: 74 
 Acceptance test defects: none found.
 
 Scratch files: `target/check-011-dev1.log` in the task worktree, the output of the check. The next `cargo clean` removes it with the rest of `target/`. Nothing is left that needs `rm`.
+
+## Development, iteration 2
+
+Read: `code-review-1.md` (one P2, three P3).
+
+Finding 1 (P2), closed: the unit test of case 76 is added, `the_ascii_table_of_the_four_name_types` in `crates/pero-contracts/src/workflow/names.rs`. It runs the four name types over the ASCII codes 0 to 127, each character alone and after a valid first character (`a`, or `A` for `VarName` and `SecretName`), and compares with alphabets that are written out in the test and do not use the checks of the code. For a rejected text it also asserts the `InvalidCharacter` error with that character and the position 0 or 1, and per type the number of accepted characters (36 and 38 for `PoolName`, 26 and 37 for the three others). No code outside the test module changed.
+
+Mutants: the test checks every one of the 128 codes in second place, so each of the reviewer's mutants A to D, which admit extra ASCII characters after the first one, changes an asserted result. Mutant A (`$` admitted after the first character) was run and fails the test at `ParamName: "a$"`; the code was then restored (`git diff` shows only the added test). B, C and D were not run.
+
+Cases of kind U in `test-cases.md`: the 81 rows were counted by kind, 74 A, 3 C, 3 R and 1 U. The only case of kind U is 76, so no other unit test is missing.
+
+Findings 2, 3 and 4 (P3): left for the backlog. None is a one-line change in the code touched here: 2 and 3 are in `definition.rs`, 4 is in `params.rs`.
+
+Not touched: `src/lib.rs`, the manifests, `Cargo.lock`, anything under `tests/acceptance/`. The new test uses no number with a fraction.
+
+Result of `scripts/check.sh`: green, exit code 0. Unit tests of `pero-contracts`: 80 passed. Acceptance target `contracts_workflow`: 74 passed. `contracts_foundation`: 92 passed.
+
+Acceptance test defects: none found.
+
+Scratch files: `target/check-011-dev2.log` in the task worktree, the output of the check. The next `cargo clean` removes it with the rest of `target/`. Nothing is left that needs `rm`.

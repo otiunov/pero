@@ -335,6 +335,125 @@ mod tests {
         }
     }
 
+    /// Case 76: every ASCII character, alone and in second place, for the four name types.
+    ///
+    /// The expected alphabets are written out here and do not use the checks of the code.
+    #[test]
+    fn the_ascii_table_of_the_four_name_types() {
+        const LOWER: &str = "abcdefghijklmnopqrstuvwxyz";
+        const UPPER: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+        const DIGITS: &str = "0123456789";
+
+        /// Runs one name type over the 128 characters and returns how many were accepted
+        /// alone and in second place.
+        fn run(
+            what: &str,
+            first: char,
+            alone: &[&str],
+            second: &[&str],
+            accepts: fn(&str) -> bool,
+            offending: fn(&str) -> Option<(char, usize)>,
+        ) -> (usize, usize) {
+            let mut accepted = (0, 0);
+            for code in 0u8..=127 {
+                let character = char::from(code);
+
+                let text = character.to_string();
+                let expected = alone.iter().any(|set| set.contains(character));
+                assert_eq!(accepts(&text), expected, "{what}: {text:?} alone");
+                if expected {
+                    accepted.0 += 1;
+                } else {
+                    assert_eq!(offending(&text), Some((character, 0)), "{what}: {text:?}");
+                }
+
+                let text = format!("{first}{character}");
+                let expected = second.iter().any(|set| set.contains(character));
+                assert_eq!(accepts(&text), expected, "{what}: {text:?}");
+                if expected {
+                    accepted.1 += 1;
+                } else {
+                    assert_eq!(offending(&text), Some((character, 1)), "{what}: {text:?}");
+                }
+            }
+            accepted
+        }
+
+        fn base_offender<T>(result: Result<T, NameError>) -> Option<(char, usize)> {
+            match result {
+                Err(NameError::InvalidCharacter {
+                    character,
+                    position,
+                    ..
+                }) => Some((character, position)),
+                _ => None,
+            }
+        }
+
+        fn env_offender<T>(result: Result<T, EnvNameError>) -> Option<(char, usize)> {
+            match result {
+                Err(EnvNameError::InvalidCharacter {
+                    character,
+                    position,
+                    ..
+                }) => Some((character, position)),
+                _ => None,
+            }
+        }
+
+        assert_eq!(
+            run(
+                "PoolName",
+                'a',
+                &[LOWER, DIGITS],
+                &[LOWER, DIGITS, "_-"],
+                |text| PoolName::new(text).is_ok(),
+                |text| base_offender(PoolName::new(text)),
+            ),
+            (36, 38)
+        );
+        assert_eq!(
+            run(
+                "ParamName",
+                'a',
+                &[LOWER],
+                &[LOWER, DIGITS, "_"],
+                |text| ParamName::new(text).is_ok(),
+                |text| match ParamName::new(text) {
+                    Err(ParamNameError::InvalidCharacter {
+                        character,
+                        position,
+                        ..
+                    }) => Some((character, position)),
+                    _ => None,
+                },
+            ),
+            (26, 37)
+        );
+        assert_eq!(
+            run(
+                "VarName",
+                'A',
+                &[UPPER],
+                &[UPPER, DIGITS, "_"],
+                |text| VarName::new(text).is_ok(),
+                |text| env_offender(VarName::new(text)),
+            ),
+            (26, 37)
+        );
+        assert_eq!(
+            run(
+                "SecretName",
+                'A',
+                &[UPPER],
+                &[UPPER, DIGITS, "_"],
+                |text| SecretName::new(text).is_ok(),
+                |text| env_offender(SecretName::new(text)),
+            ),
+            (26, 37)
+        );
+    }
+
     #[test]
     fn length_is_counted_in_characters_before_the_characters_are_checked() {
         let sixty_four = "é".repeat(64);
