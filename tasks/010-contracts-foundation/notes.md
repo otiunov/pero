@@ -197,6 +197,8 @@ Acceptance test defects: none.
 
 - Code review 1: `target/code-review-1/` in the task worktree, 1.1 MB after `cargo clean` of its build output: the output of `scripts/check.sh`, two scripts, the output of `cargo metadata`, and the folder `ws`, an export of the branch with one probe test file. It is not a leftover: the next `cargo clean` in the worktree removes it.
 
+- Code review 2: `target/code-review-2/` in the task worktree, 448 KB after `cargo clean` of its build output: the output of `scripts/check.sh`, two mutant scripts with their output, the output of the comparison script of review 1, and the folder `ws`, an export of the branch at ec15911 with one probe test file. It is not a leftover: the next `cargo clean` in the worktree removes it.
+
 ## Leftovers
 
 Paths that could not be removed without `rm`. Nothing is in the source tree.
