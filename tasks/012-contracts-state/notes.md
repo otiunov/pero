@@ -62,3 +62,108 @@ The throwaway implementation in `target/design-012/` was changed to the text for
 ### Scratch files
 
 As in iteration 1: the package in `target/design-012/`, ignored by git, removed with everything else in `target/` by `cargo clean` at the root of the worktree. Its own build output was removed again with `cargo clean` inside that folder. `target/review-012-1/` belongs to the design reviewer and was not touched. Nothing needs `rm`.
+
+## Acceptance tests
+
+Step 2a, written from `spec.md` and `test-cases.md` at commit 05f864c. One new test target, the folder `tests/acceptance/tests/contracts_state/`. No other file under `tests/acceptance/` is changed: `tests/acceptance/Cargo.toml`, `tests/acceptance/src/lib.rs` and the tests of 010 are as on main, and `Cargo.lock` is untouched.
+
+The tests cannot compile on this branch until the developer has built the interface of section 5 in `crates/pero-contracts/src/state/`.
+
+### Files added
+
+All under `tests/acceptance/tests/contracts_state/`:
+
+| File | Holds |
+| --- | --- |
+| `main.rs` | The module list of the test target |
+| `texts.rs` | The texts of E1 to E9 and C1 to C20, copied from section 7 of `spec.md` by a script, so they are the bytes of the specification |
+| `examples.rs` | The values of E1 to E9 and C1 to C20 as struct literals; the trait `Document`, which gives each of the nine documents its example and its members of D1; the macros that run a check for every document and for every example |
+| `support.rs` | Helpers: `ts`, `version`; `read`, `invalid`, `invalid_source`, `unsupported`, `rejected`; `edit`, `set`, `without` and `replaced`, which change an example as the conventions of `test-cases.md` say |
+| `skeleton.rs` | Cases 1 and 2 |
+| `writing.rs` | Cases 4 to 10 |
+| `reading.rs` | Cases 11 to 15 |
+| `strictness.rs` | Cases 16 to 24 and 26 to 28 |
+| `values.rs` | Cases 29 to 33 and 57, and the tables of the seven plain enums with their texts |
+| `step_key.rs` | Cases 34 to 43 |
+| `schemas.rs` | Cases 44 to 49 |
+| `general.rs` | Cases 50 and 51 |
+
+### Tests and the cases they cover
+
+Every case of kind A has exactly one test, 50 in all. The number in the name of a test is the number of its case. Cases 3, 52, 53, 55 and 56 are of kind R, case 54 of kind C and case 25 of kind U; they have no acceptance test.
+
+| Case | Test |
+| --- | --- |
+| 1 | `skeleton::case_01_the_state_module_exports_the_names_of_the_specification` |
+| 2 | `skeleton::case_02_the_nine_documents_have_their_kind_and_format_version_1` |
+| 4 | `writing::case_04_to_json_gives_exactly_the_bytes_of_the_example` |
+| 5 | `writing::case_05_the_written_text_has_the_layout` |
+| 6 | `writing::case_06_serde_json_writes_the_members_in_the_declared_order` |
+| 7 | `writing::case_07_maps_and_sets_are_written_in_key_order_whatever_the_insertion_order` |
+| 8 | `writing::case_08_equal_values_give_equal_bytes` |
+| 9 | `writing::case_09_to_json_refuses_a_value_with_another_format_version` |
+| 10 | `writing::case_10_a_written_document_reads_back_equal` |
+| 11 | `reading::case_11_from_json_gives_the_value_of_the_example` |
+| 12 | `reading::case_12_a_newer_format_is_reported_before_the_content_is_read` |
+| 13 | `reading::case_13_bytes_that_are_not_a_document_with_a_format_version_are_invalid` |
+| 14 | `reading::case_14_the_checks_run_in_the_order_of_the_specification` |
+| 15 | `reading::case_15_reading_accepts_what_is_valid_and_not_canonical` |
+| 16 | `strictness::case_16_an_unknown_member_of_the_document_is_rejected` |
+| 17 | `strictness::case_17_an_unknown_member_inside_the_document_is_rejected` |
+| 18 | `strictness::case_18_a_missing_required_member_is_rejected` |
+| 19 | `strictness::case_19_an_optional_member_reads_as_no_value_when_missing_and_when_null` |
+| 20 | `strictness::case_20_a_list_or_a_map_must_be_there_also_when_empty` |
+| 21 | `strictness::case_21_a_value_of_the_wrong_json_type_is_rejected` |
+| 22 | `strictness::case_22_numbers_are_read_within_the_range_of_their_type` |
+| 23 | `strictness::case_23_a_value_that_its_base_type_rejects_is_reported_with_the_text_of_that_error` |
+| 24 | `strictness::case_24_a_member_of_a_struct_that_occurs_twice_is_rejected` |
+| 26 | `strictness::case_26_a_parameter_value_is_any_json_value_and_is_kept_as_it_is` |
+| 27 | `strictness::case_27_deep_nesting_and_numbers_out_of_range_give_an_error_and_no_overflow` |
+| 28 | `strictness::case_28_the_types_check_no_rule_across_members` |
+| 29 | `values::case_29_a_plain_enum_is_written_as_its_text` |
+| 30 | `values::case_30_a_plain_enum_reads_from_exactly_its_texts` |
+| 31 | `values::case_31_a_run_is_finished_with_success_failed_and_cancelled` |
+| 32 | `values::case_32_an_enum_with_a_tag_is_written_as_an_object_with_kind_first` |
+| 33 | `values::case_33_an_enum_with_a_tag_reads_exactly_the_members_of_its_variant` |
+| 57 | `values::case_57_the_start_of_a_process_is_any_text_and_is_kept_as_it_is` |
+| 34 | `step_key::case_34_a_text_without_a_dot_is_a_step` |
+| 35 | `step_key::case_35_a_list_a_dot_and_a_position_is_an_entry` |
+| 36 | `step_key::case_36_a_text_without_a_dot_that_is_no_step_id_gives_the_name_error` |
+| 37 | `step_key::case_37_a_text_with_a_dot_that_is_no_entry_is_malformed` |
+| 38 | `step_key::case_38_the_errors_print_as_the_specification_says` |
+| 39 | `step_key::case_39_a_key_converts_from_a_step_id_and_parses_back_from_its_text` |
+| 40 | `step_key::case_40_steps_order_before_entries_and_entries_by_list_and_position` |
+| 41 | `step_key::case_41_json_writes_and_reads_one_checked_string` |
+| 42 | `step_key::case_42_a_key_works_as_a_map_key_in_the_order_of_the_keys` |
+| 43 | `step_key::case_43_parsing_hostile_text_returns_an_error_and_does_not_panic` |
+| 44 | `schemas::case_44_the_schema_of_a_document_is_a_closed_object_with_the_members_of_d1` |
+| 45 | `schemas::case_45_the_schema_of_a_struct_inside_a_document_is_a_closed_object` |
+| 46 | `schemas::case_46_the_schema_of_a_step_key_is_a_string_with_the_pattern_and_is_inlined` |
+| 47 | `schemas::case_47_the_schema_of_a_plain_enum_names_exactly_its_texts` |
+| 48 | `schemas::case_48_the_schema_of_an_enum_with_a_tag_has_one_closed_object_per_variant` |
+| 49 | `schemas::case_49_every_type_of_the_module_has_a_schema` |
+| 50 | `general::case_50_reading_hostile_bytes_returns_an_error_and_does_not_panic` |
+| 51 | `general::case_51_the_types_have_the_traits_of_the_specification` |
+
+### How the cases were read
+
+Nothing in the specification was missing for a test. Three readings, none of which adds or drops a check:
+
+- Case 47. A schema without `oneOf` is checked like one entry: `type` is `string`, it has an `enum` or a `const`, and the strings of both are collected. S4 expects an `enum` there; the test does not reject a `const`.
+- Case 50. “Every prefix” is every prefix in bytes. The texts of E1 to E9 are ASCII, so that is the same as in characters.
+- Cases 44 and 12. The numbers 1 and 4294967295 of a schema are compared as `f64`, as the tests of 010 do; both are exact.
+
+No test depends on how a floating-point number with 15 to 17 significant digits reads back. The only fraction in a test is the `0.5` of case 26 and the `1.0` and `1.5` that must be rejected; `0.5` is exact in binary and reads the same with and without the `float_roundtrip` feature of `serde_json`. No test depends on the order of members in a `serde_json::Value` either.
+
+### How the tests were checked
+
+The acceptance crate does not build on this branch yet, so the tests were built and run in a scratch workspace, against the designer’s throwaway implementation in `target/design-012/`, which I linked as a library and did not read: a small crate there re-exports the crate root of `pero-contracts` and puts the prototype in place of `state`, and the test target is the folder of this task by path. On the pinned toolchain, offline: the 50 tests pass, and `cargo clippy --all-targets -- -D warnings` with the `clippy.toml` of the workspace is clean. `cargo fmt --all -- --check` passes in the worktree.
+
+That shows that the tests compile against an interface written from section 5 and that they agree with the behaviour the designer checked. It does not replace the run against the real crate, which is the developer’s.
+
+### Scratch files
+
+- `target/accept-012/` in this worktree: the scratch workspace (`Cargo.toml`, `Cargo.lock`, `clippy.toml`, `rust-toolchain.toml`, `shim/`, `run/`). Its build output was removed with `cargo clean` inside that folder. `target/` is ignored by git, and `cargo clean` at the root of the worktree removes the folder with the rest of `target/`.
+- The script that copied the examples out of `spec.md`, and two files it wrote, are in the temporary directory of the session, outside the repository.
+
+Nothing needs `rm`.
