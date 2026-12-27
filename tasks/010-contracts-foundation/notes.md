@@ -29,11 +29,132 @@ Checked again on the pinned toolchain 1.101.0, in a probe under `target/` of the
 - A workspace with the lint tables of section 3.2 and a public trait with one `async fn`: `cargo clippy --workspace --all-targets -- -D warnings` passes with `async_fn_in_trait = "allow"` and fails without it, with “use of `async fn` in public traits is discouraged as auto trait bounds cannot be specified”.
 - Case 84 as now written, with the probe in a folder under `target/` of the worktree and `CLIPPY_CONF_DIR` set to a folder that holds the `clippy.toml` of section 3.3: clippy fails with “use of a disallowed method `std::time::SystemTime::now`” and the note “take the time from the clock”. `cargo clean` in the probe folder removes its build output.
 
+## Acceptance tests
+
+Step 2a, written from `spec.md` and `test-cases.md` at commit 516a900, without any code of the crate. Nothing in the specification was missing for a test.
+
+Files added or changed under `tests/acceptance/`; these are the files to freeze:
+
+- `tests/acceptance/Cargo.toml` (changed): the `[dev-dependencies]` of section 8 of the specification.
+- `tests/acceptance/tests/contracts_foundation/main.rs` (added): the module list of the one test target, `contracts_foundation`.
+- `tests/acceptance/tests/contracts_foundation/support.rs` (added): helpers, no tests.
+- `tests/acceptance/tests/contracts_foundation/skeleton.rs` (added)
+- `tests/acceptance/tests/contracts_foundation/format_version.rs` (added)
+- `tests/acceptance/tests/contracts_foundation/names.rs` (added)
+- `tests/acceptance/tests/contracts_foundation/run_id.rs` (added)
+- `tests/acceptance/tests/contracts_foundation/content_hash.rs` (added)
+- `tests/acceptance/tests/contracts_foundation/timestamp.rs` (added)
+- `tests/acceptance/tests/contracts_foundation/duration.rs` (added)
+- `tests/acceptance/tests/contracts_foundation/interval.rs` (added)
+- `tests/acceptance/tests/contracts_foundation/clock.rs` (added)
+- `tests/acceptance/tests/contracts_foundation/no_panic.rs` (added)
+- `tests/acceptance/tests/contracts_foundation/workspace.rs` (added)
+
+`tests/acceptance/src/lib.rs` is unchanged. The helpers need `pero-contracts`, which is a dev-dependency and so cannot be used from `src/`; they live in `support.rs` of the test target.
+
+Run them with `cargo test -p pero-acceptance --test contracts_foundation`. The acceptance crate does not build until the developer has applied section 3.2 of the specification to the root `Cargo.toml` and updated `Cargo.lock`.
+
+The tests, 92 in all. The number in a test name is the number of the test case it covers. Every case of kind A is covered: 1, 3 to 69, 73 to 78, 80 and 81.
+
+| File | Test | Case |
+| --- | --- | --- |
+| `skeleton.rs` | `skeleton::case_01_the_crate_root_exports_the_base_types_and_the_modules` | 1 |
+| `format_version.rs` | `format_version::case_03_new_rejects_zero_and_accepts_one_to_the_largest_number` | 3 |
+| | `format_version::case_04_check_supported_accepts_up_to_the_newest_version` | 4 |
+| | `format_version::case_05_versions_order_by_number_and_print_as_decimal` | 5 |
+| | `format_version::case_06_json_writes_and_reads_an_integer` | 6 |
+| | `format_version::case_07_json_rejects_everything_but_an_integer_from_one` | 7 |
+| | `format_version::case_08_yaml_reads_a_plain_scalar_and_rejects_zero` | 8 |
+| | `format_version::case_09_the_schema_is_an_integer_from_one` | 9 |
+| `names.rs`, once in each of the modules `names::workflow_name`, `names::step_id` and `names::space_name` | `case_10_accepts_valid_names_and_keeps_the_text` | 10 |
+| | `case_11_rejects_the_empty_name` | 11 |
+| | `case_12_counts_the_length_in_characters_and_checks_it_first` | 12 |
+| | `case_13_reports_the_first_character_that_breaks_the_rule` | 13 |
+| | `case_15_gives_its_text_back_and_orders_as_text` | 15 |
+| | `case_16_json_writes_and_reads_one_checked_string` | 16 |
+| | `case_17_works_as_a_map_key_in_json_and_yaml` | 17 |
+| | `case_18_the_schema_is_a_string_with_the_name_pattern` | 18 |
+| `names.rs` | `names::case_14_check_name_uses_the_kind_of_name_it_is_given` | 14 |
+| | `names::case_19_the_message_names_the_value_the_character_and_the_rule` | 19 |
+| `run_id.rs` | `run_id::case_20_new_writes_the_start_time_without_colons_and_the_suffix` | 20 |
+| | `run_id::case_21_the_suffix_is_the_entropy_in_base_36` | 21 |
+| | `run_id::case_22_new_cuts_the_start_time_to_the_second` | 22 |
+| | `run_id::case_23_new_works_at_both_ends_of_the_range` | 23 |
+| | `run_id::case_24_parsing_gives_the_start_the_suffix_and_the_text_back` | 24 |
+| | `run_id::case_25_parsing_rejects_every_other_shape` | 25 |
+| | `run_id::case_26_parsing_rejects_a_start_time_that_does_not_exist_or_is_out_of_range` | 26 |
+| | `run_id::case_27_run_ids_sort_by_start_time_and_then_by_suffix` | 27 |
+| | `run_id::case_28_json_reads_and_writes_one_checked_string_also_as_a_map_key` | 28 |
+| | `run_id::case_29_text_with_characters_of_several_bytes_is_rejected_without_a_panic` | 29 |
+| `content_hash.rs` | `content_hash::case_30_of_is_the_sha_256_digest_of_the_bytes` | 30 |
+| | `content_hash::case_31_equal_bytes_give_equal_hashes` | 31 |
+| | `content_hash::case_32_parsing_accepts_only_the_canonical_form` | 32 |
+| | `content_hash::case_33_json_writes_and_reads_one_checked_string` | 33 |
+| `timestamp.rs` | `timestamp::case_34_parsing_reads_both_shapes_as_milliseconds_since_1970` | 34 |
+| | `timestamp::case_35_display_always_writes_three_digits_of_milliseconds` | 35 |
+| | `timestamp::case_36_from_unix_millis_accepts_only_the_range` | 36 |
+| | `timestamp::case_37_parsing_rejects_every_other_shape` | 37 |
+| | `timestamp::case_38_parsing_rejects_a_date_or_a_time_of_day_that_does_not_exist` | 38 |
+| | `timestamp::case_39_29_february_exists_only_in_leap_years` | 39 |
+| | `timestamp::case_40_parsing_rejects_a_time_out_of_range_after_the_date_check` | 40 |
+| | `timestamp::case_41_adding_and_subtracting_a_duration_stays_in_the_range` | 41 |
+| | `timestamp::case_42_millis_since_and_truncated_to_seconds` | 42 |
+| | `timestamp::case_43_converts_to_and_from_a_jiff_timestamp` | 43 |
+| | `timestamp::case_44_timestamps_order_by_time_and_debug_shows_the_text` | 44 |
+| | `timestamp::case_45_json_writes_the_canonical_text_and_reads_both_shapes` | 45 |
+| | `timestamp::case_46_the_schema_is_a_date_time_string_with_the_pattern` | 46 |
+| `duration.rs` | `duration::case_47_parsing_reads_a_whole_number_and_one_unit` | 47 |
+| | `duration::case_48_parsing_rejects_every_other_shape` | 48 |
+| | `duration::case_49_parsing_rejects_more_seconds_than_fit` | 49 |
+| | `duration::case_50_display_uses_the_largest_unit_that_divides_the_length` | 50 |
+| | `duration::case_51_constants_order_and_the_standard_duration` | 51 |
+| | `duration::case_52_json_and_yaml_read_and_write_one_checked_string` | 52 |
+| | `duration::case_53_the_schema_is_a_string_with_the_duration_pattern` | 53 |
+| `interval.rs` | `interval::case_54_new_accepts_a_start_that_is_not_after_the_end` | 54 |
+| | `interval::case_55_the_start_belongs_to_the_interval_and_the_end_does_not` | 55 |
+| | `interval::case_56_json_writes_start_and_end_as_timestamps` | 56 |
+| | `interval::case_57_json_reads_exactly_start_and_end` | 57 |
+| | `interval::case_58_the_schema_is_an_object_with_two_required_timestamps` | 58 |
+| `clock.rs` | `clock::case_59_time_moves_only_when_the_test_moves_it` | 59 |
+| | `clock::case_60_clones_share_one_time_and_one_set_of_sleeps` | 60 |
+| | `clock::case_61_a_sleep_is_woken_and_completes_when_the_time_reaches_its_deadline` | 61 |
+| | `clock::case_62_a_sleep_with_a_deadline_that_is_not_later_than_now_completes_at_once` | 62 |
+| | `clock::case_63_sleep_fixes_its_deadline_when_it_is_called` | 63 |
+| | `clock::case_64_pending_sleeps_count_from_creation_until_the_deadline_or_the_drop` | 64 |
+| | `clock::case_65_a_completed_sleep_does_not_count_again_when_the_time_goes_back` | 65 |
+| | `clock::case_66_a_sleep_that_did_not_complete_is_pending_again_when_the_time_goes_back` | 66 |
+| | `clock::case_67_wait_for_pending_completes_once_enough_sleeps_are_pending` | 67 |
+| | `clock::case_68_an_arc_of_a_clock_is_a_clock` | 68 |
+| | `clock::case_69_the_manual_clock_is_send_and_sync_and_its_sleeps_are_send` | 69 |
+| `no_panic.rs` | `no_panic::case_73_parsing_hostile_text_returns_an_error_and_does_not_panic` | 73 |
+| | `no_panic::case_74_arithmetic_and_conversions_at_the_limits_return` | 74 |
+| `workspace.rs` | `workspace::case_75_the_root_manifest_lists_the_shared_dependencies` | 75 |
+| | `workspace::case_76_the_root_manifest_holds_the_workspace_lints` | 76 |
+| | `workspace::case_77_clippy_toml_exempts_tests_and_forbids_time_outside_the_clock` | 77 |
+| | `workspace::case_78_claude_md_has_the_technical_decisions_inside_the_code_rules` | 78 |
+| | `workspace::case_80_no_manifest_turns_on_the_multi_thread_runtime` | 80 |
+| | `workspace::case_81_only_the_platform_crate_may_name_unsafe_code_and_target_os` | 81 |
+
+Where a test asserts more than the row of its case says, the extra comes from the statement that the case checks:
+
+- G5, “exactly these keywords”: the schema tests (cases 9, 18, 28, 33, 46, 53, 58) compare the whole set of keywords at the root, next to `$schema`, so a `description` or a numeric `format` at the root fails them. Inside `properties.start` and `properties.end` of `Interval` only the three keywords of `Timestamp` are checked. Design review finding 8 is still open on this; if a published schema may carry more, these tests change through a test change review.
+- G5, last sentence: the same tests assert `inline_schema()`, `true` for the eight types and `false` for `Interval`.
+- G3: case 17 names `StepId`; the test runs for all three name types. Case 28 also finds the entry by `&str` and writes the map back.
+- N3: cases 10 to 13 assert that `FromStr` gives the same result as `new`. N4 and R4: cases 15 and 24 also read the text through `borrow()`.
+- R2: case 21 also checks the entropy 942_734, which gives `k7f2`.
+- T10: case 74 also converts `jiff::Timestamp::MIN`, which is an error.
+- W3: case 80 also reads the dependency tables under `[target.*]` and an entry that renames Tokio with `package = "tokio"`.
+- `minimum` and `maximum` of `FormatVersion` are compared as numbers, so `1` and `1.0` both pass.
+
+How the tests were checked, since the crate does not exist yet: in a scratch workspace under `target/` (see “Scratch files”) with the root `Cargo.toml`, the `clippy.toml` and the `CLAUDE.md` block of section 3, and a throwaway implementation of the interface that I wrote from the specification. There, on the pinned toolchain 1.101.0, the 92 tests compile and pass, `cargo clippy -p pero-acceptance --all-targets -- -D warnings` passes, `cargo build --workspace` prints no line with “unused”, and `rustfmt --edition 2024 --check` passes on the real files. Sixteen deliberate defects in the throwaway implementation, one at a time, each made at least one test fail. The throwaway implementation is not part of the repository and nobody reviewed it.
+
 ## Scratch files
 
 - Design, iteration 2: `target/design-probe-010/` in the task worktree, 36 KB after `cargo clean` in its two packages: the workspace `ws`, the package `probe-clock` and the folder `conf` with the proposed `clippy.toml`. `target/` is ignored by git, so nothing is in the source tree. It is not a leftover: the next `cargo clean` in the worktree removes it.
 
 - Design review 2: `target/design-review-2/` in the task worktree, 52 KB after `cargo clean` in its two packages: the workspace `ws` (two small crates and the lint tables of section 3.2), the package `probe-clock` of case 84, the folder `conf` with the proposed `clippy.toml`, and the file `k4.rs`. It is not a leftover: the next `cargo clean` in the worktree removes it.
+
+- Acceptance tests, step 2a: `target/acceptance-probe-010/` in the task worktree, 172 KB after `cargo clean` there: the scratch workspace described under “Acceptance tests”, with a copy of the acceptance crate, the root files of section 3 and the throwaway implementation in `crates/pero-contracts/src/lib.rs`. It is not a leftover: the next `cargo clean` in the worktree removes it.
 
 ## Leftovers
 
