@@ -13,6 +13,7 @@ Written only by the main session. This file lives on the `board` branch, which i
 
 - Task id: the number and slug in the table. Task folder: `tasks/<id>/` on the task branch. Branch: `task/<id>`. Worktree: `.worktrees/<id>` inside the main checkout (ignored by git). The board worktree is `.worktrees/board`.
 - Worktrees are created by the main session with `git worktree add`, from the latest main. `isolation: worktree` in role files is not used: in Claude Code 2.1.352 it creates a new worktree per launch from the default branch, so role sessions of one task could not share a branch.
+- Role sessions: the six role files are in `.claude/agents/`. A session that was already running when they were merged does not see them as agent types (2.1.352 did not load the new folder); it then starts a general-purpose agent with the role’s model and effort from the Process table and tells it to follow the role file. A restarted main session uses the role names directly.
 - Steps: `design`, `design-review`, `acceptance`, `development`, `code-review`, `integration`, `merge`, `closed`, `blocked`, `waiting` (dependencies not closed).
 - Iterations: `D` counts design review iterations (limit 3), `C` counts code review iterations including rounds caused by integration or the freeze check (limit 5), `P` is the design pass (1, or 2 after a return to design).
 - Tasks that own the same crate run one at a time, in id order, so their files do not overlap.
