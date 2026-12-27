@@ -228,3 +228,12 @@ After `code-review-1.md`: changes requested, with one P1, one P2 and four P3 fin
 ### Scratch files
 
 `target/check-012.log`, the output of the check, replaced by this run. `target/review-012/` belongs to the code reviewer and was not touched. Nothing needs `rm`.
+
+## Integration tests, iteration 2
+
+Written: `integration-2.md`, verdict approved. `scripts/check.sh`, the 50 acceptance tests of `contracts_state` alone, and the Linux clippy pass in the worktree; the frozen acceptance tests are unchanged since 8b3f2f8. A scratch copy of this branch with `task/011-contracts-workflow` (151aa33) merged in merges cleanly and passes `scripts/check.sh` and the Linux clippy.
+
+### Scratch files and leftovers
+
+- `target/integration-012-check.log` and `target/integration-012-clippy-linux.log` in this worktree, inside `target/`, which git ignores and `cargo clean` removes.
+- Leftover that needs `rm`: the scratch clone `/private/tmp/claude-502/s/192299795534/scratchpad/integration-012-merge`, in the system temp directory. Its Cargo build output was removed with `cargo clean`; the clone itself, with the `node_modules` and dashboard build of its `crates/pero-dashboard/ui/`, stays. Next to it, in the same scratchpad folder, are its two logs, `integration-012-merge-check.log` and `integration-012-merge-clippy-linux.log`.
