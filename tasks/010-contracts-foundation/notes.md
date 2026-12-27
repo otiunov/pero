@@ -33,7 +33,7 @@ Checked again on the pinned toolchain 1.101.0, in a probe under `target/` of the
 
 - Design, iteration 2: `target/design-probe-010/` in the task worktree, 36 KB after `cargo clean` in its two packages: the workspace `ws`, the package `probe-clock` and the folder `conf` with the proposed `clippy.toml`. `target/` is ignored by git, so nothing is in the source tree. It is not a leftover: the next `cargo clean` in the worktree removes it.
 
-- Design review 2: `target/design-review-2/` in the task worktree, 48 KB after `cargo clean` in its two packages: the workspace `ws` (two small crates and the lint tables of section 3.2), the package `probe-clock` of case 84, the folder `conf` with the proposed `clippy.toml`, and the file `k4.rs`. It is not a leftover: the next `cargo clean` in the worktree removes it.
+- Design review 2: `target/design-review-2/` in the task worktree, 52 KB after `cargo clean` in its two packages: the workspace `ws` (two small crates and the lint tables of section 3.2), the package `probe-clock` of case 84, the folder `conf` with the proposed `clippy.toml`, and the file `k4.rs`. It is not a leftover: the next `cargo clean` in the worktree removes it.
 
 ## Leftovers
 

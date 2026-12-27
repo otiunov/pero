@@ -87,4 +87,4 @@ A test may poll for a state of a real process, and a poll loop needs a pause, wh
 - **Concept, design rules, waves.** Iteration 2 changed no behaviour statement and no interface. Nothing from the second or third wave is built.
 - **Scope and size.** The task stays inside `crates/pero-contracts` and the root files that the board line gives it, and fits one pull request. No dependency was added in iteration 2.
 - **Assumptions.** A1 to A15 and the open cron question are recorded; none contradicts the concept.
-- **Scratch files of this review.** `target/design-review-2/` in the task worktree, 48 KB after `cargo clean` in its two packages. `target/` is ignored by git. It is not a leftover: the next `cargo clean` in the worktree removes it.
+- **Scratch files of this review.** `target/design-review-2/` in the task worktree, 52 KB after `cargo clean` in its two packages. `target/` is ignored by git. It is not a leftover: the next `cargo clean` in the worktree removes it.
