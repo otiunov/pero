@@ -1,6 +1,6 @@
 # 015-contracts-log: specification
 
-Design pass 1, iteration 1.
+Design pass 1, iteration 2. What changed after design review 1 is listed in `notes.md`, under “Design, iteration 2”.
 
 ## 1. Scope
 
@@ -20,7 +20,7 @@ Who uses it:
 
 Out of scope:
 
-- Capturing the output of a command, cutting it into lines, masking secrets, the size cap and the moment the middle is dropped: 121.
+- Capturing the output of a command, cutting it into lines, masking secrets, the size cap and the moment the middle is dropped: 121. This specification fixes only what a reader of a file relies on: the rules of a whole file (F6), among them that masking comes before cutting, and how a file changes over time (F7).
 - Opening and reading a log file, the tail, the search, following, the limits of one answer: 112.
 - The requests and answers of the log commands: 013. The commands themselves and what they print: 151 to 153. The log page: 161.
 - The name of a log file, its place in the step folder and how the files of two attempts are told apart. This specification names no file and no folder.
@@ -41,7 +41,7 @@ A decision that the concept does not cover is an assumption: it has a number fro
 | L5 | The prefix of a line | 29 bytes, always: the time with milliseconds (24), a space, a marker of three letters (`out`, `err`, or `gap` for the note), and one separator byte. A reader finds the text of a line without parsing anything, and lines of the two streams line up in a terminal. There is no marker for lines of the wrapper itself: the concept names two streams | Concept “Logs” (“Every line has a timestamp and a stream marker: output or error”); `CLAUDE.md` “Technical decisions”, “Time” (the text form of a moment). Assumption A4 |
 | L6 | Format version | The first line of the file is a header, `pero-log 1`. A log is not JSON, so the version cannot be a member named `format`; it is the first thing in the file, and the reader checks it before anything else, as 012 does for state files. The line also tells someone who opens the file what it is | Concept “Workflow definition” (“Workflow YAML and state files carry a format version number, so a newer daemon can read older files”). Assumption A3 |
 | L7 | The text of a line | Kept as it is, with no escaping. It is valid UTF-8 and holds no line feed; everything else stays: a carriage return, tabs, the escape sequences of a terminal, spaces at both ends. The line feed is the only byte that the framing needs | Lightness budget. Assumption A6 |
-| L8 | The longest entry | The text of one entry has at most 16 384 bytes. A longer line of output is written as several entries, and every entry after the first carries `+` in place of the space after the marker. A bound on one entry bounds the memory of the wrapper, which never holds more than one entry of a line that does not end, and of every reader: the start of an entry is at most `MAX_LINE_LEN` bytes before its line feed, so reading from the end or from the middle needs one small buffer. A command that prints 50 MB without a line feed must not make the wrapper or the daemon hold 50 MB | `CLAUDE.md` “Design rules” (lightness budget); concept “Logs” (logs get large). Assumption A5 |
+| L8 | The longest entry | The text of one entry has at most 16 384 bytes. A longer line of output is written as several entries, and every entry after the first carries `+` in place of the space after the marker. A bound on one entry bounds the memory of the wrapper and of every reader. Of a line that does not end, the wrapper holds one entry at most and, in front of the cut, the bytes that the mask still holds back (F6.8): fewer than the longest secret value has, and the wrapper holds the secret values themselves anyway. For a reader, the start of an entry is at most `MAX_LINE_LEN` bytes before its line feed, so reading from the end or from the middle needs one small buffer. A command that prints 50 MB without a line feed must not make the wrapper or the daemon hold 50 MB | `CLAUDE.md` “Design rules” (lightness budget); concept “Logs” (logs get large). Assumption A5 |
 | L9 | The dropped middle | One note in the file, at the place of the dropped entries, written as an entry with the marker `gap` and two numbers: how many bytes and how many entries were dropped, in total since the log began. The header of such a file names the position of the note. The note stands where the gap is, so whoever reads the file sees it in place. The header points at it, so a reader that starts at the end or at a position finds it with one small read and never scans the file. There is one note and it is cumulative: when more is dropped later, the note grows, and a reader has one number to take into account | Concept “Logs” (“the head and the tail are kept and the middle is dropped, with a note of how much was skipped”). Assumption A7 |
 | L10 | A position in JSON | A string of digits, not a number. For a client it is a token to send back, not a number to compute with; as a string, no reader of JSON rounds it (a JavaScript number holds 53 bits) | `CLAUDE.md` “Technical decisions”, “Contracts” (a base type, not a bare number). Assumption A8 |
 | L11 | An entry that is being written | Bytes after the last line feed of a file are not part of the log. The wrapper appends while the daemon reads, and there are no locks; an entry exists once its line feed is in the file | `CLAUDE.md` “Design rules” (one writer, no locks). Assumption A10 |
@@ -51,6 +51,8 @@ A decision that the concept does not cover is an assumption: it has a number fro
 | L15 | Errors | Four enums, one per kind of input. An error of writing holds numbers only and never the text. An error of reading holds a short start of the line. The text given to `encode_line` is masked already, but an error that copied it would be one more place for a secret if a caller ever got the order wrong; a line read from a log file was masked before it was written | `CLAUDE.md` “Technical decisions”, “Errors”; “Design rules” (secret values never appear in logs) |
 | L16 | Times | The time of a line is when the wrapper read it from the command; the time of a note is when the wrapper wrote the note. The times in a file are not sorted, and nothing here sorts them | Concept “Logs” (“Order is preserved within each stream; between the two streams it is approximate”). Assumption A11 |
 | L17 | Dependencies | No new crate, and the manifest of `pero-contracts` is not touched (section 8) | `CLAUDE.md` “Technical decisions”, “Dependencies” |
+| L18 | How a file changes over time | A file grows by appended entries, and when the middle is dropped a new file takes its place through a rename. No byte that is in a file is ever changed or removed in place (F7). The reading of section 5.9 is right for one version of a file, in which the header, the note and the offsets agree. A writer that changed a file in place could keep every rule of a file at rest and still give a reader that works at that moment wrong entries under wrong positions, with no error. So how a file changes is part of the contract, and so is the reader’s part, one handle per request (F8). The concept’s rule for state files, every write through a temporary file and a rename, is not applied to an append: a file of up to the cap cannot be written again for every line of output. The drop of the middle does follow it | Concept “State files” (one writer, no locks, a temporary file and a rename), “Logs” (the cap), “Investigation commands” (following a log); `CLAUDE.md` “Design rules”. Assumption A13 |
+| L19 | Masking and the cut | Masking comes first: the writer masks the output of each stream as one run of bytes and only then cuts it into lines and into entries (F6.8). The entry limit of L8 puts a border inside a line that the concept does not have. A mask that looked at one entry at a time would find neither part of a secret that lies across that border, and every client that joins the entries of a line would print the secret whole. Masking itself stays with 121. The contract fixes its place in the order and what that costs: the wrapper holds back fewer bytes than the longest secret value has, so its memory stays bounded | Concept “Logs” (“Secrets are masked in the wrapper, because every line passes through it”), “Secrets” (“Values are masked in logs”); `CLAUDE.md` “Design rules” (secret values never appear in logs). Assumption A14 |
 
 ## 3. Changes outside the folder
 
@@ -72,13 +74,13 @@ pub mod step_log;
 
 Rule K4 of the 010 specification fixed the module list of this file, and its section 4 says that later contract tasks do not edit it. This task is the exception, because it adds an area that 010 did not foresee (decision L1, assumption A1). Tasks 011, 012 and 013 do not change `src/lib.rs`, so the edit meets no other.
 
-Not changed: the other base files of the crate, `crates/pero-contracts/Cargo.toml`, the root `Cargo.toml`, `Cargo.lock` and `tests/acceptance/Cargo.toml`. The module needs `serde`, `schemars` and `thiserror`, which the crate already depends on. It does not need `serde_json` outside tests, so the one manifest edit that 011 and 012 make is not made here, and no feature of any dependency is turned on.
+Not changed: the other base files of the crate, `crates/pero-contracts/Cargo.toml`, the root `Cargo.toml`, `Cargo.lock` and `tests/acceptance/Cargo.toml`. The module needs `serde`, `schemars` and `thiserror`, which the crate already depends on. It does not need `serde_json` outside tests, so the one manifest edit that 011 and 012 make is not made here, and no feature of any dependency is turned on. When main already has that edit, this task does not take it back either (section 8).
 
 ## 4. Layout and ownership
 
 Task 015 owns `crates/pero-contracts/src/step_log/**`.
 
-- `src/step_log/mod.rs` gets the module documentation, which describes the file format of section 5.1, the submodules and the re-exports. How the code is split into files inside the folder is the developer’s choice; submodules are private.
+- `src/step_log/mod.rs` gets the module documentation, which describes the file format of section 5.1 and gives the rules for the writer and the reader of a file (statement X3), the submodules and the re-exports. How the code is split into files inside the folder is the developer’s choice; submodules are private.
 - Every public name of section 5 is reached as `pero_contracts::step_log::<Name>`, for example `pero_contracts::step_log::LogEntry`. Nothing is re-exported from the crate root.
 - The module uses the base types of the crate root (`Timestamp`, `FormatVersion`, `FormatVersionError`) and nothing from `workflow`, `state` or `api`.
 - After this task the rules K1 to K3 of the 010 specification hold for the folder as they do for the other three: a later change of the format is a contracts task that works inside `src/step_log/`.
@@ -131,7 +133,7 @@ The lines after the header are the entries. An entry is a `line`, one line of ou
 
 The position of a point in a log is the number of bytes of all lines of output written to the log before that point, each counted with its prefix and its line feed, whether or not they are still in the file. The header and the note are not counted. So the first entry of every log has the position 0, an entry of `n` bytes at the position `p` is followed by the position `p + n`, and dropping the middle changes no position. The note stands at the position of the first dropped entry, which the header names after `gap=`, and the entry after the note has that position plus the `bytes` of the note. The end of a log is the position after its last complete entry.
 
-The rules of a whole file are statements F1 to F6 of section 6. Section 7 shows four files byte for byte.
+The rules of a whole file are statements F1 to F6 of section 6. F7 says how a file changes over time, and F8 what a reader may rely on while it does. The grammar describes a file that has its header; F7.1 says what a file is before that. Section 7 shows four files byte for byte.
 
 ### 5.2 Constants
 
@@ -216,14 +218,16 @@ pub enum LogPositionError {
 ### 5.5 Entries
 
 ```rust
-/// One line that the command wrote, or one part of a line that was too long for one entry.
+/// One line that the command wrote, or one part of such a line.
 #[serde(deny_unknown_fields)]
 pub struct LogLine {
     /// When the wrapper read the line from the command.
     pub at: Timestamp,
     pub stream: LogStream,
-    /// True when this entry continues the latest entry of the same stream before it: the
-    /// command wrote both as one line, which was longer than one entry holds.
+    /// True when this entry continues the latest entry of the same stream before it: the two
+    /// are parts of one line of output. The writer ends an entry before the line ends when
+    /// the line is longer than one entry holds; whether it has other reasons is its own
+    /// decision and changes nothing for a reader.
     pub continued: bool,
     /// The text of the line without its line feed, after masking.
     pub text: String,
@@ -386,7 +390,7 @@ The developer may make these four functions `const`.
 
 ### 5.9 How a reader uses the interface
 
-This procedure is the reference for statements F2 to F5 and for the test cases, which call it `read_after(file, after)`. `file` is the bytes of a log file and `after` is a position. It returns a list of entries, each with its position, and the position to continue from. Task 112 builds its reading on the same steps, with a file in place of the bytes (section 10).
+This procedure is the reference for statements F2 to F5 and F8 and for the test cases, which call it `read_after(file, after)`. `file` is the bytes of one version of a log file that has its header (F7.1, F8.1), and `after` is a position. It returns a list of entries, each with its position, and the position to continue from. Task 112 builds its reading on the same steps, with one open handle of a file in place of the bytes (F8.1, section 10).
 
 1. Give the first `MAX_HEADER_LEN` bytes of the file, or all of it when it is shorter, to `LogHeader::decode`. It returns the header and `header_len`.
 2. When `header.gap_at` is `None`, the map is `LogMap::without_gap(header_len)`. When it is `Some(at)`, the note is the line that starts at the offset `header_len + at.get()`. It ends before the first line feed from there on, and that line feed is among the `MAX_GAP_LEN` bytes that start at the offset. `LogEntry::decode` of that line gives `LogEntry::Gap(note)`, and the map is `LogMap::with_gap(header_len, at, &note)`.
@@ -474,6 +478,8 @@ The letters of the statements: G general, S stream, P position, W writing an ent
   | `h + a < o < h + a + n` | `a`, the position of the note |
   | `o ≥ h + a + n` | `a + d + (o − h − a − n)` |
 
+  For a note with `bytes` equal to 0, which `encode` refuses and no file holds, the first and the third row of the first table both apply to `p = a`, and they give two different offsets. Which of the two `offset_of` returns there is not part of the contract, and no test relies on it. G1 holds for such a note as for every other.
+
 - M3. `n` is 43 plus the number of decimal digits of `gap.bytes` plus the number of decimal digits of `gap.lines`: exactly the number of bytes that `encode` writes for that note. The time of the note plays no part: two maps built with notes that differ only in `at` are equal, and a map with a note is not equal to a map without one.
 - M4. Every sum saturates at `u64::MAX`, and no difference goes below zero. Nothing wraps and nothing panics, also for `header_len` equal to `usize::MAX`, a note at the position `u64::MAX` and a note of `u64::MAX` bytes.
 - M5. Where nothing saturates: with a note, `position_of(offset_of(p))` is `p` for `p ≤ a` and for `p ≥ a + d`, and `a` for the positions between; `offset_of(position_of(o))` is `o` for `h ≤ o ≤ h + a` and for `o ≥ h + a + n`, and `h + a` for the offsets between. Without a note both give the value back, for `o ≥ h`. Neither function ever decreases when its argument grows.
@@ -497,6 +503,20 @@ The letters of the statements: G general, S stream, P position, W writing an ent
   5. An entry is appended whole, with its line feed. So the bytes after the last line feed are always the beginning of one entry.
   6. Every entry is one that `encode` accepts.
   7. An entry with `+` continues the latest entry of the same stream that was written before it. When that entry was dropped, the entry with `+` stays as it is, as e5 does in E4.
+  8. A secret value that the output of one stream holds does not reach the file. It is masked wherever it lies in that output: inside one entry, across the cut between two entries of one line, across a line feed when the value holds one, and across the border between two reads from the command. The writer therefore masks the output of each stream as one run of bytes, before it cuts that output into lines and into entries, and never one entry at a time. While the last bytes that it has read from a stream may be the beginning of a secret value, it puts them into no entry: it holds them back until the next bytes complete the secret value, which is then masked, or until the next bytes or the end of the stream show that none began there. These are always fewer bytes than the longest secret value has. So the texts of the entries of one stream, read in the order of writing and with an entry with `+` directly after the entry it continues, show no secret value that the command wrote. A secret value in this rule is a value that the mask looks for; which values those are, and what the mask puts in their place, is not defined here (A14).
+- F7. How a file changes. F1 to F6 describe a file at one moment; these rules say how it gets from one moment to the next. The writer of the file keeps them, and no function here checks them:
+  1. The file is created empty, and the first bytes written to it are the header. Until the line feed of the header is in the file, the file holds no line feed and fewer than `MAX_HEADER_LEN` bytes. It is then a log that has no entries yet, and its end is the position 0. `LogHeader::decode` answers `Malformed` for its bytes (H4), and the procedure of section 5.9 is not for it.
+  2. The file of a log changes in two ways only: bytes are appended at its end, or a new file takes its place as a whole (rule 4). No byte that is in a file is ever changed, and none is ever removed: nothing is written over, nothing is inserted, and a file is never made shorter.
+  3. After the header, the appended bytes are entries (F6.5, F6.6). An entry of which only the beginning has reached the file can only be completed, by exactly the bytes that it still lacks; until then it is not part of the log (F4).
+  4. A replacement is how the middle is dropped: a header and a note cannot change in place. The writer writes the new file whole under another name, with its header, the entries that it keeps and the note. The new file gets the name of the log only when it is complete, and by one rename, so the name of the log leads at every moment either to the replaced file or to the new one. From the rename on the writer appends to the new file, and the replaced file is never written again. The new file keeps F6, and F5 holds between the two: every line of output in the replaced file is in the new file at the same position or is one of the entries that its note counts, and the end of the new file is not before the end of the replaced file.
+  5. Nothing but its writer changes the bytes of a log file. Whoever else removes a log, as the retention does, removes the whole file.
+- F8. Reading a file that changes. What F7 gives a reader, and the reader’s own part:
+  1. A version of a log is its file as it is at one moment; a later version is one that the writer has made from it by the changes of F7. A version that has its header is a file as F1 and F6 describe it, with the bytes after its last line feed as F4 says, so F2 and F3 hold for it. In the file behind one open handle the header, the note and the offset of every entry never change, and the file only grows; a handle that was opened before a replacement goes on showing the replaced file. So all the bytes that a reader gets through one handle, whenever it reads them, belong to one version, the one that the handle shows at the last read. The reader’s part, which no function here checks: it does all the reading of one request through one handle, opened once. A handle that is opened after the reading through another has ended shows the same version or a later one.
+  2. An offset, a header and a `LogMap` belong to the version they were taken from. What a reader carries from one version to a later one is a position, and nothing else: the position of an entry of a version, the position of its note and its end are, in every later version of the same log, positions that F3 allows.
+  3. So for a reader that follows a log, which runs the procedure of section 5.9 on one version after another, none earlier than the one before, each time with the position to continue from that the run before returned, and the first time with the position 0 or another one that F3 allows in that version (a version that has no header yet gives no entries and the position 0, by F7.1):
+     - the positions to continue from never decrease;
+     - each run returns the lines of output from the position it was given up to the position it returns, all of them but those in the dropped part of its version, and it returns the note exactly when it leaves any out;
+     - no line of output is returned twice. A note can come again in a later run, then with larger numbers.
 
 ### JSON
 
@@ -527,7 +547,7 @@ The letters of the statements: G general, S stream, P position, W writing an ent
 
 - X1. `scripts/check.sh` passes in the task worktree.
 - X2. The branch changes `crates/pero-contracts/src/lib.rs` exactly as section 3 says, and changes no manifest and not `Cargo.lock`.
-- X3. Every public item of the module has a documentation comment, and the module documentation describes the file format of section 5.1.
+- X3. Every public item of the module has a documentation comment. The module documentation describes the file format of section 5.1 and gives, in short, the rules that the writer and the reader of a file keep: the rules of a whole file, with masking before cutting (F6), how a file changes (F7), and one handle for one request (F8.1).
 
 ## 7. Examples
 
@@ -554,7 +574,7 @@ Two notes:
 | g3 | `gap("2026-12-10T03:00:05.100Z", 86, 2)` | `2026-12-10T03:00:05.100Z gap bytes=86 lines=2` | 46 | e2 and e3: 52 + 34 bytes |
 | g4 | `gap("2026-12-10T03:00:06.100Z", 131, 3)` | `2026-12-10T03:00:06.100Z gap bytes=131 lines=3` | 47 | e2, e3 and e4: 52 + 34 + 45 bytes |
 
-Four files show the same log at four moments. The cap of this log is tiny, so that the examples stay short. Every line below ends with one line feed, and a file holds nothing else.
+Four files show the same log at four moments. The cap of this log is tiny, so that the examples stay short. Every line below ends with one line feed, and a file holds nothing else. They are four versions in the sense of F8.1, and they keep F7: E2 came from E1 by two appended entries, and E3 and E4 are each a new file that replaced the one before it and then got one more entry.
 
 E1, after the first three lines. 142 bytes; the header has 11. The end of the log is 131.
 
@@ -627,7 +647,7 @@ No new crate enters the workspace, and no manifest changes.
 | Dependency | Change | Reason |
 | --- | --- | --- |
 | `serde`, `schemars`, `thiserror` | None; `pero-contracts` depends on them already | The JSON form and the schema of an entry, of a stream and of a position; the error enums |
-| `serde_json` | None; it stays under `[dev-dependencies]` of `pero-contracts` | The module reads and writes no JSON itself. Only its unit tests use `serde_json` |
+| `serde_json` | None. This task does not touch that line, wherever it stands: today it is under `[dev-dependencies]` of `pero-contracts`, 011 and 012 each move it to `[dependencies]`, and once one of them is merged it stays there | The module reads and writes no JSON itself. Only its unit tests use `serde_json` |
 
 The module does not use `jiff` directly: the time of an entry is written and read through `Timestamp`.
 
@@ -673,25 +693,34 @@ Change that the board needs, for the main session:
 
 How the format takes the later waves, without building them now: the archive keeps the last 200 lines of a failed step as text, which a later task makes from entries; a step that runs in a container gets its log written by the daemon with the same functions. A new marker, a new member of the header or any other change of the file raises `LOG_FORMAT`; `LogHeader::decode` of an older Pero then answers `Unsupported` for the newer file and never misreads it.
 
-Notes for existing tasks. They are advice from this design, not part of the contract, except where they repeat a statement.
+Notes for existing tasks. They are advice from this design, not part of the contract, except where they name a statement: what the statement says is a rule, and the note only points to it. The main session passes these notes on to the tasks they name.
 
 - 013: use `step_log::LogEntry` for an entry and `step_log::LogPosition` for a position, in requests and in answers. 013 decides the rest: how a request asks for the tail, for a search and for the entries after a position; how an attempt is chosen; whether every entry of an answer carries its position; the position to continue from; the limit of one answer, since the whole log is never returned; the errors for a position that does not belong to the log. Whether the attempt still runs comes from the step state, not from the log. Three things to know: the note is cumulative, so it says how much the file lost, which can be more than one follower missed; the first entry of an answer may have `continued` set, when the answer starts inside a long line; `text` may hold any character but a line feed, control characters included.
+  - The limit of one answer has to count bytes, and not only entries. One entry holds up to 16 384 bytes of text, and JSON writes a control character as six bytes: 200 entries can be 3 MB in the file and close to 20 MB as JSON.
+  - A note in an answer has the position `gap_at`. For a follower whose place was dropped, that is below the position it sent, and it is the position of an entry that the client may still show, the first dropped one; a later note of the same log can have that position again. So a client must not take an entry before its own position for an error, and must not tell entries apart by the position alone.
+  - How much one follower missed is exact in bytes: the position after the note, which is the position of the note plus its `bytes`, less the position that the follower sent, or less the position of the note when the follower sent an earlier one. The number of lines that it missed cannot be computed: `lines` counts everything that the file lost.
+  - A search that looks at one entry at a time does not find a text that lies across the cut between two entries of one long line.
+  - F8.3 says what a client gets that follows a log and sends back, each time, the position to continue from.
 - 112: build the reading on the steps of section 5.9.
-  - Open the file once per request and do everything through that one handle. The wrapper may replace the file at any moment when it drops the middle, and a handle keeps showing one version of the file, in which the header, the note and the offsets agree.
+  - F8.1 is a rule for 112: open the file once per request and do everything through that one handle. The wrapper may replace the file at any moment when it drops the middle (F7.4), and a handle keeps showing one version of the file, in which the header, the note and the offsets agree.
   - The header needs one read of `MAX_HEADER_LEN` bytes, and the note one read of `MAX_GAP_LEN` bytes at `header_len + gap_at`.
   - The tail: read backwards from the end in blocks. An entry starts at `header_len` or directly after a line feed, and is at most `MAX_LINE_LEN + 1` bytes long with its line feed. Leave out the bytes after the last line feed. The position of each entry is `position_of` of its offset.
   - Following: start at `offset_of(after)` and check that the offset is not beyond the end of the file and is `header_len` or follows a line feed. Otherwise the position does not belong to this log, and what the caller gets is for 112 and 013 to decide.
-  - The search: look for the bytes in the text of a line, from byte `LINE_PREFIX_LEN` on, and decode only the lines that match. A note has no text to search. Reading a large log goes to `tokio::task::spawn_blocking`.
-  - A file of zero bytes is a log whose header is not written yet: it has no entries. What a missing file means, and what a line that does not decode or a header that is `Malformed` or `Unsupported` becomes, is for 112 to decide; one damaged line should not fail a whole request.
+  - The search: look for the bytes in the text of a line, from byte `LINE_PREFIX_LEN` on, and decode only the lines that match. A note has no text to search. A text that lies across the cut between two entries of one long line is not found this way; whether the search joins the entries of a line is for 112 and 013 to decide. Reading a large log goes to `tokio::task::spawn_blocking`.
+  - The limit of one answer counts bytes as well as entries (see the note for 013): one entry is up to `MAX_LINE_LEN + 1` bytes in the file.
+  - A file that holds no line feed and fewer than `MAX_HEADER_LEN` bytes is a log whose header is not written yet (F7.1): it has no entries, its end is the position 0, and it is not given to `LogHeader::decode`. What a missing file means, and what a line that does not decode or a header that is `Malformed` or `Unsupported` becomes, is for 112 to decide; one damaged line should not fail a whole request.
   - `decode` returns an owned `LogEntry`. If the search needs a form that borrows the text, that is a contracts task.
-- 121: write the header in the first write to the file. Append whole entries, one or more per write, built with `encode_line`, with the time from the clock.
-  - A line of output longer than `MAX_TEXT_LEN` bytes is cut into entries on a character boundary, so a part may be up to three bytes shorter than the limit; every part after the first has `continued` set.
-  - Mask before cutting a line into entries and before encoding, so that the border between two entries, or between two reads from the pipe, never splits a secret that then escapes the mask.
+- 121: F6 and F7 are the rules for the writer of a file. The points below are advice on how to keep them.
+  - Write the header in the first write to the file (F7.1). Append whole entries, one or more per write, built with `encode_line`, with the time from the clock. Write nowhere but at the end of the file and never make it shorter (F7.2); after a write that stopped short, the next bytes are the rest of that entry (F7.3).
+  - A line of output longer than `MAX_TEXT_LEN` bytes is cut into entries on a character boundary, so a part may be up to three bytes shorter than the limit; every part after the first has `continued` set. A part of a line may also be written out before the line ends for another reason, for example when the command stops writing for a while; the format takes that as it is.
+  - Masking (F6.8): mask the bytes of each stream as they come from the command, in front of the cut into lines and into entries, not line by line and not entry by entry. This needs no more memory than the secret values and one entry: only the longest end of the bytes read that is the beginning of a secret value is held back, and it is let go when the bytes that follow show that no secret value begins there, or when the stream ends. A part of a line that is written out early leaves those bytes held back. Tests that 121 owes to F6.8: a secret that lies across byte 16 384 of a long line; a secret that arrives in two reads from the pipe; a secret value with a line feed in it; the end of a stream that looks like the beginning of a secret.
   - The text given to `encode_line` is a `&str`: what happens to bytes that are not UTF-8, to a carriage return before the line feed, and to a last line without a line feed is for 121 to decide. A last line without a line feed still becomes a complete entry.
-  - Dropping the middle: write a new file next to the log, with the header that names the position of the note, the head unchanged, one note with the cumulative numbers, and the tail; then rename it over the log and go on appending to it. Statements F6.1 to F6.4 are the rules. How large the head and the tail are, and how often a drop happens, is for 121 to decide; each drop copies the kept part once, so it should not happen for every line.
+  - Dropping the middle (F7.4, and F6.1 to F6.4 for the new file): write the new file in the folder of the log, so that the rename stays on one file system, with the header that names the position of the note, the head unchanged, one note with the cumulative numbers, and the tail; then rename it over the log and go on appending to it. The name of the new file before the rename is for 121 to decide. Whatever lists a step folder must not take that file for a log, and a wrapper that dies before the rename leaves it behind. How large the head and the tail are, and how often a drop happens, is for 121 to decide; each drop copies the kept part once, so it should not happen for every line.
 - 151 to 153 and 161: the text of an entry is what the command printed, after masking. It may hold terminal escape sequences and control characters; what a terminal or a page shows is their decision. What `pero logs` prints is the output of a command and need not be the file format.
-- 110, 112, 120 and 200: the name of a log file and its place are not decided here. The concept asks for one file per attempt.
-- 230: retention removes whole log files. Nothing ever cuts into a log but the wrapper that writes it.
+  - An entry can come with a position below the one that the client sent: a note has the position of the first dropped entry. That is no error. The position alone is not a key for an entry in a list either: a note can have the position of a line that the client still shows, and of an earlier note.
+  - Joining an entry with the entries that continue it gives the line back, and by F6.8 that shows no secret.
+- 110, 112, 120 and 200: the name of a log file and its place are not decided here, and neither is the name under which a replacement is written before the rename (F7.4). The concept asks for one file per attempt.
+- 230: retention removes whole log files (F7.5). Nothing ever cuts into a log but the wrapper that writes it.
 
 ## 11. Assumptions
 
@@ -709,3 +738,5 @@ Each is recorded in `docs/open-questions.md` under `## 015-contracts-log`.
 - A10. Bytes after the last line feed of a log are not part of it. What a reader does with a line that does not decode is for 112 to decide; the format has no entry for “damaged”.
 - A11. The time of a line is when the wrapper read it, and the time of a note is when the wrapper wrote it. The times in a file are not sorted.
 - A12. Not defined by this task: the name and the place of a log file, the value of the size cap, when and how much the wrapper drops, the text that replaces a masked secret, and the retention of logs.
+- A13. A log is not one of the state files of the concept’s table, which lists the run state, the step state and the step result. Like them it has one writer and no locks. Unlike them it is not written through a temporary file and a rename at every write: the concept’s rule “Writes always go through a temporary file and a rename” is knowingly not applied to an append, because a file of up to the cap cannot be written again for every line of output. In place of “A half-written file never exists” stand F4, F7.1 and F7.2: only the last bytes of a file can be half-written, an entry or the header, and they are not part of the log; and no byte that is in a file ever changes. The drop of the middle is the one write that follows the concept’s rule, with a new file and a rename (F7.4). A reader does all the reading of one request through one open handle, which shows one version of the file (F8.1). Nothing but the writer changes the bytes of a log, and whoever removes logs, as the retention does, removes whole files (F7.5). The name under which the new file is written is for 121 to decide.
+- A14. Masking comes before cutting (F6.8). The entry limit of A5 puts a border inside a line that the concept does not have, and the concept does not say whether the mask works on single lines or on the output as it comes: it says “Secrets are masked in the wrapper, because every line passes through it”. The writer masks the output of each stream as one run of bytes, before it cuts it into lines and into entries, so that no cut between two entries, no line feed and no border between two reads lets a secret value through. For that it holds back fewer bytes than the longest secret value has. Which values the mask looks for and what it puts in their place stay with 121.

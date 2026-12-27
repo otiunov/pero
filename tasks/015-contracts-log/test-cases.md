@@ -1,6 +1,8 @@
 # 015-contracts-log: test cases
 
-Design pass 1, iteration 1. The statement numbers refer to `spec.md`, section 6; e1 to e7, g3, g4, E1 to E4 and C1 to C3 are the examples of its section 7.
+Design pass 1, iteration 2. The statement numbers refer to `spec.md`, section 6; e1 to e7, g3, g4, E1 to E4 and C1 to C3 are the examples of its section 7.
+
+Iteration 2 added the cases 67 and 68, of kind A, for the new statement F8, and one sentence to the expected result of case 62, of kind R, for the new text of X3. They stand in the sections “Files” and “Workspace”. No other case changed, and the numbers of the other cases are as they were.
 
 Kinds:
 
@@ -163,6 +165,8 @@ In this section “the note of g3” is the `LogGap` inside g3, and a pair `45 �
 | 42 | E2 and E3 | `read_after(E2, pos(131))` and `read_after(E2, pos(214))`. `read_after(E3, ..)` with `pos(0)`; with `pos(45)` and with `pos(97)`; with `pos(131)`; with `pos(214)`; with `pos(244)` | `131: e4, 176: e5` and `pos(214)`; nothing and `pos(214)`. `0: e1, 45: g3, 131: e4, 176: e5, 214: e6` and `pos(244)`; `45: g3, 131: e4, 176: e5, 214: e6` and `pos(244)`, twice; `131: e4, 176: e5, 214: e6` and `pos(244)`; `214: e6` and `pos(244)`; nothing and `pos(244)` | F2, F3 | A |
 | 43 | E4, and two files built with `encode`: the header with `Some(pos(45))`, then e1 and g4; the header with `Some(pos(0))`, then `gap("2026-12-10T03:00:06.100Z", 176, 4)` and e5 | `read_after(E4, ..)` with `pos(0)`; with `pos(45)`, `pos(97)` and `pos(131)`; with `pos(176)`; with `pos(244)`; with `pos(277)`. The second file with `pos(0)` and with `pos(176)`. The third file with `pos(0)` | `0: e1, 45: g4, 176: e5, 214: e6, 244: e7` and `pos(277)`; `45: g4, 176: e5, 214: e6, 244: e7` and `pos(277)`, three times; `176: e5, 214: e6, 244: e7` and `pos(277)`; `244: e7` and `pos(277)`; nothing and `pos(277)`. `0: e1, 45: g4` and `pos(176)`; nothing and `pos(176)`. `0:` that note, `176: e5`, and `pos(214)` | F3 | A |
 | 44 | E1 to E4 | `read_after(file, LogPosition::START)` for each of the four files. Collect, over the four results, the position of each of e1 to e7 wherever it occurs, and the position of each note | Every one of e1 to e7 has the same position in every file that holds it: 0, 45, 97, 131, 176, 214, 244. Both notes have the position 45. The positions to continue from are 131, 214, 244 and 277 | F5 | A |
+| 67 | Six versions of one log, in the order of time: `E0`, the 11 bytes `b"pero-log 1\n"`; E1; `E1f`, which is E1 followed by the first 29 bytes of the bytes of e4; E2; E3; E4. Five followers, each with a list of these versions | Each follower starts with `pos(0)` and calls `read_after` on the versions of its list in turn, each time with the position that the call before returned. Follower 1: `E0`, E1, `E1f`, E2, E3, E4, and E4 once more. Follower 2: E1, E4. Follower 3: E2, E4. Follower 4: E1, E3, E4. Follower 5: E3, E4. For each follower, collect the lines of output of all its answers, in order | Follower 1: nothing and `pos(0)`; `0: e1, 45: e2, 97: e3` and `pos(131)`; nothing and `pos(131)`; `131: e4, 176: e5` and `pos(214)`; `214: e6` and `pos(244)`; `244: e7` and `pos(277)`; nothing and `pos(277)`. Its lines are e1 to e7, and it gets no note. Follower 2: `0: e1, 45: e2, 97: e3` and `pos(131)`; `45: g4, 176: e5, 214: e6, 244: e7` and `pos(277)`. Its lines are e1, e2, e3, e5, e6, e7; the note has a position below the 131 that was sent. Follower 3: `0: e1, 45: e2, 97: e3, 131: e4, 176: e5` and `pos(214)`; `214: e6, 244: e7` and `pos(277)`. Its lines are e1 to e7, and it gets no note. Follower 4: `0: e1, 45: e2, 97: e3` and `pos(131)`; `131: e4, 176: e5, 214: e6` and `pos(244)`; `244: e7` and `pos(277)`. Its lines are e1 to e7, and it gets no note. Follower 5: `0: e1, 45: g3, 131: e4, 176: e5, 214: e6` and `pos(244)`; `244: e7` and `pos(277)`. Its lines are e1, e4, e5, e6, e7. For every follower: no call returns a position below the one it was given, and no line of output is in two answers | F8.3 | A |
+| 68 | E1 to E4, in this order | For every pair of an earlier file and a later one, a file paired with itself included, which is ten pairs: take every position that `read_after(earlier, pos(0))` returns, with an entry or as the position to continue from, and call `read_after(later, p)` with each such `p` | In every call the offset at which reading starts, step 3 of section 5.9, is not beyond the end of the later file and is the length of its header or directly follows a line feed. Every call returns, as the position to continue from, the end of the later file: 131, 214, 244 or 277. Every line of output in its answer has a position at or above `p`, and a note in its answer has the position 45 | F8.2 | A |
 
 ## JSON
 
@@ -226,7 +230,7 @@ Case 55, each input on its own:
 
 | # | Start | Action | Expected | Checks | Kind |
 | --- | --- | --- | --- | --- | --- |
-| 62 | The local diff between main and the task branch | Read the code of `src/step_log/` | Every public item has a documentation comment that says what the member or the function means, as section 5 does. The module documentation describes the file format of section 5.1: the header, the layout of an entry, the note, the position. Everything is in English | X3 | R |
+| 62 | The local diff between main and the task branch | Read the code of `src/step_log/` | Every public item has a documentation comment that says what the member or the function means, as section 5 does. The module documentation describes the file format of section 5.1: the header, the layout of an entry, the note, the position. It also gives, in short, the rules that the writer and the reader of a file keep: the rules of a whole file, with masking before cutting (F6), how a file changes (F7), and one handle for one request (F8.1). Everything is in English | X3 | R |
 | 63 | The same diff | Read the code of `src/step_log/` | The module opens no file, reads no clock and no environment, and does not use Tokio. It names no file and no folder. It has no marker but `out`, `err` and `gap` and no member of the header but `gap`. Outside tests it has no `unwrap`, `expect` or `panic` | G3 | R |
 | 64 | The task worktree, after development | `scripts/check.sh` | It ends with “all checks passed” and the exit code 0 | X1 | C |
 | 65 | The task worktree, after development | `git diff main...HEAD -- crates/pero-contracts/src/lib.rs` | Four added lines and no removed line: the three documentation lines and the line `pub mod step_log;` of section 3 of the specification, at the places it names | X2 | C |
@@ -276,7 +280,9 @@ Case 55, each input on its own:
 | F3 | 41, 42, 43 |
 | F4 | 41 |
 | F5 | 44 |
-| F6 | No test of its own: these are rules for the writer of a file, task 121. E1 to E4 keep them, and cases 40 to 44 read those files |
+| F6 | No test of its own: these are rules for the writer of a file, task 121. E1 to E4 keep them, and cases 40 to 44 read those files. F6.8 cannot be checked through this module, which masks nothing and knows no secret value; the tests for it belong to 121 and are named in section 10 of the specification |
+| F7 | No test of its own: these are rules for the writer of a file over time, task 121, and no function of the module opens or changes a file. E1 to E4 are versions that keep them, and cases 67 and 68 read them in the order of time |
+| F8 | F8.1 has no test here: the reader’s part, one handle for one request, is for task 112 and needs a file. F8.2: 68. F8.3: 67 |
 | J1 | 45 |
 | J2 | 46 |
 | J3 | 47 |
