@@ -4,7 +4,7 @@ Written only by the main session. This file lives on the `board` branch, which i
 
 ## Loop state
 
-- Check on main: 7c05490 passed `scripts/check.sh` locally and on both platforms in pull request #2. In the run on main itself the Linux job passed and the macOS job never started: GitHub cancelled it after 15 minutes for lack of a macOS runner. The job was rerun on 2026-12-27; result pending.
+- Check on main: 7c05490 passed `scripts/check.sh` locally and on both platforms in pull request #2. In the run on main itself (52147248380) the Linux job passed; the macOS job has not been able to start: GitHub cancelled it twice, after 15 minutes each, for lack of a macOS arm64 runner. Third attempt requested on 2026-12-27. No code is red, so the safety stop does not apply.
 - Running now (at most 3): 010-contracts-foundation.
 - Tasks blocked in a row for the same reason: 0.
 - Required check on main: set on 2026-12-27 in the repository ruleset “PR rule”: `check (ubuntu-latest)` and `check (macos-latest)`, and the branch must be up to date with main before merge.
@@ -75,6 +75,10 @@ Recorded when step 2a ends. Checked before merge with `git diff --exit-code <com
 | Task | Commit | Files under `tests/acceptance/` |
 | --- | --- | --- |
 
+## For the person
+
+- macOS runners. Both CI jobs are required on main. On 2026-12-27 GitHub could not give the `macos-latest` job a runner twice in a row (“The job was not acquired by Runner of type hosted even after multiple attempts”, with a notice about capacity on macOS arm64 runners). If this lasts, no pull request can merge. The main session keeps retrying and does not loosen the protection. Options for a person: wait; move the macOS job to another runner label such as an Intel one, which changes the name of the required check; or use a self-hosted macOS runner. To be copied to `docs/open-questions.md` with the next pull request that can merge.
+
 ## Blocked tasks
 
 None.
@@ -90,3 +94,4 @@ None.
 - 2026-12-27: board created. The task list is the first split of the build plan; designers may split further.
 - 2026-12-27: 000-setup merged as pull request #2 (7c05490). The check is required on main. 010-contracts-foundation started: design, iteration 1.
 - 2026-12-27: the macOS job of the run on main (52147248380) was cancelled by GitHub, “The job was not acquired by Runner of type hosted even after multiple attempts”. Not a code failure; rerun requested. Both jobs are required for merge, so a shortage of macOS runners delays merges.
+- 2026-12-27: the rerun of the macOS job on main was cancelled the same way. Third attempt requested. Recorded under “For the person”.
