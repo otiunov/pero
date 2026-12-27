@@ -180,6 +180,8 @@ Acceptance test defects: none.
 
 - Acceptance tests, step 2a: `target/acceptance-probe-010/` in the task worktree, 172 KB after `cargo clean` there: the scratch workspace described under “Acceptance tests”, with a copy of the acceptance crate, the root files of section 3 and the throwaway implementation in `crates/pero-contracts/src/lib.rs`. It is not a leftover: the next `cargo clean` in the worktree removes it.
 
+- Code review 1: `target/code-review-1/` in the task worktree, 1.1 MB after `cargo clean` of its build output: the output of `scripts/check.sh`, two scripts, the output of `cargo metadata`, and the folder `ws`, an export of the branch with one probe test file. It is not a leftover: the next `cargo clean` in the worktree removes it.
+
 ## Leftovers
 
 Paths that could not be removed without `rm`. Nothing is in the source tree.
