@@ -32,7 +32,7 @@ Design stage: until the initial setup pull request is merged, the repository hol
 - `tests/acceptance/`: acceptance tests, a workspace member crate of its own, because Cargo builds no `tests/` folder at the root of a workspace that has no root package. Developers do not edit them.
 - `scripts/check.sh`: build, formatting, linter and tests in one command.
 - `.claude/agents/`: the six role definitions.
-- `.claude/settings.json`: the permission allowlist for the commands the loop runs.
+- `.claude/settings.json`: the permission allowlist for the commands the loop runs, and the setting that keeps the co-author line out of commit messages.
 - Crates: one Rust workspace, one crate per part of the “Build plan for the first version” table. The main session lists the crates here once the workspace exists.
 - Dashboard: React, built with Vite and Bun into static files that are embedded in the binary.
 
