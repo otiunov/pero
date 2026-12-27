@@ -93,3 +93,190 @@ Cannot be removed without `rm`, in the system temp directory:
 - `/private/tmp/claude-502/s/192299795534/scratchpad/ps-multi.txt`: 13 KB, the output of `ps` in the form of test case 52.
 - `/private/tmp/claude-502/s/192299795534/scratchpad/ps-comma.txt`: 13 KB, the output of `ps` in the form with commas.
 - `/private/tmp/claude-502/s/192299795534/scratchpad/bins.txt`: 1 KB, a list of the test executables of the prototype.
+
+## Acceptance tests
+
+Step 2a, written from `spec.md` and `test-cases.md` at commit 898981d, without any code of the crate. The designer’s prototype and the probes of the reviews under `target/` were not opened. Nothing in the specification was missing for a test.
+
+### Files to freeze
+
+Added or changed under `tests/acceptance/`:
+
+- `tests/acceptance/Cargo.toml` (changed): the three lines of section 3.3 under `[dev-dependencies]`, each in its alphabetical place, and nothing else.
+- `tests/acceptance/tests/platform/main.rs` (added): the module list of the one test target, `platform`.
+- `tests/acceptance/tests/platform/support.rs` (added): the conventions of `test-cases.md` as helpers, no tests.
+- `tests/acceptance/tests/platform/skeleton.rs` (added)
+- `tests/acceptance/tests/platform/system.rs` (added)
+- `tests/acceptance/tests/platform/system_clock.rs` (added)
+- `tests/acceptance/tests/platform/file_clock.rs` (added)
+- `tests/acceptance/tests/platform/clock_from_env.rs` (added)
+- `tests/acceptance/tests/platform/process.rs` (added)
+- `tests/acceptance/tests/platform/signal.rs` (added)
+- `tests/acceptance/tests/platform/users.rs` (added)
+- `tests/acceptance/tests/platform/atomic_write.rs` (added)
+- `tests/acceptance/tests/platform/workspace.rs` (added)
+
+`tests/acceptance/src/lib.rs` and `Cargo.lock` are unchanged. The helpers need `pero-platform` and `pero-contracts`, which are dev-dependencies, so they live in `support.rs` of the test target, as in task 010.
+
+Run them with `cargo test -p pero-acceptance --test platform`.
+
+### What the developer must add before the workspace loads
+
+Since this commit no `cargo` command works on the task branch, `cargo fmt` included: Cargo stops with ``error inheriting `pero-platform` from workspace root manifest's `workspace.dependencies.pero-platform` ``. That is what section 3.3 of the specification expects. The workspace loads again once the developer has added:
+
+1. The crate `crates/pero-platform`, with the manifest of section 4.
+2. The two lines of section 3.1 in `[workspace.dependencies]` of the root `Cargo.toml`: `pero-platform = { path = "crates/pero-platform" }` after the line of `pero-ops`, and `libc = { version = "0.2.192", default-features = false }` after the line of `jsonschema`.
+3. `Cargo.lock`, updated by Cargo. It was not touched in this step, because Cargo cannot run.
+
+The row of section 3.2 in `CLAUDE.md` is not needed for the build; test case 75 checks it.
+
+The developer adds nothing to `tests/acceptance/Cargo.toml`. This step added all of it:
+
+```toml
+pero-platform = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
+```
+
+Task 011 adds `jsonschema = { workspace = true }` one line above `pero-contracts`; if the merge with main shows a conflict there, the lines of both sides are kept (section 10).
+
+### The tests
+
+64 test functions: 62 for the 62 cases of kind A (1 to 3, 5, 7 to 12, 18 to 30, 32 to 41, 46 to 52, 54 to 57, 59, 61 to 72, 74 to 77, 84), and two helpers that are not test cases. The number in a test name is the number of the test case it covers.
+
+| File | Test | Case |
+| --- | --- | --- |
+| `skeleton.rs` | `skeleton::case_01_the_crate_root_exports_every_item_of_section_5` | 1 |
+| | `skeleton::case_02_the_types_have_the_derives_and_the_bounds_of_section_5` | 2 |
+| | `skeleton::case_03_every_error_prints_the_text_of_section_5_and_keeps_its_source` | 3 |
+| `system.rs` | `system::case_05_the_platform_is_the_system_that_uname_names` | 5 |
+| | `system::case_59_the_host_name_is_what_uname_prints` | 59 |
+| `system_clock.rs` | `system_clock::case_07_now_is_the_wall_clock_of_the_system` | 7 |
+| | `system_clock::case_08_a_sleep_that_is_due_completes_at_its_first_poll_without_a_runtime` | 8 |
+| | `system_clock::case_09_a_pending_sleep_is_woken_once_in_every_longest_timer_wait` | 9 |
+| | `system_clock::case_10_a_pending_timer_is_kept_and_the_waker_of_the_latest_poll_is_woken` | 10 |
+| | `system_clock::case_11_the_timer_is_set_for_the_time_that_is_left` | 11 |
+| | `system_clock::case_12_the_largest_duration_and_the_latest_deadline_do_not_panic` | 12 |
+| `file_clock.rs` | `file_clock::case_18_now_is_what_the_file_says_at_every_call` | 18 |
+| | `file_clock::case_19_a_file_that_cannot_be_read_keeps_the_last_time` | 19 |
+| | `file_clock::case_20_clones_read_the_same_file_and_share_the_last_time` | 20 |
+| | `file_clock::case_21_open_fails_for_a_file_that_cannot_be_read_or_holds_no_timestamp` | 21 |
+| | `file_clock::case_22_a_sleep_that_is_due_completes_at_its_first_poll_without_a_runtime` | 22 |
+| | `file_clock::case_23_real_time_alone_completes_nothing_and_the_file_is_read_at_every_poll` | 23 |
+| | `file_clock::case_24_a_pending_sleep_is_woken_within_two_poll_intervals` | 24 |
+| | `file_clock::case_25_sleep_fixes_its_deadline_when_it_is_called` | 25 |
+| | `file_clock::case_26_a_task_that_sleeps_finishes_once_the_file_shows_the_deadline` | 26 |
+| | `file_clock::case_27_the_largest_duration_does_not_panic` | 27 |
+| `clock_from_env.rs` | `clock_from_env::case_28_with_the_variable_set_the_clock_reads_the_file` | 28 |
+| | `clock_from_env::case_29_with_the_variable_set_a_bad_file_is_an_error_and_never_the_system_clock` | 29 |
+| | `clock_from_env::case_30_without_the_variable_the_clock_is_the_system_clock` | 30 |
+| | `clock_from_env::helper_print_the_clock_of_this_process` | The child of cases 28 to 30; no case |
+| `process.rs` | `process::case_32_a_process_id_is_a_number_from_one_to_the_largest_id` | 32 |
+| | `process::case_33_ids_print_as_decimal_order_as_numbers_and_know_the_own_process` | 33 |
+| | `process::case_34_the_text_of_a_process_start_is_kept_as_it_is` | 34 |
+| | `process::case_35_any_other_text_is_not_a_process_start` | 35 |
+| | `process::case_36_the_own_process_has_a_start_that_stays_the_same` | 36 |
+| | `process::case_37_the_text_is_what_the_system_records_for_the_process` | 37 |
+| | `process::case_38_a_child_is_alive_until_it_has_ended` | 38 |
+| | `process::case_39_an_id_that_no_process_has_is_not_running` | 39 |
+| | `process::case_40_a_process_that_has_ended_and_is_not_collected_is_not_running` | 40 |
+| | `process::case_41_a_process_that_may_not_be_inspected_is_not_alive` | 41 |
+| `signal.rs` | `signal::case_46_a_signal_for_a_process_ends_it_with_that_signal` | 46 |
+| | `signal::case_47_a_signal_for_a_group_reaches_every_process_of_the_group` | 47 |
+| | `signal::case_48_a_signal_for_a_process_does_not_touch_the_other_members_of_its_group` | 48 |
+| | `signal::case_49_an_id_that_no_process_has_is_an_outcome_and_not_an_error` | 49 |
+| | `signal::case_50_process_1_and_its_group_are_never_signalled` | 50 |
+| | `signal::case_51_a_process_or_a_group_that_has_ended_and_is_not_collected_gives_no_error` | 51 |
+| | `signal::case_52_a_process_of_root_may_not_be_signalled_by_another_user` | 52 |
+| `users.rs` | `users::case_54_the_current_user_id_is_the_one_that_id_prints` | 54 |
+| | `users::case_55_the_current_user_has_the_name_and_the_groups_that_id_prints` | 55 |
+| | `users::case_56_root_has_the_name_and_the_groups_that_id_prints` | 56 |
+| | `users::case_57_a_user_id_that_no_user_has_gives_nothing` | 57 |
+| `atomic_write.rs` | `atomic_write::case_61_the_file_holds_exactly_the_bytes_and_no_temporary_file_is_left` | 61 |
+| | `atomic_write::case_62_the_old_content_stays_in_every_other_name_of_the_old_file` | 62 |
+| | `atomic_write::case_63_a_temporary_file_of_an_interrupted_write_does_not_stand_in_the_way` | 63 |
+| | `atomic_write::case_64_a_symbolic_link_is_replaced_and_its_target_is_not_changed` | 64 |
+| | `atomic_write::case_65_the_written_file_has_the_permissions_of_a_new_file` | 65 |
+| | `atomic_write::case_66_a_path_without_a_file_name_is_refused_and_nothing_is_written` | 66 |
+| | `atomic_write::case_67_a_missing_folder_is_not_created` | 67 |
+| | `atomic_write::case_68_a_folder_that_holds_the_temporary_name_stays_with_what_is_in_it` | 68 |
+| | `atomic_write::case_69_a_folder_that_may_not_be_written_keeps_the_old_file` | 69 |
+| | `atomic_write::case_70_a_folder_at_the_path_fails_the_rename_and_stays_as_it_is` | 70 |
+| | `atomic_write::case_71_a_file_name_that_leaves_no_room_for_the_temporary_name_cannot_be_written` | 71 |
+| | `atomic_write::case_72_a_reader_never_sees_a_missing_file_or_a_part_of_one` | 72 |
+| | `atomic_write::case_84_a_writer_that_is_killed_leaves_a_whole_file` | 84 |
+| | `atomic_write::helper_write_one_file_over_and_over` | The child of case 84; no case |
+| `workspace.rs` | `workspace::case_74_the_root_manifest_lists_the_crate_and_libc` | 74 |
+| | `workspace::case_75_the_crate_table_of_claude_md_has_the_row_of_the_crate` | 75 |
+| | `workspace::case_76_the_manifest_of_the_crate_is_the_one_of_section_4` | 76 |
+| | `workspace::case_77_the_source_of_the_crate_follows_the_rules_of_section_4` | 77 |
+
+The two helpers are started by their cases as a child process, the test executable itself with `--exact <name> --nocapture --test-threads=1`, so their names are part of what is frozen. In an ordinary run each returns at once, because its marker variable (`PERO_ACCEPTANCE_014_PRINT_CLOCK`, `PERO_ACCEPTANCE_014_WRITE_TO`) is not set.
+
+### Before the developer runs them: cases 50 and 52
+
+- Case 50 calls `send_signal` for process 1 and for group 1. A signal for group 1 that reached the system would be `kill(-1, …)`, which goes to every process the user may signal. Write the refusal of SG3 before running the tests. The test calls the process before the group and ends at the first answer that is not `Protected`, so an implementation with no refusal at all fails before the call for the group; an implementation that refuses only the process does not.
+- Case 52 sends the termination signal to a process of root, as the case says. It returns at once when `current_uid()` is 0.
+
+### Choices where a test case left one
+
+Each is the one that does not depend on how busy the machine is, or the literal reading.
+
+- `ended(pid)`: polls until `process_start(pid)` is `Ok(None)`. Any other answer, an error included, counts as “not yet” and the loop goes on; after ten million rounds the test fails and prints the last answer. The case does not say that an error ends the wait.
+- Case 72: the writes begin after the reader has read once (a channel, so an event and not a duration), so the reader is running when the first write comes. The test asserts nothing about how many reads there were. The results of the writes are looked at after the flag is set and the reader is joined, so a failed write cannot leave the reader running.
+- Case 84: written as the case says, with 40 rounds and 200 calls of `yield_now` times the number of the round. The child flushes its standard output after the line `CHILD started`; the test keeps its end of the pipe open until the child is collected.
+- A child that a test starts is held in a guard that kills and collects it when the test ends early. The helper processes `sleep` and `true` get no standard input, output or error of the test, so a `sleep 30` that is left over cannot hold the output of the test run open.
+- Case 50: the order of the calls, as said above.
+- Case 55 and 56: when `id -Gn` or `id -gn` cannot be run, its output counts as empty, and the comparison decides. The lists are compared as the case says, sorted and without removing repeated pieces.
+- Case 75: the row is compared as a whole line, with its indentation of two spaces, and so is the row of `pero-contracts` before it.
+- Case 77: “contains the line” is a line that equals the text after the whitespace around it is removed.
+- Case 7: the time of the last change is `Metadata::modified()`, in whole milliseconds since 1970.
+- Case 59: `uname -n` that cannot be run fails the test; both systems have it.
+
+### Where a test asserts more than the row of its case
+
+The extra comes from the statement or the section that the case checks.
+
+- Case 1, G1 and section 5: the eight functions are assigned to function pointers with the signatures of section 5, so a changed signature fails to compile.
+- Case 2, “derives are listed in full”: the derives of `Platform`, `Pid`, `Signal`, `SignalTarget`, `SignalOutcome`, `ProcessStart`, `User`, `PidError`, `ProcessStartError`, `SystemClock` and `FileClock` are asserted as bounds.
+- Case 50, SG2: `pid()` is also read for `SignalTarget::Process`.
+- Case 56, US3: the groups of root are also checked for order and repeats, as in case 55.
+- Case 71, AW1: the file with the name of 250 bytes is read back.
+- Case 76, W2: the two entries of `dev-dependencies` are checked for `workspace = true` too.
+
+### How the tests were checked
+
+The crate does not exist yet. So the tests were checked in a scratch workspace under `target/` (see “Scratch files” below): the root `Cargo.toml` and `CLAUDE.md` with the lines of section 3, a copy of `crates/pero-contracts` and of the acceptance crate, and a throwaway implementation of section 5 that I wrote from the specification. It is not the crate of the task, nobody reviewed it, and the developer writes the crate from `spec.md`.
+
+There, on the pinned toolchain 1.101.0, on macOS 27 on Apple silicon with 12 cores:
+
+- `cargo test -p pero-acceptance --test platform`: 64 passed. The 92 tests of `contracts_foundation` still pass next to them.
+- `cargo clippy --workspace --all-targets -- -D warnings` passes, and so does the same command with `--target x86_64-unknown-linux-gnu`, which is the command of W5. `cargo build --workspace` prints no line with “unused”.
+- `rustfmt --edition 2024 --check` passes on the real files, and `cargo fmt --all -- --check` reports nothing for the copy of the acceptance crate.
+- 53 deliberate defects in the throwaway implementation and in the copied root files, one at a time: each made at least one test fail. They cover every group of cases: the timers of both clocks, the test clock file, `clock_from_env`, the range of `Pid`, the text of `ProcessStart`, liveness, both signals and both targets, the exception of SG6, users and groups, the host name, every statement of the atomic write that has a case, and cases 74 to 77. Two more changed no test result, because on this machine they change no behaviour: a host name in upper case (the host name here has no lower-case letter), and a macOS reading without the check for `SZOMB` (this macOS answers “no such process” for a process that has ended and is not collected, before the status is looked at).
+- A writer that writes in place, without the rename, fails case 84 in its first round, and failed case 72 in six of seven runs.
+- A signal for a group that reaches only the leader fails cases 47 and 48; case 47 then ends after 30 seconds, when the `sleep 30` ends, as section 8 says.
+- Repeated on the idle machine: 600 runs of everything but case 84, all passed, each in 0.07 to 0.34 s, and no `sleep` was left behind; 30 runs of case 84 alone, all passed, each in 0.27 to 0.40 s; 20 runs of the whole target, each in 0.33 to 0.39 s.
+
+### What ran here and what was only written
+
+- All 64 tests ran on macOS, against the throwaway implementation.
+- Nothing ran on Linux. The acceptance crate uses no `cfg(target_os)`, so no test is compiled for one system only: every test was type-checked and linted for Linux, with the command of W5. What was only written is the Linux branch inside two tests, case 37 (the text compared with `/proc`) and case 41 (`Ok(_)` or `NotPermitted`), and the Linux behaviour behind the cases that `test-cases.md` lists under “Linux branch”: 36, 38, 39, 40, 51, 52, 55 and 56. GitHub Actions runs them first when the task is published.
+- Not root: cases 41, 52 and 69 ran with their assertions here. As root they return at once.
+
+### For the main session: case 84 and case 82 (design review 2, finding 12)
+
+Case 84 is written as `test-cases.md` states it. Its verdict was stable. Its duration depends on the load of the machine, as finding 12 says, and I measured the same:
+
+- Idle: 0.27 to 0.40 s for case 84, 0.33 to 0.39 s for the whole target.
+- With 24 busy processes on the 12 cores: the whole target took 3.8 to 22.1 s in ten runs, seven of them above the 10 seconds of case 82. Case 84 alone took 5.8 to 19.0 s; everything else together took 0.2 to 0.5 s under the same load.
+- All 13 runs under load passed, which is 520 rounds of case 84.
+
+So under load case 82 can report a slow run that no code caused. Case 82 is of kind C and is not frozen; case 84 is, and it can be made lighter only through specification review, with fewer rounds as finding 12 proposes. Two places of case 84 depend on a duration in principle and did not fail in any run: the 200 calls of `yield_now` times the round number choose the moment of the kill, and a child that nobody kills ends by itself after 100 000 writes, so a round fails if the test is held up for longer than the child needs for all of them, about 20 seconds on this machine.
+
+Finding 15 is about case 83, of kind C; no acceptance test depends on it.
+
+### Scratch files
+
+- `target/acceptance-probe-014/` in the task worktree, 428 KB after `cargo clean` there: the scratch workspace described above, with the throwaway implementation in `crates/pero-platform/` and the script `mutate.py` that applied the deliberate defects. It is under `target/`, ignored by git, and goes with the next `cargo clean` in the worktree. It is not a leftover.
+- Nothing was written outside `target/`. The tests create their own temporary folders and remove them. The 24 busy processes of the measurement under load were stopped by their process ids.
