@@ -172,6 +172,21 @@ For the reviewer:
 
 Acceptance test defects: none.
 
+## Development, iteration 2
+
+Answers `code-review-1.md`. Only tests were added; no code outside the test module of `clock.rs` changed.
+
+| # | Level | Resolution | Where |
+| --- | --- | --- | --- |
+| 1 | P2 | Closed. Three unit tests, one for each case: `every_sleep_that_is_due_is_woken` (70: three sleeps with one deadline, each polled with its own counting waker, each woken once by `advance`), `the_waker_of_the_last_poll_is_woken` (71: waker 2 is woken; the test also asserts that waker 1 is not) and `a_sleep_is_not_woken_before_its_deadline` (72: `advance` by 9 s, then `set` to one millisecond before the deadline, the waker is not woken; the test then sets the deadline and sees one wake). | `crates/pero-contracts/src/clock.rs`, test module |
+| 2 to 6 | P3 | Backlog, unchanged. None is a one-line change that the specification clearly supports: 2 and 4 need a decision in the specification, 3 changes the watcher list of `wait_for_pending`, 5 needs a file that section 4 does not list, 6 is a note for 011 and 100. | - |
+
+The three mutants of the review were applied to `clock.rs` one at a time and then reverted, each with `cargo test -p pero-contracts --lib clock`: A (keep the waker of the first poll) fails case 71, B (wake only one due sleep) fails case 70, C (wake one millisecond early) fails case 72.
+
+Result: `scripts/check.sh` passes in the worktree, with 48 unit tests in `pero-contracts` and the 92 acceptance tests. Nothing under `tests/acceptance/` changed. No push and no pull request.
+
+Acceptance test defects: none.
+
 ## Scratch files
 
 - Design, iteration 2: `target/design-probe-010/` in the task worktree, 36 KB after `cargo clean` in its two packages: the workspace `ws`, the package `probe-clock` and the folder `conf` with the proposed `clippy.toml`. `target/` is ignored by git, so nothing is in the source tree. It is not a leftover: the next `cargo clean` in the worktree removes it.

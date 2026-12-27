@@ -292,6 +292,62 @@ mod tests {
         assert_eq!(poll(sleep.as_mut(), &wakes), Poll::Ready(()));
     }
 
+    // Test case 70.
+    #[test]
+    fn every_sleep_that_is_due_is_woken() {
+        let clock = ManualClock::new(t0());
+        let wakes = [counter(), counter(), counter()];
+        let mut sleeps = [
+            clock.sleep_until(after(10)),
+            clock.sleep_until(after(10)),
+            clock.sleep_until(after(10)),
+        ];
+        for (sleep, wakes) in sleeps.iter_mut().zip(&wakes) {
+            assert_eq!(poll(sleep.as_mut(), wakes), Poll::Pending);
+        }
+
+        clock.advance(Duration::from_secs(10));
+        for wakes in &wakes {
+            assert_eq!(woken(wakes), 1);
+        }
+    }
+
+    // Test case 71.
+    #[test]
+    fn the_waker_of_the_last_poll_is_woken() {
+        let clock = ManualClock::new(t0());
+        let first = counter();
+        let second = counter();
+        let mut sleep = clock.sleep_until(after(10));
+        assert_eq!(poll(sleep.as_mut(), &first), Poll::Pending);
+        assert_eq!(poll(sleep.as_mut(), &second), Poll::Pending);
+
+        clock.advance(Duration::from_secs(10));
+        assert_eq!(woken(&second), 1);
+        assert_eq!(woken(&first), 0);
+    }
+
+    // Test case 72.
+    #[test]
+    fn a_sleep_is_not_woken_before_its_deadline() {
+        let clock = ManualClock::new(t0());
+        let wakes = counter();
+        let mut sleep = clock.sleep_until(after(10));
+        assert_eq!(poll(sleep.as_mut(), &wakes), Poll::Pending);
+
+        clock.advance(Duration::from_secs(9));
+        assert_eq!(woken(&wakes), 0);
+
+        let just_before = Timestamp::from_unix_millis(after(10).as_unix_millis() - 1).unwrap();
+        clock.set(just_before);
+        assert_eq!(woken(&wakes), 0);
+        assert_eq!(clock.pending_sleeps(), 1);
+        assert_eq!(poll(sleep.as_mut(), &wakes), Poll::Pending);
+
+        clock.set(after(10));
+        assert_eq!(woken(&wakes), 1);
+    }
+
     #[test]
     fn a_set_through_another_clone_wakes_the_sleep() {
         let clock = ManualClock::new(t0());
