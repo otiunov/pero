@@ -149,3 +149,31 @@ Scratch files of this step, all under `target/` of the task worktree, which git 
 - Build output of the run of `contracts_foundation`, in `target/debug`.
 
 The next `cargo clean` in the worktree removes all of them with the rest of `target/`. Nothing was written to the system temp directory, and nothing is left that needs `rm`.
+
+## Development, iteration 1
+
+Built: the interface of `spec.md`, section 5, in `crates/pero-contracts/src/workflow/`, with the file layout of section 4.
+
+- `mod.rs`: the module documentation, five private submodules and one `pub use` of every item.
+- `names.rs`: `PoolName`, `ParamName`, `VarName`, `SecretName`, `ParamNameError`, `EnvNameError`. One macro defines the four types; `PoolName` checks with `crate::check_name("pool name", …)`, the other three with one shared shape check (empty, then length in characters, then the first offending character).
+- `params.rs`: `ParamType`, `ParamValue` with hand-written `Serialize`, `Deserialize` (`deserialize_any`, no buffering) and `JsonSchema`, `ParamValueError`, `ParamDef` with `check_value`.
+- `definition.rs`: `Workflow` and its blocks, `StepSettings`, `WORKFLOW_FORMAT`, `DEFAULT_GRACE` and the functions of “Effective settings”. `format` is read through `deserialize_format`, which applies `check_supported(WORKFLOW_FORMAT)`. The bounds of S3 and S9 come from `#[schemars(extend("maximum" = …))]`.
+- `later.rs`: `LaterPlace`, `LaterField`, `LATER_FIELDS`, `later_field`.
+- `schema.rs`: `workflow_schema`, which is `schemars::schema_for!(Workflow)`.
+- `crates/pero-contracts/Cargo.toml`: the one move of section 7, `serde_json = { workspace = true }` from `[dev-dependencies]` to `[dependencies]`, with no feature. Cargo wrote no change to `Cargo.lock`: `serde_json` was already a normal dependency of the crate through `schemars`.
+
+No other file was touched: not `src/lib.rs`, not the base files, nothing under `tests/acceptance/`. No `flatten`, `untagged` or `tag` attribute is used.
+
+Unit tests are next to the code, in each of the five files. None depends on the `float_roundtrip` feature of `serde_json`: the only fractions are 0.5, 1.5 and 3.0.
+
+For the reviewer:
+
+- A number that fits neither `i64` nor `u64` has no `serde::de::Unexpected` variant, so `ParamValue` rejects it with a custom message of the same form, `invalid value: integer `N`, expected a parameter value: …` (P3).
+- The messages of `ParamValueError` write JSON text through a small `Display` helper. `serde_json::to_string` cannot fail for a string, a number, a boolean or a list of strings; should it ever, the helper writes the debug form and never returns an error, so `to_string()` cannot panic (G3).
+- The schema descriptions are the documentation comments of the file types, their fields, the enums and the enum values, written from the tables of section 3 (S6).
+
+Result of `scripts/check.sh`: green. Acceptance target `contracts_workflow`: 74 passed. `contracts_foundation`: 92 passed. Unit tests of `pero-contracts`: 79 passed.
+
+Acceptance test defects: none found.
+
+Scratch files: `target/check-011-dev1.log` in the task worktree, the output of the check. The next `cargo clean` removes it with the rest of `target/`. Nothing is left that needs `rm`.
