@@ -30,3 +30,122 @@ Facts found on the way that the specification relies on:
 ## Scratch files
 
 - `target/design-probe-011/` in the task worktree, ignored by git. Its build output, about 900 MB, was removed with `cargo clean` in `target/design-probe-011/probe`; the sources that remain are about 230 KB. The next `cargo clean` in the worktree removes them with the rest of `target/`. Nothing was written to the system temp directory, and nothing is left that needs `rm`.
+
+## Acceptance tests
+
+Step 2a, written from `spec.md` and `test-cases.md` at commit e39f040, without any code of `crates/pero-contracts/src/workflow/`. Nothing in the specification was missing for a test, and no case had to be written in a way that depends on how `serde_json` reads floating-point numbers with 15 to 17 digits (design review 1, finding 2): the only fractions in the tests are 0.5, 3.0, -2.25 and 1.5.
+
+Files added or changed under `tests/acceptance/`; these are the files to freeze:
+
+- `tests/acceptance/Cargo.toml` (changed): the one line `jsonschema = { workspace = true }` under `[dev-dependencies]`, between `jiff` and `pero-contracts` (specification, section 7).
+- `tests/acceptance/tests/contracts_workflow/main.rs` (added): the module list of the one test target, `contracts_workflow`.
+- `tests/acceptance/tests/contracts_workflow/support.rs` (added): helpers, no tests. It holds the conventions of `test-cases.md`: `MIN`, `MINV`, `T`, `S`, `EXAMPLE`, the named documents and the four document sets.
+- `tests/acceptance/tests/contracts_workflow/skeleton.rs` (added)
+- `tests/acceptance/tests/contracts_workflow/names.rs` (added)
+- `tests/acceptance/tests/contracts_workflow/params.rs` (added)
+- `tests/acceptance/tests/contracts_workflow/reading.rs` (added)
+- `tests/acceptance/tests/contracts_workflow/scalars.rs` (added)
+- `tests/acceptance/tests/contracts_workflow/settings.rs` (added)
+- `tests/acceptance/tests/contracts_workflow/later.rs` (added)
+- `tests/acceptance/tests/contracts_workflow/json_form.rs` (added)
+- `tests/acceptance/tests/contracts_workflow/schema.rs` (added)
+- `tests/acceptance/tests/contracts_workflow/no_panic.rs` (added)
+
+Outside `tests/acceptance/`, the same commit changes `Cargo.lock`: it is what Cargo wrote for the new line, resolved offline. It gains 52 packages, `jsonschema` 0.67.0 and what it needs, and the second version of `syn` that comes with them; `serde_json` stays at 1.0.157. Every version equals the one the design was checked with, except `tokio`, which is 1.55.1 here and 1.55.0 in the lock of the design probe; it is never compiled for Linux or macOS through this line. No file of `tests/acceptance/tests/contracts_foundation/` and nothing in `tests/acceptance/src/` is touched; with the new lock file `cargo test --offline --locked -p pero-acceptance --test contracts_foundation` passes, 92 tests.
+
+Run the new tests with `cargo test -p pero-acceptance --test contracts_workflow`. The target does not compile until the developer has built the interface of section 5 of the specification.
+
+How the tests were checked before the freeze. The designer's probe in `target/design-probe-011/probe` was used as a black box: a scratch workspace under `target/acceptance-probe-011/` re-exports its `workflow` module as `pero_contracts::workflow` and builds the test target from the files above. I did not read the sources or the tests of the probe, only its manifest, its lock file and the one line that declares its module. Against it the 74 tests compile and pass, `cargo clippy --all-targets -- -D warnings` with the workspace `clippy.toml` is clean for the test target, and `cargo fmt --all -- --check` passes. A scratch test also printed the error of every document that must fail, and each fails for the reason its case names. Every expected value comes from `test-cases.md`; none was taken from the probe.
+
+Where a test checks slightly more than its case words, always from a statement of the specification:
+
+- Case 12 runs `new` and `parse` for both `VarName` and `SecretName` (N4).
+- Case 54 also checks the ids of the four steps, and case 56 that document 4 has no schedule.
+- Case 75 also checks that `new` and `parse` agree for every input (N1, N3, N4) and that `check_value` accepts the input as the one choice (P6).
+
+The tests, 74 in all. The number in a test name is the number of the test case it covers. Every case of kind A is covered: 1 and 3 to 75.
+
+| File | Test | Case |
+| --- | --- | --- |
+| `skeleton.rs` | `skeleton::case_01_every_item_is_reached_through_the_workflow_module` | 1 |
+| | `skeleton::case_03_every_type_is_a_value_that_threads_may_share` | 3 |
+| `names.rs` | `names::case_04_a_pool_name_follows_the_base_name_rule_and_keeps_its_text` | 4 |
+| | `names::case_05_a_pool_name_fails_with_a_name_error_that_says_pool_name` | 5 |
+| | `names::case_06_a_parameter_name_accepts_lower_case_digits_and_underscores` | 6 |
+| | `names::case_07_a_parameter_name_checks_empty_then_length_in_characters` | 7 |
+| | `names::case_08_a_parameter_name_reports_the_first_character_that_breaks_the_rule` | 8 |
+| | `names::case_09_the_messages_of_a_parameter_name_error` | 9 |
+| | `names::case_10_variable_and_secret_names_accept_upper_case_digits_and_underscores` | 10 |
+| | `names::case_11_variable_and_secret_names_check_empty_then_length_and_say_what_they_are` | 11 |
+| | `names::case_12_variable_and_secret_names_report_the_first_character_that_breaks_the_rule` | 12 |
+| | `names::case_13_the_messages_of_a_variable_or_secret_name_error` | 13 |
+| | `names::case_14_a_name_gives_its_text_back_and_orders_as_text` | 14 |
+| | `names::case_15_json_writes_and_reads_one_checked_string` | 15 |
+| | `names::case_16_a_name_works_as_a_map_key_in_json_and_yaml` | 16 |
+| | `names::case_17_the_schema_of_a_name_is_a_string_with_its_pattern` | 17 |
+| `params.rs` | `params::case_18_a_parameter_type_is_written_in_four_ways_and_no_other` | 18 |
+| | `params::case_19_a_value_is_written_as_a_json_scalar_and_reads_back_equal` | 19 |
+| | `params::case_20_values_are_equal_when_kind_and_content_are` | 20 |
+| | `params::case_21_json_rejects_null_lists_and_maps_as_a_value` | 21 |
+| | `params::case_22_yaml_plain_scalars_read_as_booleans_numbers_and_text` | 22 |
+| | `params::case_23_yaml_quoted_scalars_always_read_as_text` | 23 |
+| | `params::case_24_yaml_rejects_null_lists_maps_and_numbers_out_of_range` | 24 |
+| | `params::case_25_a_floating_point_number_must_be_finite` | 25 |
+| | `params::case_26_a_value_reads_from_every_kind_of_number_a_reader_delivers` | 26 |
+| | `params::case_27_check_value_accepts_a_value_of_the_kind_of_the_type` | 27 |
+| | `params::case_28_check_value_rejects_a_value_of_another_kind` | 28 |
+| | `params::case_29_check_value_rejects_text_that_is_not_one_of_the_choices` | 29 |
+| | `params::case_30_the_messages_of_a_parameter_value_error` | 30 |
+| | `params::case_31_the_schema_of_a_value_is_a_string_a_number_or_a_boolean` | 31 |
+| | `params::case_32_a_parameter_reads_its_four_fields_and_any_scalar_as_its_default` | 32 |
+| `reading.rs` | `reading::case_33_the_smallest_document_reads_with_every_other_field_absent` | 33 |
+| | `reading::case_34_the_example_reads_and_every_field_holds_what_the_file_says` | 34 |
+| | `reading::case_35_an_unknown_field_fails_in_each_of_the_ten_file_types` | 35 |
+| | `reading::case_36_a_missing_required_field_fails_and_is_named` | 36 |
+| | `reading::case_37_null_means_absent_for_an_optional_scalar_or_block` | 37 |
+| | `reading::case_38_an_empty_list_or_map_reads_as_empty_and_null_or_a_scalar_in_its_place_fails` | 38 |
+| | `reading::case_39_only_format_1_reads` | 39 |
+| | `reading::case_40_max_runs_attempts_and_backoff_read_a_whole_number_from_1` | 40 |
+| | `reading::case_41_an_enum_field_reads_its_values_in_lower_case_only` | 41 |
+| | `reading::case_42_a_duration_field_reads_the_text_form_of_a_duration` | 42 |
+| | `reading::case_43_a_name_that_breaks_its_rule_fails_with_the_text_of_the_typed_error` | 43 |
+| | `reading::case_44_a_value_of_the_wrong_shape_fails` | 44 |
+| | `reading::case_45_a_document_whose_root_is_not_a_mapping_fails` | 45 |
+| | `reading::case_46_json_reads_a_workflow_with_the_differences_of_json` | 46 |
+| | `reading::case_47_reading_leaves_the_checks_of_other_tasks_undone` | 47 |
+| `scalars.rs` | `scalars::case_48_a_text_field_holds_a_plain_scalar_exactly_as_written` | 48 |
+| | `scalars::case_49_every_text_field_takes_a_number_or_a_boolean_as_its_text` | 49 |
+| | `scalars::case_50_null_is_not_text_and_a_quoted_null_is` | 50 |
+| | `scalars::case_51_a_block_scalar_is_text_with_the_line_breaks_of_yaml` | 51 |
+| | `scalars::case_52_a_boolean_field_reads_true_and_false_and_no_text` | 52 |
+| `settings.rs` | `settings::case_53_the_smallest_workflow_has_the_built_in_defaults` | 53 |
+| | `settings::case_54_the_example_resolves_each_setting_from_the_step_then_the_defaults` | 54 |
+| | `settings::case_55_step_settings_resolve_field_by_field_and_a_set_value_wins` | 55 |
+| | `settings::case_56_the_settings_of_the_workflow_fall_back_to_the_built_in_defaults` | 56 |
+| | `settings::case_57_a_hook_timeout_is_its_own_then_the_default_then_none` | 57 |
+| | `settings::case_58_step_settings_work_for_a_step_that_is_not_in_the_workflow` | 58 |
+| `later.rs` | `later::case_59_the_table_holds_the_ten_later_wave_fields_in_order` | 59 |
+| | `later::case_60_no_first_version_field_and_no_other_spelling_is_in_the_table` | 60 |
+| | `later::case_61_a_later_wave_field_at_its_place_fails_the_types_and_the_schema` | 61 |
+| | `later::case_62_the_steps_of_the_draft_that_use_later_wave_fields_fail` | 62 |
+| `json_form.rs` | `json_form::case_63_a_workflow_is_written_in_field_order_without_what_is_absent_or_empty` | 63 |
+| | `json_form::case_64_the_json_form_reads_back_to_an_equal_workflow` | 64 |
+| | `json_form::case_65_an_enum_value_is_written_and_read_in_lower_case` | 65 |
+| `schema.rs` | `schema::case_66_the_schema_is_what_schemars_generates_for_a_workflow` | 66 |
+| | `schema::case_67_the_root_describes_an_object_with_the_thirteen_fields` | 67 |
+| | `schema::case_68_the_bounds_the_definitions_and_the_enum_values` | 68 |
+| | `schema::case_69_every_file_type_is_closed_and_every_property_is_described` | 69 |
+| | `schema::case_70_the_root_and_every_definition_are_described` | 70 |
+| | `schema::case_71_every_reference_is_local_and_the_only_url_names_the_draft` | 71 |
+| | `schema::case_72_every_valid_document_reads_and_passes_the_schema_as_does_its_json_form` | 72 |
+| | `schema::case_73_every_invalid_document_fails_to_read_and_fails_the_schema` | 73 |
+| | `schema::case_74_the_known_differences_between_the_types_and_the_schema` | 74 |
+| `no_panic.rs` | `no_panic::case_75_hostile_text_returns_from_every_function_and_never_reads_as_a_workflow` | 75 |
+
+Scratch files of this step, all under `target/` of the task worktree, which git ignores:
+
+- `target/acceptance-probe-011/`, about 60 KB: the scratch workspace (three manifests, a copy of `Cargo.lock`, `clippy.toml` and `rust-toolchain.toml`, a two-line wrapper crate and the scratch test `acceptance/tests/dump.rs`). Its build output, 732 MB, was removed with `cargo clean` in that folder.
+- `target/acc-011-metadata.err`, `target/acc-011-ws.txt`, `target/acc-011-probe.txt`: the output of `cargo metadata` and two lists of package versions, a few KB.
+- Build output of the run of `contracts_foundation`, in `target/debug`.
+
+The next `cargo clean` in the worktree removes all of them with the rest of `target/`. Nothing was written to the system temp directory, and nothing is left that needs `rm`.
