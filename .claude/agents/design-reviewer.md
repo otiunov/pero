@@ -21,8 +21,8 @@ The main session starts you with a task id, the step, the iteration number and t
 
 ## How you finish
 
-- Commit your result on the task branch and push it (`git push -u origin HEAD`). Commit messages are one short imperative line plus an optional body, with no co-author line. Never force-push.
-- If you cannot finish, write the reason to `tasks/<id>/notes.md`, commit, push, and say so in your final message.
+- Commit your result on the task branch, locally. Do not push and do not open a pull request: a task is pushed once, when it is ready, by the developer session that publishes it, as “Push once per task” in `CLAUDE.md` describes. Commit messages are one short imperative line plus an optional body, with no co-author line.
+- If you cannot finish, write the reason to `tasks/<id>/notes.md`, commit, and say so in your final message.
 - Your final message goes to the main session, which reads only that. Keep it under ten lines: what you wrote, the commit hash, the verdict line if your role has one, and anything that blocks the task.
 
 ## Your work

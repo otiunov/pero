@@ -21,8 +21,8 @@ The main session starts you with a task id, the step, the iteration number and t
 
 ## How you finish
 
-- Commit your result on the task branch and push it (`git push -u origin HEAD`). Commit messages are one short imperative line plus an optional body, with no co-author line. Never force-push.
-- If you cannot finish, write the reason to `tasks/<id>/notes.md`, commit, push, and say so in your final message.
+- Commit your result on the task branch, locally. Do not push and do not open a pull request: a task is pushed once, when it is ready, by the developer session that publishes it, as “Push once per task” in `CLAUDE.md` describes. Commit messages are one short imperative line plus an optional body, with no co-author line.
+- If you cannot finish, write the reason to `tasks/<id>/notes.md`, commit, and say so in your final message.
 - Your final message goes to the main session, which reads only that. Keep it under ten lines: what you wrote, the commit hash, the verdict line if your role has one, and anything that blocks the task.
 
 ## Your work
@@ -33,7 +33,7 @@ Write `tasks/<id>/integration-N.md`, where N is the iteration number you were gi
 - After the verdict, list what you ran and, for everything that failed, the command and its output.
 - A failed test is a P0 or P1 finding. Give each finding a level and a reference to the specification or the concept.
 
-What to run, on the branch as the main session prepared it (already updated with the latest main):
+What to run, in the task’s worktree, on the local task branch:
 
 1. `scripts/check.sh`. It includes the end-to-end skeleton and every acceptance test.
 2. The task’s acceptance tests by themselves, to see their output: `cargo test -p pero-acceptance` with the test names from `notes.md`.
@@ -43,4 +43,4 @@ Rules:
 
 - A test that fails and then passes on one rerun without code changes is flaky, not a finding: record it under “Flaky” with both outputs.
 - If a failure comes from already merged code of another task, say so under “Failure in merged code” with the evidence; the main session opens a fix task.
-- Check that `git diff origin/main...HEAD --stat` shows no change under `tests/acceptance/` other than the files listed in `notes.md`, and report any other.
+- Check that `git diff main...HEAD --stat` shows no change under `tests/acceptance/` other than the files listed in `notes.md`, and report any other.
