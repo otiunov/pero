@@ -1,13 +1,13 @@
 # 010-contracts-foundation: test cases
 
-Design pass 1, iteration 1. The statement numbers refer to `spec.md`, section 6, and K1 to K5 to section 4.
+Design pass 1, iteration 2. The statement numbers refer to `spec.md`, section 6, and K1 to K5 to section 4.
 
 Kinds:
 
 - **A**: acceptance test, written in `tests/acceptance/` from the specification.
 - **U**: unit test next to the code, written by the developer.
-- **C**: a command that the integration tester runs; it changes no file of the repository.
-- **R**: checked by the code reviewer by reading; no automated test.
+- **C**: a command that the integration tester runs in the task worktree; it changes no tracked file. A scratch file that a command needs goes under `target/` of the worktree, which git ignores, or into the system temp directory, never elsewhere in the source tree. Nothing is deleted with `rm`.
+- **R**: checked by the code reviewer by reading; no automated test. The reviewer reads the local diff between main and the task branch, `git diff main...HEAD` in the task worktree, and the files of that worktree. There is no pull request at that step.
 
 Every expected value below was checked against a throwaway implementation of the interface.
 
@@ -18,7 +18,7 @@ Conventions for the tests: `ts("…")` stands for `"…".parse::<Timestamp>().un
 | # | Start | Action | Expected | Checks | Kind |
 | --- | --- | --- | --- | --- | --- |
 | 1 | The crate is built | A test file imports from the crate root `Clock`, `ManualClock`, `SharedClock`, `Sleep`, `FormatVersion`, `FormatVersionError`, `ContentHash`, `ContentHashError`, `NameError`, `RunId`, `RunIdError`, `SpaceName`, `StepId`, `WorkflowName`, `check_name`, `Duration`, `DurationError`, `Interval`, `IntervalError`, `Timestamp`, `TimestampError`, and the modules `api`, `state`, `workflow`; it reads `pero_contracts::ids::MAX_NAME_LEN` | It compiles, and `MAX_NAME_LEN == 64` | K4 | A |
-| 2 | The pull request | Read `src/workflow/mod.rs`, `src/state/mod.rs`, `src/api/mod.rs` and the crate documentation in `src/lib.rs` | Each placeholder holds one documentation comment that names its owning task and nothing else; the crate documentation states rules K1 to K3 | K1, K2, K3, K5 | R |
+| 2 | The local diff between main and the task branch (`git diff main...HEAD`) | Read `src/workflow/mod.rs`, `src/state/mod.rs`, `src/api/mod.rs`, and `src/lib.rs` with its crate documentation | Each placeholder holds one documentation comment that names its owning task and nothing else; the crate documentation states rules K1 to K3; `src/lib.rs` declares the eight modules in the order of K4 and re-exports exactly the names of K4 | K1, K2, K3, K4, K5 | R |
 
 ## Format version
 
@@ -148,16 +148,16 @@ Cases 10 to 19 run for `WorkflowName`, `StepId` and `SpaceName` unless a row nam
 | # | Start | Action | Expected | Checks | Kind |
 | --- | --- | --- | --- | --- | --- |
 | 75 | The root `Cargo.toml`, read with `toml` | Look at `workspace.dependencies` | The keys `bytes`, `clap`, `croner`, `getrandom`, `http-body-util`, `hyper`, `hyper-util`, `jiff`, `jsonschema`, `log`, `schemars`, `serde`, `serde-saphyr`, `serde_json`, `sha2`, `tempfile`, `thiserror`, `tokio`, `toml` exist, each a table with `default-features = false`; the twelve keys `pero-access` to `pero-wrapper` of section 3.2 exist, each with a `path` | W1 | A |
-| 76 | The same file | Look at `workspace.lints` | `rust.unsafe_code` is `deny`; under `clippy`, each of `unwrap_used`, `expect_used`, `panic`, `todo`, `unimplemented`, `unreachable`, `print_stdout`, `print_stderr`, `dbg_macro`, `disallowed_methods` is `deny` | W1 | A |
+| 76 | The same file | Look at `workspace.lints` | `rust.unsafe_code` is `deny` and `rust.async_fn_in_trait` is `allow`; under `clippy`, each of `unwrap_used`, `expect_used`, `panic`, `todo`, `unimplemented`, `unreachable`, `print_stdout`, `print_stderr`, `dbg_macro`, `disallowed_methods` is `deny` | W1 | A |
 | 77 | `clippy.toml`, read with `toml` | Look at the keys | `allow-unwrap-in-tests`, `allow-expect-in-tests`, `allow-panic-in-tests`, `allow-print-in-tests`, `allow-dbg-in-tests` are `true`; the `path` values of `disallowed-methods` include the twelve paths of section 3.3 | W1 | A |
 | 78 | `CLAUDE.md`, read as text | Find the lines `## Code rules`, `### Technical decisions` and `## Process` | Each occurs once, in this order | W1 | A |
-| 79 | The pull request | Compare the block under `### Technical decisions` in `CLAUDE.md` with section 3.1, and the rest of `CLAUDE.md`, the root `Cargo.toml` and `clippy.toml` with main | The block is the text of section 3.1, word for word; the rest of `CLAUDE.md` is unchanged; the other two files are as sections 3.2 and 3.3 say | W1 | R |
+| 79 | The local diff between main and the task branch (`git diff main...HEAD`) | Compare the block under `### Technical decisions` in `CLAUDE.md` with section 3.1, and read the diff of `CLAUDE.md`, of the root `Cargo.toml` and of `clippy.toml` | The block is the text of section 3.1, word for word; the diff of `CLAUDE.md` holds that block and nothing else; the other two files are as sections 3.2 and 3.3 say | W1 | R |
 | 80 | The root `Cargo.toml`, every `crates/*/Cargo.toml` and `tests/acceptance/Cargo.toml`, read with `toml` | For every `tokio` entry under `dependencies`, `dev-dependencies`, `build-dependencies` and `workspace.dependencies`, read `features` | None holds `full` or `rt-multi-thread` | W3 | A |
 | 81 | Every `.rs` file under `crates/<name>/src`, for every crate except `pero-platform` | Search the text | No file contains `unsafe_code` or `target_os` | W4 | A |
-| 82 | The task branch, checked out | `scripts/check.sh` | It exits with 0 | W2 | C |
+| 82 | The task worktree, on the task branch | `scripts/check.sh` | It exits with 0 | W2 | C |
 | 83 | The same | `cargo build --workspace --locked 2>&1 \| grep -c "unused"` | It prints 0 | W2 | C |
-| 84 | A new folder outside the repository with a `Cargo.toml` (a package named `probe`, edition 2024, and an empty `[workspace]` table), a copy of `rust-toolchain.toml`, and a `src/lib.rs` whose one public function returns `std::time::SystemTime::now()` | In that folder: `CLIPPY_CONF_DIR=<repository root> cargo clippy -- -D warnings` | It fails with `use of a disallowed method` and the note `take the time from the clock` | W1 | C |
-| 85 | The pull request | Read the diff outside `crates/pero-contracts` | No crate other than `pero-contracts` gained a dependency or code; `Cargo.lock` gained only what `pero-contracts` and the acceptance crate use | Section 1, section 8 | R |
+| 84 | The folder `target/probe-clock` in the task worktree, created now or left by an earlier run and written again; or a folder in the system temp directory; nowhere else. It holds a `Cargo.toml` (a package named `probe`, edition 2024, and an empty `[workspace]` table), a copy of `rust-toolchain.toml`, and a `src/lib.rs` whose one public function returns `std::time::SystemTime::now()` | In that folder: `CLIPPY_CONF_DIR=<worktree root> cargo clippy -- -D warnings`, then `cargo clean` | The first command fails with `use of a disallowed method` and the note `take the time from the clock`. `cargo clean` removes the build output of the probe; the folder itself is left in place and is not deleted with `rm`. A folder in the system temp directory is recorded under “Leftovers” in `notes.md` | W1 | C |
+| 85 | The local diff between main and the task branch (`git diff main...HEAD`) | Read the diff outside `crates/pero-contracts`, and the manifest of `pero-contracts` | No crate under `crates/` other than `pero-contracts` gained a dependency or code; `Cargo.lock` gained only what `pero-contracts` and the acceptance crate use; the manifest of `pero-contracts` holds exactly the dependencies of section 7, so the crate does not depend on Tokio | Section 1, section 7, section 8 | R |
 
 ## Coverage
 
@@ -179,3 +179,4 @@ Cases 10 to 19 run for `WorkflowName`, `StepId` and `SpaceName` unless a row nam
 | M1 to M8 | 59 to 62, 64 to 67, 69 to 72 |
 | W1 to W4 | 75 to 84 |
 | K1 to K5 | 1, 2 |
+| Sections 1, 7 and 8 | 85 |
