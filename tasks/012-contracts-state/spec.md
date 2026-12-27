@@ -1,6 +1,6 @@
 # 012-contracts-state: specification
 
-Design pass 1, iteration 1.
+Design pass 1, iteration 2. What changed after design review 1 is listed in `notes.md`.
 
 ## 1. Scope
 
@@ -49,7 +49,7 @@ A decision that the concept does not cover is an assumption: it has a number fro
 | S9 | Failure reasons | The four of the concept: `exit_code`, `timeout`, `check_failed`, `stopped`; and `signal`, `start_failed`, `lost` | Concept “State files”. Assumption A4 |
 | S10 | Not run | The reason is the failed step, or the cancel of the run | Concept “State files” (“the reason is recorded”). Assumption A5 |
 | S11 | What ran | The exact command, the resolved working directory, the machine and the non-secret variables are one member of the step state, `invocation`, and describe the latest attempt | Concept “Investigation commands”; `CLAUDE.md` “Design rules” (the resolved path is recorded in the step state). Assumption A7 |
-| S12 | A process | The PID and the start time of the process, the start time as an opaque whole number that the platform module gives | Concept “Process tracking” (PID and process start time). Assumption A8 |
+| S12 | A process | The PID as a number, and the start of the process as text: the value that the platform module gives (014), kept as a plain string. It is text and not a number, because the 014 design puts a boot id into the value on Linux, which no 64-bit number holds without loss. This crate neither checks nor interprets the text; two values are only compared for equality. `pero-contracts` cannot use the type of `pero-platform`, which depends on it, and it does not repeat the rule of that type, so the form of the text stays the decision of 014 | Concept “Process tracking” (PID and process start time); `CLAUDE.md` “Technical decisions”, “Platform module”, and “Contracts” (a base type where there is one: for this value the crate has none). Assumption A8 |
 | S13 | Step result | Which attempt of which step, the start and end time, how the command ended (exit code, signal, or it could not be started), and why the wrapper stopped it (timeout or a stop request). No measurements | Concept “Process tracking” (exit code and time), “Reliability” (stopping), build plan (the wrapper enforces the timeout). Assumption A1 |
 | S14 | Hooks and notifications | A command of a hook or of a notification event has the same step state and step result as a step. Its key is the list and the position: `on_failure.0` | Concept “Workflow hooks” (“they are ordinary steps”), “Notifications” (“every hook and every notification event is a list of commands”). Assumption A9 |
 | S15 | Run context | The members the concept lists, and the space variables | Concept “Parameters, context and variables” |
@@ -86,7 +86,8 @@ Everything below is public and lives in `pero_contracts::state`. The base types 
 Derives:
 
 - Every struct and every enum below, except the three error enums: `Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema`. `StepKey` implements the last three by hand.
-- The seven enums without members (`RunStatus`, `RunRequestKind`, `StepStatus`, `FailureReason`, `StopCause`, `AcceptedThrough`, `CommandList`) and `ProcessRef` also: `Copy, Hash`.
+- The seven enums without members (`RunStatus`, `RunRequestKind`, `StepStatus`, `FailureReason`, `StopCause`, `AcceptedThrough`, `CommandList`) also: `Copy, Hash`.
+- `ProcessRef` also: `Hash`. It is not `Copy`, because it holds a string.
 - `CommandList` and `StepKey` also: `PartialOrd, Ord`; `StepKey` also `Hash`.
 
 The comments in the code are the meaning of the members. The developer keeps them as documentation comments. A sentence that begins with “Present” or “Absent” says what the writer of the file does; the type does not check it (decision S6).
@@ -368,9 +369,10 @@ pub enum NotRunReason {
 /// A process that can be found again after a restart of the daemon.
 pub struct ProcessRef {
     pub pid: u32,
-    /// The start time of the process as the platform module gives it, as a whole number.
-    /// It is opaque: two values are only compared for equality, on the machine that wrote them.
-    pub start: u64,
+    /// The start of the process as the platform module gives it, as text. It is opaque:
+    /// the text is kept as it is and is not checked, and two values are only compared for
+    /// equality, on the machine that wrote them.
+    pub start: String,
 }
 
 /// What an attempt was started with.
@@ -635,7 +637,8 @@ pub struct AuditRecord {
 | `AuditEvent` | `WorkflowDeleted { version: 3 }` | `{"kind":"workflow_deleted","version":3}` |
 
 - V5. Such an enum reads from an object with `kind` at any place and exactly the members of that variant. It rejects: an unknown `kind` (`{"kind":"token","name":"x"}` for `Actor`), a `kind` in another case (`"Daemon"`), a `kind` that is not a string, a missing `kind`, a missing member of the variant, a member the variant does not have (`{"kind":"daemon","name":"x"}`, `{"kind":"manual","scheduled_for":"2026-12-10T03:00:00Z"}`, `{"kind":"cancelled","step":"a"}`, `{"kind":"exited","code":0,"signal":9}`), a member of the wrong type, and a string, a number or `null` in place of the object. `Trigger::Rerun` rejects a `from_step` that is not a step id, such as `on_failure.0`.
-- V6. Numbers. `u32` members (`workflow_version`, `run_attempt`, `version`, `number`, `attempt`, `pid`) read every whole number from 0 to 4294967295 and reject -1, 4294967296, `1.0` and `"7"`. `start` reads every whole number from 0 to 18446744073709551615 and writes it back exactly; it rejects -1, 18446744073709551616 and `1.5`. `exit_code`, `signal`, `code` read every whole number from -2147483648 to 2147483647 and reject 2147483648 and `1.5`. The types do not reject 0 for a version or an attempt number.
+- V6. Numbers. `u32` members (`workflow_version`, `run_attempt`, `version`, `number`, `attempt`, `pid`) read every whole number from 0 to 4294967295 and reject -1, 4294967296, `1.0` and `"7"`. `exit_code`, `signal`, `code` read every whole number from -2147483648 to 2147483647 and reject 2147483648 and `1.5`. The types do not reject 0 for a version or an attempt number.
+- V7. The start of a process. `ProcessRef::start` reads a JSON string whatever its text is, and keeps the text as it is: no pattern and no length is checked and nothing is trimmed. So the empty string, a text with spaces at its ends and a text with characters outside ASCII are read, and the value is written back as the same string. It rejects everything that is not a string: a number such as `8412345`, a boolean, `null`, a list and an object. `start` is required (D1).
 
 ### Step key
 
@@ -675,7 +678,7 @@ pub struct AuditRecord {
 ### Schemas
 
 - S1. Every struct and enum of section 5 except the error enums implements `schemars::JsonSchema`.
-- S2. `schemars::schema_for!` of each of the nine documents gives a root with `"type": "object"`, `"additionalProperties": false`, a `required` list that holds exactly the required members of D1, and `properties` whose names are exactly the required and the optional members of D1. `properties.format` holds `"type": "integer"`, `"minimum": 1`, `"maximum": 4294967295`. The same holds, without `format`, for `RunRequest`, `Invocation`, `Attempt` and `ProcessRef`.
+- S2. `schemars::schema_for!` of each of the nine documents gives a root with `"type": "object"`, `"additionalProperties": false`, a `required` list that holds exactly the required members of D1, and `properties` whose names are exactly the required and the optional members of D1. `properties.format` holds `"type": "integer"`, `"minimum": 1`, `"maximum": 4294967295`. The same holds, without `format`, for `RunRequest`, `Invocation`, `Attempt` and `ProcessRef`. In the schema of `ProcessRef`, `properties.start` holds `"type": "string"` and none of `pattern`, `minLength` and `maxLength`: the schema is as plain as the reader (V7).
 - S3. The schema of `StepKey` has `"type": "string"` and `"pattern": "^([a-z0-9][a-z0-9_-]{0,63}|(on_success|on_failure|always|notify_failed|notify_recovered)\\.(0|[1-9][0-9]{0,9}))$"` (the pattern as a JSON string; the regular expression has one backslash), and it is inlined where another schema uses it: `properties.step` of the schema of `StepState` holds these two keywords.
 - S4. The schema of an enum without members names exactly the texts of V1. `schemars` gives it one of two shapes, depending on which variants have a documentation comment: a root with `"type": "string"` and an `enum` list; or a root with a `oneOf` list whose entries each have `"type": "string"` and an `enum` list or a `const`. Either way the strings of those `enum` lists and `const` members, taken together, are the texts of V1, each once; their order and the shape are not part of the contract. The schema of an enum with a tag has a `oneOf` list with one entry per variant, in the order of declaration; each entry has `"type": "object"`, `"additionalProperties": false`, `properties.kind` with `"const"` equal to the text of the variant, and a `required` list with `kind` and the members of the variant.
 - S5. A schema may also carry `title`, `description`, `format` and `$defs`; no statement here is about them.
@@ -693,7 +696,7 @@ pub struct AuditRecord {
 
 ## 7. Examples
 
-The values use `2026-12-10T03-00-02Z_k7f2` as the run, `team` as the space, `portal-export` as the workflow and `ContentHash::of(b"abc")` as the hash, unless the text shows something else. A timestamp in an example is the `Timestamp` that its text parses to.
+The values use `2026-12-10T03-00-02Z_k7f2` as the run, `team` as the space, `portal-export` as the workflow and `ContentHash::of(b"abc")` as the hash, unless the text shows something else. A timestamp in an example is the `Timestamp` that its text parses to. The start of a process in an example has the form that the 014 design gives on Linux; the contract takes any text (V7).
 
 Each of E1 to E9 is the whole output of `to_json`: the text below followed by one line feed.
 
@@ -787,7 +790,7 @@ E3, a `StepState` with the key `StepKey::Step` of `fetch`. The one attempt has n
       "reason": "exit_code",
       "process": {
         "pid": 4242,
-        "start": 1797390003120
+        "start": "linux:2b0e8f6c-7d0a-4d39-9d7e-0c2f8d1c6a51:8412345"
       }
     }
   ]
@@ -940,13 +943,13 @@ C7, a `StepState` that is reused:
 C8, a `StepState` of the first command of the failure hook, `StepKey::Entry { list: CommandList::OnFailure, index: 0 }`, with a lost attempt and a successful one:
 
 ```json
-{"format":1,"run_id":"2026-12-10T03-00-02Z_k7f2","step":"on_failure.0","status":"success","invocation":{"command":"./quarantine_files.sh","workdir":"/srv/pero/apps/hooks","machine":"etl-1","env":{}},"attempts":[{"number":1,"started_at":"2026-12-10T03:12:00.000Z","ended_at":"2026-12-10T03:15:00.000Z","reason":"lost","detail":"the process is gone and left no result","process":{"pid":5001,"start":77}},{"number":2,"started_at":"2026-12-10T03:15:01.000Z","ended_at":"2026-12-10T03:15:02.000Z","exit_code":0,"process":{"pid":5002,"start":78}}]}
+{"format":1,"run_id":"2026-12-10T03-00-02Z_k7f2","step":"on_failure.0","status":"success","invocation":{"command":"./quarantine_files.sh","workdir":"/srv/pero/apps/hooks","machine":"etl-1","env":{}},"attempts":[{"number":1,"started_at":"2026-12-10T03:12:00.000Z","ended_at":"2026-12-10T03:15:00.000Z","reason":"lost","detail":"the process is gone and left no result","process":{"pid":5001,"start":"linux:2b0e8f6c-7d0a-4d39-9d7e-0c2f8d1c6a51:8484045"}},{"number":2,"started_at":"2026-12-10T03:15:01.000Z","ended_at":"2026-12-10T03:15:02.000Z","exit_code":0,"process":{"pid":5002,"start":"linux:2b0e8f6c-7d0a-4d39-9d7e-0c2f8d1c6a51:8502145"}}]}
 ```
 
 C9, a `StepState` that runs:
 
 ```json
-{"format":1,"run_id":"2026-12-10T03-00-02Z_k7f2","step":"publish","status":"running","invocation":{"command":"uv run publish.py","workdir":"/srv/pero/apps/tasks/portal","machine":"etl-1","env":{}},"attempts":[{"number":1,"started_at":"2026-12-10T03:12:00.000Z","process":{"pid":5003,"start":79}}]}
+{"format":1,"run_id":"2026-12-10T03-00-02Z_k7f2","step":"publish","status":"running","invocation":{"command":"uv run publish.py","workdir":"/srv/pero/apps/tasks/portal","machine":"etl-1","env":{}},"attempts":[{"number":1,"started_at":"2026-12-10T03:12:00.000Z","process":{"pid":5003,"start":"linux:2b0e8f6c-7d0a-4d39-9d7e-0c2f8d1c6a51:8484051"}}]}
 ```
 
 C10, a `StepResult` of a command that exited with 0:
@@ -1012,7 +1015,7 @@ C19, a `RunState` that runs again after a resume:
 C20, a `StepState` that failed on its timeout: the one attempt was ended by a signal and has no `exit_code`:
 
 ```json
-{"format":1,"run_id":"2026-12-10T03-00-02Z_k7f2","step":"publish","status":"failed","invocation":{"command":"uv run publish.py","workdir":"/srv/pero/apps/tasks/portal","machine":"etl-1","env":{}},"attempts":[{"number":1,"started_at":"2026-12-10T03:12:00.000Z","ended_at":"2026-12-10T03:23:00.500Z","signal":9,"reason":"timeout","detail":"the timeout of 10m passed","process":{"pid":5003,"start":79}}]}
+{"format":1,"run_id":"2026-12-10T03-00-02Z_k7f2","step":"publish","status":"failed","invocation":{"command":"uv run publish.py","workdir":"/srv/pero/apps/tasks/portal","machine":"etl-1","env":{}},"attempts":[{"number":1,"started_at":"2026-12-10T03:12:00.000Z","ended_at":"2026-12-10T03:23:00.500Z","signal":9,"reason":"timeout","detail":"the timeout of 10m passed","process":{"pid":5003,"start":"linux:2b0e8f6c-7d0a-4d39-9d7e-0c2f8d1c6a51:8484051"}}]}
 ```
 
 ## 8. Dependencies
@@ -1043,26 +1046,33 @@ The acceptance test author adds one test target, the folder `tests/acceptance/te
 
 This task stays one pull request.
 
-Proposed new task, for the main session to place on the board:
+Proposed new task. It is a proposal only: the main session decides whether it goes on the board and with which dependencies, and the design of that task decides what it holds.
 
-| Id suggestion | Scope | Depends on | Needed by |
+| Id suggestion | Proposed scope | Depends on | Needed by |
 | --- | --- | --- | --- |
-| `015-contracts-log` | The format of a step log file, which the wrapper writes (121) and the state store reads (112): a line with its timestamp and its stream marker, and the note that stands for a dropped middle; one function that writes a line and one that reads it. The two crates may depend on contracts only, so neither can define the format for the other | 010 | 112, 121; 013 if the API returns log lines with their parts |
+| `015-contracts-log` | The format of a step log file, which the wrapper writes (121) and the state store reads (112): a line with its timestamp and its stream marker, and the note that stands for a dropped middle. The two crates may depend on contracts only, so neither can define the format for the other | 010 at least | 112, 121 |
+
+Not decided here, and left to the design of that task and to the main session:
+
+- Where its code lives. Rules K1 to K4 of the 010 specification give folders of `pero-contracts` to 011, 012 and 013 only, and `src/lib.rs` is a base file that later tasks do not edit.
+- Whether 013 depends on it. That turns on whether the answers of the log commands carry the lines with their parts or as text.
+- Which task defines a position in a log, for “following from a position”.
 
 How the formats take the later waves, without building them now: a new member, a new variant or a new enum text raises the format version of that kind of document, and `from_json` then reads the older version and returns the newest type. Measurements become members of `StepResult`, the remote job of a start and poll step a member of `StepState`, the owner and the lease members of `RunState` or `ActiveRunMarker`, a token a variant of `Actor`, `run_after` a variant of `Trigger`.
 
 Notes for existing tasks:
 
-- 011: nothing is needed from it. If it defines a type for a parameter value, a later contracts task may put it in place of `serde_json::Value` in `RunContext::params`; the JSON does not change. `CommandList` names the hooks and the notification events on the state side and does not use the YAML types.
+- Every task that builds a document (110, 111, 120 and the engine tasks): fill the member `format` from the constant, as in `format: RunState::FORMAT`, and never with a literal, so that a later format version cannot be missed in one of the writers. `to_json` refuses every other version (F5).
+- 011: nothing is needed from it. If it defines a type for a parameter value, a later contracts task may put it in place of `serde_json::Value` in `RunContext::params`. The JSON of a string and of a boolean does not change with that. The JSON of a number stays the same only if the type writes it as `serde_json::Number` does, so that the `250` of E1 does not become `250.0`. Such a type also reads fewer values than F12 does today, which takes `null`, lists and objects too; acceptance case 26 then changes through a specification review. `CommandList` names the hooks and the notification events on the state side and does not use the YAML types.
 - 013: the types can be used inside API answers as they are; `Actor`, `Trigger` and `StepKey` are meant to be shared. A step key is one path segment or argument: `fetch`, `on_failure.0`.
-- 014: `ProcessRef::start` takes the start time of a process as a `u64`. Whatever the platform module returns must convert to one without loss.
+- 014: nothing is needed from it. `ProcessRef::start` holds the text of the process start that the platform module gives, as it is, and `ProcessRef::pid` the number of the process id. This crate repeats neither the rule of that text nor the range of that id, so the form of the text can still change in 014 without a change here.
 - 110: read and write the documents only with `from_json` and `to_json`. The step result belongs to one attempt, so its place on disk must tell attempts apart, or the reader checks `attempt`. No owner is stored: with one daemon, “take the run if nobody owns it” is answered in memory by the store, and a restarted daemon owns nothing yet.
 - 111: decides whether a started run also gets an audit record, or whether the run context is its only record; the type allows both. A workflow without a paused state file follows the default of its space.
 - 120: writes `StepResult`. A daemon that reads a result written by a newer `pero wrapper`, after the binary was replaced on disk, gets `ReadError::Unsupported`; the wrapper task decides what the step becomes then.
 - 200 to 203: keep the meaning of the members in section 5. `invocation.env` and `detail` never hold a secret value. A command of a hook or of a notification gets one more attempt each time it is started within the run; the failure hook can start twice, on entering needs attention and at the end.
 - 202: the concept’s list of what the data root holds has no file for “the workflow is failing”. The previous outcome that decides whether a notification fires comes from the run history.
 - 210, 211: every run has an interval; what a run of a workflow without a schedule gets is theirs to decide (010, assumption A10). A scheduled run that `on_overlap: skip` drops leaves no state file of its own.
-- 212: `Attempt::process` is the process the daemon started, which is `pero wrapper`.
+- 120, 212 and the engine tasks: `Attempt::process` is the process the daemon started, which is `pero wrapper`. The task that fills it writes the values of the platform module as they are: the number of the process id into `pid`, and the text of the process start, `to_string()`, into `start`. The task that reads it converts back, with `parse()` for the start. Both conversions back can fail, because the file admits more than the platform types do: a `pid` of 0 or above 2 147 483 647, and a `start` that is not the text of a process start. What a step with such a member becomes is theirs to decide.
 - 221, 222: `source_file` lets the gate on reload tell “the file is still there and is broken” from “the file is gone”. Whether the version goes on counting after a delete and a new apply is theirs to decide; `AuditEvent::WorkflowDeleted` keeps the last version.
 
 ## 11. Assumptions
@@ -1076,7 +1086,7 @@ Each is recorded in `docs/open-questions.md` under `## 012-contracts-state`.
 - A5. A step that had not started when its run was cancelled gets the status `not_run` with the reason `cancelled`. After a failure the reason names the step that failed.
 - A6. The status `skipped` is part of the format and nothing in the first version sets it.
 - A7. The command, the working directory, the machine and the variables are recorded once per step and describe the latest attempt.
-- A8. The start time of a process is an opaque whole number from the platform module, compared only for equality. The process is the one the daemon started.
+- A8. The start of a process is recorded as text, next to the PID as a number: the value that the platform module gives, kept as a plain string that this crate neither checks nor interprets, and compared only for equality. The process is the one the daemon started.
 - A9. A command of a hook or of a notification event is recorded like a step, under a key made of the list and the position, such as `on_failure.0`. Each start within a run is one attempt.
 - A10. The “attempt number” of the run context counts runs, not step attempts: 1 for a run that is not a rerun, one more for each rerun in a chain.
 - A11. `params` holds the value every parameter had, and `overridden` the names the caller set. Values are plain JSON until the workflow types exist. A number with a fraction may differ in its last binary digit after a write and a read.
