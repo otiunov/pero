@@ -1,6 +1,6 @@
 # 014-platform: specification
 
-Design pass 1, iteration 1.
+Design pass 1, iteration 2. What changed after design review 1 is listed in `notes.md`.
 
 ## 1. Scope
 
@@ -30,13 +30,15 @@ Out of scope, because the first version does not need it from this crate:
 
 ## 2. Decisions
 
-Checked on 2026-12-27 with the pinned toolchain 1.101.0, in a throwaway prototype of this interface and of the test cases, on macOS 27 on Apple silicon. No Linux machine was at hand: what the text says about Linux comes from the kernel and C library documentation and is marked where a test first meets it on the CI runner (section 8).
+Checked on 2026-12-27 with the pinned toolchain 1.101.0, in a throwaway prototype of this interface and of the test cases, on macOS 27 on Apple silicon. For Linux the prototype was type-checked and linted on the same machine, for the target `x86_64-unknown-linux-gnu`; nothing ran on Linux. What the text says about the behaviour of Linux comes from the documentation of the kernel and of the C library and is marked where a test first meets it on the CI runner (section 8).
 
-| Measured on macOS | Result |
+| Measured on macOS, release build, three runs | Result |
 | --- | --- |
-| `write_atomic` of 1 KiB, 200 times | 4.8 ms a write with the flush to disk of D12, 0.44 ms without it |
-| `process_start` of the own process | 1.7 µs a call |
-| `user_by_uid` of a user in 13 groups | 0.1 ms a call |
+| `write_atomic` of 1 KiB to one name, 200 times | 0.2 to 0.3 ms a write |
+| `write_atomic` of 100 new files of 2 KiB, as the accepted copies of 100 workflows | 15 to 18 ms for all of them |
+| The same two with a flush to disk (`File::sync_all`) before the rename, which D12 leaves out | 4 to 4.5 ms a write; 0.44 to 0.47 s for the 100 new files. Design review 1 measured 0.41 to 0.45 s |
+| `process_start` of the own process | 1.4 to 2.5 µs a call |
+| `user_by_uid` of a user in 13 groups | About 0.1 ms a call |
 | Crates added to a build that already has Tokio | None: `libc` is already in `Cargo.lock`, as a dependency of `sha2`, and Tokio depends on it too |
 
 | # | Decision | Choice | Reason | Follows from |
@@ -52,7 +54,7 @@ Checked on 2026-12-27 with the pinned toolchain 1.101.0, in a throwaway prototyp
 | D9 | `clock_from_env()` can fail | It returns an error when the variable is set and the file cannot be read as a timestamp. It never falls back to the system clock | A test that names a wrong file must fail at once, and must not run on real time without anyone noticing. The 010 specification left this decision to this task. | 010 specification, section 9; `CLAUDE.md` “Code rules” (tests never wait for real time). Assumption B7 |
 | D10 | Both clocks need the binary’s runtime | A sleep that has to wait uses `tokio::time`, so it must be polled on a Tokio runtime with the timer enabled. A sleep that is due completes anywhere | The daemon waits for sockets, children and timers on one thread (010, decision D1); a timer thread of our own would be a second thread and a second mechanism. Tokio offers no call that reports a missing timer without a panic, so the crate documents the precondition and does not check it. | `CLAUDE.md` “Technical decisions”, “Async runtime” (every mode of the binary runs on the one `LocalRuntime`) |
 | D11 | The temporary file of an atomic write | In the same folder, named `.` + the file name + `.tmp` | The same folder means the same file system, which is what makes the rename atomic. A fixed name needs no randomness, and a file that is written again and again leaves at most one stale temporary file after a crash. It relies on the design rule that a file has one writer. The leading dot and the ending let a reader of a folder skip such files. | Concept “State files” (writes go through a temporary file and a rename; every file has exactly one writer). Assumption B8 |
-| D12 | What an atomic write promises | The data is flushed to disk before the rename; the folder is not flushed | With the flush, a file is whole also after a power failure: it holds the old content or the new one. Without it some file systems can show an empty file after a crash of the machine. The folder flush would only make the rename itself survive a power failure; losing the rename leaves the old, whole file. The cost is in the table above. | Concept “State files” (a half-written file never exists). Assumption B8 |
+| D12 | What an atomic write promises | That the death of the writing process never leaves a part of a file, and no more: nothing is flushed to disk, neither the file before the rename nor the folder | The concept asks for a temporary file and a rename and names the failure they cover: the daemon dies mid-write. The rename alone covers it, because what a process has written stays with the system when the process dies. A flush before the rename would add protection against a crash of the whole machine, and only a part of it while the folder is not flushed too. The concept does not ask for that, and it is not cheap. By the table above a write takes 4 to 4.5 ms with the flush and 0.2 to 0.3 ms without, and it holds the one thread of the daemon for that time. A first start with 100 workflows stores 100 accepted copies (section 7): 0.41 to 0.47 s with the flush, which is almost half of the one second the daemon has to start in, before it has done anything else, against under 0.02 s without. What a crash of the machine can leave is statement AW11. | Concept “State files” (a temporary file and a rename; a half-written file never exists, even if the daemon dies mid-write), “Goal” (starts in under one second); `CLAUDE.md` “Source of truth” (the simplest decision that does not contradict the concept), “Design rules” (the lightness budget), “Technical decisions”, “Async runtime” (small state files are written in place). Assumption B8 |
 | D13 | The host name | What `gethostname` reports, unchanged | The step state records the machine; the name the system gives itself is the simplest answer. | Concept “Investigation commands” (the daemon records the machine). Assumption B9 |
 | D14 | Other systems | The crate does not compile for a system other than Linux and macOS | A clear build error is better than a daemon that cannot tell whether a step is alive. | Concept “Platforms”; `CLAUDE.md` “Design rules” (Linux and macOS only) |
 | D15 | One flat interface | Every public item is at the crate root; the modules are private | Some thirty names need no hierarchy, and the files can be rearranged without touching the users. | `CLAUDE.md` “Design rules” (one small module) |
@@ -99,7 +101,7 @@ tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
 
 The feature `test-util` gives Tokio’s paused timer, with which the tests of the clocks run without waiting (section 8). It also turns on `time`.
 
-Between step 2a and development the workspace does not load on the task branch: the acceptance crate then names `pero-platform`, and the crate and its line in the root `Cargo.toml` come only with development. So `cargo` commands, `cargo fmt` included, fail there until the developer has added both. That is expected and is no finding. The acceptance test author can still type-check and format the tests before that: against a stub of section 5, whose functions return fixed values, in a scratch workspace under `target/` of the worktree.
+Between step 2a and development the workspace does not load on the task branch: the acceptance crate then names `pero-platform`, and the crate and its line in the root `Cargo.toml` come only with development. So `cargo` commands, `cargo fmt` included, fail there until the developer has added both. That is expected and is no finding. The acceptance test author can still type-check, lint and format the tests before that: against a stub of section 5, whose functions return fixed values, in a scratch workspace under `target/` of the worktree. The lint there is run for both systems, with `--target` as in W5 for the other one, because the frozen tests are part of what W5 lints later.
 
 ## 4. The crate
 
@@ -129,7 +131,7 @@ tempfile = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
 ```
 
-Files. The four files of `src/sys/` and the place of the clocks, `src/clock.rs` (L4), are binding, as are rules L1 to L5; the rest of the split is a suggestion.
+Files. The four files of `src/sys/` and the place of the clocks, `src/clock.rs` (L4), are binding, as are rules L1 to L6; the rest of the split is a suggestion.
 
 | File | Holds |
 | --- | --- |
@@ -148,10 +150,11 @@ Files. The four files of `src/sys/` and the place of the clocks, `src/clock.rs` 
 Rules:
 
 - L1. Outside the folder `src/sys/` no file of the crate contains the text `unsafe_code` or the text `target_os`. So every `unsafe` block and every choice by system is in that folder.
-- L2. Every `unsafe` block makes one foreign call, or reads what one foreign call has just filled in. It sits directly under `#[allow(unsafe_code)]` and has a `// SAFETY:` comment that says why the call is sound. Every function that `src/sys/` gives to the rest of the crate is a safe function.
+- L2. Every `unsafe` block makes one foreign call, or reads what one foreign call has just filled in. It sits directly under `#[allow(unsafe_code)]` and has a `// SAFETY:` comment that says why the call is sound. For the seven foreign calls that reason is given: the comment names the conditions of the call’s row in the table “What makes each foreign call sound” of section 9, and the code keeps them. Every function that `src/sys/` gives to the rest of the crate is a safe function.
 - L3. `src/lib.rs` holds the line `#![deny(clippy::undocumented_unsafe_blocks)]`. The manifest keeps `[lints] workspace = true`, so `unsafe_code` stays denied wherever it is not allowed by name. Checked on the pinned toolchain: a block without the comment fails with “unsafe block missing a safety comment”, and a block without the `allow` fails with “usage of an `unsafe` block”.
 - L4. The system time is read and the Tokio timer is used only in `src/clock.rs`, in functions that carry `#[allow(clippy::disallowed_methods, reason = "…")]` with the reason written out. These are “the clocks in `pero-platform`” that `CLAUDE.md` names. Nothing else in the crate, tests included, reads the system time or sleeps.
 - L5. Three pieces of logic are written so that tests can drive them on both systems. The waiting loop of the clocks takes its time source as an argument, so a unit test gives it a time that the test moves, together with Tokio’s paused timer. The conversion of a system time to a `Timestamp` (SC1) is a function that takes the `std::time::SystemTime` as an argument, so a unit test gives it times outside the range. The Linux reading of a process start takes the folder to read as an argument and is compiled under `cfg(any(target_os = "linux", test))`, so its unit tests run on macOS too, against a folder that the test fills.
+- L6. No file under `src/` contains the text `sync_all` or the text `sync_data`, which are the two ways `std` has to flush a file to disk: the crate flushes nothing (AW2, decision D12). The documentation of `write_atomic` says so in words, without these two names. A flush through a foreign call is excluded by the list of section 9.
 
 ## 5. Interface
 
@@ -375,7 +378,9 @@ In both `NotUtf8` variants `name` is the name with every invalid sequence replac
 ### 5.7 Atomic write
 
 ```rust
-/// Writes `bytes` to `path` so that a reader sees the old content or the new one, never a part.
+/// Writes `bytes` to `path` so that a reader sees the old content or the new one, never a part,
+/// also when the writing process dies in the middle. Nothing is flushed to disk: after a crash
+/// of the whole machine a file that was written shortly before can be damaged or missing.
 pub fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> Result<(), AtomicWriteError>;
 
 #[derive(Debug, thiserror::Error)]
@@ -478,22 +483,24 @@ pub enum AtomicWriteError {
 ### Atomic write
 
 - AW1. On success the file at `path` holds exactly `bytes`, for any length, zero included, and for any byte values.
-- AW2. The data is first written to a temporary file in the same folder, named `.` + the file name of `path` + `.tmp`: for `runs/state.json` it is `runs/.state.json.tmp`. A `path` that is only a file name is written in the current folder. The temporary file is flushed to disk (`File::sync_all`) and then renamed to `path`. The folder is not flushed.
-- AW3. So a reader of `path` sees, at any moment, the whole old content or the whole new content, and the old content stays in every other name of the old file: a hard link to it keeps the old bytes. The rename replaces the entry `path` itself: when `path` is a symbolic link, the link is replaced by a regular file and the file it pointed to is not changed.
+- AW2. The data is first written to a temporary file in the same folder, named `.` + the file name of `path` + `.tmp`: for `runs/state.json` it is `runs/.state.json.tmp`. A `path` that is only a file name is written in the current folder. When all bytes are written, the temporary file is renamed to `path`. Nothing is flushed to disk, neither the file before the rename nor the folder: the function never asks the system to write its buffers out.
+- AW3. So a reader of `path` sees, at any moment while the system runs, the whole old content or the whole new content, and the old content stays in every other name of the old file: a hard link to it keeps the old bytes. The rename replaces the entry `path` itself: when `path` is a symbolic link, the link is replaced by a regular file and the file it pointed to is not changed.
 - AW4. On success no temporary file is left. A temporary file of that name left by an earlier, interrupted write is overwritten and does not stand in the way.
 - AW5. The written file has the permissions of a newly created file (0o666 without the bits of the mode mask), also when it replaces a file with other permissions.
 - AW6. A `path` without a file name, such as `/`, `..` or the empty path, gives `AtomicWriteError::NoFileName { path }`, and nothing is written.
 - AW7. When the temporary file cannot be created, for example because the folder does not exist or the temporary name is taken by a folder, the result is `AtomicWriteError::Create { temp, source }` with `temp` the path of the temporary file. No folder is created. The temporary name is five bytes longer than the file name, so where a name may have 255 bytes, a file name of more than 250 cannot be written and gives this error.
-- AW8. When writing or flushing fails, the result is `AtomicWriteError::Write { temp, source }`. When the rename fails, for example because `path` is a folder, the result is `AtomicWriteError::Rename { temp, path, source }`.
+- AW8. When writing fails, the result is `AtomicWriteError::Write { temp, source }`. When the rename fails, for example because `path` is a folder, the result is `AtomicWriteError::Rename { temp, path, source }`.
 - AW9. After any error, what was at `path` before is unchanged, and a temporary file that this call created or overwrote is removed again. If that removal fails too, the first error is the one returned. What the call could not open is left alone: a folder that holds the temporary name stays, with what is in it.
 - AW10. The function relies on the design rule that a file has one writer: two calls for the same `path` at the same time are not supported. It creates no folders and takes no lock.
+- AW11. What a crash leaves. When the calling process dies at any moment of a call, by the kill signal included, `path` is as it was before the call or holds the whole new content, and all that the call can leave behind is its temporary file, which the next call for the same `path` overwrites (AW4). This is the failure the concept names. Nothing is promised after a crash of the whole machine, which is a power failure or a failure of the kernel. A file that was written shortly before such a crash, before the system had written its buffers out by itself, can then hold the old content, the new content or, on some file systems, nothing or only a part; a file that was new can be missing. Whoever reads a file that this function wrote expects that it can be damaged after such a crash (section 11).
 
 ### Workspace
 
 - W1. The root `Cargo.toml` and `CLAUDE.md` hold the lines of sections 3.1 and 3.2, and change in nothing else.
 - W2. The manifest of the crate is the one of section 4.
-- W3. The source of the crate follows rules L1 to L5.
+- W3. The source of the crate follows rules L1 to L6.
 - W4. `scripts/check.sh` passes on Linux and on macOS, and Cargo prints no warning about an unused dependency.
+- W5. The lint of the whole workspace passes for the other system too, on the machine where the task is developed. On a Mac the command is `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`; on a Linux machine it is the same command with `--target aarch64-apple-darwin`. It exits with 0. This is the lint that `scripts/check.sh` runs on the runner of the other system, so a warning counts as an error. Who runs it, when, and what happens on a machine without the target is in section 8, “The other system, before the push”.
 
 ## 7. Who uses what
 
@@ -519,6 +526,7 @@ CI runs `scripts/check.sh` on Linux and on macOS, so every test below runs on bo
 - **The system as the witness.** Where the crate reports what the system knows, the test asks the system another way and compares: `uname -s` for the platform, `uname -n` for the host name, `id` for the user and the groups, the date of a file that the test has just written for the system clock, `/proc` read by the test itself for the Linux form of a process start.
 - **Run-time branches.** A test that expects different things on the two systems branches on `Platform::current()`, so both branches compile everywhere. The acceptance crate uses no `cfg(target_os)`.
 - **The environment variable.** A test cannot set a variable of its own process without `unsafe`. The test of `clock_from_env` therefore starts a child process with the variable set, or removed, and reads what the child prints. The child can be the test executable itself, started again with the name of one helper test that prints `clock_from_env()` and does nothing unless a marker variable is set.
+- **A writer that dies.** The failure that `write_atomic` is there for, the death of the writing process (AW11), has a test of its own. A child, again the test executable itself, writes one file over and over; the test kills it with the kill signal at a moment it does not choose, and then finds the whole content of one of the two writes, and at most the temporary file next to it. In the prototype the kill left the temporary file behind in 13 to 23 of 40 rounds, so it does land inside a write, and the same check caught a writer that writes in place, without the rename, in 15 to 23 of 40 rounds. The 40 rounds took about half a second. The child ends by itself after a fixed number of writes, about 20 seconds in the prototype, so nothing is left behind when the test dies first. What a crash of the whole machine leaves cannot be tested.
 
 | Item | Tested on both systems by | Only on Linux | Only on macOS | Left to the reviewer |
 | --- | --- | --- | --- | --- |
@@ -531,9 +539,19 @@ CI runs `scripts/check.sh` on Linux and on macOS, so every test below runs on bo
 | `send_signal` | Children in their own groups; an id that cannot exist; id 1; a process of root, when the test is not root | | The group of ended processes answers “not permitted” there, and the result is still `Ok` | `Os` |
 | `user_by_uid`, `current_uid` | Comparing with `id` for the current user and for root; a user id that `id` does not know | | | US5, the errors |
 | `host_name` | Comparing with `uname -n` | | | HN2, the errors |
-| `write_atomic` | Files, hard links, symbolic links and permissions in a temporary folder; a second thread that reads while the file is replaced | | | The flush before the rename (AW2); `Write` |
+| `write_atomic` | Files, hard links, symbolic links and permissions in a temporary folder; a second thread that reads while the file is replaced; a writer that is killed in the middle. That nothing is flushed, by the text search of L6 | | | `Write`; what AW11 says about a crash of the machine |
 
-What cannot be checked before the task is published. The session that develops, reviews and tests runs on one machine, a Mac in this loop. The Linux branch is therefore first compiled and run by GitHub Actions when the task is published; a red job there sends the task back to development, as “Push once per task” says. The design keeps that branch small and mostly testable on a Mac: the Linux reading of a process start is plain `std` code with unit tests that run on both systems (L5); every foreign function that both systems have is called through one piece of code; and the two type differences between the systems are named in section 9. If the Linux target of the toolchain happens to be installed, `cargo check --target x86_64-unknown-linux-gnu -p pero-platform --all-targets` type-checks the Linux branch on a Mac; installing a target is not part of this task.
+**The other system, before the push.** The sessions that develop, review and test run on one machine, a Mac in this loop, and a task is pushed once, when it is ready. So no test of the Linux branch runs before the push, and a red Linux job on GitHub sends the task back to development and through code review again, as “Push once per task” says. What can be done before the push is done: the Linux branch is type-checked and linted on the Mac, with the command of W5. It is the lint of `scripts/check.sh` with `--target` added, for the whole workspace, the acceptance tests included, and with warnings as errors. `cargo check` does not replace it: it exits with 0 on a warning, for example on an import or a helper function that only the macOS branch uses, and the lint on the runner then fails, as a probe of design review 1 showed. Checked on the task branch on 2026-12-27: the command passes for the workspace as it is before development, and the same lint passes for the prototype of this crate with its unit tests. The command for a Linux machine was not tried: no session of this loop runs on Linux.
+
+The step is required of three roles, and each writes one line with the result into its file:
+
+- The developer runs it before every hand-over to code review, after `scripts/check.sh`, and writes the result in `notes.md`. A failure is fixed before the hand-over.
+- The code reviewer runs it at every iteration and writes the result in `code-review-N.md`. A failure is a P1 finding against W5, with the output.
+- The integration tester runs it as test case 83 and writes the result in `integration-N.md`. A failure is a failed integration test.
+
+A machine may lack the target of the other system. Cargo then stops with ``error[E0463]: can't find crate for `core` `` and the note that the target may not be installed. No session installs a target: `rustup` is not in the allowlist. The session then writes `Lint for <target>: not checked, the target is not installed` in place of the result. That line is not a finding against the code, and the other system is in that case first linted by GitHub Actions. The machine of this loop has the Linux target, so there the step is always run.
+
+Only the run of the Linux branch then waits for the runner. The design keeps small what can fail only there: the Linux reading of a process start is plain `std` code with unit tests that run on both systems (L5); every foreign function that both systems have is called through one piece of code; and the two type differences between the systems are named in section 9.
 
 ## 9. Dependencies
 
@@ -548,11 +566,33 @@ What cannot be checked before the task is published. The session that develops, 
 
 The foreign functions, all from `libc`: `kill`, `geteuid`, `gethostname`, `getpwuid_r`, `getgrouplist`, `getgrgid_r`, and on macOS `proc_pidinfo`. Linux needs no foreign call for the start of a process: it reads `/proc`.
 
-Notes for the developer. They are not behaviour; the reviewer checks them by reading.
+### What makes each foreign call sound
+
+The code rule asks for a written reason next to every `unsafe`. For the seven calls the reason is this table: the `// SAFETY:` comment of a block names the conditions of its row, and the code keeps them (L2). The code reviewer checks both against the table (test case 78).
+
+Three conditions hold for all seven calls:
+
+- Every pointer that a call is given points into a local value that lives until the call has returned. No such pointer, and no pointer that a call has given back, is kept after the function that made the call returns.
+- A buffer of bytes or of group ids that a call fills is initialised before the call, with zeros. So it is read afterwards as an ordinary slice, without `unsafe`, and a length that the system reports can never make the code read beyond the buffer.
+- Every call may be made from any thread. The two lookups are the forms with `_r`, which write only into the memory of the caller. `getpwuid` and `getgrgid`, which give back memory that later calls change, are not used.
+
+| Call | What holds when the call is made | What holds when its result is read |
+| --- | --- | --- |
+| `kill` | It takes two integers and no pointer, so no value makes it unsound. Which numbers reach it is a matter of behaviour: SG3 and the range of `Pid` | Only the return value is read |
+| `geteuid` | It takes nothing and cannot fail | Only the return value is read |
+| `gethostname` | The pointer and the length describe one initialised buffer, and the length is not larger than the buffer | The name is taken from the buffer as a slice: it ends at the first zero byte or, when there is none, at the end of the buffer. The system may leave no zero byte when it cuts a name that does not fit, so the buffer is never read as a C string through its pointer |
+| `getpwuid_r` | One pointer points to memory for one `passwd` that the call may write; the buffer pointer and the length describe one initialised buffer; the last pointer points to a pointer that the call may write | The `passwd` is read only when that last pointer is not null: the system sets it only when it has filled the structure. `pw_name` then points to a zero-terminated string inside the buffer, not to memory of its own. The name is copied into an owned value before the buffer is grown or dropped and before the buffer is given to another call. No other pointer of the structure is followed |
+| `getgrgid_r` | The same, with memory for one `group` | The same, with `gr_name`. `gr_mem` is not followed |
+| `getgrouplist` | The name is a zero-terminated string made from the name of the user. The list pointer describes one initialised buffer of entries of the system’s type, which has 32 bits on both systems. The count that is passed in is the number of entries of that buffer | The return value is looked at first. After -1 the count is not used to read anything: on Linux it then holds the number of groups the user has, which is larger than the buffer. After any other return value no more entries are read than the buffer has, whatever the count says, and a negative count is read as none |
+| `proc_pidinfo` with `PROC_PIDTBSDINFO`, on macOS | The pointer and the size describe memory for one `proc_bsdinfo` that the call may write | The structure is read only when the return value equals its size: only then has the system written all of it |
+
+### Notes for the developer
+
+They are not behaviour; the reviewer checks them by reading.
 
 - `c_char` is signed on x86-64 and on macOS, and unsigned on Linux on ARM. Convert a buffer pointer with `.cast()`, never with a named integer type.
-- `getgrouplist` takes the groups as `gid_t` on Linux and as `c_int` on macOS; both are 32 bits. On Linux a buffer that is too small makes it return -1 and write the number needed; on macOS it returns -1 without a number. Double the buffer and call again, up to 65 536 groups, then fail with `UserError::Groups`.
-- `getpwuid_r` and `getgrgid_r` report “not found” as a null result with the return value 0, and some sources of the C library report it as `ENOENT` or `ESRCH`; treat all three as “not found”. `ERANGE` means that the buffer is too small: double it, up to 1 MiB.
+- `getgrouplist` takes the groups as `gid_t` on Linux and as `c_int` on macOS; both are 32 bits. On both systems a buffer that is too small makes it return -1. Linux then writes the number of groups the user has into the count; what macOS leaves there is not relied on. Double the buffer and call again, up to 65 536 groups, then fail with `UserError::Groups`.
+- `getpwuid_r` and `getgrgid_r` give their error as the return value and not in `errno`. They report “not found” as a null result with the return value 0, and some sources of the C library report it with the return value `ENOENT` or `ESRCH`; treat all three as “not found”. `ERANGE` means that the buffer is too small: double it, up to 1 MiB. For `kill`, `gethostname` and `proc_pidinfo` the error is in `errno`: take it with `std::io::Error::last_os_error()` directly after the call.
 - On macOS `proc_pidinfo` returns the number of bytes it wrote, which is the size of `proc_bsdinfo` on success; otherwise the error is in `errno`: `ESRCH` for no such process, `EPERM` for a process of another user. A process that has ended and is not collected is reported with `pbi_status == SZOMB`.
 - The size of a `Pid` guarantees that the conversion to `pid_t` cannot fail and that the negation for a group cannot overflow.
 - A sleep is a future written by hand, with `poll`: it reads the time, and only then looks at its timer. An `async` block that awaits `tokio::time::sleep` in a loop reads the time only after a timer has fired; that is not SC2 and FC5, and the acceptance tests tell the two apart. Keeping the timer as `Pin<Box<tokio::time::Sleep>>` needs no `unsafe`.
@@ -574,19 +614,21 @@ This task stays one pull request: about seven hundred lines of code in one new c
 
 Notes for existing tasks:
 
-- **012-contracts-state.** The step state records the start of a process as text, not as a `Timestamp`: the value of `ProcessStart`, with the pattern `^[a-z0-9:-]{1,80}$`, next to the process id as a number from 1 to 2 147 483 647. `pero-contracts` cannot use the types of this crate, so it holds a string and a number; 120 and 212 convert with `to_string()` and `parse()`.
-- **020-skeleton.** The binary’s runtime is built with the timer enabled (`enable_time`), or no sleep of either clock can wait (SC4). `clock_from_env()` returns an error to report and exit with; `std::env::var_os(pero_platform::TEST_CLOCK_ENV)` tells whether the process runs on the test clock, for the warning in the log. The harness replaces the clock file with a rename; `write_atomic` does that, at the price of a flush to disk for every move of the time. A pending sleep of the test clock reads the file a hundred times a second.
+- **012-contracts-state.** Settled: nothing is asked of it, and this task needs no change for it. Its design, approved in its iteration 2, records a process as `ProcessRef { pid: u32, start: String }`: the text of a `ProcessStart` as a plain string that the contract neither checks nor interprets, next to the number of the process id. The pattern `^[a-z0-9:-]{1,80}$` and the range of the id are rules of this crate alone. The task that fills the member writes `Pid::get()` and `ProcessStart::to_string()`; the task that reads it converts back with `Pid::new` and `parse()`, and both conversions can fail, because the file admits more than the two types do.
+- **020-skeleton.** The binary’s runtime is built with the timer enabled (`enable_time`), or no sleep of either clock can wait (SC4). `clock_from_env()` returns an error to report and exit with; `std::env::var_os(pero_platform::TEST_CLOCK_ENV)` tells whether the process runs on the test clock, for the warning in the log. The harness replaces the clock file with a rename; `write_atomic` does that. A pending sleep of the test clock reads the file a hundred times a second.
 - **110, 111, 221.** A folder that is written with `write_atomic` can hold a stale file named `.` + name + `.tmp` after a crash. Whoever lists such a folder skips names that start with a dot. The function creates no folders. It has no argument for permissions: a file that others must not read is protected by the permissions of its folder, and a task that needs more records a task for this crate.
+- **110, 111, 120, 212, 221: a file that cannot be read.** `write_atomic` flushes nothing to disk (D12, AW11). After the death of the daemon or of the wrapper every file it wrote is whole. After a crash of the whole machine a state file, a result file, an active run marker or an accepted copy that was written shortly before can be empty, cut short or missing. Such a file is to be expected then and is not a defect of the state store: reading it gives a typed error, and the task that reads it decides what the run or the workflow becomes. An empty or shortened file is not a missing one. If one of these files is worth a flush to disk, that is a task for this crate and a decision of the person (assumption B8).
 - **120-wrapper-run.** `process_group(0)` of `std` or Tokio starts the step in its own group; its group id is the id of the started process. `SignalOutcome::Sent` does not prove that anything was running (SG4): wait for the exit of the child, not for the outcome. `NoSuchProcess` for a group does not prove on macOS that no process of another user is left in it (SG6). On macOS one signal for a group can miss a process that is being created at that moment (SG4): whether the kill of the group is repeated until the answer is `NoSuchProcess` is this task’s decision. A `ProcessStart` stays the same when the process replaces its program with `exec`.
 - **140, 150.** The user id of the peer comes from `tokio::net::UnixStream::peer_cred()`. `user_by_uid` can wait for a directory service (US6); whether to cache it or to call it on a blocking thread is their decision. A user id without a name gives `None`.
 - **210-scheduler-schedule.** Every pending sleep of the system clock wakes once in 30 seconds (SC3). Keep the number of long sleeps small: one sleep for the next moment something is due, not one for each workflow.
-- **212-scheduler-recovery.** An `Err` of `process_is_alive` means “unknown”, not “dead”: do not mark a step as lost on it. A daemon that is restarted as another user sees the steps of the old user as not alive (D4).
+- **212-scheduler-recovery.** An `Err` of `process_is_alive` means “unknown”, not “dead”: do not mark a step as lost on it. A daemon that is restarted as another user sees the steps of the old user as not alive (D4). A restart after a crash of the whole machine can meet a marker or a state file that cannot be read, as the note above says; after such a crash no step is alive either.
 - **232-ops-install.** `Platform::current()` and `current_uid()` are what this crate gives; the paths of the service files are the task’s own.
 - **301.** The memory of the daemon is read with `ps -o rss= -p <pid>` on both systems; this crate measures nothing.
+- **A later task that changes `crates/pero-platform`** takes statement W5 and test case 83 over as they are: the lint for the other system is not part of `scripts/check.sh`. Whether that script should run it is a question for the main session, which owns the setup files; this task does not need it.
 
 ## 12. Assumptions
 
-Each is recorded in `docs/open-questions.md` under `## 014-platform`. The same section holds one question that this task leaves to 120-wrapper-run, whether the kill of a group is repeated (SG4), and two notes for the person: the cost of the flush to disk of B8, and the Linux target that the development machine lacks (section 8).
+Each is recorded in `docs/open-questions.md` under `## 014-platform`. The same section holds one question that this task leaves to 120-wrapper-run, whether the kill of a group is repeated (SG4), and two notes for the person. The first is the flush to disk that B8 leaves out: the person had not decided when this iteration was written, so the note says what is lost without the flush and what the flush would cost, for the person to overrule the assumption. The second, the Linux target of the development machine, is answered: the target is installed (section 8).
 
 - B1. The start of a process is recorded as an opaque text: on Linux the boot id and the start time in clock ticks, on macOS the start time in microseconds. It is not a UTC timestamp.
 - B2. A process that has ended and waits to be collected is not alive.
@@ -595,6 +637,6 @@ Each is recorded in `docs/open-questions.md` under `## 014-platform`. The same s
 - B5. The groups of an identity are the groups of the operating system user, by name; a group without a name is left out; the user id of a process is its effective one.
 - B6. A sleep of the system clock reads the system time again at least every 30 seconds.
 - B7. The test clock file holds one timestamp, with whitespace around it allowed; an unreadable file keeps the last time; a pending sleep reads the file every 10 milliseconds; a set variable with an unreadable file is an error at start.
-- B8. An atomic write uses the fixed temporary name `.` + name + `.tmp`, flushes the data to disk before the rename and does not flush the folder; the new file has default permissions.
+- B8. An atomic write uses the fixed temporary name `.` + name + `.tmp` and flushes nothing to disk, neither the file before the rename nor the folder. It protects against the death of the writing process, which is what the concept asks for, and not against a crash of the whole machine, after which a file that was written shortly before can be empty, cut short or missing (AW11). The new file has default permissions.
 - B9. The machine in the step state is the host name as `gethostname` reports it.
 - B10. The first version needs no new session, no mode mask, no peer credentials and no measurement from this crate.
