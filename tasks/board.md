@@ -90,7 +90,8 @@ None.
 
 Files and folders that could not be removed without `rm`. They go into `tasks/report.md` for the person.
 
-- None recorded yet. The 010 designer ran before the rule and built a throwaway prototype outside the repository; its location is being asked.
+- `/private/tmp/claude-502/s/192299795534/scratchpad/` (the main session’s scratch folder in the system temp directory, about 600 KB after `cargo clean`): the folders `proto`, `wscopy`, `lintprobe` and `info`, the files `all.txt`, `ck.out`, `js.txt`, `lm.out`, `nt.out` and `ruleset.json`, and the socket file `p.sock`. All but `ruleset.json` come from the 010 design session, which ran before the rule. Nothing is in the source tree. The system clears this folder on a reboot or routine cleanup.
+- For the record: before the rule arrived, the 010 design session ran `rm` three times, only on its own paths in that scratch folder (`p.sock`, `wscopy`, `lintprobe`), and the main session removed the 000-setup worktree with `--force`.
 
 ## Follow-up tasks
 
@@ -107,3 +108,4 @@ None.
 - 2026-12-27: the third attempt of the macOS job on main passed. Main is green on both platforms.
 - 2026-12-27: 010 design written (438cbbb), design review iteration 1 started. The design proposes 014-platform; added as a row, with 020, 120, 140, 150, 212 and 232 depending on it.
 - 2026-12-27: the person gave the cleanup rule, no `rm`. 001-cleanup-rules opened as pull request #3.
+- 2026-12-27: the 010 designer listed its scratch files; their build output (1.5 GB) was removed with `cargo clean`, the rest is under “Leftovers”.
