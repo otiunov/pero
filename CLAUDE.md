@@ -141,7 +141,7 @@ What each role leaves behind, in the task folder `tasks/<id>/` unless stated oth
 | Designer | `spec.md` and `test-cases.md` | No |
 | Design reviewer | `design-review-N.md` | Yes |
 | Acceptance test author | The tests in `tests/acceptance/`, and a list of them in `notes.md` | No |
-| Developer | The code in the task’s crate, the pull request, and what was done in `notes.md` | No |
+| Developer | The code in the task’s crate, what was done in `notes.md`, and, when the task is published, the pull request | No |
 | Code reviewer | `code-review-N.md` | Yes |
 | Integration tester | `integration-N.md`, with the output of everything that failed | Yes |
 
@@ -153,7 +153,7 @@ A verdict line is the first line of the file and is exactly `Verdict: approved` 
 - Each role file in `.claude/agents/` sets the model and the effort from the table above.
 - Work inside the crate your task owns. If you need a change elsewhere, record it as a task.
 - Contracts are changed only by the contracts owner session, through a separate task. Other crates read them.
-- Every task has its own git worktree, branch and pull request. The developer opens the pull request. Never switch branches in the main checkout.
+- Every task has its own git worktree, branch and pull request. All role sessions of a task work in that worktree, on its local branch. A developer session opens the pull request when the task is published, as described in “Push once per task”. Never switch branches in the main checkout.
 - A person oversees the loop and does not take part in each iteration. Do not wait for them: block the task, write down why, and take the next one that does not depend on it. A person reviews the blocked tasks when convenient.
 - No real secrets in the repository or in tests.
 
@@ -176,20 +176,64 @@ A verdict line is the first line of the file and is exactly `Verdict: approved` 
 - Integration from day one: first an end-to-end skeleton of the daemon, one step and one command. It must build and pass after every task.
 - `scripts/check.sh` also runs in GitHub Actions on every pull request, on Linux and macOS.
 
+### Push once per task
+
+Organization policy asks a person to approve every `git push`, and no project setting can change that. So a task is pushed once, after it has passed everything locally.
+
+While a task is in work:
+
+- All role sessions of a task work in that task’s worktree, on its local branch. Commits stay local: nobody pushes and nobody opens a pull request.
+- The code reviewer reviews the local diff between main and the task branch. The integration tester runs the tests in the task’s worktree.
+- A task is ready when code review is approved, the integration tests pass and `scripts/check.sh` is green locally.
+
+Publishing a ready task:
+
+- The main session never runs `git push` itself, so that a waiting approval never blocks it. It starts a developer session for the task with one job, to publish:
+  1. Update the task branch with the latest main, locally, and run `scripts/check.sh`.
+  2. If the update merged cleanly and the check is green, push the branch once, without force, and open the pull request with gh. The person approves the push.
+  3. Wait for the GitHub Actions check on Linux and macOS and report the result.
+- Publish one task at a time: start the next publish only after the previous pull request is merged or sent back.
+- On a green report the main session merges, cleans up and closes the task.
+- A conflict, a red local check or a red check on GitHub is a P0 or P1 finding. The task goes back to development and through code review again, locally, as with a failed integration test. A fix after the push is a new commit and one more push without force; never rewrite a pushed branch.
+
+Other rules:
+
+- While a push waits for approval, do not retry it and do not wait idle. A task that waits to be published does not count toward the limit of 3 running tasks: the main session starts the next task that does not depend on unmerged work.
+- Never push for any other reason, and never try to publish commits in any other way.
+- The board branch stays local. Push it only when the person asks.
+- A task that already has an open pull request keeps it: commit its fixes locally and push once, when it is ready.
+- The main session gives these rules to every role session it starts.
+
 ### Merge
 
 - Only the main session merges, one pull request at a time, after the integration tests pass, `scripts/check.sh` is green and the frozen acceptance tests are unchanged, as described in “Tests”.
-- Before merging, the branch is updated with the latest main, and the check runs again if main has changed. After merging, the branch and the worktree are deleted and the task is closed on the board.
+- Before merging, the branch is updated with the latest main, and the check runs again if main has changed. The developer session that publishes the task does this locally, before the push. After merging, the branch and the worktree are deleted and the task is closed on the board.
 - main stays fully protected: nothing reaches it except pull requests with a green check, the initial setup included.
 - Task folders travel with the task branch and reach main through the task’s pull request.
 
 ### Main session and the board
 
 - The main session writes no task code, except the initial setup of the workspace, the check command and CI.
-- Only the main session writes the board. The board lives on its own branch, board. That branch holds only `tasks/board.md` and the report, and is never merged anywhere. The main session keeps it checked out in its own worktree and commits there directly.
+- Only the main session writes the board. The board lives on its own branch, board. That branch holds only `tasks/board.md` and the report, and is never merged anywhere. The main session keeps it checked out in its own worktree and commits there directly. The branch stays local and is pushed only when the person asks.
 - The board records what is in progress, at which step, at which iteration, which tasks are blocked, and for each task the commit and the files of its frozen acceptance tests.
 - A restarted main session continues from the existing board.
 
 * At most 3 tasks run at the same time. A task fits one pull request that a reviewer can read in one session.
 * If `scripts/check.sh` is red on main itself, no new task starts until one top-priority fix task has made main green again.
 * If three tasks in a row are blocked for the same reason, the loop stops. The main session writes what does not converge to `tasks/report.md` and waits for the person.
+
+## Cleanup
+
+Organization policy asks a person to approve every `rm` command, and no project setting can change that. So no session in this loop runs `rm`. Use the command made for each job:
+
+- A task worktree: `git worktree remove <path>`. If git refuses because the worktree is not clean, do not force it.
+- A task branch: remove its worktree first, then `git branch -d <branch>`. Use `-D` only for a branch whose pull request is already merged.
+- Build output: `cargo clean`.
+- A tracked file that a change removes: `git rm <file>`, so the deletion is part of the reviewed diff.
+- Scratch files: write them under `target/` or the system temp directory, never into the source tree. Tests create their own temporary directories and remove them themselves.
+
+Never reword a deletion, wrap it in another command or put it into a script to get past a permission rule.
+
+If something can only be deleted with `rm`, or a deletion is refused, leave it in place, record the path in `tasks/<id>/notes.md` and continue. The main session lists such leftovers in `tasks/report.md`, and the person deletes them by hand.
+
+Worktrees and branches are removed only by the main session. The main session gives these rules to every role session it starts.

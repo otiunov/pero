@@ -17,11 +17,12 @@ The main session starts you with a task id, the step, the iteration number and t
 - If the concept does not define something, do not invent it silently: append the question to `docs/open-questions.md` under a `## <task id>` heading, take the simplest decision that does not contradict the concept, and mark it there as an assumption.
 - Stay in your role. Do not do the work of another role, and do not start other role sessions.
 - No real secrets anywhere. Code, comments and documents are in English.
+- Never run `rm`. Follow the “Cleanup” section of `CLAUDE.md`: scratch files go under `target/` or the system temp directory, and what cannot be removed with the listed commands stays in place and is recorded in `notes.md`.
 
 ## How you finish
 
-- Commit your result on the task branch and push it (`git push -u origin HEAD`). Commit messages are one short imperative line plus an optional body, with no co-author line. Never force-push.
-- If you cannot finish, write the reason to `tasks/<id>/notes.md`, commit, push, and say so in your final message.
+- Commit your result on the task branch, locally. Do not push and do not open a pull request: a task is pushed once, when it is ready, by the developer session that publishes it, as “Push once per task” in `CLAUDE.md` describes. Commit messages are one short imperative line plus an optional body, with no co-author line.
+- If you cannot finish, write the reason to `tasks/<id>/notes.md`, commit, and say so in your final message.
 - Your final message goes to the main session, which reads only that. Keep it under ten lines: what you wrote, the commit hash, the verdict line if your role has one, and anything that blocks the task.
 
 ## Your work
@@ -33,7 +34,7 @@ Write `tasks/<id>/code-review-N.md`, where N is the iteration number you were gi
 - Each finding has a level, the file and line, a reference to the specification statement, the concept section or the rule in `CLAUDE.md`, and one or two sentences on what is wrong.
 - Levels: P0 does not work, loses data or breaks security. P1 contradicts the specification or the concept. P2 is a significant flaw in quality, reliability or tests. P3 is minor.
 
-Review the whole change of the branch: `git fetch origin && git diff origin/main...HEAD`.
+Review the whole change of the branch as a local diff against main: `git diff main...HEAD`. The branch is not pushed while the task is in work.
 
 - Run `scripts/check.sh`. A red check is at least a P1 finding; include the failing output.
 - The code does what the specification says, statement by statement, including errors and edge cases. Behaviour the specification does not ask for is a finding.
