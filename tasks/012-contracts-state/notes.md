@@ -195,7 +195,7 @@ Outside the folder, the one edit of section 3: in `crates/pero-contracts/Cargo.t
 
 ### Result
 
-`scripts/check.sh` passes: 86 unit tests in `pero-contracts` (41 of them new, in `state`), the 50 acceptance tests of `contracts_state` and the 92 of `contracts_foundation`. No acceptance test defect was found.
+`scripts/check.sh` passes: 86 unit tests in `pero-contracts` (38 of them new, in `state`), the 50 acceptance tests of `contracts_state` and the 92 of `contracts_foundation`. No acceptance test defect was found.
 
 ### Scratch files
 
