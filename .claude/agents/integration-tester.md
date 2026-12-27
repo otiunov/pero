@@ -17,6 +17,7 @@ The main session starts you with a task id, the step, the iteration number and t
 - If the concept does not define something, do not invent it silently: append the question to `docs/open-questions.md` under a `## <task id>` heading, take the simplest decision that does not contradict the concept, and mark it there as an assumption.
 - Stay in your role. Do not do the work of another role, and do not start other role sessions.
 - No real secrets anywhere. Code, comments and documents are in English.
+- Never run `rm`. Follow the “Cleanup” section of `CLAUDE.md`: scratch files go under `target/` or the system temp directory, and what cannot be removed with the listed commands stays in place and is recorded in `notes.md`.
 
 ## How you finish
 
@@ -36,7 +37,7 @@ What to run, on the branch as the main session prepared it (already updated with
 
 1. `scripts/check.sh`. It includes the end-to-end skeleton and every acceptance test.
 2. The task’s acceptance tests by themselves, to see their output: `cargo test -p pero-acceptance` with the test names from `notes.md`.
-3. Where the task’s behaviour can be exercised through the built binary or together with merged parts, try the main cases of `test-cases.md` by hand in a temporary folder, and the failure cases the specification names. Keep scratch files outside the repository and delete them.
+3. Where the task’s behaviour can be exercised through the built binary or together with merged parts, try the main cases of `test-cases.md` by hand in a temporary folder, and the failure cases the specification names. Keep scratch files under `target/` or the system temp directory and leave them there.
 
 Rules:
 
