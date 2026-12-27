@@ -10,12 +10,66 @@ repository = "https://github.com/otiunov/pero"
 # The name is not yet checked on crates.io, see docs/open-questions.md.
 publish = false
 
+# Shared dependencies, decided once for the workspace: see "Technical decisions" in CLAUDE.md.
+# Default features are off; a crate turns on only the features it uses.
+[workspace.dependencies]
+pero-access = { path = "crates/pero-access" }
+pero-api = { path = "crates/pero-api" }
+pero-config = { path = "crates/pero-config" }
+pero-contracts = { path = "crates/pero-contracts" }
+pero-dashboard = { path = "crates/pero-dashboard" }
+pero-engine = { path = "crates/pero-engine" }
+pero-ops = { path = "crates/pero-ops" }
+pero-preflight = { path = "crates/pero-preflight" }
+pero-scheduler = { path = "crates/pero-scheduler" }
+pero-state = { path = "crates/pero-state" }
+pero-workflow = { path = "crates/pero-workflow" }
+pero-wrapper = { path = "crates/pero-wrapper" }
+
+bytes = { version = "1.12", default-features = false, features = ["std"] }
+clap = { version = "4.6", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "suggestions"] }
+croner = { version = "5.1", default-features = false, features = ["std", "jiff"] }
+getrandom = { version = "0.4", default-features = false, features = ["std"] }
+http-body-util = { version = "0.1.5", default-features = false }
+hyper = { version = "1.13", default-features = false, features = ["http1"] }
+hyper-util = { version = "0.1.22", default-features = false, features = ["tokio"] }
+jiff = { version = "1.1", default-features = false, features = ["std", "tzdb-zoneinfo"] }
+jsonschema = { version = "0.67", default-features = false }
+log = { version = "0.4.35", default-features = false, features = ["std"] }
+schemars = { version = "1.2", default-features = false, features = ["std", "derive"] }
+serde = { version = "1.0.230", default-features = false, features = ["std", "derive"] }
+serde-saphyr = { version = "3.2", default-features = false, features = ["deserialize"] }
+serde_json = { version = "1.0.157", default-features = false, features = ["std"] }
+sha2 = { version = "0.11", default-features = false }
+tempfile = { version = "3.27", default-features = false }
+thiserror = { version = "2.0.24", default-features = false, features = ["std"] }
+tokio = { version = "1.55", default-features = false }
+toml = { version = "1.2", default-features = false, features = ["std", "serde", "parse", "display"] }
+
 [workspace.lints.rust]
 # The platform module is the only exception and allows it with a written reason.
 unsafe_code = "deny"
+# Interfaces that wait are traits with `async fn`, used through generics on one thread, so the
+# `Send` bound that this lint asks about is not wanted: see "Technical decisions" in CLAUDE.md.
+async_fn_in_trait = "allow"
 
 [workspace.lints.clippy]
 # Tests are exempt through clippy.toml.
 unwrap_used = "deny"
 expect_used = "deny"
 panic = "deny"
+# These are panics too. clippy.toml has no test exemption for them: a test uses panic!.
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"
+# Library crates never print: output goes to a writer, the log goes through `log`.
+print_stdout = "deny"
+print_stderr = "deny"
+dbg_macro = "deny"
+# Time comes from the clock: the list of forbidden calls is in clippy.toml.
+disallowed_methods = "deny"
+
+[workspace.lints.cargo]
+# [workspace.dependencies] is the decided set for the whole workspace, and the crates
+# start to use it task by task. Task 300-assembly removes this line.
+unused_workspace_dependencies = "allow"
