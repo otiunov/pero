@@ -4,10 +4,10 @@ Written only by the main session. This file lives on the `board` branch, which i
 
 ## Loop state
 
-- Check on main: not set up yet (task 000 in progress).
-- Running now (at most 3): 000-setup.
+- Check on main: green at 7c05490.
+- Running now (at most 3): 010-contracts-foundation.
 - Tasks blocked in a row for the same reason: 0.
-- Required check on main: not yet set (to do after 000 is merged).
+- Required check on main: set on 2026-12-27 in the repository ruleset “PR rule”: `check (ubuntu-latest)` and `check (macos-latest)`, and the branch must be up to date with main before merge.
 
 ## Conventions
 
@@ -26,8 +26,8 @@ Crate names are in `CLAUDE.md` on main once task 000 is merged.
 
 | Id | Part (crate) | Scope | Depends on | Step | D | C | P | Pull request |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 000-setup | Setup (main session) | Workspace with the crates, licenses, quality tools, `scripts/check.sh`, CI, role files, open questions file | Nothing | development | - | - | - | - |
-| 010-contracts-foundation | Contracts | Workspace-wide technical decisions recorded in `CLAUDE.md` (async runtime, serialization, HTTP stack, time library, clock, errors, platform module); base types: format version, ids and names, time and duration types, the clock; module skeleton for 011 to 013 | 000 | waiting | 0 | 0 | 1 | - |
+| 000-setup | Setup (main session) | Workspace with the crates, licenses, quality tools, `scripts/check.sh`, CI, role files, open questions file | Nothing | closed | - | - | - | #2 |
+| 010-contracts-foundation | Contracts | Workspace-wide technical decisions recorded in `CLAUDE.md` (async runtime, serialization, HTTP stack, time library, clock, errors, platform module); base types: format version, ids and names, time and duration types, the clock; module skeleton for 011 to 013 | 000 | design | 1 | 0 | 1 | - |
 | 011-contracts-workflow | Contracts | Workflow YAML types for every first-version field, with unknown and later-wave fields rejected; the workflow schema | 010 | waiting | 0 | 0 | 1 | - |
 | 012-contracts-state | Contracts | State file types: run state, step state with attempts, step result, run context, active run marker, last interval, paused state, accepted workflow record, audit record | 010 | waiting | 0 | 0 | 1 | - |
 | 013-contracts-api | Contracts | API requests and responses for the workflow, run and daemon command groups; the error format; the interface between the API server and the engine side | 011, 012 | waiting | 0 | 0 | 1 | - |
@@ -87,3 +87,4 @@ None.
 ## Log
 
 - 2026-12-27: board created. The task list is the first split of the build plan; designers may split further.
+- 2026-12-27: 000-setup merged as pull request #2 (7c05490). The check is required on main. 010-contracts-foundation started: design, iteration 1.
