@@ -170,3 +170,19 @@ A verdict line is the first line of the file and is exactly `Verdict: approved` 
 * At most 3 tasks run at the same time. A task fits one pull request that a reviewer can read in one session.
 * If `scripts/check.sh` is red on main itself, no new task starts until one top-priority fix task has made main green again.
 * If three tasks in a row are blocked for the same reason, the loop stops. The main session writes what does not converge to `tasks/report.md` and waits for the person.
+
+## Cleanup
+
+Organization policy asks a person to approve every `rm` command, and no project setting can change that. So no session in this loop runs `rm`. Use the command made for each job:
+
+- A task worktree: `git worktree remove <path>`. If git refuses because the worktree is not clean, do not force it.
+- A task branch: remove its worktree first, then `git branch -d <branch>`. Use `-D` only for a branch whose pull request is already merged.
+- Build output: `cargo clean`.
+- A tracked file that a change removes: `git rm <file>`, so the deletion is part of the reviewed diff.
+- Scratch files: write them under `target/` or the system temp directory, never into the source tree. Tests create their own temporary directories and remove them themselves.
+
+Never reword a deletion, wrap it in another command or put it into a script to get past a permission rule.
+
+If something can only be deleted with `rm`, or a deletion is refused, leave it in place, record the path in `tasks/<id>/notes.md` and continue. The main session lists such leftovers in `tasks/report.md`, and the person deletes them by hand.
+
+Worktrees and branches are removed only by the main session. The main session gives these rules to every role session it starts.
