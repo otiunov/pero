@@ -167,3 +167,36 @@ That shows that the tests compile against an interface written from section 5 an
 - The script that copied the examples out of `spec.md`, and two files it wrote, are in the temporary directory of the session, outside the repository.
 
 Nothing needs `rm`.
+
+## Development, iteration 1
+
+Built the interface of `spec.md`, section 5, in `crates/pero-contracts/src/state/`, with unit tests next to the code.
+
+| File | Holds |
+| --- | --- |
+| `mod.rs` | The module documentation, the private submodules and the re-exports |
+| `file.rs` | `StateFile` with the provided `to_json` and `from_json`, `ReadError`, `WriteError`, the reader of the format version, and the macro that implements `StateFile` for a document |
+| `text.rs` | The macro that gives a plain enum `as_str` and `Display`, and the test helper that compares those texts with the JSON texts |
+| `who.rs` | `Actor`, `Trigger` |
+| `step_key.rs` | `CommandList`, `StepKey`, `StepKeyError` |
+| `run.rs` | `RunStatus`, `RunRequestKind`, `RunRequest`, `RunState`, `RunContext`, `ActiveRunMarker` |
+| `step.rs` | `StepStatus`, `FailureReason`, `NotRunReason`, `ProcessRef`, `Invocation`, `Attempt`, `StepState`, `Exit`, `StopCause`, `StepResult` |
+| `workflow.rs` | `LastInterval`, `PausedState`, `AcceptedThrough`, `AcceptedWorkflow`, `AuditEvent`, `AuditRecord` |
+
+Outside the folder, the one edit of section 3: in `crates/pero-contracts/Cargo.toml` the line `serde_json = { workspace = true }` moved from `[dev-dependencies]` to `[dependencies]`, with no feature. `Cargo.lock` did not change. Nothing else was touched: not `src/lib.rs`, not the base files, not the root `Cargo.toml`, nothing under `tests/acceptance/`.
+
+### What the reviewer should know
+
+- `from_json`, step 1 and 2 of F7. A private reader (`FormatProbe`, a `DeserializeSeed`) accepts a JSON object only, puts the first member `format` into a slot as soon as it is read and skips the other members with `serde::de::IgnoredAny`. The slot survives an error later in the document. So a newer format gives `Unsupported` also when the rest of the document does not parse: that is how `{"format":2,"x":<100 000 brackets>}` gives `Unsupported` (acceptance case 27) although `serde_json` stops at 128 levels, and it follows “the rest of the document is not looked at: it may hold anything” of F7. A consequence that no test pins: `{"format":2` followed by text that is not JSON is `Unsupported` too, while the same with `format` after the broken part is `Invalid`. With the member `format` twice, the first one decides step 2, and a readable version then fails the strict read as a duplicate member (F15 leaves this open).
+- A document is parsed twice, once for the format version and once strictly. State files are small, and the first pass builds nothing.
+- The three enums with a tag that have a variant without members (`Actor`, `Trigger`, `NotRunReason`) derive `Serialize` and `JsonSchema` and read through a private copy whose variants all have braces, with a hand-written `Deserialize` that converts. This is the first developer note of section 8, without `#[serde(from = "…")]`, so `schemars` sees only the public enum. `Exit` and `AuditEvent` have no such variant and derive `Deserialize`.
+- No open question was needed: nothing was decided beyond the specification.
+- No unit test depends on how a floating-point number reads back; no fraction appears in a unit test except `1.0` and `1.5`, which must be rejected.
+
+### Result
+
+`scripts/check.sh` passes: 86 unit tests in `pero-contracts` (41 of them new, in `state`), the 50 acceptance tests of `contracts_state` and the 92 of `contracts_foundation`. No acceptance test defect was found.
+
+### Scratch files
+
+`target/check-012.log`, the output of the check, inside `target/`, which git ignores and `cargo clean` removes. Nothing needs `rm`.
