@@ -148,6 +148,30 @@ Where a test asserts more than the row of its case says, the extra comes from th
 
 How the tests were checked, since the crate does not exist yet: in a scratch workspace under `target/` (see “Scratch files”) with the root `Cargo.toml`, the `clippy.toml` and the `CLAUDE.md` block of section 3, and a throwaway implementation of the interface that I wrote from the specification. There, on the pinned toolchain 1.101.0, the 92 tests compile and pass, `cargo clippy -p pero-acceptance --all-targets -- -D warnings` passes, `cargo build --workspace` prints no line with “unused”, and `rustfmt --edition 2024 --check` passes on the real files. Sixteen deliberate defects in the throwaway implementation, one at a time, each made at least one test fail. The throwaway implementation is not part of the repository and nobody reviewed it.
 
+## Development, iteration 1
+
+What was done, all from `spec.md`:
+
+- Section 3.1: the block “Technical decisions” is inserted at the end of “Code rules” in `CLAUDE.md`, copied from the specification by a script, with one empty line before and after. Nothing else in the file changed.
+- Section 3.2 and 3.3: the root `Cargo.toml` ends with the text of the specification and `clippy.toml` is replaced by it, both copied by the same script. `Cargo.lock` is updated by Cargo.
+- Section 7: the two dependency sections in `crates/pero-contracts/Cargo.toml`.
+- Section 4 and 5: `src/lib.rs`, `format.rs`, `ids.rs`, `hash.rs`, `time.rs`, `clock.rs` and the three placeholder files. The placeholders name the tasks as the board does: `011-contracts-workflow`, `012-contracts-state`, `013-contracts-api`.
+- Unit tests next to the code: 45 tests in the five base files.
+
+Result: `scripts/check.sh` passes in the worktree. The acceptance target `contracts_foundation` passes with 92 tests, and the build prints no warning. No pull request and no push: the task is pushed once, by the publish step.
+
+For the reviewer:
+
+- Three private helpers that more than one base file needs live in `time.rs` as `pub(crate)`: `deserialize_text` (a value read from one string through its `FromStr`), `string_schema` and `has_shape`. `ids.rs` and `hash.rs` import them from there. Section 4 lists the files of the crate, so no extra file was added for them.
+- `RunId` holds only its text, so that `Hash`, `Eq` and `Ord` agree with `str`, as `Borrow<str>` requires. `start()` parses the text again; the fallback to `UNIX_EPOCH` there cannot be reached, because the text is checked when the id is made. The same holds for the fallback in `From<Timestamp> for jiff::Timestamp`.
+- `Timestamp` uses `jiff` for the calendar: `jiff::civil::DateTime::new` decides whether a date exists, and the conversion through `TimeZone::UTC` gives the milliseconds. The year check (1970 to 9998) runs after the date check, so the order is T4, T5, T6.
+- `JsonSchema` is implemented by hand for every base type, `Interval` included: a derive would add the documentation comment as `description`, and G5 allows exactly the listed keywords.
+- `ManualClock`: a sleep created with a deadline that is not later than `now()` is not registered at all (M6, “never counts”). `set` keeps the waker of a sleep after waking it, so a sleep that is not polled in between is woken again by a later `set`. `set` also wakes the futures of `wait_for_pending`, because going back in time can make a sleep pending again. Wakers are called after the lock is released.
+- A poisoned lock in `ManualClock` is used as it is; the state stays consistent, and no `unwrap` is needed.
+- No new assumption was needed, so `docs/open-questions.md` is unchanged.
+
+Acceptance test defects: none.
+
 ## Scratch files
 
 - Design, iteration 2: `target/design-probe-010/` in the task worktree, 36 KB after `cargo clean` in its two packages: the workspace `ws`, the package `probe-clock` and the folder `conf` with the proposed `clippy.toml`. `target/` is ignored by git, so nothing is in the source tree. It is not a leftover: the next `cargo clean` in the worktree removes it.
@@ -161,3 +185,4 @@ How the tests were checked, since the crate does not exist yet: in a scratch wor
 Paths that could not be removed without `rm`. Nothing is in the source tree.
 
 - Design review 1: `/private/tmp/claude-502/s/192299795534/scratchpad/dr1/` in the system temp directory, about 90 KB after `cargo clean`. It holds the probe workspace `ws` (three small crates, a copy of the proposed root `Cargo.toml` and `clippy.toml`) and two copies of that `Cargo.toml`. It was used to check the claims of the specification on the pinned toolchain.
+- Development, iteration 1: `/var/folders/mz/nygtq4y91z9c06h2r53k5rkr0000gp/T/check-010.log` in the system temp directory, the output of one run of `scripts/check.sh`, about 20 KB.
