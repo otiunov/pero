@@ -283,3 +283,13 @@ Each with its output under `target/013/` in the worktree:
 
 - `target/013/` in this worktree: the three log files above. `cargo clean` removes them with the build output.
 - `/tmp/x`: an empty directory, created by mistake by the first shell command of this session, outside the worktree. It could only be removed with `rm`, so it stays.
+
+## Code review, iteration 1
+
+The review is `code-review-1.md`: approved, with five P3 findings for the backlog.
+
+### Leftovers
+
+- `target/code-review-1/` in this worktree, about 2.6 MB: the logs of the checks, the results of the 169 mutants (`mutants.jsonl`, `mutant-table.md`), `probe.log`, and the scratch copy of the sources in `mw/`, in which the mutants were made. The build output of the scratch copy was removed with `cargo clean --manifest-path target/code-review-1/mw/Cargo.toml`. The folder lies inside the ignored `target/` folder; `cargo clean` at the root of the worktree removes it.
+- `/private/tmp/claude-502/s/192299795534/scratchpad/cr1/`, in the system temp directory, outside the worktree: six Python scripts (`claude_md_check.py`, `doc_check.py`, `mutants.py`, `mutant_table.py`, `finish_review.py`, `last_words.py`), the probe test `probe_cr1.rs` and a `__pycache__` folder. They could only be removed with `rm`, so they stay.
+- Nothing tracked was changed by the review: no mutant was made in the worktree itself.
