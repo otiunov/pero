@@ -362,3 +362,18 @@ The report is `integration-1.md`: approved. `origin/main` (`17cfe88`, with the s
 ### Leftovers
 
 Nothing was deleted with `rm`. `target/integration-016-1/` in the task worktree holds the output of every command and is ignored by git. `cargo clean` removes it with the rest of `target/`. No `pero daemon` or `pero wrapper` process was left running.
+
+## Publish, attempt 1
+
+`git fetch origin` showed `origin/main` still at `17cfe88`, which the branch already holds through the merge commit `7ba75ca`, so `git merge origin/main` had nothing to merge. On the head `6b4be92`:
+
+- `scripts/check.sh`: all checks passed, 763 tests passed and none failed; the target `contracts_api_workflows_daemon` ran its 64 tests.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: no warning.
+- `cargo build --workspace --locked`: passed.
+- `git diff --exit-code 95c47189292850f417b1f75b85678a8b692e2f09 HEAD -- tests/acceptance/tests/contracts_api_workflows_daemon/` prints nothing, and against `origin/main` the branch adds exactly the 15 files of that folder under `tests/acceptance/`.
+
+The branch is then pushed once, without force, and the pull request is opened against main.
+
+### Leftovers
+
+Nothing was deleted with `rm`. `target/publish-016/` in the task worktree holds the output of the commands above and is ignored by git; `cargo clean` removes it with the rest of `target/`.
