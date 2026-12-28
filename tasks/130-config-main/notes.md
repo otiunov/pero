@@ -374,3 +374,23 @@ Run on macOS; the outputs are under `target/dev-130/`, with the prefix `merge-`.
 | `cargo test -p pero-acceptance --locked --test state_runs` | 76 passed |
 
 No leftover: only the outputs under `target/dev-130/`, and no process left running.
+
+## Code review 1
+
+Written by the code reviewer; the review itself is `code-review-1.md`, at 07b200f. Verdict: approved, with seven P3 findings for the backlog and none above.
+
+### What ran
+
+On macOS 27.3 with the toolchain 1.101.0; the outputs are under `target/review-130-c1/`.
+
+- `scripts/check.sh`: exit 0, 39 test results, 932 tests passed. The linter for the target `x86_64-unknown-linux-gnu`, `cargo build --workspace --locked`, `cargo test -p pero-config --locked` (19 passed) and `config_main` twice (62 passed, the second time on one thread): all exit 0.
+- 161 mutants in a scratch copy of the sources, `target/review-130-c1/mut/`, against the 19 unit tests and the 62 frozen tests: 156 fail a test, none fails to compile, 5 pass unnoticed (findings 1 to 4 of the review). The mutant that opens a named pipe ran against case 72 only and was ended by the watchdog after 60 seconds. The list is `target/review-130-c1/mutants/results.tsv`.
+- A probe program in the scratch workspace: the messages for 45 main files, nine kinds of deep nesting, and the time and the memory of one load.
+
+Nothing ran on Linux.
+
+### Scratch files and leftovers
+
+- `target/review-130-c1/` in the task worktree, 6 MB: the outputs of the checks, the scratch workspace `mut/` with the copy of the sources and the probe, the runner `mutants.py` with its logs, and three files of a megabyte each in `bench/`. It is under `target/`, ignored by git, and goes with the next `cargo clean` in the worktree.
+- The build output of the scratch workspace and of one more scratch target folder was removed with `cargo clean --manifest-path target/review-130-c1/mut/Cargo.toml` and `cargo clean --target-dir target/review-130-c1/td`.
+- Nothing was written outside the worktree except temporary folders of `tempfile`, which removed themselves. No process is left, and nothing needs `rm`.
