@@ -354,3 +354,11 @@ Nothing was deleted with `rm`. These stay in place:
 - `target/review-016/` in the task worktree, about 5 MB, ignored by git: the logs of the checks, the probe logs, the mutant results and three scratch copies of the sources (`mw/`, `mw2/`, `mw3/`) without build output. `cargo clean` at the root of the worktree removes it with the rest of `target/`.
 - `/private/tmp/claude-502/s/192299795534/scratchpad/cr1-016/` in the system temp directory: `doccmp.py`, `mutants.py` and `table.py`, the scripts of the review. No listed command removes them; they go by hand or with the temp directory.
 - `crates/pero-dashboard/ui/node_modules/` and `crates/pero-dashboard/ui/dist/` in the task worktree were written again by `scripts/check.sh`, as recorded under “Development, iteration 1”.
+
+## Integration tests, iteration 1
+
+The report is `integration-1.md`: approved. `origin/main` (`17cfe88`, with the skeleton of 020 and the CI change of #11) was merged into the task branch without conflict as the merge commit `7ba75ca`. On the merged branch `scripts/check.sh`, clippy for `x86_64-unknown-linux-gnu`, the build and every test pass. The targets `contracts_api_workflows_daemon` (64), `contracts_api` (85) and `skeleton` (43, plus 3 lib tests) each passed three times, and nothing was flaky. The frozen tests are unchanged since `95c4718`.
+
+### Leftovers
+
+Nothing was deleted with `rm`. `target/integration-016-1/` in the task worktree holds the output of every command and is ignored by git. `cargo clean` removes it with the rest of `target/`. No `pero daemon` or `pero wrapper` process was left running.
