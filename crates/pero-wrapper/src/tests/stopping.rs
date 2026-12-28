@@ -71,20 +71,35 @@ async fn a_wait_that_returns_ends_the_held_state() {
     assert!(recorder.records().is_empty());
 }
 
-/// Case 55 (Q2). `request_stop` is not called afterwards.
+/// Waits until the stand-in that `started` holds has ended by itself: it ends as soon as it
+/// has read its input, which the launcher has closed. While the `StartedStep` is held the
+/// stand-in is not collected, so its id stays its own, and the system says "not running"
+/// for it from its end on. The look only reads; nothing is sent.
+fn ended_by_itself(started: &StartedStep) {
+    let pid = Pid::new(started.process().unwrap().pid).unwrap();
+    while pero_platform::process_start(pid).unwrap().is_some() {
+        std::thread::yield_now();
+    }
+}
+
+/// Case 55 (Q2). `request_stop` is not called afterwards. Each stand-in has ended before its
+/// `StartedStep` goes, so nothing of the test runs on when its folders are removed.
 #[tokio::test(flavor = "local")]
 async fn a_drop_and_a_cancelled_wait_end_the_held_state() {
-    let folders = Folders::new();
+    let first = Folders::new();
     let recorder = Recorder::new();
-    let started = start(&folders, "record-wrapper.sh", &recorder).await;
+    let started = start(&first, "record-wrapper.sh", &recorder).await;
     let stopper = started.stopper();
+    ended_by_itself(&started);
+    // An ended wrapper that is not collected is still held.
     assert!(stopper.held().pid().is_some());
     drop(started);
     assert_eq!(stopper.held().pid(), None);
 
-    let folders = Folders::new();
-    let started = start(&folders, "record-wrapper.sh", &recorder).await;
+    let second = Folders::new();
+    let started = start(&second, "record-wrapper.sh", &recorder).await;
     let stopper = started.stopper();
+    ended_by_itself(&started);
     assert!(stopper.held().pid().is_some());
     // The future of the wait is made and dropped before it is polled.
     let wait = started.wait();
@@ -93,6 +108,10 @@ async fn a_drop_and_a_cancelled_wait_end_the_held_state() {
     assert_eq!(stopper.held().pid(), None);
 
     assert!(recorder.records().is_empty());
+    // Both stand-ins wrote their last file before they ended.
+    for folders in [&first, &second] {
+        assert!(folders.out.join("stdin.txt").is_file());
+    }
 }
 
 /// Case 56 (Q3, 4.3).

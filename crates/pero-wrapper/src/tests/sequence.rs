@@ -3,7 +3,7 @@
 //! The sequence runs against a scripted shell, a recorder in the place of the system and a
 //! `ManualClock`: no process is started and nothing is sent. The scripted id is P.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::os::unix::process::ExitStatusExt;
 use std::process::ExitStatus;
 use std::rc::Rc;
@@ -54,6 +54,11 @@ struct State {
     not_ready: usize,
     /// The collection returns an error.
     collect_fails: bool,
+    /// The collection has returned a status or an error: the id of the shell is free.
+    collected: bool,
+    /// What the sequence asked to send after the collection. The gate of the product
+    /// refuses each of them, so the recorder never shows them.
+    asked_after_collection: Vec<(To, Signal)>,
 }
 
 /// The shell of the script: it ends when the script says so and notifies of its end as the
@@ -81,6 +86,7 @@ impl Shell for ScriptedShell {
     fn try_collect(&mut self) -> std::io::Result<Option<ExitStatus>> {
         let mut state = self.state.borrow_mut();
         if state.collect_fails {
+            state.collected = true;
             self.gate.mark_collected();
             return Err(std::io::Error::other("scripted"));
         }
@@ -90,6 +96,7 @@ impl Shell for ScriptedShell {
                 Ok(None)
             }
             Some(status) => {
+                state.collected = true;
                 self.gate.mark_collected();
                 Ok(Some(status))
             }
@@ -100,6 +107,9 @@ impl Shell for ScriptedShell {
     fn signal(&mut self, to: To, signal: Signal) -> Result<(), NotSent> {
         let sent = self.gate.send(to, signal);
         let mut state = self.state.borrow_mut();
+        if state.collected {
+            state.asked_after_collection.push((to, signal));
+        }
         let status = match (state.ends_on, to, signal) {
             (EndsOn::Terminate, To::Group, Signal::Terminate) => Some(signaled(15)),
             (EndsOn::KillProcess, To::Process, Signal::Kill) => Some(signaled(9)),
@@ -162,6 +172,8 @@ impl Script {
             looks: 0,
             not_ready: self.not_ready,
             collect_fails: self.collect_fails,
+            collected: false,
+            asked_after_collection: Vec::new(),
         }));
         let child = Notify::default();
         let terminate = Notify::default();
@@ -181,7 +193,10 @@ impl Script {
         }
         let task_clock = clock.clone();
         let started_at = clock.now();
+        let entered = Rc::new(Cell::new(false));
+        let task_entered = Rc::clone(&entered);
         let task = tokio::task::spawn_local(async move {
+            task_entered.set(true);
             supervise(
                 &step.document,
                 started_at,
@@ -196,6 +211,7 @@ impl Script {
             child,
             terminate,
             recorder: self.recorder,
+            entered,
             task,
         }
     }
@@ -207,6 +223,8 @@ struct Scene {
     child: Notify,
     terminate: Notify,
     recorder: Recorder,
+    /// Whether the code of the wrapper has begun to run.
+    entered: Rc<Cell<bool>>,
     task: JoinHandle<Result<StepResult, WrapperError>>,
 }
 
@@ -222,16 +240,54 @@ impl Scene {
         self.terminate.fire();
     }
 
+    /// A stop request arrives as the system delivers it: the process has received the
+    /// signal, and the listener shows it only after the runtime has turned once while the
+    /// code of the wrapper was already running. No signal is involved.
+    fn request_stop_shown_after_a_turn(&self) {
+        let entered = Rc::clone(&self.entered);
+        let terminate = self.terminate.clone();
+        tokio::task::spawn_local(async move {
+            while !entered.get() {
+                tokio::task::yield_now().await;
+            }
+            terminate.fire();
+        });
+    }
+
     fn records(&self) -> Vec<String> {
         self.recorder.records()
+    }
+
+    /// Lets the wrapper run until it sleeps on the clock. A sequence that does not come to
+    /// a sleep fails here, where `wait_for_pending` would wait without an end.
+    async fn sleeps(&self, clock: &ManualClock) {
+        settle().await;
+        assert_eq!(
+            clock.pending_sleeps(),
+            1,
+            "the sequence does not sleep on the clock; recorded so far: {:?}",
+            self.records()
+        );
     }
 
     fn looks(&self) -> usize {
         self.state.borrow().looks
     }
 
+    /// The outcome of the wrapper. Everything a script does is done when this is called, so
+    /// a sequence that is right ends within a few turns of the runtime. One that still waits
+    /// then would wait without an end: the test fails here with what was recorded.
     async fn outcome(&mut self) -> Result<StepResult, WrapperError> {
-        (&mut self.task).await.unwrap()
+        settle().await;
+        assert!(
+            self.task.is_finished(),
+            "the sequence did not end; recorded so far: {:?}",
+            self.records()
+        );
+        let outcome = (&mut self.task).await.unwrap();
+        // S8, K4: from the collection on the sequence asks for no signal.
+        assert_eq!(self.state.borrow().asked_after_collection, []);
+        outcome
     }
 
     async fn result(&mut self) -> StepResult {
@@ -287,7 +343,7 @@ async fn the_timeout_stops_a_shell_that_dies_of_the_termination_signal() {
     }
     .start(&clock);
 
-    clock.wait_for_pending(1).await;
+    scene.sleeps(&clock).await;
     assert_eq!(clock.pending_sleeps(), 1);
     assert_eq!(clock.next_deadline(), Some(after(60)));
 
@@ -316,7 +372,7 @@ async fn the_grace_passes_and_the_group_and_the_shell_are_killed() {
     .start(&clock);
 
     clock.set(after(60));
-    clock.wait_for_pending(1).await;
+    scene.sleeps(&clock).await;
     assert_eq!(clock.pending_sleeps(), 1);
     assert_eq!(clock.next_deadline(), Some(after(70)));
     assert_eq!(scene.records(), [TERMINATE_GROUP]);
@@ -365,7 +421,7 @@ async fn the_grace_counts_from_the_termination_signal() {
     .start(&clock);
 
     clock.set(after(600));
-    clock.wait_for_pending(1).await;
+    scene.sleeps(&clock).await;
     assert_eq!(clock.next_deadline(), Some(after(610)));
 
     clock.set(after(610));
@@ -425,6 +481,68 @@ async fn a_request_and_a_passed_deadline_at_one_look_give_requested() {
     scene.request_stop();
 
     assert_eq!(scene.result().await.stop, Some(StopCause::Requested));
+}
+
+/// Code review 1, finding 1 (R5, R6, S1, T4): a request that arrived after the listeners
+/// were installed and before the first look is found at the first look. The listener shows
+/// it as the listener of the system does, only after a turn of the runtime, and the deadline
+/// of a timeout of `0s` has passed from the start, so a request that is found one look late
+/// gives `timeout`.
+#[tokio::test(flavor = "local")]
+async fn a_request_shown_only_after_a_turn_of_the_runtime_is_found_at_the_first_look() {
+    let clock = manual_clock();
+    let mut scene = Script {
+        timeout: Some(secs(0)),
+        ends_on: EndsOn::Terminate,
+        ..Script::new()
+    }
+    .start(&clock);
+    scene.request_stop_shown_after_a_turn();
+
+    let result = scene.result().await;
+    assert_eq!(scene.records(), [TERMINATE_GROUP, KILL_GROUP]);
+    assert_eq!(result.stop, Some(StopCause::Requested));
+    assert_eq!(result.ended_at, t0());
+}
+
+/// The other side: with a timeout of `0s` and no request the first look gives `timeout`
+/// (T4), without a sleep on the clock.
+#[tokio::test(flavor = "local")]
+async fn a_timeout_of_zero_without_a_request_gives_timeout_at_the_first_look() {
+    let clock = manual_clock();
+    let mut scene = Script {
+        timeout: Some(secs(0)),
+        ends_on: EndsOn::Terminate,
+        ..Script::new()
+    }
+    .start(&clock);
+
+    let result = scene.result().await;
+    assert_eq!(scene.records(), [TERMINATE_GROUP, KILL_GROUP]);
+    assert_eq!(result.stop, Some(StopCause::Timeout));
+    assert_eq!(clock.pending_sleeps(), 0);
+}
+
+/// Code review 1, finding 2 (S3, S5): a shell that has ended and a grace that has passed
+/// are found at one look. The shell is asked first, so the kill of S4 is not sent: the one
+/// kill is the sweep.
+#[tokio::test(flavor = "local")]
+async fn a_shell_that_has_ended_when_the_grace_has_passed_is_not_killed() {
+    let clock = manual_clock();
+    let mut scene = Script::with_limits().start(&clock);
+
+    clock.set(after(60));
+    scene.sleeps(&clock).await;
+    assert_eq!(scene.records(), [TERMINATE_GROUP]);
+
+    // Both before the wrapper looks again.
+    clock.set(after(70));
+    scene.end(exited(0));
+    let result = scene.result().await;
+    assert_eq!(scene.records(), [TERMINATE_GROUP, KILL_GROUP]);
+    assert_eq!(result.exit, Exit::Exited { code: 0 });
+    assert_eq!(result.stop, Some(StopCause::Timeout));
+    assert_eq!(result.ended_at, after(70));
 }
 
 /// Case 39 (S1, E1).
@@ -567,7 +685,7 @@ async fn without_the_look_the_grace_passes_and_the_kill_is_sent_once() {
     .start(&clock);
 
     clock.set(after(60));
-    clock.wait_for_pending(1).await;
+    scene.sleeps(&clock).await;
     assert_eq!(clock.next_deadline(), Some(after(70)));
     clock.set(after(70));
     let result = scene.result().await;
@@ -700,7 +818,7 @@ async fn nothing_is_sent_for_a_shell_without_a_usable_id() {
         }
         .start(&clock);
         clock.set(after(60));
-        clock.wait_for_pending(1).await;
+        scene.sleeps(&clock).await;
         clock.set(after(70));
         settle().await;
         assert!(!scene.task.is_finished());

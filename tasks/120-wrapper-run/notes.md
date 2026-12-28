@@ -389,3 +389,80 @@ The result is `code-review-1.md`: changes requested, one P1 (a stop request that
 
 - No process: `pgrep -fl "pero wrapper"`, `pgrep -fl "pero daemon"` and `pgrep -fl "pero_wrapper-"` found nothing after the last run.
 - `target/review-120-c1/`, under 1 MB: the outputs of the checks, of the mutant runs and of the probe, the driver `mutate.py`, and the sources of the scratch copy `mut/` and of the probe `sigprobe/`. The build output of both was removed with `cargo clean --manifest-path target/review-120-c1/mut/Cargo.toml`. The rest goes with a `cargo clean` of the worktree.
+
+## Development, iteration 2
+
+Closes `code-review-1.md`: the P1 (finding 1), and the P3 findings 2, 3 and 5; finding 4 in part. Only `crates/pero-wrapper/src/sequence.rs`, `src/tests/sequence.rs`, `src/tests/stopping.rs` and this file changed. The specification, the frozen acceptance tests, `crates/pero` and `Cargo.lock` are unchanged. The product still names the system sender in one place, `signals.rs` (`Sender::system`).
+
+### Findings
+
+| Finding | Level | What was done |
+| --- | --- | --- |
+| 1 | P1 | `sequence::run` begins with one turn of the runtime, `tokio::task::yield_now().await`, before its first look. The turn lets the runtime turn its driver, which is when a listener of Tokio learns of a signal that the process has received. So a request that arrived after the installation of the listeners and before the first look is found at the first look (R5, S1 (b)), and with a deadline that has passed it gives `requested` (R6, T4). The order "install the listeners, read `started_at`, start the shell, look" is unchanged; the turn is between the start of the shell and the first look. It is no wait: no timer, no sleep and no clock is involved, and the deadline is still `started_at` and the timeout. R5 is unchanged |
+| 2 | P3 | New test: a shell that has ended and a grace that has passed at one look. Only the sweep is recorded, not the kill of S4 |
+| 3 | P3 | The scripted shell notes when it is collected and keeps every signal the sequence asks for afterwards; `Scene::outcome` asserts for every scripted case that there is none |
+| 4 | P3 | In part. `Scene::outcome` no longer awaits the task without an end: it lets the runtime turn (`settle`) and asserts that the task has finished, with the records in the message. `Scene::sleeps` replaces `wait_for_pending(1)` in the same way. A sequence that waits for an event that never comes is now a failed assertion. Left: a fault that makes the sequence spin without returning to the runtime (`>` for `>=` at the deadline or at the end of the grace: the sleep to a moment that has come is ready at once, and the loop never waits) still shows as tests that never end, because a task that does not return cannot be stopped from inside the test without a second thread and real time. The same holds for the lock of Q6 kept across the wait (F15 test): the request blocks the one thread. Tried on this tree, see below |
+| 5 | P3 | Case 55 waits until each stand-in has ended by itself before the `StartedStep` goes (`ended_by_itself`: it reads `pero_platform::process_start` for the id of the held child until the system says "not running"; it sends nothing). The held state is asserted for the ended, uncollected stand-in, then the drop, and the unpolled `wait`, end it. Nothing of the test runs on when the folders are removed, and the test asserts that each stand-in wrote its last file. The "No such file or directory" lines are gone from the output (0 in the unit run and in `scripts/check.sh`) |
+
+### New tests
+
+All in `tests::sequence`:
+
+- `a_request_shown_only_after_a_turn_of_the_runtime_is_found_at_the_first_look` (finding 1). Timeout `0s`, so the deadline has passed from the start. The request is fired by a task that waits until the code of the wrapper has begun to run and the runtime has turned after that, as the listener of the system shows a signal. Expects `stop` `requested`. No signal and no process.
+- `a_timeout_of_zero_without_a_request_gives_timeout_at_the_first_look` (T4, the other side of the first).
+- `a_shell_that_has_ended_when_the_grace_has_passed_is_not_killed` (finding 2).
+
+Every kind U case keeps the test named in the table of iteration 1; case 55 keeps its name with the new body. 53 unit tests: 44 outside `real`, 9 in `real`.
+
+### Faults tried against the new tests
+
+Six deliberate faults in `sequence.rs`, one at a time, in the tree itself, each run only with `cargo test -p pero-wrapper --lib --offline -- --skip real::` (X7), each with a time limit of 120 s. The file was restored afterwards and compared with its saved copy.
+
+| Fault | Result |
+| --- | --- |
+| The turn of the runtime removed | 1 failed: the new test of finding 1 |
+| The clock asked before the shell in the grace (S14 of the review) | 1 failed: the new test of finding 2 |
+| One more group kill asked for after the collection (S11) | 13 failed, on the new assertion of `outcome` |
+| No kill of the shell itself (S08) | 6 failed on "the sequence did not end"; before, the tests never ended |
+| `>` for `>=` at the deadline (S02) | never ended: the sequence spins |
+| `>` for `>=` at the end of the grace (S15) | never ended: the sequence spins |
+
+### Leftover processes: two, mine, not signalled
+
+The last two faults left two test processes behind. The time limit ended `cargo`, and the test binary it had started went on. Both are unit test binaries of the recorder tests (`--skip real::`): the product code in them holds a recorder, never the system sender, and the only ids in them are those of X11, so they can signal nothing. They spin and use processor time (about 6 and 4 cores when looked at) until a person ends them:
+
+- `28393 …/.worktrees/120-wrapper-run/target/debug/build/pero-wrapper/fa5dc923ad544586/out/pero_wrapper-fa5dc923ad544586 --skip real::`
+- `29634 …` the same command line
+
+I did not signal them, as X9 says. This was my mistake: the review says of S02 and S15 that their tests never end, and I ran them with a time limit that ends only `cargo`. The runs below were made while the two were running; all were green all the same.
+
+### What was run
+
+On macOS, output in `target/dev-120-i2/`, each with a time limit and into a file. The machine was under heavy load from other sessions and from the two processes above.
+
+| # | Command | Result |
+| --- | --- | --- |
+| 1 | `cargo test -p pero-wrapper --lib --locked -- --skip real::` on the finished change | 44 passed, 9 filtered out |
+| 2 | `cargo fmt --all -- --check`; `cargo clippy --workspace --all-targets --locked -- -D warnings` | green |
+| 3 | `cargo test -p pero-wrapper --lib --locked -- real::` | 9 passed |
+| 4 | `cargo test -p pero-acceptance --locked --test wrapper_run`, three times | 22 passed each time (3.78 s, 2.09 s, 3.32 s) |
+| 5 | `cargo test -p pero-acceptance --locked --test skeleton` | 43 passed |
+| 6 | `scripts/check.sh` | green, "all checks passed", 1001 tests passed, 0 failed |
+| 7 | `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | green |
+| 8 | `git diff --exit-code 0f7ab0f HEAD -- tests/acceptance/` | no output |
+| 9 | `pgrep -fl "pero wrapper"`, `"pero daemon"`, `"pero_wrapper-"`, 30 s after the last run | no wrapper and no daemon; the two processes named above |
+
+No test of the finished tree failed and none reached a watchdog. No `kill`, `pkill`, `killall`, no signal by hand, no `rm`, no probe.
+
+### Unverified
+
+- **Everything on Linux.** What in this change could behave differently there:
+  - The turn of the runtime. The fix rests on Tokio turning its driver when the one task yields, and on the driver showing a signal that the process has received at that turn. On both systems the handler writes into a pipe that the driver reads at its turn (kqueue here, epoll there), so one turn should be enough on Linux too, but it was not measured there. If one turn were not enough, the result would be the one of the review again (a request before the first look found one look late); nothing else would change.
+  - Case 55 now rests on `process_start` saying "not running" for a child that has ended and is not collected. On Linux that is the state `Z` in `/proc/<pid>/stat`, read by `pero-platform`; the stop sequence of the product rests on the same. If it did not hold, the test would not end.
+- **Finding 1 end to end in the product.** The unit test models the listener of the system; the reviewer's probe measured that listener, with `yield_now` as the turn that shows the signal. No test sends a real request before the first look of a real wrapper with a timeout of `0s`: no acceptance case does, and a unit test must not.
+- A child that is dropped after it has ended (case 55) stays uncollected in the test process until Tokio collects its orphans or the test binary ends. Nothing is left afterwards.
+
+### Leftovers
+
+- The two processes named above.
+- `target/dev-120-i2/`: the outputs of the runs, of the six faults, and `sequence.rs.good`, the saved copy. It goes with `cargo clean`.

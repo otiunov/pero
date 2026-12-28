@@ -54,6 +54,13 @@ pub(crate) async fn run<S: Shell>(
     limits: Limits,
     step: &StepKey,
 ) -> std::io::Result<Ended> {
+    // One turn of the runtime before the first look. A listener of the system shows a signal
+    // only after the runtime has turned its driver, and nothing between the installation of
+    // the listeners and this place waits. Without the turn a stop request that arrived
+    // before the shell was started would be found one look late, after a deadline that has
+    // passed already. This waits for nothing: no timer and no clock are involved.
+    tokio::task::yield_now().await;
+
     let mut requested = false;
     let cause = loop {
         // (a) A shell that has ended, ended by itself, whatever else is true at this look.
