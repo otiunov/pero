@@ -348,3 +348,29 @@ Run on macOS; the outputs are under `target/dev-130/`.
 ### Scratch files and leftovers
 
 Only the check outputs under `target/dev-130/`, which `cargo clean` removes. No process was left running, and nothing was written outside the worktree's `target/`.
+
+## Development, iteration 1: update with main 6bc7175
+
+Main moved to 6bc7175 when task 110 was merged, so the branch was updated before code review, with `git merge origin/main` (merge commit fd301da; no rebase, no amend).
+
+### The conflict
+
+One file conflicted, `tests/acceptance/Cargo.toml`: under `[dev-dependencies]` this branch had added `pero-config = { workspace = true }` and main had added `pero-state = { workspace = true }` at the same place. This is the conflict that section 10 of the specification expected. It was resolved by keeping both lines, in alphabetical order, between `jsonschema` and `schemars`; nothing else in the file changed. `Cargo.lock` and `docs/open-questions.md` merged by themselves, and no other file conflicted.
+
+- `git diff 95ad9f95a4260fb577b2d3b33a4f12580b8cf188 HEAD -- tests/acceptance/Cargo.toml` shows exactly one added line, `pero-state = { workspace = true }`, which is the change of main.
+- `git diff --exit-code 95ad9f95a4260fb577b2d3b33a4f12580b8cf188 HEAD -- tests/acceptance/tests/config_main/` prints nothing.
+- `cargo metadata --locked --format-version 1` accepted the merged `Cargo.lock` as it is. Against the lock file of main it differs only by the line `"pero-config"` in the list of `pero-acceptance` and by the dependency list of `pero-config` (`pero-contracts`, `serde`, `tempfile`, `thiserror`, `toml`). No package is new.
+
+### Checks after the merge
+
+Run on macOS; the outputs are under `target/dev-130/`, with the prefix `merge-`.
+
+| Check | Result |
+| --- | --- |
+| `scripts/check.sh` | Exit 0; 39 test results, all ok. `config_main` 62 passed, `state_runs` 76 passed, the skeleton 43 passed, the unit tests of `pero-config` 19 passed |
+| `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | Exit 0 |
+| `cargo build --workspace --locked` | Exit 0 |
+| `cargo test -p pero-acceptance --locked --test config_main` | 62 passed |
+| `cargo test -p pero-acceptance --locked --test state_runs` | 76 passed |
+
+No leftover: only the outputs under `target/dev-130/`, and no process left running.
