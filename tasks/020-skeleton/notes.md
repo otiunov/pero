@@ -431,3 +431,23 @@ For more information, try '--help'.
 ### Leftover
 
 - `target/dev-020-2/` in the task worktree, under the ignored `target/` folder: the logs, the probe script, a copy of the old binary (`pero-before`) and a copy of `main.rs`. It goes away with `cargo clean` or with the worktree.
+
+## Code review, iteration 2
+
+The review is `code-review-2.md`: approved, 0 P0, 0 P1, 0 P2, 4 new P3 for the backlog. F1 of `integration-1.md` is closed. Nothing in the source tree was changed, and no file under `tests/acceptance/` was touched.
+
+### How it was done
+
+- `scripts/check.sh`, the clippy run for the Linux target and `cargo build --workspace --locked` ran in the task worktree.
+- The old binary (`main.rs` and `tests.rs` of `d5a6a89`), the new binary and the mutants were built in a copy of the tree, made with `git archive HEAD` under `target/cr2-020/ws`, with its own target folder `target/cr2-020/scratch-target`. Only `crates/pero/src/main.rs` and `tests.rs` of the copy were replaced, one change at a time, and the copy was put back to the sources as committed after the last run.
+- The binaries were run by hand on 61 command lines with an empty environment and standard input from `/dev/null`. No daemon was started by hand: no line can start one. The acceptance tests of `skeleton` ran in the copy against two mutants and once more against the restored copy; their daemons were started and ended by the unchanged harness. This session sent no signal.
+
+### Leftover
+
+No `rm` was run.
+
+- `target/cr2-020/` in the task worktree, under the ignored `target/` folder, 96 MB: the outputs of the commands (`check.log`, `clippy-linux.log`, `build.log`), the scripts `probe.sh`, `mutants.sh` and `mutate.py`, the answers of the binaries (`before.txt`, `after.txt`, `mutD.txt`, `mutF.txt`), the logs of the mutants, five copies of the binary (`oldbin/`, `newbin/`, `mutD/`, `mutF/`, `renamed/`), `old-src/` with the two versions of the two changed files, and `ws/`, the copy of the tree. The build output of the copy was cleared with `cargo clean` (`scratch-target`). The rest goes away with the next `cargo clean` in the worktree or with the worktree.
+- In the system temp directory, which this session cannot delete from: `/tmp/cr2-020.dLjr2Z`, about 1 MB, the two output files of every command line of the probe for the four binaries.
+- Nothing in the source tree.
+
+No process was left running: `pgrep -fl "pero daemon"`, `pgrep -fl "pero wrapper"` and `pgrep -fl "cr2-020"` found nothing after the last run.
