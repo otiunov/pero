@@ -294,3 +294,18 @@ Written: `integration-1.md`. Verdict: approved. The branch was merged with `orig
 ### Leftover
 
 - `target/integration-110-1/` in the task worktree, under the ignored `target/` folder: the outputs of the commands. It goes with `cargo clean` or with the worktree. No `rm` was run.
+
+## Publish, attempt 1
+
+Checked on macOS before the one push; the outputs are under `target/publish-110/`.
+
+- `git fetch origin`, then `git merge origin/main`: main is still `74ca573`, already merged in `4408a04`, so there was nothing to merge.
+- `scripts/check.sh`: exit 0, 851 Rust tests passed and none failed, among them 76 of `state_runs`, 43 of `skeleton` and 12 unit tests of `pero-state`.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit 0.
+- `cargo build --workspace --locked`: exit 0.
+- Frozen acceptance tests: `git diff --exit-code 9694bbe HEAD -- tests/acceptance/tests/state_runs/` prints nothing. Against main the branch changes `tests/acceptance/Cargo.toml`, by the one added line `pero-state = { workspace = true }`, and adds the 11 files of `tests/acceptance/tests/state_runs/`, and nothing else under `tests/acceptance/`.
+- The code of this task has not run on Linux yet: the check of the pull request is its first run there.
+
+### Leftover
+
+- `target/publish-110/` in the task worktree, under the ignored `target/` folder: the outputs of the commands. It goes with `cargo clean` or with the worktree. No `rm` was run.
