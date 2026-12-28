@@ -231,3 +231,62 @@ The tests use no files, no network, no clock and no async runtime.
 `target/acceptance-015/` in this worktree: `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `clippy.toml`, `mutate.py`, `acceptance/` (a manifest whose test target points at `tests/acceptance/tests/contracts_step_log/main.rs`, and an empty `src/lib.rs`) and `contracts/` (a copy of `crates/pero-contracts/src` with the stand-in `src/step_log/mod.rs`). `target/` is ignored by git. The build output of the scratch workspace was removed with `cargo clean` inside it; the sources stay until `cargo clean` at the root of the worktree removes `target/`. Nothing needs `rm`.
 
 To run it again: `cargo test --offline --test contracts_step_log` in `target/acceptance-015/`.
+
+## Development, iteration 1
+
+Implemented `pero_contracts::step_log` as sections 3 to 6 of the specification say, from the specification only: the throwaway packages under `target/` were not read, and `cargo clean` removed them before the work began.
+
+### Files
+
+| File | Holds |
+| --- | --- |
+| `crates/pero-contracts/src/lib.rs` | The four added lines of section 3 |
+| `src/step_log/mod.rs` | The module documentation (the file format, positions, the rules of F6, F7 and F8.1 in short, the reading procedure), the six constants, the re-exports, and two private helpers: `parse_number` and `append` |
+| `src/step_log/position.rs` | `LogPosition`, `LogPositionError` |
+| `src/step_log/entry.rs` | `LogStream`, `LogLine`, `LogGap`, `LogEntry`, `encode_line`, `LogEncodeError`, `LogDecodeError` |
+| `src/step_log/header.rs` | `LogHeader`, `LogHeaderError` |
+| `src/step_log/map.rs` | `LogMap` |
+| `src/step_log/tests.rs` | The unit tests |
+
+No manifest and not `Cargo.lock` changed. Nothing under `tests/acceptance/` changed: `git diff --exit-code 5c1774f HEAD -- tests/acceptance/` is empty.
+
+### Kind U cases and their unit tests
+
+All in `crates/pero-contracts/src/step_log/tests.rs`, reached as `step_log::tests::<name>`:
+
+| Case | Unit test |
+| --- | --- |
+| 57 | `case_57_the_map_counts_the_digits_of_a_note_as_encode_writes_them` |
+| 58 | `case_58_every_beginning_of_a_line_and_of_a_header_is_read_as_what_it_is` |
+| 59 | `case_59_a_changed_byte_of_the_prefix_is_reported_and_one_of_the_text_is_kept` |
+| 60 | `case_60_whatever_decode_accepts_encodes_back_to_the_same_bytes` |
+
+Case 61: `cargo test -p pero-contracts --lib -- case_57_ case_58_ case_59_ case_60_` succeeds and lists the four tests above as passed, all under `step_log`.
+
+Unit tests beyond the listed cases: `a_map_takes_a_note_of_zero_bytes_or_zero_lines` (design review 2, finding 1), `the_constants_agree_with_what_encode_writes`, `a_number_has_one_text`, `an_error_leaves_the_output_as_it_was`, `a_newer_header_is_unsupported_whatever_follows_its_version`, `a_position_is_a_string_of_digits_in_json`.
+
+### Design review 2, finding 1
+
+`LogMap::with_gap` counts the digits of the two numbers by repeated division, with one digit for 0, and not with `ilog10`; no arithmetic in `map.rs` can panic. The unit test `a_map_takes_a_note_of_zero_bytes_or_zero_lines` builds maps with notes of 0 bytes and of 0 lines and calls both functions, also at the extremes of `header_len` and of the position.
+
+### Results
+
+- `scripts/check.sh`: ends with “all checks passed”, exit code 0. The Rust tests: 207 passed, 0 failed, among them the 57 of `contracts_step_log` and the 10 unit tests of `step_log`.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: finished without a warning, exit code 0.
+- Acceptance test defects: none found.
+
+### For the reviewer
+
+Decisions where the specification is silent:
+
+- `LogMap` keeps of a note its position, its `bytes` and the length of its line. So two maps whose notes differ in `lines` but have the same number of digits there are equal. M3 asks only that the time plays no part and that a map with a note differs from one without.
+- For a note of 0 bytes, `offset_of` of the position of the note gives the offset of the note (the first row of M2). M2 leaves that open.
+- Where `a + d` does not fit in a `u64`, the sum saturates, as M4 says for every sum, and the rows of M2 are applied to the saturated value.
+- The four functions of `LogMap` are not `const`: `usize` is turned into `u64` with `u64::try_from`, which is not `const`. Section 5.8 allows `const` and does not ask for it.
+- `encode_line` formats the time through `Display` of `Timestamp` into the caller's `Vec`, with no allocation of its own, through a small `fmt::Write` adapter (`append` in `mod.rs`). The adapter cannot fail and `Display` of a timestamp, a marker and a number does not fail, so the `fmt::Result` is dropped, with a comment at that place. The checks of W3 and W7 run before the first byte is appended.
+- `LogHeader::decode` reports a version that is 0, has a leading zero or is above 4294967295 as `Malformed`, and a version above 1 as `Unsupported` as soon as a space or a line feed follows it (H3).
+- The fields of the error enums have documentation comments of their own, taken from the comments on the variants in section 5.
+
+### Scratch files
+
+`target/check-015.log`, the output of `scripts/check.sh`. `target/` is ignored by git, and `cargo clean` removes it. Nothing needs `rm`.
