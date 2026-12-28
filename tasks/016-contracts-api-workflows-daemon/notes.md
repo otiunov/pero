@@ -112,3 +112,22 @@ Nothing was deleted with `rm`. The build output of the prototype was cleared wit
 
 - `target/design-016/` in the task worktree, as before, with what this iteration added or changed in it: `probe/tests/iteration2.rs` (new), `probe/tests/examples.rs`, `pero-contracts/src/api/daemon.rs` and `pero-contracts/src/api/workflows.rs`. The folder is ignored by git, and `cargo clean` at the root of the worktree removes it with the rest of `target/`.
 - `/private/tmp/claude-502/s/192299795534/scratchpad/d2-016/` in the system temp directory: `examples-i2.txt`, `ex22.json` and `ex27.json`, the output of the prototype.
+
+## Design review, iteration 2
+
+Written: `design-review-2.md`. Verdict: approved. The P2 finding of review 1 is closed and its twelve P3 findings are resolved. Seven new P3 findings are listed for the backlog, in the table at the end of the review.
+
+The review changed no tracked file other than this one and its own, and built nothing in the source tree. It ran the designer’s prototype and model in `target/design-016/` and wrote the rules of the reload a second time as a model in Python, in the system temp directory.
+
+### For the main session
+
+- The note for the person on `workflow_check` is quoted in full in point 5 of the review; finding 6 proposes one clause for it.
+- Finding 2 asks for one sentence on the board with the notes for 150 and 222: their designs list the cases 174 to 204 as acceptance tests of their own, and their design reviews check it.
+- Finding 4 asks for a note for 200 and a question in `docs/open-questions.md`; findings 3 and 7 for a sentence in the notes for 222 and 150.
+
+### Leftovers
+
+Nothing was deleted with `rm`. The build output of the prototype, which the review created again by running it, was cleared with `cargo clean --manifest-path target/design-016/Cargo.toml`; the sources of the prototype are as the designer left them. These scratch files stay in place:
+
+- `/private/tmp/claude-502/s/192299795534/scratchpad/dr2-016/` in the system temp directory: `model.py`, `sequences.py` and `partial.py` (the model of the reload and its runs), a `__pycache__` folder, and the texts `ex22-proto.json`, `ex22-spec.json`, `ex27-proto.json` and `ex27-spec.json`.
+- In `/private/tmp/claude-502/s/192299795534/scratchpad/` in the system temp directory: `dr2-016-spec.diff`, `dr2-016-tc.diff`, `dr2-016-oq.diff`, `dr2-016-board.md`, `dr2-016-iter2.log` and `dr2-016-examples.log`.
