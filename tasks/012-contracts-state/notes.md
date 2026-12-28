@@ -237,3 +237,12 @@ Written: `integration-2.md`, verdict approved. `scripts/check.sh`, the 50 accept
 
 - `target/integration-012-check.log` and `target/integration-012-clippy-linux.log` in this worktree, inside `target/`, which git ignores and `cargo clean` removes.
 - Leftover that needs `rm`: the scratch clone `/private/tmp/claude-502/s/192299795534/scratchpad/integration-012-merge`, in the system temp directory. Its Cargo build output was removed with `cargo clean`; the clone itself, with the `node_modules` and dashboard build of its `crates/pero-dashboard/ui/`, stays. Next to it, in the same scratchpad folder, are its two logs, `integration-012-merge-check.log` and `integration-012-merge-clippy-linux.log`.
+
+## Publish, attempt 1
+
+- Head before the merge: `399b074`. `origin/main` after `git fetch origin`: `4fe2eb6` (holds the merged task 011-contracts-workflow).
+- `git merge origin/main`: clean, no conflict. Merge commit: `8128a65`.
+- `scripts/check.sh` on the merge commit: green ("all checks passed"). Output in `target/publish-012/check.log`.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: green. Output in `target/publish-012/clippy-linux.log`.
+- Frozen acceptance tests: `git diff --exit-code 8b3f2f8 HEAD -- tests/acceptance/tests/contracts_state/` prints nothing, and against `origin/main` the branch adds exactly the 12 files in `tests/acceptance/tests/contracts_state/` and changes nothing else under `tests/acceptance/`.
+- No code and no tests were changed in this step. No leftovers outside `target/`.
