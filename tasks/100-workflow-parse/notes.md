@@ -420,3 +420,36 @@ No fuzzing beyond the 16,116 inputs of acceptance case 7 was run on this code; t
 - The build output under `target/` was left in place for the code review. The leftovers of the earlier steps under `target/` were already gone when this step started.
 
 Nothing is running.
+
+## Code review, iteration 1
+
+Verdict: approved. `code-review-1.md` holds ten P3 findings and no P0, P1 or P2 finding. Nothing of the product, of the tests or of the specification was changed.
+
+### What was run
+
+On the unchanged tree at 5ac1720, on macOS (aarch64), each with a time limit that ends the program itself:
+
+| Check | Result |
+| --- | --- |
+| The unit tests of `pero-workflow` | 16 passed |
+| The acceptance binary `workflow_parse` | 196 passed |
+| The acceptance binary `skeleton` | 43 passed |
+| `scripts/check.sh` | green |
+| `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | no warning |
+| `git diff --exit-code b673149 HEAD -- tests/acceptance/ Cargo.lock` | exit 0; under `tests/acceptance/` the branch differs from main only in `tests/workflow_parse/**` and in the one line of the manifest |
+| 354 edge inputs, 8,000,000 mutated, generated and random inputs and 84 hostile shapes against the real crate | no panic and no broken rule; worst at the size limit 47.9 ms and 13.2 MB for one read; stack needed: 160 KiB in a release build, 1,152 KiB in a debug build |
+| Mutation pass, 164 mutants in a scratch copy | 141 caught, 0 not compiling, 23 pass: 20 cannot be told apart by a file with these libraries and contracts, 3 are gaps of the tests (finding 6) |
+
+### For the main session
+
+- Findings 1, 2 and 3 are places where a statement of section 6 (E4, K5 with Y10, Y6) says more than the library does. The code follows the library. They are P3, as the same kind was in design review 1 (findings 7 to 9), and need a decision of the designer or the person: correct the statement or make the reader stricter in a later task.
+- Finding 5 is for the contracts or a later task: a name or a duration that breaks its rule is repeated up to about 290 characters, which matters for a value pasted into `secrets`.
+- Finding 6 names three unit tests for the backlog; finding 7 one line of `read.rs`.
+- Finding 10: a key nested 64 levels makes the library recurse; a release build needs 160 KiB of stack and a debug build more than 1 MiB (of the 2 MiB of a default thread). Nothing fails today. A lower `max_depth` in stage 5 would bound it and needs a word in 6.7 of the specification.
+- Nothing ran on Linux.
+
+### Leftovers
+
+`target/review-1-100/` in this worktree, about 1 MB, ignored by git: the probe crate `probe/`, the scratch workspace of the mutation pass `ws/`, `mutate.py`, `r76.py`, `mutants.jsonl` and the outputs of the runs. The build output of both scratch workspaces was removed with `cargo clean`. The folder goes with `cargo clean` in the worktree or with the worktree; only `rm` could remove it alone.
+
+Nothing is running.
