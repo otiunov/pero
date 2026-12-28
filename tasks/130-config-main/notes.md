@@ -84,6 +84,14 @@ The prototype of iteration 1, `target/design-probe-130/`, was brought up to this
 - Only `rm` can remove these two, so they stay: `/var/folders/mz/nygtq4y91z9c06h2r53k5rkr0000gp/T/probe130/` with its two small files, left by iteration 1 and listed below; and six small Python scripts of this iteration, with which the three documents were edited, in the scratch folder of the session, `/private/tmp/claude-502/s/192299795534/scratchpad/` (`spec_edit_1.py`, `spec_edit_2.py`, `spec_edit_3.py`, `oq_edit.py`, `tc_edit.py`, `notes_edit.py`). They hold text of the specification only. The system clears both folders by itself.
 - The tests of the prototype wrote into temporary folders of `tempfile` and removed them; nothing else was left outside the worktree.
 
+## Design review 2: scratch files and leftovers
+
+Written by the design reviewer; the review itself is `design-review-2.md`.
+
+- `target/review2-probe-130/` in the task worktree: the scratch crate of design review 2, 40 KB of sources after `cargo clean` there. It is under `target/`, ignored by git, and goes with the next `cargo clean` in the worktree. The build output of `target/design-probe-130/`, which the review built again to run its 34 tests, was removed with `cargo clean` in that folder; its sources were not touched.
+- Only `rm` can remove these three, so they stay: `/private/tmp/claude-502/s/192299795534/scratchpad/spec1.md` and `/private/tmp/claude-502/s/192299795534/scratchpad/tc1.md`, the specification and the test cases of iteration 1 as `git show` wrote them, and `/private/tmp/claude-502/s/192299795534/scratchpad/t0.txt`, one number. The system clears that folder by itself.
+- The tests of the scratch crate wrote into temporary folders of `tempfile` and removed them, the named pipe of the run of case 72 included; nothing else was left outside the worktree.
+
 ## Design, iteration 1
 
 Written: `spec.md`, `test-cases.md`, and the section `## 130-config-main` of `docs/open-questions.md`, with the assumptions A1 to A13, two questions that are passed on (the access keys, and how `pero prune` finds its settings as a step) and three notes for the person (no usual place for the main file, no retention by default, the default place of the socket).
