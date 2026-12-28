@@ -5,11 +5,19 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use super::access::AccessLevel;
+use super::check::WorkflowCheckRequest;
+use super::daemon::{
+    DaemonReloadRequest, DaemonStatusRequest, SecretNamesRequest, SpaceVarsRequest,
+};
 use super::error::{ApiError, ErrorCode};
 use super::log::RunLogRequest;
 use super::requests::{
     RunCancelRequest, RunListRequest, RunRerunRequest, RunResumeRequest, RunShowRequest,
     RunStartRequest,
+};
+use super::workflow::{
+    WorkflowApplyRequest, WorkflowDeleteRequest, WorkflowListRequest, WorkflowPauseRequest,
+    WorkflowResumeRequest, WorkflowSchemaRequest, WorkflowShowRequest,
 };
 use crate::ids::SpaceName;
 
@@ -35,11 +43,11 @@ pub trait Command: Sized + Serialize + DeserializeOwned + JsonSchema {
     /// The name of the command: the last part of its path and the name of its MCP tool.
     const NAME: &'static str;
 
-    /// True when the command changes nothing in the daemon.
+    /// True when the command changes nothing in the daemon and starts no process.
     const READ_ONLY: bool;
 
-    /// The least level the caller needs in the space of the request. For a request that is
-    /// about no single space, the rules of its command say where the level is needed.
+    /// The least level the caller needs in the space of the request. A request that is about
+    /// no single space is about every space in which the caller has at least this level.
     const LEVEL: AccessLevel;
 
     /// The space the request is about. `None` when it is about no single space.
@@ -85,8 +93,9 @@ impl CommandInfo {
     }
 }
 
-/// Every command of the API. The seven run commands come first, in the order of the table
-/// of the specification; a later contracts task appends the commands of the other groups.
+/// Every command of the API, group by group: the seven run commands, the eight workflow
+/// commands and the four daemon commands, in the order of the table of the module
+/// documentation.
 pub const COMMANDS: &[CommandInfo] = &[
     CommandInfo::of::<RunStartRequest>(),
     CommandInfo::of::<RunRerunRequest>(),
@@ -95,6 +104,18 @@ pub const COMMANDS: &[CommandInfo] = &[
     CommandInfo::of::<RunListRequest>(),
     CommandInfo::of::<RunShowRequest>(),
     CommandInfo::of::<RunLogRequest>(),
+    CommandInfo::of::<WorkflowListRequest>(),
+    CommandInfo::of::<WorkflowShowRequest>(),
+    CommandInfo::of::<WorkflowSchemaRequest>(),
+    CommandInfo::of::<WorkflowCheckRequest>(),
+    CommandInfo::of::<WorkflowApplyRequest>(),
+    CommandInfo::of::<WorkflowDeleteRequest>(),
+    CommandInfo::of::<WorkflowPauseRequest>(),
+    CommandInfo::of::<WorkflowResumeRequest>(),
+    CommandInfo::of::<DaemonStatusRequest>(),
+    CommandInfo::of::<DaemonReloadRequest>(),
+    CommandInfo::of::<SecretNamesRequest>(),
+    CommandInfo::of::<SpaceVarsRequest>(),
 ];
 
 /// The entry of the command with this name.

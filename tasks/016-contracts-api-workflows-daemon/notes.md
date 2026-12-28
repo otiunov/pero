@@ -271,3 +271,74 @@ Nothing was deleted with `rm`. The build output of the scratch workspace was cle
 
 - `target/at-016/` in the task worktree: the scratch workspace with the stand-in, the logs in `out/` (among them `mutants-final.log`, the result of every fault), and the symbolic link `target/at-016/tests/acceptance/tests`, which points at `tests/acceptance/tests` of this worktree. The folder is ignored by git. `cargo clean` at the root of the worktree removes it with the rest of `target/`; it removes the link itself and does not follow it.
 - `/private/tmp/claude-502/s/192299795534/scratchpad/at-016/` in the system temp directory: `gen_examples.py`, which wrote `examples.rs` from `spec.md`, and `mutants.py`, which ran the faults.
+
+## Development, iteration 1
+
+### What was done
+
+Everything of section 5 of `spec.md`, in `crates/pero-contracts/src/api/` only. No manifest, no `Cargo.lock`, no `CLAUDE.md`, no `lib.rs`, no other crate and no file under `tests/acceptance/` is changed.
+
+New files, all private submodules whose public names are re-exported from `api`:
+
+- `workflow.rs`: `AcceptedVersion`, `PauseChange`, `ScheduleStatus`, `WorkflowSummary`, `WorkflowDetail`; the requests and answers of list, show, the workflow schema, apply, delete, pause and resume; `ApplyOutcome`.
+- `check.rs`: `CheckLayer`, `CheckFinding`, `CheckedCommand`, `CheckReport` with `passed` and `refusal`, `WorkflowCheckRequest`, and the private `check_source_root`, the one rule of Q13 that the check and the apply request share.
+- `daemon.rs`: `ManagedBy`, `StepLoad`, `SpaceStatus`, `DaemonStatus`, `daemon_version`, `ReloadOutcome`, `ReloadedFile`, the requests and answers of status, reload, secret names and space variables.
+- `workflow_daemon_tests.rs`: 19 unit tests of the new parts.
+
+The four changes to what 013 wrote, as section 4 lists them and nothing else:
+
+1. `command.rs`: twelve entries appended to `COMMANDS` after the seven, in the order of section 5.1.
+2. `command.rs`: the comments of `READ_ONLY`, `LEVEL` and `COMMANDS`, word for word as in section 4 (the lines are wrapped at other places than in the specification).
+3. `mod.rs`: the module documentation names 013 and 016 as owners; a part “The commands” with the table of the nineteen commands; rule B21 in the part on the order of the checks; the parts “The workflow commands” and “The daemon commands”.
+4. `tests.rs`: the one line of case 162. `backend.rs` gets `WorkflowBackend`, `DaemonBackend` and `Backend`, each with its blanket implementation; `Handle` and `RunBackend` are untouched.
+
+How the less obvious statements are kept:
+
+- O1, M2, M4: the three `new` functions sort with `sort_by`, which is stable, on the keys of the statement alone.
+- M3: `daemon_version` first asks for UTF-8, then reads with a visitor that takes an object only (a list is refused, also `["0.1.0"]`), reads `version` as a string, refuses it twice, passes over every other member with `IgnoredAny`, and then asks that only white space follows.
+- Q13: `validate` of the check and the apply request, through `rule_broken` of 013, so the message has the request prefix.
+- K8, D46: the only `schemars` attributes are `extend("pattern" = "^/")` on the two `source_root` members and `extend("maximum" = u32::MAX)` on `base_version`.
+- J2: every list, set and map is a plain member without a `serde` default, so it is always written and a missing one or `null` fails the read.
+
+### Deviations and things the reviewer should know
+
+- No deviation from the specification in types, signatures, derives or behaviour.
+- Design review 2, finding 5 (P3): closed. `ReloadedFile` and `ReloadOutcome` are answer types, and X11 asks only the request types and their members for the wording of section 5, and “the meaning that section 5 gives” for every other item. So a clause was added to each comment. `ReloadOutcome::Rejected` now reads “The file failed the check, or another file of the space names the same workflow: the daemon keeps the version it had accepted before, if the workflow has one.” `ReloadedFile` now reads “One workflow file that a reload found changed, new, broken or gone, or found to name a workflow that another file of the space names too, and what the reload did.” These two comments therefore differ from the code blocks of section 5.6 by that clause; every other comment of section 5 is kept as written.
+- One edge of M3 that no case covers: `serde_json` refuses a document nested deeper than 128 levels, so `daemon_version` gives `None` for a body in which another member is nested deeper than that. Lifting the limit needs the feature `unbounded_depth` of `serde_json`, which is a manifest change and not this task's to make. No answer of this API nests that deep.
+- The both-orders controls that the acceptance test author added to cases 127 and 134 ask no more than O1 and M2 say (“no other member breaks a tie”); they pass.
+- No frozen acceptance test contradicts the specification. Nothing under “Acceptance test defects”.
+
+### Kind U
+
+| Case | Unit test | File |
+| --- | --- | --- |
+| 162 | `the_table_holds_the_seven_run_commands_in_order` | `crates/pero-contracts/src/api/tests.rs` |
+
+Case 162 is the only case of kind U. The test differs from main in one line, `COMMANDS.iter().take(7).map(|info| info.name).collect()`. No other test of `tests.rs` is changed, removed or weakened. The 19 further unit tests in `workflow_daemon_tests.rs` belong to no case; they repeat, in a build of the crate alone, the main statements of F1 to F4, T1 to T4, O1 to O5, M1 to M4, J2, J5, Q11, Q13, Q15, K8, C9 and C10.
+
+### How the command and reviewer cases can be checked
+
+- Case 163: `cargo test -p pero-contracts --lib api::` lists `api::tests::the_table_holds_the_seven_run_commands_in_order ... ok`.
+- Case 164: `cargo test -p pero-acceptance --test contracts_api`: 85 passed.
+- Cases 165 and 167: `git diff --exit-code main...HEAD -- tests/acceptance/tests/contracts_api tests/acceptance/Cargo.toml` and `git diff --name-only main...HEAD`.
+- Case 166: `scripts/check.sh`.
+- Cases 168 and 169 (kind R): `git diff main...HEAD -- crates/pero-contracts/src/api/`. `grep -n schemars crates/pero-contracts/src/api/{workflow,check,daemon}.rs` shows the three `extend` attributes and nothing else written by hand.
+- Cases 102 and 161 (kind R) are read from the same diff. Cases 174 to 204 (kind B) are not tests of this task.
+
+### Results
+
+Each run with its output under `target/dev-016/`:
+
+- `scripts/check.sh`: “all checks passed”, 678 Rust tests passed and none failed. Of these: `pero-contracts` unit tests 161 (142 on main and 19 new), `contracts_api_workflows_daemon` 64, `contracts_api` 85, `contracts_foundation` 92, `contracts_workflow` 74, `contracts_state` 50, `contracts_step_log` 57, `platform` 64, `pero-platform` unit tests 31.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: passes.
+- `cargo build --workspace --locked`: passes.
+- `cargo test -p pero-contracts --locked`: 161 passed.
+- `cargo doc -p pero-contracts --no-deps --locked`: no warning, so every link of the module documentation resolves.
+- `git diff --exit-code 95c47189292850f417b1f75b85678a8b692e2f09 HEAD -- tests/acceptance/ Cargo.lock Cargo.toml CLAUDE.md`: prints nothing.
+
+### Leftovers
+
+Nothing was deleted with `rm`. These stay in place; all are ignored by git:
+
+- `target/dev-016/` in the task worktree: the logs of the runs above. `cargo clean` removes it with the rest of `target/`.
+- `crates/pero-dashboard/ui/node_modules/` and `crates/pero-dashboard/ui/dist/` in the task worktree: written by the two dashboard steps of `scripts/check.sh`, which the task asked to run as a whole. No listed command removes them; they go with the worktree, or by hand.
