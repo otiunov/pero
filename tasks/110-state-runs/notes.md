@@ -286,3 +286,11 @@ Run on macOS with the pinned toolchain; the outputs are under `target/review-110
 - `target/doc/`, 2.8 MB: the documentation of `pero-state`, built for finding 10.
 
 Both go with the next `cargo clean` of the worktree or with the worktree itself; no `rm` was run. No process was left running.
+
+## Integration tests, iteration 1
+
+Written: `integration-1.md`. Verdict: approved. The branch was merged with `origin/main` at `74ca573` (task 016) in merge commit `4408a04`, with no conflict. Then `scripts/check.sh` passed (851 Rust tests, 0 failed), the clippy run for the Linux target and the build passed, and `state_runs` passed 76 of 76 tests five times: twice alone, twice side by side, once on one thread. The `pero-state` unit tests, `skeleton` and the 016 tests `contracts_api_workflows_daemon` also passed. The frozen tests and the lock file are as recorded. No `.tmp` folder is left in the temp directory, and no `pero daemon` or `pero wrapper` process was left.
+
+### Leftover
+
+- `target/integration-110-1/` in the task worktree, under the ignored `target/` folder: the outputs of the commands. It goes with `cargo clean` or with the worktree. No `rm` was run.
