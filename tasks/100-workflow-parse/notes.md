@@ -26,28 +26,310 @@ To run it again: `cd target/design-probe-100/probe && cargo build --offline --re
 
 Files in the scratchpad of the session, outside the repository, hold the outputs of those runs. They belong to the system temporary directory and need no action.
 
-## Acceptance tests (step 2a): PAUSED, UNFINISHED, NOT FROZEN
+## Acceptance tests
 
-The loop was paused by the person while step 2a was under way. Nothing below is frozen, and the main session must not record a freeze commit for this task yet. The step is finished by resuming the acceptance test author.
+Step 2a, written from `spec.md` and `test-cases.md` as approved in design review 1. The step was paused once by the person and resumed; the tests below are complete and are the ones to freeze.
 
-### Done
+### Files added or changed
 
-- `origin/main` (657cad7) is merged into the task branch, as its own commit (72dfbcc). The merge was clean.
-- `tests/acceptance/Cargo.toml`: the one line `pero-workflow = { workspace = true }` under `[dev-dependencies]`, after `pero-state`. `Cargo.lock`: the one line `"pero-workflow",` under `pero-acceptance`. `cargo metadata --locked --offline` accepts the lock.
-- `tests/acceptance/tests/workflow_parse/support.rs`: a first draft of the helpers (the files `HELLO` and `W`, the lists of K1, Q and C of M3, the text of M1, the message rules, the assertions). It was never compiled, linted or run, and it is marked as work in progress in its first lines. That mark goes away when the step is finished.
+Under `tests/acceptance/` and in `Cargo.lock`, compared with main (657cad7, merged into the branch as 72dfbcc before anything was written):
 
-### Open
+- `tests/acceptance/Cargo.toml`: one line under `[dev-dependencies]`, `pero-workflow = { workspace = true }`, after `pero-state`.
+- `Cargo.lock`: one line, `"pero-workflow",`, in the dependency list of `pero-acceptance`.
+- `tests/acceptance/tests/workflow_parse/main.rs`: the module list and the rules of the binary. It includes `tests/acceptance/tests/contracts_workflow/support.rs` by `#[path]` as `support011`, with `#[allow(dead_code, unused_imports)]`; that file is frozen and unchanged.
+- `tests/acceptance/tests/workflow_parse/support.rs`: the files `HELLO`, `HEAD` and `W`, the lists of K1, Q and C of M3, the text of M1 (`display_of`), the message rules (`check_fault`) and the assertions.
+- `tests/acceptance/tests/workflow_parse/general.rs`, `encoding.rs`, `order.rs`, `yaml.rs`, `format_version.rs`, `fields.rs`, `values.rs`, `messages.rs`, `bounds.rs`, `skeleton.rs`: the tests.
 
-- No test case is written yet: all cases of kind A, 1 to 197, are open. Case 154 will be left out on purpose (design review 1, finding 3) and passed to the developer as a unit test.
-- There is no `main.rs` in `tests/acceptance/tests/workflow_parse/` yet, on purpose: without it Cargo does not see the folder as a test target, so the workspace builds and `scripts/check.sh` is not affected by the draft. `cargo fmt` does not look at the draft for the same reason.
-- The planned layout: `main.rs` (the module list; includes `../contracts_workflow/support.rs` by `#[path]` as `support011`), `support.rs`, and one module for each section of `test-cases.md`: `general.rs` (cases 1 to 10), `encoding.rs` (11 to 28), `order.rs` (29 to 48), `yaml.rs` (49 to 87), `format.rs` (88 to 103), `fields.rs` (104 to 130), `values.rs` (131 to 172 without 154), `messages.rs` (173 to 185), `bounds.rs` (186 to 194), `skeleton.rs` (195 to 197). Test names start with `case_<number>_`.
-- Not done: compiling, linting (macOS and `--target x86_64-unknown-linux-gnu`) and running the tests against the stand-in, the seeded faults, the list of test names with their cases, and the final form of this section.
+Nothing else under `tests/acceptance/` is touched, and no helper was added to `tests/acceptance/src/`.
 
-### Scratch files
+### Tests and the cases they cover
 
-All under `target/` of this worktree, ignored by git, never committed. Nothing was built there, so there is no build output. They can only be removed with `rm`, with `cargo clean` at the root of the worktree, or with the worktree itself.
+196 tests, one for each case of kind A but case 154. The number in a test name is the number of its case; where a case names several files, the test reads them all.
 
-- `target/standin-100/`: a workspace of its own for checking the tests before the code exists. `Cargo.toml`, `Cargo.lock` (a copy of the root lock, to pin `serde-saphyr` 3.2.0 and `granit-parser` 3.1.1), `clippy.toml` (a copy of the root file), `pero-workflow/` (a package named `pero-workflow` whose `src/lib.rs` is the designer's prototype `target/design-probe-100/probe/src/pipeline.rs`, changed to the interface of section 5: `allowed` for `known`, no `TooDeep`, the derives of `Place`, `parse` added) and `accept/` (a package whose one test target is `tests/acceptance/tests/workflow_parse/main.rs` by path, with the lints of `tests/acceptance/Cargo.toml`). Not built yet.
+#### `general.rs`
+
+- `case_1_hello_reads_to_its_value`: case 1
+- `case_2_the_documents_of_011_that_read_give_the_value_of_the_contract_types`: case 2
+- `case_3_the_invalid_documents_of_011_fail_with_a_place`: case 3
+- `case_4_the_later_documents_of_011_fail_with_their_later_field`: case 4
+- `case_5_parse_is_parse_bytes_of_the_bytes_of_the_text`: case 5
+- `case_6_the_same_bytes_give_an_equal_result_on_every_call`: case 6
+- `case_7_every_start_of_a_file_and_every_replaced_byte_gives_a_result`: case 7
+- `case_8_the_fault_and_the_place_have_the_traits_of_the_interface`: case 8
+- `case_9_no_fault_has_a_source`: case 9
+- `case_10_the_largest_workflow_file_has_262144_bytes`: case 10
+
+#### `encoding.rs`
+
+- `case_11_a_file_of_one_byte_more_than_the_limit_is_too_large`: case 11
+- `case_12_the_size_is_judged_before_the_encoding`: case 12
+- `case_13_a_file_of_exactly_the_limit_reads`: case 13
+- `case_14_a_file_of_exactly_the_limit_that_is_not_utf8_is_not_too_large`: case 14
+- `case_15_a_byte_that_is_not_utf8_fails_with_its_offset`: case 15
+- `case_16_a_character_cut_off_at_the_end_fails_with_the_offset_of_its_first_byte`: case 16
+- `case_17_the_encoding_is_judged_before_the_syntax`: case 17
+- `case_18_utf16_and_utf32_after_a_byte_order_mark_are_not_utf8_at_offset_0`: case 18
+- `case_19_utf32_with_the_high_byte_first_after_its_mark_is_not_utf8_at_offset_2`: case 19
+- `case_20_utf16_and_utf32_without_a_mark_low_byte_first_fail_at_the_first_zero_byte`: case 20
+- `case_21_utf16_and_utf32_without_a_mark_high_byte_first_fail_at_the_first_zero_byte`: case 21
+- `case_22_the_byte_order_mark_of_utf8_at_the_start_is_skipped`: case 22
+- `case_23_a_column_on_the_first_line_does_not_count_the_byte_order_mark`: case 23
+- `case_24_a_key_after_the_byte_order_mark_stands_in_column_1`: case 24
+- `case_25_a_byte_order_mark_inside_the_file_is_a_fault_of_the_syntax`: case 25
+- `case_26_a_line_ends_at_cr_lf_and_at_a_cr_alone`: case 26
+- `case_27_lines_are_counted_at_cr_lf_and_at_a_cr_alone`: case 27
+- `case_28_a_file_need_not_end_with_a_line_break`: case 28
+
+#### `order.rs`
+
+- `case_29_a_fault_of_the_syntax_comes_before_an_unknown_field_above_it`: case 29
+- `case_30_a_newer_format_comes_before_an_unknown_field_above_it`: case 30
+- `case_31_a_tag_comes_before_a_newer_format`: case 31
+- `case_32_a_node_with_a_tag_and_an_anchor_fails_with_the_tag`: case 32
+- `case_33_an_alias_comes_before_a_quote_that_is_not_closed_below_it`: case 33
+- `case_34_an_anchor_comes_before_a_tag_below_it`: case 34
+- `case_35_an_anchor_comes_before_the_alias_to_it`: case 35
+- `case_36_an_unknown_field_written_twice_is_an_unknown_field`: case 36
+- `case_37_a_key_written_twice_fails_before_its_value_is_looked_at`: case 37
+- `case_38_a_value_is_read_to_its_end_before_the_next_key`: case 38
+- `case_39_an_unknown_field_fails_before_the_value_of_a_later_key`: case 39
+- `case_40_a_missing_field_is_found_when_its_mapping_ends`: case 40
+- `case_41_a_missing_field_comes_before_what_follows_its_mapping`: case 41
+- `case_42_an_unknown_field_comes_before_a_missing_field_below_it`: case 42
+- `case_43_a_fault_of_a_value_comes_before_a_missing_field_of_its_mapping`: case 43
+- `case_44_of_several_missing_fields_of_the_workflow_the_first_is_reported`: case 44
+- `case_45_of_several_missing_fields_of_a_step_the_first_is_reported`: case 45
+- `case_46_of_several_missing_fields_of_a_check_the_first_is_reported`: case 46
+- `case_47_of_several_missing_fields_of_a_parameter_the_first_is_reported`: case 47
+- `case_48_a_file_has_one_fault_and_the_same_one_on_every_call`: case 48
+
+#### `yaml.rs`
+
+- `case_49_a_file_without_content_is_empty`: case 49
+- `case_50_a_quote_that_is_not_closed_is_a_fault_of_the_syntax`: case 50
+- `case_51_a_tab_as_indentation_is_a_fault_of_the_syntax`: case 51
+- `case_52_a_line_indented_less_than_its_list_is_a_fault_of_the_syntax`: case 52
+- `case_53_a_second_colon_in_a_plain_value_is_a_fault_of_the_syntax`: case 53
+- `case_54_a_bracket_that_is_not_closed_is_a_fault_of_the_syntax`: case 54
+- `case_55_a_control_character_in_a_plain_value_is_a_fault_of_the_syntax`: case 55
+- `case_56_a_control_character_inside_quotes_and_in_a_comment_is_a_fault_of_the_syntax`: case 56
+- `case_57_the_directive_yaml_2_0_is_a_fault_of_the_syntax`: case 57
+- `case_58_a_value_that_starts_with_a_reserved_character_is_a_fault_of_the_syntax`: case 58
+- `case_59_a_key_of_more_than_1024_characters_is_a_fault_of_the_syntax`: case 59
+- `case_60_a_second_document_fails_where_it_starts`: case 60
+- `case_61_a_second_document_after_the_end_marker_fails_at_its_first_line`: case 61
+- `case_62_a_second_document_comes_before_an_unknown_field_of_the_first`: case 62
+- `case_63_an_anchor_on_a_value_fails_at_its_ampersand`: case 63
+- `case_64_an_anchor_on_a_mapping_on_a_key_and_on_a_list_fails`: case 64
+- `case_65_an_ampersand_that_starts_a_value_fails_as_an_anchor`: case 65
+- `case_66_an_alias_fails_at_its_star`: case 66
+- `case_67_a_cron_expression_without_quotes_that_starts_with_a_star_fails_as_an_alias`: case 67
+- `case_68_a_star_that_starts_a_value_fails_as_an_alias_whatever_follows`: case 68
+- `case_69_a_tag_on_a_value_fails_with_the_tag_as_written`: case 69
+- `case_70_a_tag_on_a_key_on_a_list_and_on_a_mapping_fails`: case 70
+- `case_71_a_tag_that_the_parser_refuses_is_a_fault_of_the_syntax`: case 71
+- `case_72_a_root_that_is_a_list_fails`: case 72
+- `case_73_a_root_that_is_a_single_value_fails`: case 73
+- `case_74_the_three_characters_inside_a_plain_value_are_characters_of_the_value`: case 74
+- `case_75_the_three_characters_in_a_block_in_quotes_and_in_a_comment_are_no_faults`: case 75
+- `case_76_directives_and_document_markers_change_nothing`: case 76
+- `case_77_the_directive_yaml_1_1_does_not_make_yes_a_boolean`: case 77
+- `case_78_flow_style_and_quoted_keys_read`: case 78
+- `case_79_a_tab_after_a_colon_before_a_comment_and_inside_a_value_is_no_fault`: case 79
+- `case_80_the_characters_85_2028_and_2029_end_no_line`: case 80
+- `case_81_a_merge_key_in_a_step_fails`: case 81
+- `case_82_a_merge_key_at_the_root_in_a_block_and_in_params_fails`: case 82
+- `case_83_a_merge_key_in_quotes_is_an_ordinary_key`: case 83
+- `case_84_a_value_nested_deeper_than_the_format_fails_where_it_leaves_the_format`: case 84
+- `case_85_more_than_255_flow_collections_inside_each_other_are_a_fault_of_the_syntax`: case 85
+- `case_86_more_than_255_block_collections_inside_each_other_are_a_fault_of_the_syntax`: case 86
+- `case_87_a_deep_value_under_an_unknown_field_fails_as_the_unknown_field`: case 87
+
+#### `format_version.rs`
+
+- `case_88_a_root_without_format_fails_at_its_start`: case 88
+- `case_89_only_a_key_format_of_the_root_counts`: case 89
+- `case_90_the_place_of_a_missing_format_is_the_start_of_the_root_mapping`: case 90
+- `case_91_a_plain_value_that_is_no_decimal_number_fails_with_its_text`: case 91
+- `case_92_a_value_in_quotes_fails_whatever_its_text`: case 92
+- `case_93_a_block_scalar_fails_at_the_first_character_of_its_text`: case 93
+- `case_94_a_format_with_nothing_after_the_colon_fails_at_the_colon`: case 94
+- `case_95_a_list_and_a_mapping_fail`: case 95
+- `case_96_a_format_above_1_is_not_supported`: case 96
+- `case_97_the_format_0_is_not_supported`: case 97
+- `case_98_the_largest_number_of_a_format_is_not_supported`: case 98
+- `case_99_format_1_passes_wherever_it_stands_with_blanks_and_with_a_comment`: case 99
+- `case_100_a_key_format_in_quotes_counts`: case 100
+- `case_101_a_format_inside_another_mapping_does_not_count`: case 101
+- `case_102_a_second_format_after_format_1_is_a_duplicate_key_whatever_its_value`: case 102
+- `case_103_the_first_format_decides_when_it_is_not_1`: case 103
+
+#### `fields.rs`
+
+- `case_104_an_unknown_field_of_the_workflow_fails_with_the_fields_of_the_workflow`: case 104
+- `case_105_an_unknown_field_of_a_step_fails_with_the_fields_of_a_step`: case 105
+- `case_106_an_unknown_field_of_schedule`: case 106
+- `case_107_an_unknown_field_of_concurrency`: case 107
+- `case_108_an_unknown_field_of_defaults`: case 108
+- `case_109_an_unknown_field_of_retries`: case 109
+- `case_110_an_unknown_field_of_check`: case 110
+- `case_111_an_unknown_field_of_a_command`: case 111
+- `case_112_an_unknown_field_of_notify`: case 112
+- `case_113_an_unknown_field_of_a_parameter`: case 113
+- `case_114_the_workflow_version_is_not_a_field`: case 114
+- `case_115_a_later_field_of_a_step`: case 115
+- `case_116_a_later_field_of_schedule`: case 116
+- `case_117_a_later_field_of_the_workflow`: case 117
+- `case_118_a_later_field_of_notify`: case 118
+- `case_119_a_later_field_at_another_place_or_in_another_case_is_an_unknown_field`: case 119
+- `case_120_a_later_field_of_a_step_in_a_command_is_an_unknown_field`: case 120
+- `case_121_a_missing_name`: case 121
+- `case_122_a_missing_run_of_a_step`: case 122
+- `case_123_a_missing_cron_fails_at_the_brace_of_a_flow_mapping`: case 123
+- `case_124_a_missing_run_of_a_command`: case 124
+- `case_125_a_key_written_twice_fails_at_the_second_key_with_or_without_quotes`: case 125
+- `case_126_a_key_of_a_step_written_twice`: case 126
+- `case_127_a_parameter_name_written_twice`: case 127
+- `case_128_a_key_that_looks_like_a_number_or_a_boolean_is_its_text`: case 128
+- `case_129_a_null_key_fails_as_a_null_text`: case 129
+- `case_130_a_key_that_is_a_list_or_a_mapping_fails`: case 130
+
+#### `values.rs`
+
+- `case_131_a_null_optional_scalar_or_block_is_absent`: case 131
+- `case_132_every_optional_field_of_a_step_and_of_a_command_may_be_null`: case 132
+- `case_133_a_null_field_inside_a_block_is_absent_and_the_block_stays`: case 133
+- `case_134_a_null_required_text_fails`: case 134
+- `case_135_a_required_text_with_nothing_after_the_colon_fails_at_the_colon`: case 135
+- `case_136_a_null_item_of_a_list_of_texts_fails`: case 136
+- `case_137_a_null_list_fails`: case 137
+- `case_138_a_null_map_parameter_step_or_command_fails`: case 138
+- `case_139_a_null_type_fails_as_a_word_that_is_not_allowed`: case 139
+- `case_140_null_and_the_empty_text_in_quotes_are_text`: case 140
+- `case_141_a_text_field_takes_every_scalar_as_its_text`: case 141
+- `case_142_a_boolean_is_true_or_false_in_three_spellings`: case 142
+- `case_143_another_scalar_is_not_a_boolean`: case 143
+- `case_144_a_boolean_in_quotes_fails`: case 144
+- `case_145_a_list_and_a_block_scalar_are_no_boolean`: case 145
+- `case_146_a_whole_number_in_the_forms_that_the_library_takes`: case 146
+- `case_147_another_scalar_is_not_a_whole_number`: case 147
+- `case_148_a_whole_number_in_quotes_fails`: case 148
+- `case_149_zero_fails_at_the_key`: case 149
+- `case_150_max_runs_and_backoff_are_whole_numbers`: case 150
+- `case_151_on_overlap_is_one_of_its_words_with_or_without_quotes`: case 151
+- `case_152_another_scalar_is_not_a_word_of_on_overlap`: case 152
+- `case_153_a_list_and_a_mapping_that_is_not_one_word_are_no_word`: case 153
+- `case_155_mode_and_type_are_one_of_their_words`: case 155
+- `case_156_a_duration_without_a_unit_fails_with_the_text_of_the_contracts`: case 156
+- `case_157_a_name_that_breaks_its_rule_fails_with_the_text_of_the_contracts`: case 157
+- `case_158_every_name_and_duration_fails_with_the_text_of_its_contract_type`: case 158
+- `case_159_a_duration_in_quotes_and_a_timeout_of_zero_read`: case 159
+- `case_160_a_scalar_or_a_mapping_where_a_list_is_expected_fails`: case 160
+- `case_161_a_scalar_or_a_list_where_a_mapping_is_expected_fails`: case 161
+- `case_162_a_list_or_a_mapping_where_a_single_value_is_expected_fails`: case 162
+- `case_163_a_default_written_as_a_boolean_is_a_boolean`: case 163
+- `case_164_a_default_written_as_a_whole_number_is_a_whole_number`: case 164
+- `case_165_a_default_with_a_fraction_or_an_exponent_is_a_number_with_a_fraction`: case 165
+- `case_166_every_other_default_is_text`: case 166
+- `case_167_a_default_that_is_not_finite_fails`: case 167
+- `case_168_a_default_that_is_null_or_a_list_fails_at_the_key`: case 168
+- `case_169_a_default_that_is_a_mapping_fails_at_the_value`: case 169
+- `case_170_a_whole_number_outside_the_range_of_a_default_fails`: case 170
+- `case_171_a_fault_that_the_reader_has_no_words_for_keeps_the_text_of_the_library`: case 171
+- `case_172_the_faults_of_validation_and_of_the_schedule_read`: case 172
+
+#### `messages.rs`
+
+- `case_173_the_text_of_every_variant`: case 173
+- `case_174_the_place_of_every_variant`: case 174
+- `case_175_a_place_is_written_as_a_line_and_a_column_and_is_ordered_so`: case 175
+- `case_176_a_column_counts_characters_not_bytes`: case 176
+- `case_177_a_tab_is_one_column`: case 177
+- `case_178_a_key_outside_ascii_is_shown_as_it_is`: case 178
+- `case_179_a_line_far_down_the_file_is_counted`: case 179
+- `case_180_a_long_key_is_cut_to_64_characters_in_the_text_and_kept_whole_in_the_field`: case 180
+- `case_181_the_cut_never_splits_an_escape`: case 181
+- `case_182_a_line_break_and_a_quote_in_a_key_are_written_as_escapes`: case 182
+- `case_183_a_message_of_the_contracts_is_cut_to_300_characters`: case 183
+- `case_184_a_control_character_in_a_message_is_written_as_an_escape_before_the_cut`: case 184
+- `case_185_a_long_value_and_a_long_tag_are_cut_in_the_text`: case 185
+
+#### `bounds.rs`
+
+- `case_186_collections_nested_up_to_the_size_limit_are_a_fault_of_the_syntax`: case 186
+- `case_187_lines_indented_one_blank_more_each_are_a_fault_of_the_syntax`: case 187
+- `case_188_one_long_key_and_one_quote_that_is_not_closed_are_faults_of_the_syntax`: case 188
+- `case_189_one_long_value_and_a_file_of_comments_read`: case 189
+- `case_190_as_many_steps_as_the_size_limit_holds_read`: case 190
+- `case_191_seven_thousand_parameters_read`: case 191
+- `case_192_a_document_marker_on_every_line_fails_at_the_second_document`: case 192
+- `case_193_aliases_nested_thirty_levels_deep_fail_at_the_first_anchor`: case 193
+- `case_194_a_name_as_long_as_the_size_limit_holds_fails_with_a_cut_message`: case 194
+
+#### `skeleton.rs`
+
+- `case_195_the_workflow_files_of_the_skeleton_read`: case 195
+- `case_196_the_file_bad_of_the_skeleton_fails_with_its_unknown_field`: case 196
+- `case_197_a_step_without_a_timeout_reads`: case 197
+
+### Case left out
+
+- **Case 154** (`on_overlap: {skip: ~}` and `{skip: }` read as `skip`) has no acceptance test, as design review 1, finding 3 asks and the main session confirmed: it would freeze the mapping form of an enum (A8), which the contracts owner is expected to close, and that fix would then need a change of frozen tests of 100. It is passed to the developer as a unit test inside `crates/pero-workflow`, or as no test, as 011 does for S12 row d. Ex77 of the specification is the same file and is not tested either. Cases 153 and 171, which assert faults of other mapping forms, stay as specified.
+
+Nothing was written for what the specification does not state: block scalars where a whole number is expected, the forms `|-` and `>-`, an empty block scalar (finding 7) and the edges of V8 (finding 8). Case 145 is a case of kind A and is covered as written.
+
+### Texts that are not compared
+
+As section 8 and finding 11 say: the `message` of a `Syntax` fault (the variant, the place where the case gives one, and that the message is not empty), what follows `not valid here: ` (case 171) and the message of a whole number that is too large for a `default` (case 170: the variant, the place, not empty). The contract texts of V6 are not written down a second time either: the tests take them from `text.parse::<T>()` of the contract type and put them through C; only cases 156 and 157 also give the text, as their cases do.
+
+### Where a test asserts more than the text of its case
+
+Each of these follows from a statement of the specification and holds on the stand-in. None changes an expected value of a case.
+
+- Every fault of every test goes through `check_fault`: the message rules of the test cases (M2 to M5) and, beyond them, that the `Display` text is the one that M1 gives for the fields of the fault. `display_of` and the place rule are matches that name every variant and every field of `ParseError`, so a variant or a field more or less does not compile.
+- Cases 2, 3 and 4 also check the sizes of the document sets of 011 (17, 24, 63, 10). Case 7 also checks that its files give the 16,116 inputs that design review 1 counted, six of the seven files having at most 200 bytes.
+- Where a case says “reads” and names one field, some tests compare more: the whole block (cases 133, 146, 150, 151), `HEAD` for the first two files of case 79 and the second of case 189, the absent timeout of case 197, the kind of a number (cases 164, 165).
+- Where a case gives the variant and the place of an unknown field without its list, the test compares the whole fault with the list of K1 (cases 24, 27, 36, 39, 42, 59, 80, 87, 128, 176, 178, 179).
+- Cases 177, 183, 184 and 194 compare the whole message, which V6 and M3 fix: C of the `Display` text of the contract error. Cases 180, 181, 182 and 185 compare the whole `Display` text, not only the part the case quotes.
+- Case 190 checks that its two files hold more than 14,000 and 17,000 steps, and the tests of section 9 that their files are within the size limit: checks of the test's own files.
+
+### How the tests were checked without the implementation
+
+`parse_bytes`, `Place`, `MAX_WORKFLOW_BYTES` and the fifteen variants of `ParseError` do not exist in `crates/pero-workflow` yet. So the committed tree does not compile the test binary `workflow_parse` until development: `cargo check -p pero-acceptance --test workflow_parse` fails with missing names of `pero_workflow` only, and so do `cargo test --workspace` and `cargo clippy --workspace --all-targets`. `cargo build --workspace --locked` and `cargo fmt --all -- --check` pass on the committed tree, and the other test binaries of the crate compile (`contracts_workflow` and `skeleton` were checked).
+
+A stand-in under `target/standin-100/` of this worktree, with a workspace of its own, never committed: a package named `pero-workflow`, and a package `accept` whose one test target is `tests/acceptance/tests/workflow_parse/main.rs` by path, with the lints of `tests/acceptance/Cargo.toml`, a copy of the root `clippy.toml` and a copy of the root `Cargo.lock` (`serde-saphyr` 3.2.0, `granit-parser` 3.1.1). The stand-in is the prototype of the designer (`target/design-probe-100/probe/src/pipeline.rs`), changed to the interface of section 5: `allowed` for `known`, no `TooDeep`, the derives of `Place`, `parse` added. Where a test and the stand-in could have disagreed, the specification decided; they did not disagree anywhere.
+
+All on macOS (aarch64), with the toolchain of `rust-toolchain.toml`:
+
+- `cargo test --offline --test workflow_parse`: 196 passed, 0 failed, on the first run and on five more, one of them with `--test-threads=1`. A run takes about 2 seconds in a debug build.
+- `cargo clippy --offline -p accept --all-targets -- -D warnings`: no warning. The same with `--target x86_64-unknown-linux-gnu`: no warning. That clippy really looks at the test target was checked once with `-W clippy::pedantic`, which reports.
+- `cargo fmt --all -- --check` at the root of the worktree: passes.
+- Nothing was run on Linux; only the linter was run for the Linux target. The tests read no file, no clock and no environment, so nothing in them depends on the system.
+
+Seeded faults: 102, each put alone into the stand-in by `target/standin-100/faults.py`, which rebuilds and runs the 196 tests for each.
+
+- 95 make at least one test fail. Among them: the size limit off by one, the size judged after the encoding, a wrong offset of `NotUtf8`; an empty file reported as something else; a second document, an anchor or a tag ignored; a tag placed at its node or written without its `!`; a `*` or `&` without a name reported as a fault of the syntax; a column counted from 0; an empty `Syntax` message; `format` accepted in quotes, with a leading zero, inside another mapping, as the last of two, as any number, as `0`, or judged after the fields; a quoted key `format` not seen; the options of stage 5 one by one (`yes` as a boolean, underscores, leading zeros, duplicate keys, merge keys) and all at once; later-wave fields at any place or at none; the list of `allowed` sorted; a missing field placed at the root; every message of V1 to V9 reworded or swapped; Q cut at 63, 65 or 80 characters, never cut, cut by the characters of the value, or without its `...`; C cut at 299 or 301 characters or never; `place()` wrong for a variant; `Place` written or ordered differently; the `Display` text of each variant reworded; `parse` skipping stages.
+- 1 does not compile, which is the catch: a field added to `InvalidValue` (a source), because the tests build every variant from all its fields.
+- 6 pass all tests. None of them can be seen through the public interface with the files of the cases:
+  - The event of an alias reported as `Anchor`: an alias to an anchor that exists always comes after that anchor, which fails first (O2); every other alias is reported through the error of the parser.
+  - A `Syntax` message that is not put through C; C that does not escape control characters; C that keeps full stops at the end. No text of the parser, of the library or of a contract error that a file reaches holds a control character or ends with a full stop (design review 1, finding 10). These are the unit cases 201 and 203.
+  - The `Display` text of `DuplicateKey` with the key uncut. A key that is written twice is a field name or a parameter name that was accepted once, so it has at most 64 characters and nothing to escape. Unit case 202 covers Q itself.
+  - `parse` that trims its text before reading: no file of case 5 starts or ends with something that trimming changes the result of. G2 is checked on the files that case 5 names.
+- One of the 95 was seeded twice: its first form, a `format` key counted at any depth, changed nothing in the stand-in because of how it pairs keys and values; the second form, which takes the `format: 1` of an inner mapping, fails case 101.
+
+### For the developer
+
+- The tests are frozen. They use the names of section 5 exactly: `pero_workflow::{parse, parse_bytes, MAX_WORKFLOW_BYTES, ParseError, Place}`, the fields `line` and `column`, and every variant with every field (`UnknownField { place, field, allowed }` with `allowed: Vec<&'static str>`; `LaterField` and `MissingField` with `&'static str`). A field or a variant more or less does not compile.
+- `Place` needs `Ord` by line first and then column (case 175), and `ParseError` needs `Eq` (case 8).
+- Case 154 is yours as a unit test, or as no test: see “Case left out”.
+- The texts after `invalid YAML: ` and after `not valid here: ` are not compared, but both messages must not be empty.
+- Case 7 reads 16,116 inputs and case 179 a file of 120,000 lines; the tests of section 9 read files of 262,144 bytes. The whole binary takes about 2 seconds on the stand-in in a debug build.
+
+### Leftovers
+
+All under `target/` of this worktree, ignored by git, never committed. They can only be removed with `rm`, with `cargo clean` at the root of the worktree, or with the worktree itself.
+
+- `target/standin-100/`: `Cargo.toml`, `Cargo.lock`, `clippy.toml`, `pero-workflow/` (the stand-in), `accept/` (the package with the test target), `lib.orig.rs` (the stand-in without a fault), `faults.py`, `faults.out`, `faults.json`, `faults-part.json` (the seeded faults and their results) and `testlist.md` (the list above). Its build output was removed with `cargo clean`.
 - The designer's and the reviewer's leftovers, `target/design-probe-100/` and `target/design-review-1-100/`, are unchanged.
 
 Nothing is running: no build, no test run and no other process was left behind.

@@ -1,6 +1,3 @@
-//! WORK IN PROGRESS, NOT FROZEN: step 2a of task 100 was paused before this file was compiled
-//! or run. See `tasks/100-workflow-parse/notes.md`.
-//!
 //! Helpers shared by the test modules of this task: the files of the specification, section 7,
 //! the lists of K1, the forms Q and C of M3, the text of M1 and the message rules of the test
 //! cases.
@@ -296,10 +293,7 @@ pub fn reads(file: impl AsRef<[u8]>) -> Workflow {
     let file = file.as_ref();
     match parse_bytes(file) {
         Ok(workflow) => workflow,
-        Err(error) => panic!(
-            "the file did not read: {error:?}\n{error}\n{}",
-            shown(file)
-        ),
+        Err(error) => panic!("the file did not read: {error:?}\n{error}\n{}", shown(file)),
     }
 }
 
