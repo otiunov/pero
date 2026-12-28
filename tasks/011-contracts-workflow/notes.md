@@ -205,3 +205,9 @@ The review is `code-review-2.md`. Only the leftovers are recorded here.
 Scratch files under `target/` of the task worktree: `target/code-review-2-011/`, `target/check-011-review2.log` and three files named `target/review2-*.txt`. The next `cargo clean` removes them with the rest of `target/`.
 
 Left in place, removable only with `rm` or by the system when it clears its temp directory: `/private/tmp/claude-502/s/192299795534/scratchpad/kinds.txt`, 81 short lines, the count of the test cases by kind. It is outside the repository.
+
+## Publish, attempt 1
+
+Before the push: `git fetch origin`, then `git merge origin/main` with origin/main at 5e4c55b, the commit the branch started from: “Already up to date”, no merge commit. `scripts/check.sh` on 151aa33: green, exit code 0. This section is the only change after that check, and it touches no code and no test.
+
+Scratch files: the output of the check is outside the repository, in the scratchpad of the session (`check-011.log`). It is removable only with `rm` or by the system when it clears its temp directory.
