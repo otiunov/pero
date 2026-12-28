@@ -697,6 +697,7 @@ dependencies = [
  "pero-contracts",
  "pero-platform",
  "pero-state",
+ "pero-wrapper",
  "schemars",
  "serde",
  "serde-saphyr",

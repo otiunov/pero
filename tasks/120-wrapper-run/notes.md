@@ -1,5 +1,89 @@
 # 120-wrapper-run: notes
 
+## Acceptance tests
+
+Step 2a, written from `spec.md` and `test-cases.md` of design iteration 2 (approved in `design-review-2.md`), after main (6bc7175) was merged into the task branch.
+
+**The tests were compiled and linted. They were not run.** They build the `pero` executable from the tree and start it, the tree does not hold the code of this task yet, and X7 of the specification forbids running them on a tree with a stand-in or unfinished code. No `pero` process was started in this step, by a test or by hand, no shell command of a test step was tried, and nothing was signalled.
+
+### Files added or changed under `tests/acceptance/`
+
+| File | Change |
+| --- | --- |
+| `tests/acceptance/Cargo.toml` | One line, `pero-wrapper = { workspace = true }`, under `[dependencies]`, because the helper in `src/` uses it (specification, section 9) |
+| `tests/acceptance/src/lib.rs` | Two lines: `mod wrapper;` and `pub use wrapper::{launcher, wait_wrapper};`. No other line: the comment of line 13 stays as it is |
+| `tests/acceptance/src/wrapper.rs` | New: `launcher` and `wait_wrapper` (7.3, WH1 to WH4) |
+| `tests/acceptance/tests/wrapper_run/main.rs` | New: the target, with the safety rules |
+| `tests/acceptance/tests/wrapper_run/support.rs` | New: the ten commands of `test-cases.md` and the conventions |
+| `tests/acceptance/tests/wrapper_run/groups.rs` | New: cases 1 to 5 |
+| `tests/acceptance/tests/wrapper_run/time.rs` | New: cases 6 to 8 |
+| `tests/acceptance/tests/wrapper_run/timeout.rs` | New: cases 9 to 16 |
+| `tests/acceptance/tests/wrapper_run/stop_request.rs` | New: cases 17 to 20 |
+| `tests/acceptance/tests/wrapper_run/daemon_gone.rs` | New: cases 21 and 22 |
+
+Outside `tests/acceptance/`: `Cargo.lock` gained one line, `"pero-wrapper"` in the dependency list of `pero-acceptance`, written by Cargo; nothing else changed there. `child.rs`, `daemon.rs` and every test file of another task are untouched.
+
+### The tests
+
+22 tests, one for each case of kind A. The number in a name is the number of the case.
+
+| Test | Case | File |
+| --- | --- | --- |
+| `case_01_the_wrapper_and_the_shell_each_lead_a_process_group_of_their_own` | 1 | `groups.rs` |
+| `case_02_under_a_daemon_the_daemon_the_wrapper_and_the_step_are_three_groups` | 2 | `groups.rs` |
+| `case_03_the_standard_input_of_the_command_is_at_its_end` | 3 | `groups.rs` |
+| `case_04_the_output_of_the_command_does_not_reach_the_output_of_the_daemon` | 4 | `groups.rs` |
+| `case_05_a_command_that_exits_with_3_gives_that_code_and_no_stop` | 5 | `groups.rs` |
+| `case_06_the_two_times_of_the_result_are_read_from_the_clock` | 6 | `time.rs` |
+| `case_07_a_second_before_the_deadline_nothing_is_stopped` | 7 | `time.rs` |
+| `case_08_without_a_timeout_a_day_passes_and_nothing_is_stopped` | 8 | `time.rs` |
+| `case_09_the_timeout_ends_a_command_with_the_termination_signal` | 9 | `timeout.rs` |
+| `case_10_a_command_that_handles_the_signal_keeps_its_exit_code_and_is_stopped` | 10 | `timeout.rs` |
+| `case_11_a_command_that_ignores_the_signal_is_killed_when_the_grace_has_passed` | 11 | `timeout.rs` |
+| `case_12_with_a_grace_of_0s_the_kill_follows_the_termination_signal_at_once` | 12 | `timeout.rs` |
+| `case_13_the_grace_is_counted_from_the_termination_signal` | 13 | `timeout.rs` |
+| `case_14_after_a_stop_nothing_of_the_group_is_left` | 14 | `timeout.rs` |
+| `case_15_a_timeout_of_0s_stops_the_command_as_soon_as_it_is_started` | 15 | `timeout.rs` |
+| `case_16_what_a_command_leaves_behind_after_a_normal_end_is_not_signalled` | 16 | `timeout.rs` |
+| `case_17_a_request_through_the_stopper_stops_the_command` | 17 | `stop_request.rs` |
+| `case_18_a_request_through_the_process_of_the_step_stops_the_command` | 18 | `stop_request.rs` |
+| `case_19_a_requested_stop_kills_a_command_that_ignores_the_signal_after_the_grace` | 19 | `stop_request.rs` |
+| `case_20_a_request_right_after_the_start_stops_the_command_or_ends_the_wrapper` | 20 | `stop_request.rs` |
+| `case_21_the_step_ends_and_its_result_is_written_after_the_daemon_was_terminated` | 21 | `daemon_gone.rs` |
+| `case_22_the_wrapper_outlives_the_kill_of_the_process_group_of_the_daemon` | 22 | `daemon_gone.rs` |
+
+Cases 2, 4, 21 and 22 run through a daemon and are plain tests; the other 18 use the launcher and are `#[tokio::test(flavor = "local")]`.
+
+### How they keep section 6
+
+- **X2.** No test names `pero_platform::send_signal`, and no test and no command runs `kill`, `pkill` or `killall`. The ten commands were compared with the table of `test-cases.md` by a script, byte for byte.
+- **X3.** A `Stopper` is asked in cases 17, 19 and 20, each time before the `StartedStep` is given to `wait_wrapper`. The public `pero_wrapper::request_stop` is called in one place, case 18, with a clone of `StartedStep::process()` that is never changed, while the step is held and only after `wrapper_is_alive` said `Ok(true)`. After the end of the wrapper the same value is given only to `wrapper_is_alive`, which reads. No test builds a `ProcessRef`.
+- **X1.** A number read from a file is compared (`wpid.txt`, `wpgid.txt`, `wppid.txt`, `pgid.txt`) or becomes a `support::Seen` (`shell.txt`, `child.txt`), which offers only a look with `process_is_alive`.
+- **X5.** The longest `sleep` is 25; the one loop is that of GATE, with its 200 rounds.
+- **X10.** `Launcher::new` is named only in `src/wrapper.rs`, and so is `StartedStep::wait`. Every wait is `wait_for` or a function of the harness that uses it.
+- **The interim (design review 2, F16).** No test asserts it. Case 14 moves the clock the second time, after it has seen that the shell has ended, and allows `ended_at` of `T0 + 60 s` and of `T0 + 70 s`. It asserts nothing about S4, which case 14 never carries out in this task (F21).
+
+### How they were checked
+
+- **Compiled and linted against a stand-in.** `target/standin-120/` holds a scratch workspace: a crate named `pero-wrapper` with the public names and signatures of section 4 of the specification and of section 5.5 of 020, whose bodies do nothing (it starts no process, does not name `send_signal`, calls nothing of the system), and a manifest that builds the real files `tests/acceptance/src/lib.rs` and `tests/acceptance/tests/wrapper_run/main.rs` against it. `cargo clippy --all-targets -- -D warnings` there, with the `clippy.toml` of the repository, is green for macOS and for `--target x86_64-unknown-linux-gnu`. Nothing of it was executed.
+- **In the tree.** `cargo fmt --all -- --check` is green. `cargo clippy -p pero-acceptance --lib --test skeleton -- -D warnings` is green: the helper uses only what 020 already has (`Launcher::new`, `StartedStep::process`, `StartedStep::wait`), so the library of the harness and the tests of the other tasks compile today. The target `wrapper_run` does not compile in the tree until the developer has built `StepStart::timeout`, `StepStart::grace`, `StartedStep::stopper`, `Stopper`, `StopRequest`, `wrapper_is_alive` and `request_stop`; so `scripts/check.sh` is red on this branch until then, and it was not run.
+- **By reading.** Each test was read against its case, its statements and the table “What 122 changes”.
+
+### Readings of the test cases
+
+None of these left an expected value open; they are written down so that a reviewer can check them.
+
+- **Which cases call `timeout` and `grace`.** The conventions say that a case calls them “where the case names them” and that “a case that names no timeout calls neither”; case 19 names a grace and no timeout. It is read as: each call is made exactly when the case, or the line above its table, names that value. So cases 9 to 11, 13, 14 and 16 call `.timeout(1m).grace(10s)`; case 12 `.timeout(1m).grace(0s)`; case 15 `.timeout(0s).grace(10s)`; cases 7 and 17 `.timeout(1m)` alone; case 19 `.grace(10s)` alone, which its `ended_at` of `T0 + 10 s` needs; cases 1, 3, 5, 6, 8, 18 and 20 neither.
+- **What is not asserted.** Only what a case lists: `ended_at` is not compared in cases 1, 3, 8, 18 and 20 and in the daemon cases, and the status of the run is not compared in cases 2, 4, 21 and 22.
+- **Where “the wrapper ends with 0” stands.** At the end of every launcher case but 20, after the last look of the case (after `survived.txt` in cases 14 and 16); in case 18 before the second `wrapper_is_alive`, as the case says.
+- **A request is asserted at once.** The answer of a stop request is compared right after the call and before the wait for the result, so a request that was not sent fails the case there and not on the watchdog.
+- **Case 4** rests on the daemon and the wrapper not writing the command of a step into their log, because the command itself holds the two marks. S13 says so for the wrapper, and the log lines of 020 hold no command.
+
+### Leftovers
+
+- `target/standin-120/` in this worktree, about 255 MB: the stand-in, the scratch manifests, a copy of `Cargo.lock`, four log files and the build output. It is under the ignored `target/`, in no commit, and `cargo clean` in the worktree removes it together with `target/proto-120/`, `target/review-120/` and `target/review2-120/`. The lint of the tree also left build output in `target/debug/`.
+- No process: `pgrep -fl "pero daemon"` and `pgrep -fl "pero wrapper"` found nothing at the end of the session.
+
 ## Design, iteration 2
 
 Design review 1 (`design-review-1.md`) asked for changes: one P1, three P2 and ten P3 findings. All fourteen are closed in `spec.md`, `test-cases.md` and the section `## 120-wrapper-run` of `docs/open-questions.md`. No P3 is left open. No statement and no case was renumbered.
