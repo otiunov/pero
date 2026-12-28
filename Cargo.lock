@@ -696,6 +696,7 @@ dependencies = [
  "jsonschema",
  "pero-contracts",
  "pero-platform",
+ "pero-state",
  "schemars",
  "serde",
  "serde-saphyr",

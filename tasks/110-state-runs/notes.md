@@ -38,3 +38,155 @@ Not run: the unit cases of kind U (32, 33, 50, 84, 85, 86). The prototype has no
 - `target/proto-110/` in the task worktree: `Cargo.toml`, `Cargo.lock` (a copy of the root one), `src/lib.rs` and `tests/proto.rs`, 88 KB, under the ignored `target/` folder. Its own build output, 531 MiB, was removed with `cargo clean`. The four files go away with the next `cargo clean` of the worktree or with the worktree itself; no `rm` was run.
 
 No process was left running: the probes started only `cargo` and their own test executables, which ended by themselves. No probe touched process liveness or sent a signal.
+
+## Acceptance tests
+
+Step 2a, written from `spec.md` and `test-cases.md` at commit 13ce961 (design review 1, approved). No code of `crates/pero-state` was read: the crate is empty. Nothing in the specification was missing for a test, and no two statements disagreed: there is no open question.
+
+### Files to freeze
+
+Added or changed under `tests/acceptance/`:
+
+- `tests/acceptance/Cargo.toml` (changed): one line under `[dev-dependencies]`, `pero-state = { workspace = true }`, between `jsonschema` and `schemars`, and nothing else.
+- `tests/acceptance/tests/state_runs/main.rs` (added): the module list of the one test target, `state_runs`, and the rules of the tests.
+- `tests/acceptance/tests/state_runs/support.rs` (added): the conventions of `test-cases.md` as helpers (`Tmp` with `TMP`, `ROOT`, `store()`, `tree()`, `DIR` and `MARKER`; `ready`; `ts`, `run`, `r1`, `other`, `state`, `context`, `step`, `result`, `new_run`, `marker`, `chain`), and helpers that name an error. No tests.
+- `tests/acceptance/tests/state_runs/skeleton.rs` (added): cases 1 to 5.
+- `tests/acceptance/tests/state_runs/data_root.rs` (added): cases 9 to 11.
+- `tests/acceptance/tests/state_runs/places.rs` (added): cases 12 and 13.
+- `tests/acceptance/tests/state_runs/creating.rs` (added): cases 14 to 31.
+- `tests/acceptance/tests/state_runs/run_state.rs` (added): cases 34 to 42.
+- `tests/acceptance/tests/state_runs/step_state.rs` (added): cases 43 to 49.
+- `tests/acceptance/tests/state_runs/reading.rs` (added): cases 51 to 68.
+- `tests/acceptance/tests/state_runs/active.rs` (added): cases 69 to 75.
+- `tests/acceptance/tests/state_runs/taking.rs` (added): cases 77 to 83.
+
+Nothing in `tests/acceptance/src/` changed, and no test file of another task. Outside `tests/acceptance/`, `Cargo.lock` changed by one line, which Cargo wrote for the new dependency line (`cargo metadata --offline`, no `cargo update`): `"pero-state",` in the dependency list of the entry `pero-acceptance`. No package was added.
+
+Run them with `cargo test -p pero-acceptance --test state_runs`.
+
+### Until the crate is built
+
+`scripts/check.sh` is red on this branch from this commit until development: the target `state_runs` does not compile, because `pero_state` exports nothing yet. `cargo check -p pero-acceptance --test state_runs` gives ten errors, all `E0432`, unresolved imports of the twelve names of section 5, and no other error. The workspace itself loads, and `cargo fmt --all -- --check` is clean.
+
+### The tests
+
+76 tests, one for every case of kind A. The number in a test name is the number of its case.
+
+| Case | File | Test |
+| --- | --- | --- |
+| 1 | `skeleton.rs` | `case_01_every_name_of_section_5_is_imported_from_the_crate_root` |
+| 2 | `skeleton.rs` | `case_02_the_types_have_the_bounds_and_the_public_fields_of_section_5` |
+| 3 | `skeleton.rs` | `case_03_every_error_prints_the_text_of_section_5_4_and_keeps_its_cause` |
+| 4 | `skeleton.rs` | `case_04_a_shared_store_is_used_through_generics_on_the_local_runtime` |
+| 5 | `skeleton.rs` | `case_05_every_future_of_the_file_store_is_ready_at_its_first_poll` |
+| 9 | `data_root.rs` | `case_09_a_root_that_is_not_absolute_is_refused_with_the_text_as_given` |
+| 10 | `data_root.rs` | `case_10_the_root_loses_the_slashes_at_its_end_and_nothing_else` |
+| 11 | `data_root.rs` | `case_11_a_store_over_a_root_that_does_not_exist_reads_nothing_and_creates_nothing` |
+| 12 | `places.rs` | `case_12_the_places_are_the_paths_of_section_6_and_cost_no_input_or_output` |
+| 13 | `places.rs` | `case_13_the_places_of_a_created_run_hold_what_the_store_writes_and_nothing_more` |
+| 14 | `creating.rs` | `case_14_a_new_run_is_the_tree_of_section_6_with_its_marker_and_is_owned` |
+| 15 | `creating.rs` | `case_15_the_frozen_reader_of_the_harness_finds_the_documents_of_a_new_run` |
+| 16 | `creating.rs` | `case_16_a_run_without_steps_has_an_empty_steps_folder` |
+| 17 | `creating.rs` | `case_17_the_step_states_are_listed_in_the_order_of_the_step_keys` |
+| 18 | `creating.rs` | `case_18_a_finished_status_is_refused_and_every_other_status_is_accepted` |
+| 19 | `creating.rs` | `case_19_a_context_of_another_run_is_refused` |
+| 20 | `creating.rs` | `case_20_a_step_state_of_another_run_and_a_second_state_of_a_step_are_refused` |
+| 21 | `creating.rs` | `case_21_workflow_bytes_with_another_hash_than_the_context_names_are_refused` |
+| 22 | `creating.rs` | `case_22_a_document_of_another_format_is_refused_with_the_first_one_in_the_order_of_n3` |
+| 23 | `creating.rs` | `case_23_the_values_are_checked_in_the_order_of_n2_and_n3` |
+| 24 | `creating.rs` | `case_24_a_refused_new_run_changes_nothing_and_leaves_the_id_free` |
+| 25 | `creating.rs` | `case_25_an_id_is_taken_for_the_store_that_created_the_run_and_for_a_new_store` |
+| 26 | `creating.rs` | `case_26_a_file_with_the_name_of_the_run_folder_takes_the_id` |
+| 27 | `creating.rs` | `case_27_an_id_is_taken_only_within_its_workflow` |
+| 28 | `creating.rs` | `case_28_the_workflow_bytes_are_kept_exactly_whatever_they_are` |
+| 29 | `creating.rs` | `case_29_a_file_in_place_of_the_runs_folder_fails_the_creation_and_changes_nothing` |
+| 30 | `creating.rs` | `case_30_a_file_in_place_of_the_active_folder_fails_before_the_id_is_taken` |
+| 31 | `creating.rs` | `case_31_a_marker_that_cannot_be_written_leaves_an_empty_run_folder_and_no_run` |
+| 34 | `run_state.rs` | `case_34_a_state_that_is_not_finished_replaces_run_json_and_keeps_the_marker` |
+| 35 | `run_state.rs` | `case_35_a_store_that_does_not_own_the_run_does_not_write_it_and_reads_it` |
+| 36 | `run_state.rs` | `case_36_a_run_that_never_existed_is_not_owned_and_nothing_is_created` |
+| 37 | `run_state.rs` | `case_37_a_state_of_another_format_is_refused_after_the_check_of_the_ownership` |
+| 38 | `run_state.rs` | `case_38_a_finished_state_ends_the_run_removes_its_marker_and_the_run_stays_readable` |
+| 39 | `run_state.rs` | `case_39_a_marker_that_is_already_gone_does_not_fail_the_finished_state` |
+| 40 | `run_state.rs` | `case_40_a_marker_that_cannot_be_removed_keeps_the_run_owned_until_the_call_is_repeated` |
+| 41 | `run_state.rs` | `case_41_no_write_creates_a_run_folder_that_is_gone` |
+| 42 | `run_state.rs` | `case_42_a_folder_in_place_of_run_json_fails_the_write_and_stays` |
+| 43 | `step_state.rs` | `case_43_a_step_state_replaces_state_json_and_nothing_else` |
+| 44 | `step_state.rs` | `case_44_a_key_without_a_state_gets_its_folder_and_its_state` |
+| 45 | `step_state.rs` | `case_45_a_step_state_of_another_run_is_refused_before_the_ownership_is_checked` |
+| 46 | `step_state.rs` | `case_46_a_step_state_is_written_only_by_the_store_that_owns_the_run` |
+| 47 | `step_state.rs` | `case_47_a_step_state_of_another_format_is_refused` |
+| 48 | `step_state.rs` | `case_48_the_steps_folder_is_made_again_when_it_is_missing` |
+| 49 | `step_state.rs` | `case_49_what_stands_in_the_way_of_a_step_state_fails_the_write_and_the_read` |
+| 51 | `reading.rs` | `case_51_what_does_not_exist_reads_as_none_and_an_empty_list` |
+| 52 | `reading.rs` | `case_52_every_store_over_the_root_reads_every_run_finished_or_not` |
+| 53 | `reading.rs` | `case_53_a_run_state_that_cannot_be_used_is_an_error_and_never_none` |
+| 54 | `reading.rs` | `case_54_a_context_a_step_state_and_a_step_result_that_cannot_be_used_are_errors` |
+| 55 | `reading.rs` | `case_55_a_run_state_that_names_another_run_is_misplaced` |
+| 56 | `reading.rs` | `case_56_a_run_context_that_names_another_run_is_misplaced` |
+| 57 | `reading.rs` | `case_57_a_step_state_of_another_step_or_of_another_run_is_misplaced` |
+| 58 | `reading.rs` | `case_58_a_step_result_of_another_attempt_step_or_run_is_misplaced` |
+| 59 | `reading.rs` | `case_59_a_folder_in_place_of_a_document_is_a_failure_of_the_storage` |
+| 60 | `reading.rs` | `case_60_a_file_above_the_documents_is_a_failure_of_the_storage_and_never_none` |
+| 61 | `reading.rs` | `case_61_every_read_returns_what_the_file_holds_at_that_moment` |
+| 62 | `reading.rs` | `case_62_the_workflow_copy_is_checked_against_the_hash_of_the_context` |
+| 63 | `reading.rs` | `case_63_the_copy_is_that_of_the_run_the_context_names_with_the_hash_it_names` |
+| 64 | `reading.rs` | `case_64_only_folders_named_by_a_step_key_that_hold_a_state_are_listed` |
+| 65 | `reading.rs` | `case_65_the_first_step_state_that_cannot_be_read_ends_the_list` |
+| 66 | `reading.rs` | `case_66_a_step_result_is_read_from_the_file_of_its_attempt_alone` |
+| 67 | `reading.rs` | `case_67_the_smallest_and_the_largest_attempt_number_read_as_none` |
+| 68 | `reading.rs` | `case_68_a_temporary_file_of_an_interrupted_write_is_not_read_and_is_replaced` |
+| 69 | `active.rs` | `case_69_no_active_folder_and_an_empty_one_give_an_empty_list` |
+| 70 | `active.rs` | `case_70_the_active_runs_come_in_the_order_of_the_run_list` |
+| 71 | `active.rs` | `case_71_only_a_regular_file_with_the_name_of_a_marker_counts` |
+| 72 | `active.rs` | `case_72_the_content_of_a_marker_is_not_read` |
+| 73 | `active.rs` | `case_73_the_list_is_the_names_in_the_active_folder_and_nothing_below_runs_is_looked_at` |
+| 74 | `active.rs` | `case_74_a_file_in_place_of_the_active_folder_fails_the_list` |
+| 75 | `active.rs` | `case_75_a_finished_run_is_no_longer_listed` |
+| 77 | `taking.rs` | `case_77_a_run_is_owned_by_its_creator_and_taken_once_by_a_new_store` |
+| 78 | `taking.rs` | `case_78_a_finished_run_and_a_run_that_never_existed_are_not_active` |
+| 79 | `taking.rs` | `case_79_a_marker_whose_run_has_no_run_json_is_a_leftover_and_is_removed` |
+| 80 | `taking.rs` | `case_80_a_marker_without_a_run_folder_is_a_leftover_and_nothing_is_created` |
+| 81 | `taking.rs` | `case_81_a_finished_state_with_a_marker_is_taken_and_ended_by_writing_the_state_again` |
+| 82 | `taking.rs` | `case_82_a_run_with_a_damaged_run_state_is_taken_and_a_write_repairs_it` |
+| 83 | `taking.rs` | `case_83_a_path_that_cannot_be_looked_at_fails_the_take_and_nothing_is_owned` |
+
+Case 24 (“around every call that fails in the cases 18 to 23, nothing is changed”) is checked twice. The helper `refused` in `creating.rs` compares `tree()` around every refused `create_run` of the cases 18 to 23 and 25, and the test of case 24 sends all 19 refused values of those cases to one store, checks after each that `ROOT` does not exist, and then creates the right value of case 23 for the same address.
+
+### Where a test asserts more than the text of its case
+
+Each of these follows from a statement of the specification and holds on the stand-in. None changes an expected value of a case.
+
+- Cases 31, 42 and 49 compare the whole tree after a failed write: it is the tree before (case 31: with the empty run folder added). The cases name only what must still be there. The rest follows from N7, W10, G5 and G6: every file is written with `write_atomic`, which leaves no temporary file behind when it fails (014, AW).
+- Cases 29, 37, 38 (the second round of calls), 71, 73, 79 and 83 also compare the tree around calls that the specification says change nothing (W1, W7, G7, T1 and the doc comments of `Take`).
+- Case 44 also checks that the write changed nothing but the new step folder and its state (W8).
+- Case 2 also checks that the four answers of `Take` differ from each other and that `run_ref()` is the address of the state when the context names another run (N1).
+- Case 3 also compares the message of the cause of every variant that has one: `cause`, the message of the `AtomicWriteError`, of the `WriteError` and of the `ReadError` that the test put in.
+- Case 5 calls the ten methods through a function generic over `S: RunStore` (G2) and unwraps every result, which is `Ok` by W3, W8, Q1 and T3.
+- Cases 18, 27, 30, 40, 48, 68 and 77 also read back a document that the call before wrote (N6, N9, W3, W8).
+- Case 61 reads the run state and the step states once before it changes the files by hand, so that a store that kept a document in memory would be caught (G8).
+- `storage_failure` in `support.rs` asserts, for every `StorageError` it names, that the error has a cause (section 5.4). It never looks at the cause.
+
+### How the tests were checked without the implementation
+
+A stand-in for `pero-state` under `target/standin-110/` of this worktree, with a workspace of its own: a package named `pero-state`, and a package whose one test target is `tests/acceptance/tests/state_runs/main.rs` by path, with the lints of `tests/acceptance/Cargo.toml`. The stand-in is the prototype of the designer (`target/proto-110/src/lib.rs`), read against sections 5 to 7 of the specification, with one change: its helper `run_ref_of` is private, so that the crate root exports exactly the names of section 5. It is not committed.
+
+- `cargo clippy --offline --all-targets -- -D warnings`, with `clippy.toml` of the workspace: no warning.
+- `cargo test --offline --test state_runs`: 76 passed, 6 runs in a row, one of them on one thread. A run takes 0.1 s.
+- 70 deliberate faults, each put alone into the stand-in by `target/standin-110/faults.py`. 69 make at least one test fail, and the tests that fail are those of the statement that the fault breaks. Among them: the run folder made before `active` (26, 30); the marker kept after the finished state (4, 38, 40, 75, 78, 81, 82); the ownership kept after it (38 to 40, 78, 81); the ownership dropped before the marker is removed (40); a leftover marker not removed (79, 80); a folder or a link taken as a marker (31, 71); another order of the active runs (70 to 73, 75) or of the step states (17, 44); the hash not checked on create (21, 23, 24) or on read (62, 63); the order of the checks changed (22, 37, 45); a file that cannot be read given as `None` (49, 59, 60); an empty file given as `None` (53, 54, 82); a document kept in memory (61 and seven more); a write that creates a run folder (41); a write without the temporary file (68); a future that is not ready at its first poll (5 and fourteen more).
+- The one fault that no test catches is not a fault: a folder in `steps` whose name starts with a dot is left out also by “a name that is no step key” (Q6), because no step key starts with a dot.
+- Every case of kind A fails for at least one fault, except cases 1 and 2, which are checked by the compiler.
+
+Nothing ran on Linux. No test compares a text or a kind of error that the system chooses.
+
+### For the developer
+
+- The tests are frozen. They use the names and signatures of section 5 exactly, build `NewRun`, `RunFiles`, `StepFiles` and `AttemptFiles` from all their public fields, and build every variant of the five error enums by hand (case 3), so a field or a variant more or less does not compile.
+- Design review 1, finding 1: a file where the folder `active` must be gives `CreateFolder` before the run folder is made (case 30), and a file where a step folder must be gives `Write` with the path of `state.json` (case 49). One helper for “a folder that may exist” fails one of the two.
+- The marker name and the paths are compared as text below a root that the test resolved with `canonicalize()`. The store must not resolve the root itself (F2).
+
+### Leftover
+
+- `target/standin-110/` in the task worktree, under the ignored `target/` folder: `Cargo.toml`, `Cargo.lock` (a copy of the root one), `baseline.lib.rs`, `faults.py`, `pero-state/Cargo.toml`, `pero-state/src/lib.rs`, `accept/Cargo.toml` and `accept/src/lib.rs`, 96 KB. Its build output, 697 MiB, was removed with `cargo clean --manifest-path target/standin-110/Cargo.toml`. The eight files go away with the next `cargo clean` of the worktree or with the worktree itself; no `rm` was run. `target/proto-110/` and `target/review-110/` were left as they were.
+
+No process was left running: this step started only `cargo`, `python3` for the fault script and the test executables, which ended by themselves. No test starts a process or sends a signal.
