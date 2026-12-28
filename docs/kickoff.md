@@ -45,7 +45,7 @@ ORDER OF WORK
    The MIT copyright line is: Copyright (c) 2026 The Pero contributors.
    Set up the quality tools right away: rustfmt, clippy with warnings as errors, the test runner
    and a linter for the dashboard code. Make one command, scripts/check.sh, that runs all of them together.
-   Wire this command into GitHub Actions: it runs on every pull request, on Linux and macOS. main is protected, so this setup reaches it through a pull request too. Once it is merged, make the check required on main with gh; if your account lacks the rights, record that in docs/open-questions.md for the person.
+   Wire this command into GitHub Actions: it runs on every pull request, on Linux; macOS is covered by the local runs and by a nightly run that gates nothing. main is protected, so this setup reaches it through a pull request too. Once it is merged, make the check required on main with gh; if your account lacks the rights, record that in docs/open-questions.md for the person.
 2. Step 0, contracts: types for workflows from YAML, state files, API requests and responses, schemas for validation.
    This step also takes the technical decisions shared by the whole workspace, for example whether to use an async runtime and which one, and records them in the Code rules section of CLAUDE.md. After approval, contracts are changed only by the contracts owner session, through a separate task.
 3. End-to-end skeleton: the daemon, one step, one CLI command, one passing test.

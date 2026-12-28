@@ -1,5 +1,7 @@
 name: check
 
+# Linux only. macOS is covered by the local runs of scripts/check.sh, which
+# happen on a Mac, and by the nightly run in check-macos.yml.
 on:
   pull_request:
   push:
@@ -14,13 +16,10 @@ concurrency:
 
 jobs:
   check:
-    name: check (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    # The ruleset on main requires a check with exactly this name.
+    name: check (ubuntu-latest)
+    runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
