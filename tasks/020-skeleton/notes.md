@@ -20,3 +20,14 @@ Nothing else was prototyped. The other seams rest on documented behaviour of the
 - `target/design-020/` in the task worktree: nine small source files of the probe, 32 KB, under the ignored `target/` folder. Its own build output was removed with `cargo clean`. The files go away with the next `cargo clean` of the worktree or with the worktree itself; no `rm` was run.
 
 No process was left running: the probes started only `cargo`, which ended by itself.
+
+## Design review, iteration 1
+
+Written: `design-review-1.md`. What was run is in its section “Experiments”.
+
+### Leftover
+
+- `target/review-020/probe/` in the task worktree: ten small source files of the nested build probe, 40 KB, under the ignored `target/` folder. Its own build output was removed with `cargo clean`. The files go away with the next `cargo clean` of the worktree or with the worktree itself; no `rm` was run.
+- `/private/tmp/claude-502/s/192299795534/scratchpad/sock/reset_probe.py`: one Python script in the temp folder of the review session, outside the repository.
+
+No process was left running: the probes started only `cargo` and `python3`, which ended by themselves.
