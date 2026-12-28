@@ -12,10 +12,13 @@ publish.workspace = true
 jiff = { workspace = true }
 jsonschema = { workspace = true }
 pero-contracts = { workspace = true }
+pero-platform = { workspace = true }
 schemars = { workspace = true }
 serde = { workspace = true }
 serde-saphyr = { workspace = true }
 serde_json = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
 toml = { workspace = true }
 
 # Test code only: the workspace bans on unwrap, expect and panic do not apply.
