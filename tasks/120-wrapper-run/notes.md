@@ -4,6 +4,8 @@
 
 Step 2a, written from `spec.md` and `test-cases.md` of design iteration 2 (approved in `design-review-2.md`), after main (6bc7175) was merged into the task branch.
 
+Main moved to 657cad7 (130-config-main) while this step ran. It was merged a second time, after the commit of the tests (cfdd39b), so that the frozen `tests/acceptance/Cargo.toml` holds the line of 130 (`pero-config`, under `[dev-dependencies]`) below the line of this task. The merge was clean and touched no other file of the list below; the formatting check and both lints were repeated after it, the lint of the tree with `--locked`.
+
 **The tests were compiled and linted. They were not run.** They build the `pero` executable from the tree and start it, the tree does not hold the code of this task yet, and X7 of the specification forbids running them on a tree with a stand-in or unfinished code. No `pero` process was started in this step, by a test or by hand, no shell command of a test step was tried, and nothing was signalled.
 
 ### Files added or changed under `tests/acceptance/`
@@ -81,7 +83,7 @@ None of these left an expected value open; they are written down so that a revie
 
 ### Leftovers
 
-- `target/standin-120/` in this worktree, about 255 MB: the stand-in, the scratch manifests, a copy of `Cargo.lock`, four log files and the build output. It is under the ignored `target/`, in no commit, and `cargo clean` in the worktree removes it together with `target/proto-120/`, `target/review-120/` and `target/review2-120/`. The lint of the tree also left build output in `target/debug/`.
+- `target/standin-120/` in this worktree, about 255 MB: the stand-in, the scratch manifests, a copy of `Cargo.lock`, five log files and the build output. It is under the ignored `target/`, in no commit, and `cargo clean` in the worktree removes it together with `target/proto-120/`, `target/review-120/` and `target/review2-120/`. The lint of the tree also left build output in `target/debug/`.
 - No process: `pgrep -fl "pero daemon"` and `pgrep -fl "pero wrapper"` found nothing at the end of the session.
 
 ## Design, iteration 2
