@@ -478,3 +478,19 @@ Done by the developer session with the step “publish”. No product code and n
 ### Leftover
 
 No `rm` was run. `target/publish-020/` in the task worktree, under the ignored `target/` folder, holds the output of the commands above. It goes away with `cargo clean` or with the worktree.
+
+## Publish, update with main 58cbdbb
+
+The first push put 94c4d29 on origin and opened pull request 12. In its first run the job `check (ubuntu-latest)` passed, which was the first run of this code on Linux; the job `check (macos-latest)` was still waiting for a runner when main moved.
+
+Main moved to 58cbdbb: pull request 11 makes the pull request check Linux only and moves macOS to a nightly run. Main asks for a branch that is up to date, so the branch was updated once more. No product code and no test was changed.
+
+- `git merge origin/main`: a clean merge commit, ece1489. It brought only main's change: `.claude/agents/developer.md`, `.github/workflows/check.yml`, `.github/workflows/check-macos.yml`, `CLAUDE.md`, `docs/kickoff.md` and `docs/open-questions.md`.
+- `scripts/check.sh`: green, “all checks passed”; 681 tests passed, 0 failed, 0 ignored.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: green.
+- `cargo build --workspace --locked`: green.
+- Frozen acceptance tests: no difference since cf6f9ef, and the same 17 files compared with main.
+
+### Leftover
+
+No `rm` was run. `target/publish-020/` holds the output of these commands too.
