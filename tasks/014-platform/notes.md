@@ -382,3 +382,14 @@ Cannot be removed without `rm`, in the system temp directory. The review wrote n
 
 - `/private/tmp/claude-502/-Users-otiun-Projects-20k-experiment-pero/cd09c99c-bfc4-40bd-acd7-1a98cde6c20c/tasks/b7193wpfk.output`: 158 bytes, the last lines of the run of `scripts/check.sh`.
 - `/private/tmp/claude-502/-Users-otiun-Projects-20k-experiment-pero/cd09c99c-bfc4-40bd-acd7-1a98cde6c20c/tasks/bcu9rzv8t.output`: 338 bytes, the last lines of the lint and build runs.
+
+## Publish, attempt 1
+
+No code and no test was changed in this step.
+
+- Merge: `git merge origin/main` (b67fbc8, with tasks 012-contracts-state and 015-contracts-log) into 09a40dd was clean, with no conflict. Merge commit f2baaf1. `Cargo.lock` did not change.
+- `scripts/check.sh`: green, "all checks passed".
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: green.
+- `cargo build --workspace --locked`: green. `git status` was clean after the builds.
+- Frozen acceptance tests: no difference from 22cb969 in `tests/acceptance/tests/platform/`; `tests/acceptance/Cargo.toml` differs by the one added line `jsonschema = { workspace = true }`, which came from main; compared with origin/main the branch changes `tests/acceptance/Cargo.toml` and adds the 12 files in `tests/acceptance/tests/platform/`, nothing else.
+- Scratch files, in `target/publish-014/` of the worktree: `check.log`, `clippy-linux.log`, `build.log`. They go with the next `cargo clean`. No leftover outside `target/`.
