@@ -73,3 +73,13 @@ Outside the repository, in the temp folder of the session; no `rm` was run:
 - `/private/tmp/claude-502/s/192299795534/scratchpad/probe/early_answer.py`: the probe script, 2 KB.
 
 No process was left running: this iteration started only `python3` and `curl`, which ended by themselves.
+
+## Design review, iteration 2
+
+Written: `design-review-2.md`, approved, with three new P3 findings (16 to 18) for the backlog.
+
+Nothing was built and no probe was run. The review read the sources of `std` 1.101.0, Tokio 1.55.1 and `hyper` 1.13.1, and the copy of `af_unix.c` that the design session left in its temp folder. Linux was not run: `docker info` reported that no Docker daemon is running, and it was not started.
+
+### Leftover
+
+None from this session: no file was written outside `tasks/020-skeleton/`, and no process was left running.
