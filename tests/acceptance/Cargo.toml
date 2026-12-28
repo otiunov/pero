@@ -10,6 +10,7 @@ publish.workspace = true
 # Under [dependencies] Cargo would report them as unused: only the tests use them.
 [dev-dependencies]
 jiff = { workspace = true }
+jsonschema = { workspace = true }
 pero-contracts = { workspace = true }
 pero-platform = { workspace = true }
 schemars = { workspace = true }
