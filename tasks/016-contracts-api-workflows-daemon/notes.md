@@ -342,3 +342,15 @@ Nothing was deleted with `rm`. These stay in place; all are ignored by git:
 
 - `target/dev-016/` in the task worktree: the logs of the runs above. `cargo clean` removes it with the rest of `target/`.
 - `crates/pero-dashboard/ui/node_modules/` and `crates/pero-dashboard/ui/dist/` in the task worktree: written by the two dashboard steps of `scripts/check.sh`, which the task asked to run as a whole. No listed command removes them; they go with the worktree, or by hand.
+
+## Code review, iteration 1
+
+The review is `code-review-1.md`: approved, with four P3 findings for the backlog. Finding 1 corrects two things in the section “Development, iteration 1” above: `daemon_version` has no limit of 128 levels for the members that it passes over, and `workflow_daemon_tests.rs` has 18 unit tests, next to 143 on main.
+
+### Leftovers
+
+Nothing was deleted with `rm`. These stay in place:
+
+- `target/review-016/` in the task worktree, about 5 MB, ignored by git: the logs of the checks, the probe logs, the mutant results and three scratch copies of the sources (`mw/`, `mw2/`, `mw3/`) without build output. `cargo clean` at the root of the worktree removes it with the rest of `target/`.
+- `/private/tmp/claude-502/s/192299795534/scratchpad/cr1-016/` in the system temp directory: `doccmp.py`, `mutants.py` and `table.py`, the scripts of the review. No listed command removes them; they go by hand or with the temp directory.
+- `crates/pero-dashboard/ui/node_modules/` and `crates/pero-dashboard/ui/dist/` in the task worktree were written again by `scripts/check.sh`, as recorded under “Development, iteration 1”.
