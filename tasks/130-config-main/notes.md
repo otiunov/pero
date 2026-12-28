@@ -394,3 +394,12 @@ Nothing ran on Linux.
 - `target/review-130-c1/` in the task worktree, 6 MB: the outputs of the checks, the scratch workspace `mut/` with the copy of the sources and the probe, the runner `mutants.py` with its logs, and three files of a megabyte each in `bench/`. It is under `target/`, ignored by git, and goes with the next `cargo clean` in the worktree.
 - The build output of the scratch workspace and of one more scratch target folder was removed with `cargo clean --manifest-path target/review-130-c1/mut/Cargo.toml` and `cargo clean --target-dir target/review-130-c1/td`.
 - Nothing was written outside the worktree except temporary folders of `tempfile`, which removed themselves. No process is left, and nothing needs `rm`.
+
+## Integration tests, iteration 1
+
+Verdict approved, in `integration-1.md`. Main had not moved (origin/main still 6bc7175). `scripts/check.sh` is green (932 tests). The Linux-target clippy, the build, five runs of `config_main` (62 passed each time, the test binary at most 0.15 s), `pero-config`, `state_runs`, `skeleton`, the freeze and lock file checks, and the run with a hostile environment (test binary run directly) all passed. Nothing was flaky.
+
+### Scratch files and leftovers
+
+- `target/integration-130-1/` in the task worktree holds the output of every command. It is ignored by git and goes with the next `cargo clean`.
+- `$TMPDIR/.tmppL9uig` (a daemon-style folder with `pero.sock`, dated 16:50) was already there before this session and is not from this task's tests. It was left untouched. Nothing needs `rm` from this session, and no process is left.
