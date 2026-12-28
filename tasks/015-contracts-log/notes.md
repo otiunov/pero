@@ -105,3 +105,129 @@ To run the probes again: `cargo test --offline` in `target/review-015/`.
 ### Leftover that needs `rm`
 
 - `/var/folders/mz/nygtq4y91z9c06h2r53k5rkr0000gp/T/pero-review-015-58845-handles-6`: a folder in the system temp directory that holds one file, `step.log`, of 10 bytes. The first run of the handle probe created it and then failed on a mistake in the probe itself, before it removed the folder. None of the commands of “Cleanup” in `CLAUDE.md` removes it, so it stays; the system clears that directory in time. The probe now works under `target/review-015/tmp/` and removes its folders also when a test fails.
+
+## Acceptance tests
+
+Step 2a, written from `spec.md` and `test-cases.md` as they stand at 9a170e3 (design approved at iteration 2). No implementation code was read: not `target/design-015/`, not `target/review-015/`.
+
+One new test target, `contracts_step_log`, with 57 tests: one for each of the 57 cases of kind A. No other file under `tests/acceptance/` changed. `tests/acceptance/Cargo.toml` lists no targets, so Cargo finds the folder by itself and the manifest is untouched; no manifest and not `Cargo.lock` changed, and no dependency was missing.
+
+### Files
+
+All new, all under `tests/acceptance/tests/contracts_step_log/`:
+
+| File | Holds |
+| --- | --- |
+| `main.rs` | The module list of the target |
+| `support.rs` | The conventions of `test-cases.md` (`ts`, `pos`, `line`, `gap`, `P`, `N`), the examples of section 7 of the specification (e1 to e7, g3, g4, E1 to E4, C1 to C3) and `read_after`, the procedure of section 5.9. No tests |
+| `skeleton.rs` | Case 1 |
+| `stream.rs` | Cases 3 and 4 |
+| `position.rs` | Cases 5 to 8 |
+| `encode.rs` | Cases 9 to 17 |
+| `decode.rs` | Cases 18 to 28 |
+| `header.rs` | Cases 29 to 34 |
+| `map.rs` | Cases 35 to 39 |
+| `files.rs` | Cases 40 to 44, 67 and 68 |
+| `json.rs` | Cases 45 to 49 |
+| `schemas.rs` | Cases 50 to 54 |
+| `general.rs` | Cases 55 and 56 |
+
+### Tests
+
+The number in a test name is the number of its case; each test covers exactly that case.
+
+| Case | Test |
+| --- | --- |
+| 1 | `skeleton::case_01_the_module_exports_its_names_and_its_constants` |
+| 3 | `stream::case_03_a_stream_has_one_text_everywhere` |
+| 4 | `stream::case_04_json_reads_only_the_two_texts` |
+| 5 | `position::case_05_a_position_holds_its_number_orders_by_it_and_prints_it` |
+| 6 | `position::case_06_from_str_accepts_what_display_writes` |
+| 7 | `position::case_07_from_str_rejects_every_other_text` |
+| 8 | `position::case_08_json_writes_and_reads_a_string_of_digits` |
+| 9 | `encode::case_09_encode_line_writes_the_line_and_one_line_feed` |
+| 10 | `encode::case_10_a_continued_entry_has_a_plus_sign_after_the_marker` |
+| 11 | `encode::case_11_writing_appends_and_a_header_with_three_lines_is_the_file_e1` |
+| 12 | `encode::case_12_every_text_without_a_line_feed_is_written_as_it_is` |
+| 13 | `encode::case_13_a_long_text_and_a_line_feed_are_refused_and_nothing_is_written` |
+| 14 | `encode::case_14_the_time_is_always_written_with_milliseconds` |
+| 15 | `encode::case_15_an_entry_is_encoded_as_its_line_and_a_note_with_its_two_numbers` |
+| 16 | `encode::case_16_a_note_for_nothing_is_refused_and_nothing_is_written` |
+| 17 | `encode::case_17_an_encode_error_prints_its_text` |
+| 18 | `decode::case_18_decode_reads_lines_of_both_streams_and_notes` |
+| 19 | `decode::case_19_an_entry_and_its_line_give_each_other_back` |
+| 20 | `decode::case_20_the_text_of_a_line_is_kept_as_it_is` |
+| 21 | `decode::case_21_a_line_longer_than_the_longest_entry_is_rejected` |
+| 22 | `decode::case_22_a_line_feed_in_the_line_is_rejected_with_its_place` |
+| 23 | `decode::case_23_bytes_that_are_not_utf8_are_rejected_with_the_valid_length` |
+| 24 | `decode::case_24_a_wrong_prefix_is_rejected_with_its_first_29_characters` |
+| 25 | `decode::case_25_decode_checks_in_the_order_of_the_specification` |
+| 26 | `decode::case_26_decode_reads_a_note_with_its_two_numbers` |
+| 27 | `decode::case_27_a_malformed_note_is_rejected_with_its_first_64_characters` |
+| 28 | `decode::case_28_a_decode_error_prints_its_text` |
+| 29 | `header::case_29_encode_writes_the_header_line` |
+| 30 | `header::case_30_decode_reads_the_header_and_its_length` |
+| 31 | `header::case_31_a_newer_format_is_unsupported_whatever_follows_the_version` |
+| 32 | `header::case_32_everything_that_is_not_a_header_is_malformed` |
+| 33 | `header::case_33_a_malformed_header_is_reported_with_its_first_line_cut_to_36_bytes` |
+| 34 | `header::case_34_a_header_error_prints_its_text_and_names_its_source` |
+| 35 | `map::case_35_without_a_note_the_header_length_is_the_whole_difference` |
+| 36 | `map::case_36_with_a_note_the_dropped_middle_maps_to_the_note` |
+| 37 | `map::case_37_the_length_of_the_note_follows_from_its_two_numbers_only` |
+| 38 | `map::case_38_sums_saturate_and_differences_stop_at_zero` |
+| 39 | `map::case_39_the_two_functions_undo_each_other_and_never_decrease` |
+| 40 | `files::case_40_a_file_is_its_header_followed_by_its_entries` |
+| 41 | `files::case_41_reading_e1_from_a_position_and_past_a_half_written_entry` |
+| 42 | `files::case_42_reading_e2_and_e3_from_every_kind_of_position` |
+| 43 | `files::case_43_reading_e4_and_files_that_end_or_begin_with_the_note` |
+| 44 | `files::case_44_dropping_the_middle_changes_no_position` |
+| 45 | `json::case_45_an_entry_is_written_with_kind_first_and_reads_back` |
+| 46 | `json::case_46_reading_accepts_any_order_white_space_and_a_time_without_fraction` |
+| 47 | `json::case_47_reading_rejects_what_is_missing_unknown_or_of_the_wrong_type` |
+| 48 | `json::case_48_json_applies_none_of_the_checks_of_encode` |
+| 49 | `json::case_49_a_line_and_a_note_on_their_own_have_no_kind` |
+| 50 | `schemas::case_50_the_schema_of_a_position_is_a_string_with_a_pattern_written_in_place` |
+| 51 | `schemas::case_51_the_schema_of_a_stream_allows_exactly_the_two_texts` |
+| 52 | `schemas::case_52_the_schema_of_an_entry_is_one_of_a_line_and_a_note` |
+| 53 | `schemas::case_53_the_schemas_of_a_line_and_of_a_note_are_closed_objects` |
+| 54 | `schemas::case_54_the_types_with_a_json_form_have_a_schema` |
+| 55 | `general::case_55_no_function_panics_whatever_it_is_given` |
+| 56 | `general::case_56_the_types_have_the_traits_of_the_specification` |
+| 67 | `files::case_67_a_follower_gets_every_line_once_and_a_note_when_lines_are_missing` |
+| 68 | `files::case_68_a_position_of_an_earlier_version_is_good_in_every_later_one` |
+
+Not acceptance tests, and not written here: cases 57 to 60 (kind U, the developer writes them next to the code), 61 and 64 to 66 (kind C, the integration tester), 2, 62 and 63 (kind R, the code reviewer).
+
+### What the developer must add before the tests compile
+
+Today the target fails with one kind of error only, `unresolved import pero_contracts::step_log`, once per test file. It compiles when:
+
+- `crates/pero-contracts/src/lib.rs` has the line `pub mod step_log;` (section 3 of the specification);
+- `pero_contracts::step_log` exports, under exactly these names: the constants `LOG_FORMAT`, `LINE_PREFIX_LEN`, `MAX_TEXT_LEN`, `MAX_LINE_LEN`, `MAX_HEADER_LEN`, `MAX_GAP_LEN`; the types `LogStream`, `LogPosition`, `LogPositionError`, `LogLine`, `LogGap`, `LogEntry`, `LogEncodeError`, `LogDecodeError`, `LogHeader`, `LogHeaderError`, `LogMap`; and the function `encode_line`;
+- the items have the signatures, the public fields, the variants and the traits of section 5 of the specification. The tests build `LogLine`, `LogGap` and `LogHeader` as struct literals, name every variant and every field of the four error enums, call `LogStream::as_str`, `LogPosition::{START, new, get}`, `LogEntry::{encode, decode}`, `LogHeader::{encode, decode}` and `LogMap::{without_gap, with_gap, offset_of, position_of}`, and use `Display`, `FromStr`, `Default`, `Serialize`, `Deserialize` and `JsonSchema` where the “Derives” list gives them. Case 1 binds `encode_line` to the function pointer type `fn(&mut Vec<u8>, Timestamp, LogStream, bool, &str) -> Result<(), LogEncodeError>`.
+
+Until then `cargo test --workspace` and `scripts/check.sh` are red on this branch, which is expected. The rest of the workspace loads: `cargo metadata` and `cargo fmt --all -- --check` pass, and `cargo test -p pero-acceptance --test contracts_foundation` builds and passes (92 tests).
+
+### Choices that the cases leave to the test, and what was not added
+
+- `read_after` (section 5.9) asserts what step 3 of the procedure promises, in every case that reads a file: the offset at which reading starts is not beyond the end of the file and is the length of the header or follows a line feed. Every file and every position of the cases keeps F6 and F3, so this adds no case; case 68 checks the same thing by its own wording.
+- Case 24 checks the table against itself as well: each `start` is the first 29 characters of its line. Case 47 first reads C1 and C3 after the same round trip through a `serde_json::Value` that makes the 54 texts, so that a failure there cannot come from the way the texts are made. Cases 44 and 68 count what they looked at (how often each entry was seen; 52 calls), so that neither can pass by looking at nothing.
+- Case 67, “no line of output is in two answers”: checked as “the positions of the lines of a follower, over all its answers, only grow”.
+- Case 52 follows a `$ref` into `$defs` for a property, as the section “Schemas” of `test-cases.md` says, and not for the two entries of the `oneOf` list, which statement K3 gives as object schemas in place. `minimum` is compared as a number, so `0` and `0.0` both pass.
+- Case 55 and the P3 finding 1 of design review 2 (no case gives `LogMap` a note of 0 bytes or 0 lines): **not covered by these tests.** Case 55 names its sizes exactly, 1, 86, `u64::MAX - 1` and `u64::MAX`, and no other case of kind A leaves a free choice of the numbers of a note that is given to `LogMap`. The test is written as the case states it. The finding stays where the review left it: the code reviewer reads `with_gap` for a note with a zero, or a test change goes through specification review.
+- Nothing in the specification was too inexact to write a test from, and no question went to `docs/open-questions.md`.
+
+### How the tests were checked
+
+The module does not exist yet, so the tests were compiled and run against a stand-in for `step_log` that the test author wrote from the specification alone, in a scratch workspace under `target/acceptance-015/`. It is not the implementation of the task, was written without reading `target/design-015/` or `target/review-015/`, and is in no commit.
+
+- All 57 tests pass against the stand-in, and `cargo clippy --all-targets -- -D warnings` is clean for the test target, with the `clippy.toml` and the toolchain of the repository.
+- 23 deliberate faults were put into the stand-in one at a time (the length of the note off by one, `+` accepted after `gap`, unknown members accepted, version 2 answered as malformed, leading zeros accepted, a wrapping sum, the checks of `encode_line` in the other order, and others). Each made at least one test fail. Two more changes of the script `mutate.py` were no faults and no test failed for them: one changed nothing by mistake, and one took away the check of the shape of the time, after which `Timestamp` still refused the same lines.
+
+The tests use no files, no network, no clock and no async runtime.
+
+### Scratch files
+
+`target/acceptance-015/` in this worktree: `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `clippy.toml`, `mutate.py`, `acceptance/` (a manifest whose test target points at `tests/acceptance/tests/contracts_step_log/main.rs`, and an empty `src/lib.rs`) and `contracts/` (a copy of `crates/pero-contracts/src` with the stand-in `src/step_log/mod.rs`). `target/` is ignored by git. The build output of the scratch workspace was removed with `cargo clean` inside it; the sources stay until `cargo clean` at the root of the worktree removes `target/`. Nothing needs `rm`.
+
+To run it again: `cargo test --offline --test contracts_step_log` in `target/acceptance-015/`.
