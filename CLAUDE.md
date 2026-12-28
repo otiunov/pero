@@ -37,6 +37,7 @@ If the concept describes a feature that the stage list does not place, treat it 
   | Crate | Part |
   | --- | --- |
   | `pero-contracts` | Contracts |
+  | `pero-platform` | Platform module, which is not a part of the build plan: the differences between Linux and macOS, and the clocks |
   | `pero-workflow` | Workflow |
   | `pero-state` | State store |
   | `pero-wrapper` | Wrapper |
