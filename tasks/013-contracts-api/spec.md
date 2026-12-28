@@ -22,7 +22,7 @@ Who uses it:
 | 150, 151 | The whole frame; the stub engine implements `RunBackend` |
 | 152, 153 | The request and answer types; `COMMANDS` with the schemas, for the MCP tools |
 | 160, 161 | `CommandInfo::read_only`, for what `pero ui` forwards; the answer types as JSON |
-| 111, 112, 200 to 203, 210, 211 | The rules of section 7 for what a command does and which error it gives |
+| 110, 111, 112, 200, 203, 210, 211 | The rules of section 7 for what a command does and which error it gives |
 | 016 | The frame; it adds commands to `COMMANDS` |
 
 Answers to the notes that were passed to this task:
@@ -717,7 +717,7 @@ impl LogBudget {
 
 “Reading” a type means `serde_json::from_str` for that type, and “writing” it means `serde_json::to_string`. `Ex1` to `Ex12`, and the inputs `CTX`, `ST`, `SF`, `SL`, `SA`, `SH` and `WF`, are those of section 8. “The request prefix of a command” is the text `the request of `, the name of the command and ` is not valid: `, for example `the request of run_start is not valid: `.
 
-The letters of the statements: G general, P the protocol, C commands, E errors, D reading a request, A answers, W who calls, H the backend, V the run views, Q the requests, L the log, K schemas, X workspace. Section 7 has the letters S and B.
+Where no other task is named, D and a number is a decision of section 2 and A and a number an assumption of section 12; no statement has these letters. The letters of the statements: G general, P the protocol, C commands, E errors, R reading a request, N answers, W who calls, H the backend, V the run views, Q the requests, L the log, K schemas, X workspace. Section 7 has the letters S and B.
 
 ### General
 
@@ -753,24 +753,24 @@ The letters of the statements: G general, P the protocol, C commands, E errors, 
 
 ### Reading a request
 
-- D1. `decode_request::<C>(body)` checks in this order and returns the first failure: the length (D2); that the body is a JSON object (D3, D4); that the object reads as `C` (D5); `C::validate` (D6). When nothing fails it returns `Ok` with the request.
-- D2. A body of more than `MAX_REQUEST_BYTES` bytes gives the code `too_large` and the message `the request of `, the name, ` has `, the number of bytes of the body, ` bytes, more than the 1048576 that a request may have`. A body of exactly `MAX_REQUEST_BYTES` bytes is not too large: 1 048 574 spaces followed by `{}` read as the default `RunListRequest`.
-- D3. A body of zero bytes is read as `{}`. So `decode_request::<RunListRequest>(b"")` is `Ok(RunListRequest::default())`, and for `RunStartRequest` the empty body fails as `{}` does, by D5.
-- D4. When the first byte of the body that is not a space, a tab, a line feed or a carriage return is not `{`, or the body holds only such bytes, the code is `bad_request` and the message is the request prefix followed by `expected a JSON object`. That is the result for `[]`, `["team","portal-export"]`, `null`, `"x"`, `5`, `true`, one space, and `{}` behind a byte order mark.
-- D5. When `serde_json::from_slice::<C>` fails on the body, the code is `bad_request`, and the message is what `ApiError::new` makes of the request prefix followed by the `Display` text of the `serde_json` error. This is the result for: text that is not JSON, such as `{"space":`; bytes that are not UTF-8 inside a string; anything but white space after the object; a member the type does not have; a missing required member; a member that occurs twice; a value of the wrong JSON type; and a value that its type refuses. For a member the type does not have and for a missing required member, the message contains the name of that member. For a name, a run id, a step key, a parameter name or a log position that its type refuses, the message contains the `Display` text of the typed error of that type (`NameError`, `RunIdError`, `StepKeyError`, `ParamNameError`, `LogPositionError`).
-- D6. When `validate` returns an error, `decode_request` returns that error unchanged.
-- D7. Reading accepts what is valid and not canonical, and gives the same request: the members in any order, any white space between the tokens, and `null` for a member that may be left out, except for `params` and `active` (Q3).
-- D8. No message of an error of `decode_request` has more than `MAX_MESSAGE_CHARS` characters: `{"limit":"…"}` with 10 000 letters in the string gives a message of exactly 512 characters.
+- R1. `decode_request::<C>(body)` checks in this order and returns the first failure: the length (R2); that the body is a JSON object (R3, R4); that the object reads as `C` (R5); `C::validate` (R6). When nothing fails it returns `Ok` with the request.
+- R2. A body of more than `MAX_REQUEST_BYTES` bytes gives the code `too_large` and the message `the request of `, the name, ` has `, the number of bytes of the body, ` bytes, more than the 1048576 that a request may have`. A body of exactly `MAX_REQUEST_BYTES` bytes is not too large: 1 048 574 spaces followed by `{}` read as the default `RunListRequest`.
+- R3. A body of zero bytes is read as `{}`. So `decode_request::<RunListRequest>(b"")` is `Ok(RunListRequest::default())`, and for `RunStartRequest` the empty body fails as `{}` does, by R5.
+- R4. When the first byte of the body that is not a space, a tab, a line feed or a carriage return is not `{`, or the body holds only such bytes, the code is `bad_request` and the message is the request prefix followed by `expected a JSON object`. That is the result for `[]`, `["team","portal-export"]`, `null`, `"x"`, `5`, `true`, one space, and `{}` behind a byte order mark.
+- R5. When `serde_json::from_slice::<C>` fails on the body, the code is `bad_request`, and the message is what `ApiError::new` makes of the request prefix followed by the `Display` text of the `serde_json` error. This is the result for: text that is not JSON, such as `{"space":`; bytes that are not UTF-8 inside a string; anything but white space after the object; a member the type does not have; a missing required member; a member that occurs twice; a value of the wrong JSON type; and a value that its type refuses. So, where `ApiError::new` cuts nothing, the message is exactly the request prefix followed by the `Display` text of the error that `serde_json::from_slice::<C>` returns for the body, and it contains: for a member the type does not have and for a missing required member, the name of that member; for a name, a run id, a step key, a parameter name or a log position that its type refuses, the `Display` text of the typed error of that type (`NameError`, `RunIdError`, `StepKeyError`, `ParamNameError`, `LogPositionError`). A longer message is cut by R8, and then it need not contain them.
+- R6. When `validate` returns an error, `decode_request` returns that error unchanged.
+- R7. Reading accepts what is valid and not canonical, and gives the same request: the members in any order, any white space between the tokens, and `null` for a member that may be left out, except for `params` and `active` (Q3).
+- R8. No message of an error of `decode_request` has more than `MAX_MESSAGE_CHARS` characters: `{"limit":"…"}` with 10 000 letters in the string gives a message of exactly 512 characters.
 
 ### Answers
 
-- A1. `encode_error(&error)` returns `error.status()` and the bytes of `serde_json::to_vec(&ErrorBody { error })` for a copy of the error: for the error of `Ex11`, the status 404 and exactly the text of `Ex11`.
-- A2. `encode_response::<C>(&Ok(response))` returns `STATUS_OK` and the bytes of `serde_json::to_vec(&response)`. `encode_response::<C>(&Err(error))` returns what `encode_error(&error)` returns.
-- A3. When `serde_json::to_vec` fails for the answer, which no type of this module makes it do and which a test shows with a `Command` of its own, `encode_response` returns the status 500 and a body that reads as an `ErrorBody` with the code `internal` and a message that starts with `the answer of `, the name of the command and ` could not be written`.
-- A4. `decode_response::<C>(STATUS_OK, body)` returns `Ok(response)` when `body` reads as `C::Response`, and otherwise `Err(ResponseError::Malformed { command: C::NAME, status: 200, .. })`: for an empty body, for an object with an unknown member, and for the body of an error.
-- A5. `decode_response::<C>(status, body)` with any other status returns `Err(ResponseError::Api(error))` when `body` reads as an `ErrorBody`, with the error of the body. The body decides and the status is not compared with the code: the status 404 with a body whose code is `conflict` gives an error with the code `conflict`. When the body does not read as an `ErrorBody`, the result is `Err(ResponseError::Malformed { command: C::NAME, status, .. })` with the given status: for an empty body, for the body of a success, for an unknown code and for an unknown member.
-- A6. For every `result`, `decode_response::<C>` of what `encode_response::<C>(&result)` returns gives `Ok(response)` with an equal answer for `Ok(response)`, and `Err(ResponseError::Api(error))` with an equal error for `Err(error)`.
-- A7. `Display` of `ResponseError::Api(error)` writes the message of the error. `Display` of `Malformed` writes `the answer of `, the command, ` with the status `, the status, ` is not valid: ` and the text of the `serde_json` error, and its `source` is that error. `ApiError` converts into `ResponseError::Api` with `From`.
+- N1. `encode_error(&error)` returns `error.status()` and the bytes of `serde_json::to_vec(&ErrorBody { error })` for a copy of the error: for the error of `Ex11`, the status 404 and exactly the text of `Ex11`.
+- N2. `encode_response::<C>(&Ok(response))` returns `STATUS_OK` and the bytes of `serde_json::to_vec(&response)`. `encode_response::<C>(&Err(error))` returns what `encode_error(&error)` returns.
+- N3. When `serde_json::to_vec` fails for the answer, which no type of this module makes it do and which a test shows with a `Command` of its own, `encode_response` returns the status 500 and a body that reads as an `ErrorBody` with the code `internal` and a message that starts with `the answer of `, the name of the command and ` could not be written`.
+- N4. `decode_response::<C>(STATUS_OK, body)` returns `Ok(response)` when `body` reads as `C::Response`, and otherwise `Err(ResponseError::Malformed { command: C::NAME, status: 200, .. })`: for an empty body, for an object with an unknown member, and for the body of an error.
+- N5. `decode_response::<C>(status, body)` with any other status returns `Err(ResponseError::Api(error))` when `body` reads as an `ErrorBody`, with the error of the body. The body decides and the status is not compared with the code: the status 404 with a body whose code is `conflict` gives an error with the code `conflict`. When the body does not read as an `ErrorBody`, the result is `Err(ResponseError::Malformed { command: C::NAME, status, .. })` with the given status: for an empty body, for the body of a success, for an unknown code and for an unknown member.
+- N6. For every `result`, `decode_response::<C>` of what `encode_response::<C>(&result)` returns gives `Ok(response)` with an equal answer for `Ok(response)`, and `Err(ResponseError::Api(error))` with an equal error for `Err(error)`.
+- N7. `Display` of `ResponseError::Api(error)` writes the message of the error. `Display` of `Malformed` writes `the answer of `, the command, ` with the status `, the status, ` is not valid: ` and the text of the `serde_json` error, and its `source` is that error. `ApiError` converts into `ResponseError::Api` with `From`.
 
 ### Who calls
 
@@ -781,7 +781,7 @@ The letters of the statements: G general, P the protocol, C commands, E errors, 
 
 - H1. A type that implements `Handle<C>` for each of the seven request types is a `RunBackend` without a further `impl`. A function with the bound `B: RunBackend` can call `handle` with each of the seven request types, and the type of the request selects the implementation: `backend.handle(&caller, RunListRequest::default())` needs no type annotation.
 - H2. The future of `handle` need not be `Send`, and the backend need not be `Send` or `Sync`: an implementation that keeps its state in an `Rc<RefCell<…>>` compiles and works.
-- H3. `Handle<C>` can be implemented for one command alone, and for a type that implements `Command` outside the crate. With such a backend, the function `serve` of section 5.6 gives for a body that reads the status and the body of A2, and for a body that does not read the status and the body of the error of `decode_request`, without calling the backend.
+- H3. `Handle<C>` can be implemented for one command alone, and for a type that implements `Command` outside the crate. With such a backend, the function `serve` of section 5.6 gives for a body that reads the status and the body of N2, and for a body that does not read the status and the body of the error of `decode_request`, without calling the backend.
 
 ### The run views
 
@@ -1217,13 +1217,19 @@ Nothing else. A change that another crate needs is a task of its own (section 11
 
 ### Split
 
-The board line does not fit one pull request. This task keeps the frame and the run group. The rest is one new task, proposed to the main session; its own design decides whether it splits again.
+The board line does not fit one pull request, so it becomes two tasks. The first row is this task. The second is new and is proposed to the main session; its own design decides whether it splits again.
 
-| Id suggestion | Scope | Depends on | Needed by |
+| Id | Scope | Depends on | Later tasks of the build plan that depend on it |
 | --- | --- | --- | --- |
-| `016-contracts-api-workflows-daemon` | In `pero-contracts`, folder `src/api/`, on the frame of 013: the requests and answers of the workflow group (list, show with the parameter definitions and who accepted the version, the workflow schema, preflight check, apply with the optional base version and the clone path, delete, pause and resume of the schedule) and of the daemon group (load and pools with the spaces the caller sees and its level in each, reload, secret names, space variables); the commands appended to `COMMANDS`; the backend traits for the two groups | 013 | 150, 152, 153, 161, 210, 220, 221, 222, 300 |
+| `013-contracts-api`, this task | In `pero-contracts`, folder `src/api/`: the frame of the API (the protocol, the table of commands, the error format, the functions that read a request and write and read an answer, `Caller` and `AccessLevel`, the interface `Handle<C>`) and the run group (start, rerun from a step, resume, cancel, list, show, the step log) | 011, 012, 015, as on the board | 016. By its types: 020 (the one command of the skeleton), 140 (`Caller`, `AccessLevel`, the level and the space of a command), 150 (the frame, and `RunBackend` for its stub engine), 151 (the run group), 152 and 153 (the run commands and their schemas), 160 (`route` and `read_only`), 161 (the run views and the log answer), 300. By the rules of section 7: 110, 111 and 112 (the run list and the log), 200, 203, 210 and 211 (the effects of the run commands) |
+| `016-contracts-api-workflows-daemon`, an id suggestion | In `pero-contracts`, folder `src/api/`, on the frame of 013: the requests and answers of the workflow group (list, show with the parameter definitions and who accepted the version, the workflow schema, preflight check, apply with the optional base version and the clone path, delete, pause and resume of the schedule) and of the daemon group (load and pools with the spaces the caller sees and its level in each, reload, secret names, space variables); the commands appended to `COMMANDS`; the backend traits for the two groups; the rules for what these commands do, in the form of section 7 | 013 | By its types: 150 (it serves the two groups), 152 and 153 (their commands and schemas), 161 (the workflow pages), 300. By its rules: 210 (pause and resume of the schedule), 211 (load and pools), 220 (check), 221 (apply and delete), 222 (reload) |
 
-Changes that the board needs, for the main session: 150 gets 016 in “Depends on”, because it serves the workflow and the daemon groups; 020 and 151 need only 013.
+Changes that the board needs, for the main session:
+
+- A new row for 016, which depends on 013.
+- 150 and 161 get 016 in “Depends on”: 150 serves the workflow and the daemon groups, and 161 shows workflows. 152 and 153 reach 016 through 151 and 150.
+- 210 and 220 get 016 in “Depends on”: no task they depend on today leads to it. 211 reaches it through 210, 221 and 222 through 220, and 300 through 153.
+- Nothing changes for 013 itself: 020 already names it, and every other task of the first row reaches it through 020. 020 and 151 do not need 016.
 
 ### How the frame takes the later waves
 
@@ -1234,7 +1240,7 @@ Nothing of this is built now. A token of the network port becomes a new variant 
 The rules of section 7 are part of the contract; the notes only say which task keeps and tests which rule. The rest is advice from this design. The main session passes these notes on.
 
 - 020: serve `run_start` with `route`, `decode_request`, `Handle<RunStartRequest>` and `encode_response`, and call it from the one CLI command with `command_path` and `decode_response`. S1 to S6 hold for what the skeleton serves.
-- 140: the one check function takes the identity, `request.space()` and `C::LEVEL`. B1 to B3 and B5 are its rules; `forbidden` and `not_found` must not be told apart by anything but D6 of section 2. `AccessLevel` has a JSON form and can be read from the configuration with its three texts.
+- 140: the one check function takes the identity, `request.space()` and `C::LEVEL`. B1 to B3 and B5 are its rules: a space in which the caller has no level is answered as `not_found`, with the message of a space that does not exist, and `forbidden` is only for a level that is too low (decision D6). `AccessLevel` has a JSON form and can be read from the configuration with its three texts.
 - 150: S1 to S6, with tests on a real socket. The server is generic over `Handle<C>`; a `match` on `info.name` picks the command. The stub engine implements `RunBackend`.
 - 151: the stub keeps B4 to B20 and the table of the run commands, and its tests cover every cell of that table: these are the tests that the clients are later built against.
 - 152: a parameter given as text on the command line is turned into a `ParamValue` by the CLI, from the definitions that the show command of the workflow group returns (016). Which exit code an error code gives is for 152 to decide. `pero logs --follow` is B19 and B20.
