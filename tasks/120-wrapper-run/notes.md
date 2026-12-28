@@ -466,3 +466,27 @@ No test of the finished tree failed and none reached a watchdog. No `kill`, `pki
 
 - The two processes named above.
 - `target/dev-120-i2/`: the outputs of the runs, of the six faults, and `sequence.rs.good`, the saved copy. It goes with `cargo clean`.
+
+## Code review, iteration 2
+
+The result is `code-review-2.md`: approved. Reviewed at ef27867. No P0, P1 or P2 is open. Finding 1 of review 1 (P1) is closed, and so are its findings 2, 3 and 5; finding 4 is open in part. Four P3 are left for the backlog:
+
+- Finding 4 of review 1, the rest: a fault that makes the sequence spin (S02, S12, S15) or that keeps the lock of Q6 across the wait (L04) still shows as a test binary that never ends.
+- Finding 6: the first look finds the request because of what Tokio 1.55.1 does at `yield_now`, which its documentation does not promise, and no test would notice another behaviour. For whoever raises the version of Tokio.
+- Finding 7: the wait of case 55 (`ended_by_itself`) has no bound. It cannot hang as the code stands.
+- Finding 8: the test of a timeout of `0s` without a request checks “no sleep on the clock” after the sequence has ended, when the check says nothing.
+
+### What was run
+
+All on macOS; the outputs are in `target/review-120-c2/`.
+
+- On the unchanged tree: the recorder tests (44 passed; 30 more runs, all green), `real::` (9 passed; 5 more runs), `wrapper_run` (22 passed; 3 more runs), `scripts/check.sh` (green, 1001 tests), the linter for the Linux target, the freeze of the acceptance tests against 0f7ab0f, `crates/pero/` against main. The table is in the review.
+- Ten mutants in a scratch copy of the crate under `target/review-120-c2/mut/`, never in `crates/`: the baseline, M1 and M2 (the turn removed, the turn behind the first look), S01, S14, S11, S08, S05, S06, S19. For each the test binary was built with `--no-run` and started itself with `--skip real::` under an alarm of 60 seconds that stays with the binary. Every run ended by itself in under a second. S02, S12, S15 and L04 were not run.
+- Two probes by X8. `sigprobe/`: a child of the probe that installs the listeners of Tokio and gets one termination signal from the probe, through `pero_platform::send_signal`; with one `yield_now` before the look the request was shown in 40 of 40 rounds, without it in 0 of 40. `e2e/`: the real `pero wrapper` of the unchanged tree, started through the public `Launcher` with a timeout of `0s` and the command `exec /bin/sleep 3`, and asked once to stop through the `Stopper` of the held `StartedStep`, at a swept moment; 735 rounds, 8 of them with `stop` `requested`, which only a request found at the first look can give. Every wrapper ended by itself.
+- No `kill`, `pkill` or `killall`, no signal by hand, no `rm`. No test of the unchanged tree failed and none reached a watchdog. One run of mine failed by my own command: `real::` started from the test binary outside cargo fails one test on its precondition that `CARGO_PKG_NAME` is set; through cargo all 9 pass.
+
+### Leftovers
+
+- No process of mine: `pgrep -fl` for `pero wrapper`, `pero daemon`, `pero_wrapper-`, `sigprobe` and `e2eprobe` found nothing after the last run.
+- The two processes of development iteration 2 (pid 28393 and pid 29634) were there when the review began and were gone at 23:10 local time. I did not signal them, and no run of mine rebuilt their binary.
+- `target/review-120-c2/`, 5.6 MB: the outputs, the driver `mutate2.py`, the sources of the scratch copy `mut/` and of the probes `sigprobe/` and `e2e/`, and the 735 small folders of the second probe under `e2e-work/`. The build output of the three was removed with `cargo clean --manifest-path`. The rest goes with a `cargo clean` of the worktree.
