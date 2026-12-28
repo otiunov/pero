@@ -1,0 +1,32 @@
+name: check-macos
+
+# A signal, not a gate: no pull request waits for this run. GitHub often has no
+# macOS runner free, and the local runs of scripts/check.sh already happen on a
+# Mac. This run adds a clean machine, once a night and on request.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-macos
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: check (macos-latest)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: crates/pero-dashboard/ui/.bun-version
+      - name: Install the Rust toolchain named in rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Build, formatting, linter and tests
+        run: scripts/check.sh

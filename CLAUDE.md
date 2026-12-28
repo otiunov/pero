@@ -175,7 +175,8 @@ A verdict line is the first line of the file and is exactly `Verdict: approved` 
 - A test that fails and then passes on a rerun without code changes is flaky, not a finding. It is rerun once, and the flakiness is recorded as a separate task.
 - If a failure comes from already merged code of another task, a separate top-priority fix task is opened and the current task waits for it.
 - Integration from day one: first an end-to-end skeleton of the daemon, one step and one command. It must build and pass after every task.
-- `scripts/check.sh` also runs in GitHub Actions on every pull request, on Linux and macOS.
+- `scripts/check.sh` also runs in GitHub Actions on every pull request and on every push to main, on Linux. That job, `check (ubuntu-latest)`, is the only required check on main.
+- macOS is covered locally: the loop runs on a Mac, so every local run of `scripts/check.sh` is a macOS run. A second workflow, `check-macos`, runs the check on macOS once a night and on request. It is a signal and gates nothing, because GitHub often has no macOS runner free. A night run that got no runner is ignored. One that ran and failed is a red main: it gets a top-priority fix task.
 
 ### Push once per task
 
@@ -192,7 +193,7 @@ Publishing a ready task:
 - The main session never runs `git push` itself, so that a waiting approval never blocks it. It starts a developer session for the task with one job, to publish:
   1. Update the task branch with the latest main, locally, and run `scripts/check.sh`.
   2. If the update merged cleanly and the check is green, push the branch once, without force, and open the pull request with gh. The person approves the push.
-  3. Wait for the GitHub Actions check on Linux and macOS and report the result.
+  3. Wait for the GitHub Actions check on Linux and report the result.
 - Publish one task at a time: start the next publish only after the previous pull request is merged or sent back.
 - On a green report the main session merges, cleans up and closes the task.
 - A conflict, a red local check or a red check on GitHub is a P0 or P1 finding. The task goes back to development and through code review again, locally, as with a failed integration test. A fix after the push is a new commit and one more push without force; never rewrite a pushed branch.
