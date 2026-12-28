@@ -9,3 +9,19 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+bytes = { workspace = true }
+clap = { workspace = true }
+http-body-util = { workspace = true }
+hyper = { workspace = true, features = ["server", "client"] }
+hyper-util = { workspace = true }
+log = { workspace = true }
+pero-contracts = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["rt", "net", "macros"] }
+
+[dev-dependencies]
+pero-platform = { workspace = true }
+tempfile = { workspace = true }
