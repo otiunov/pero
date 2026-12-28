@@ -490,3 +490,14 @@ All on macOS; the outputs are in `target/review-120-c2/`.
 - No process of mine: `pgrep -fl` for `pero wrapper`, `pero daemon`, `pero_wrapper-`, `sigprobe` and `e2eprobe` found nothing after the last run.
 - The two processes of development iteration 2 (pid 28393 and pid 29634) were there when the review began and were gone at 23:10 local time. I did not signal them, and no run of mine rebuilt their binary.
 - `target/review-120-c2/`, 5.6 MB: the outputs, the driver `mutate2.py`, the sources of the scratch copy `mut/` and of the probes `sigprobe/` and `e2e/`, and the 735 small folders of the second probe under `e2e-work/`. The build output of the three was removed with `cargo clean --manifest-path`. The rest goes with a `cargo clean` of the worktree.
+
+## Publish
+
+Attempt 1, on macOS, on the committed tree at 2b87bf2 (X7: no change to code or tests). The outputs are in `target/publish-120/`.
+
+- Merge: none. After `git fetch origin`, `origin/main` was still 657cad7, which the branch already holds.
+- `scripts/check.sh`: green, 1001 tests passed, 0 failed, 0 ignored. No test reached a watchdog.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: green.
+- `cargo build --workspace --locked`: green.
+- Freeze: `git diff --exit-code 0f7ab0f HEAD -- tests/acceptance/` is empty. Against `origin/main` the branch changes only `tests/acceptance/Cargo.toml`, `tests/acceptance/src/lib.rs`, `tests/acceptance/src/wrapper.rs` and the seven files of `tests/acceptance/tests/wrapper_run/`.
+- Leftovers (X9): `pgrep -fl` for `pero wrapper`, `pero daemon` and `pero_wrapper-` found nothing before and after the runs. No `kill`, `pkill`, `killall` and no `rm`. `target/publish-120/` goes with `cargo clean`.
