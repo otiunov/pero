@@ -91,3 +91,17 @@ All 71 tests of the package pass with `cargo test --offline` in `target/design-0
 ### Scratch files
 
 Added under `target/design-015/`: `tests/iteration2.rs` and `scratch/section10.py`, a helper that replaced the notes of section 10. `target/` is ignored by git, so neither is in a commit, and `cargo clean` at the root of the worktree removes both. The build output of the package was removed again with `cargo clean` inside that folder. Nothing needs `rm`.
+
+## Design review 2
+
+Written: `design-review-2.md`. Verdict: approved; three P3 findings for the backlog.
+
+### Scratch files
+
+Added under `target/review-015/`, next to the probe of review 1: `tests/handles.rs` and `tests/masking.rs`, and an empty folder `tmp/`, in which the handle probe creates and removes its files. `target/` is ignored by git, so nothing of it is in a commit, and `cargo clean` at the root of the worktree removes all of it. The build output of `target/review-015/` and of `target/design-015/` was removed with `cargo clean` inside them.
+
+To run the probes again: `cargo test --offline` in `target/review-015/`.
+
+### Leftover that needs `rm`
+
+- `/var/folders/mz/nygtq4y91z9c06h2r53k5rkr0000gp/T/pero-review-015-58845-handles-6`: a folder in the system temp directory that holds one file, `step.log`, of 10 bytes. The first run of the handle probe created it and then failed on a mistake in the probe itself, before it removed the folder. None of the commands of “Cleanup” in `CLAUDE.md` removes it, so it stays; the system clears that directory in time. The probe now works under `target/review-015/tmp/` and removes its folders also when a test fails.
