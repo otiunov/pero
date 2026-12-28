@@ -779,6 +779,12 @@ version = "0.1.0"
 [[package]]
 name = "pero-state"
 version = "0.1.0"
+dependencies = [
+ "pero-contracts",
+ "pero-platform",
+ "tempfile",
+ "thiserror",
+]
 
 [[package]]
 name = "pero-workflow"

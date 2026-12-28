@@ -190,3 +190,72 @@ Nothing ran on Linux. No test compares a text or a kind of error that the system
 - `target/standin-110/` in the task worktree, under the ignored `target/` folder: `Cargo.toml`, `Cargo.lock` (a copy of the root one), `baseline.lib.rs`, `faults.py`, `pero-state/Cargo.toml`, `pero-state/src/lib.rs`, `accept/Cargo.toml` and `accept/src/lib.rs`, 96 KB. Its build output, 697 MiB, was removed with `cargo clean --manifest-path target/standin-110/Cargo.toml`. The eight files go away with the next `cargo clean` of the worktree or with the worktree itself; no `rm` was run. `target/proto-110/` and `target/review-110/` were left as they were.
 
 No process was left running: this step started only `cargo`, `python3` for the fault script and the test executables, which ended by themselves. No test starts a process or sends a signal.
+
+## Development, iteration 1
+
+### What was built
+
+The crate `pero-state`, from the approved specification, with the names, signatures, errors and layout of its sections 5 and 6.
+
+- `crates/pero-state/Cargo.toml`: the manifest of section 4.
+- `src/lib.rs`: the crate documentation and the re-exports of the twelve names of section 5; no public module (L1).
+- `src/store.rs`: `RunStore`, `NewRun`, `Take`, `RunFiles`, `StepFiles`, `AttemptFiles`.
+- `src/error.rs`: `StorageError`, `CreateRunError`, `WriteStateError`, `ReadStateError`, `DataRootError`.
+- `src/file.rs`: `FileStore` and its implementation of `RunStore`. Ownership is a set in the value, keyed by the marker name of the run, which is its address. A `BTreeSet`, not a `HashSet`, because the standard hash map seeds itself with randomness (G4).
+- `src/file/layout.rs`: every path below the data root, the marker name and its reading (L3).
+- `src/file/io.rs`: the seven file operations (create a folder with the folders above it, create one folder alone, write, remove, look at a path, read, list), each a method of `Io` (L4). No other module calls the file system.
+- `src/file/tests.rs` and the test module of `layout.rs`: the unit tests.
+
+The failure switch (L4; design review 1, finding 2) is two members of `Io` that exist only under `cfg(test)`, so it belongs to one store value and is off unless a test sets it on that value. Nothing is shared by the process, and the unit test `the_failure_switch_belongs_to_one_store_value` checks it. A build without `cfg(test)` holds no member, no function and no branch of the switch.
+
+Design review 1, finding 1: the folder `active` is created with the folders above it, which fails with `CreateFolder` when a file has the name (case 30); the folder `steps` and a step folder are created alone and what already has the name is not looked at, so a file there fails the write of `state.json` with `Write` (case 49). The two are two different methods of `Io`: `create_folders` and `create_folder`.
+
+Design review 1, finding 13: the two texts that case 81 of 010 looks for do not occur under `crates/pero-state/src`.
+
+### For the code reviewer: the orders
+
+- N5: `FileStore::create` in `src/file.rs`, the block after the comment “The storage (N5)”, numbered 1 to 4, and `write_new_run`, numbered 5 to 8. The marker is removed again only after a failure of `write_new_run`.
+- W4 and W5: `FileStore::write_run`: the write of `run.json`, then the removal of the marker, then the end of the ownership.
+- W7: `FileStore::write_step`: the run id, the ownership, the bytes. Unit test `a_step_state_of_another_format_is_not_owned_for_a_store_that_does_not_own_the_run`.
+- N3: `FileStore::create`: the context, the step states as listed, the run state. Unit test `a_step_state_of_another_format_is_reported_before_the_run_state`.
+- N2, a double fault in one element (design review 1, finding 9 c, which the specification leaves open): the run id is checked before the key, so such an element gives `StepMismatch`. Unit test `a_step_state_with_two_faults_is_reported_for_its_run_id`. This is the simplest reading of “an element whose `run_id` differs … an element with the key of an earlier element”, in the order of the sentence.
+
+### Cases of kind U
+
+| Case | Test | File |
+| --- | --- | --- |
+| 32 | `file::tests::case_32_a_creation_that_dies_at_any_operation_leaves_what_the_operations_before_it_made` | `src/file/tests.rs` |
+| 33 | `file::tests::case_33_a_creation_that_fails_after_the_marker_removes_the_marker_again` | `src/file/tests.rs` |
+| 50 | `file::tests::case_50_a_step_folder_without_a_state_is_left_out` | `src/file/tests.rs` |
+| 84 | `file::tests::case_84_a_finished_state_that_dies_before_or_after_the_write_is_found_with_its_marker` | `src/file/tests.rs` |
+| 85 | `file::tests::case_85_a_leftover_whose_marker_cannot_be_removed_stays_a_leftover` | `src/file/tests.rs` |
+| 86 | `file::layout::tests::case_86_a_marker_name_is_at_most_160_bytes_and_reads_back_as_its_run_alone` | `src/file/layout.rs` |
+
+Case 32 also proves the number of file operations of the call: with the switch set to fail from the call 13 on, the creation of a run with two steps succeeds, and from each of the calls 1 to 12 it fails with the variant and the path of that operation. Six more unit tests are not cases: the three orders above, the scope of the switch, and two of the layout.
+
+### Departures from the specification
+
+None in the interface, the layout or the behaviour.
+
+One thing the specification does not mention and the reviewer should know: `clippy::result_large_err` fires for a plain function that returns `CreateRunError`, because the variant `HashMismatch` of section 5.4 holds a `RunRef` and two `ContentHash` values, 136 bytes, above the limit of 128. The variants are fixed by the specification and by frozen case 3, so the private function `FileStore::create` carries `#[expect(clippy::result_large_err, reason = …)]`; it is the only lint attribute in the crate. The lint does not fire for an `async fn`, so the trait is not touched. A later crate that returns `CreateRunError` from a function that is not `async` meets the same lint; whether to box a member of the variant is a question for a specification change, not decided here.
+
+No acceptance test defect was found.
+
+### Checks
+
+Run on macOS with the pinned toolchain; the outputs are under `target/dev-110/`.
+
+1. `scripts/check.sh`: exit 0, “all checks passed”, no line with a warning. 769 tests passed and none failed, among them 76 of `state_runs`, 43 of `skeleton` and 12 unit tests of `pero-state`.
+2. `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit 0.
+3. `cargo build --workspace --locked`: exit 0.
+4. `cargo test -p pero-acceptance --locked --test state_runs`: 76 passed, three times, and once more with `-- --test-threads=1`.
+5. `git diff --exit-code 9694bbe3aecbe4d75945bd42d1fbe6cf8c97607a HEAD -- tests/acceptance/` prints nothing. `Cargo.lock`: the entry `pero-state` gets its list of dependencies (`pero-contracts`, `pero-platform`, `tempfile`, `thiserror`), written by `cargo metadata --offline`; no package is new and no version changed. With the line of step 2a the diff against main is 7 added lines.
+6. `cargo tree --locked -p pero-state --edges normal --depth 1` (case 88): exactly `pero-contracts`, `pero-platform`, `thiserror`.
+
+Nothing ran on Linux; the Linux target was only linted.
+
+### Leftover
+
+- `target/dev-110/` in the task worktree, under the ignored `target/` folder: the outputs of the checks, a few hundred KB. `target/` also holds the build output of this step. Both go with `cargo clean` or with the worktree; no `rm` was run.
+
+No process was left running.
