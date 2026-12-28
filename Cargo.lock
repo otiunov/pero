@@ -697,6 +697,7 @@ dependencies = [
  "pero-config",
  "pero-contracts",
  "pero-platform",
+ "pero-state",
  "schemars",
  "serde",
  "serde-saphyr",
@@ -786,6 +787,12 @@ version = "0.1.0"
 [[package]]
 name = "pero-state"
 version = "0.1.0"
+dependencies = [
+ "pero-contracts",
+ "pero-platform",
+ "tempfile",
+ "thiserror",
+]
 
 [[package]]
 name = "pero-workflow"
