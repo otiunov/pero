@@ -41,3 +41,17 @@ Nothing was deleted with `rm`. These scratch files stay in place:
 
 - `target/design-016/` in the task worktree: the sources of the prototype, kept for the design review. It is ignored by git, and `cargo clean` at the root of the worktree removes it with the rest of `target/`. Its own build output was cleared with `cargo clean --manifest-path target/design-016/Cargo.toml`.
 - `/private/tmp/claude-502/s/192299795534/scratchpad/` in the system temp directory: the three parts of the specification (`spec016-a.md`, `spec016-b.md`, `spec016-c.md`), the output of the prototype (`examples.txt`, `examples2.txt`, `examples3.txt`, `schemas.txt`) and the script that rendered `spec.md` (`tools/render016.py`).
+
+## Design review, iteration 1
+
+Written: `design-review-1.md`. Verdict: changes requested, with one P2 finding (the rules of the reload when files and workflow names are not one to one) and twelve P3 findings.
+
+The review changed no tracked file other than this one and built nothing in the source tree. It ran the designer’s prototype in `target/design-016/` and added one test file to it.
+
+### Leftovers
+
+Nothing was deleted with `rm`. The build output of the prototype, which the review created again by running it, was cleared with `cargo clean --manifest-path target/design-016/Cargo.toml`; the sources of the prototype are as the designer left them. These scratch files stay in place:
+
+- `target/design-016/probe/tests/review1.rs` in the task worktree: the probe of the review, inside the designer’s scratch folder. It is ignored by git, and `cargo clean` at the root of the worktree removes it with the rest of `target/`.
+- `/private/tmp/claude-502/s/192299795534/scratchpad/dr1-016/` in the system temp directory: `stable.rs` and its binary `stable`, the probe of the sort order.
+- `/private/tmp/claude-502/s/192299795534/scratchpad/dr1-016-proto.log` in the system temp directory: the output of the prototype’s tests.
