@@ -83,3 +83,140 @@ Nothing was built and no probe was run. The review read the sources of `std` 1.1
 ### Leftover
 
 None from this session: no file was written outside `tasks/020-skeleton/`, and no process was left running.
+
+## Acceptance tests
+
+Step 2a, written from `spec.md` and `test-cases.md` at commit 44876c7, before any code of the task exists. No file of `crates/pero`, `crates/pero-api`, `crates/pero-wrapper` or `crates/pero-workflow` was opened, apart from the empty `crates/pero/src/main.rs` and its manifest, to learn what the binary does today. Nothing in the specification was missing for a test, no case contradicts it, and the harness could be written as specified: H15 is met with `std::process::Child` and `pero_platform` as they are on main, without `unsafe`.
+
+### Files to freeze
+
+Added or changed under `tests/acceptance/`:
+
+- `tests/acceptance/Cargo.toml` (changed): exactly the two changes of section 8. The new table `[dependencies]` with its comment and the four lines, before `[dev-dependencies]`, and the same four lines removed there.
+- `tests/acceptance/src/lib.rs` (changed): the module list and the exports of the harness.
+- `tests/acceptance/src/wait.rs` (added): `WATCHDOG`, `POLL_PAUSE`, `wait_for` (H1).
+- `tests/acceptance/src/clock.rs` (added): `t0`, `TestClock` (H2).
+- `tests/acceptance/src/exe.rs` (added): `pero_exe` (H3).
+- `tests/acceptance/src/child.rs` (added): the private `HeldChild`, the held or collected state of a child (H15). The only file that calls `try_wait`, `wait` and `Child::kill`.
+- `tests/acceptance/src/sandbox.rs` (added): `Sandbox`, `Output`, `STEP_PATH`, `CANARY_ENV` (H4 to H6, H10).
+- `tests/acceptance/src/daemon.rs` (added): `Daemon`, the sender, and the unit tests of cases 44 to 46 (H7 to H9, H11, H15). The only file that names `send_signal`.
+- `tests/acceptance/src/http.rs` (added): `HttpAnswer`, `http_request` (H12).
+- `tests/acceptance/src/state.rs` (added): `StateDocs`, `tree` (H13, H14).
+- `tests/acceptance/tests/skeleton/main.rs` (added): the module list of the one test target, `skeleton`, and the safety rules.
+- `tests/acceptance/tests/skeleton/support.rs` (added): the conventions of `test-cases.md` as helpers, and the six workflow files; no tests.
+- `tests/acceptance/tests/skeleton/binary.rs` (added)
+- `tests/acceptance/tests/skeleton/daemon.rs` (added)
+- `tests/acceptance/tests/skeleton/run.rs` (added)
+- `tests/acceptance/tests/skeleton/protocol.rs` (added)
+- `tests/acceptance/tests/skeleton/harness.rs` (added)
+
+`Cargo.lock` is unchanged: the four packages only move from the dev-dependencies of the acceptance crate to its dependencies, and the lock file does not record that difference. Every command below ran with `--locked`. No other file under `tests/acceptance/` was touched.
+
+Run them with `cargo test -p pero-acceptance --lib --test skeleton` (case 91).
+
+### Tests and the cases they cover
+
+46 test functions, one per kind A case: 43 in the test target `skeleton` and 3 unit tests in the library.
+
+| Test | Case |
+| --- | --- |
+| `binary::case_01_help_names_daemon_and_run_and_hides_the_wrapper` | 1 |
+| `binary::case_02_version_prints_the_name_and_the_version_of_the_workspace` | 2 |
+| `binary::case_03_no_command_is_a_wrong_usage` | 3 |
+| `binary::case_04_wrong_commands_and_wrong_numbers_of_arguments_are_wrong_usages` | 4, all six inputs |
+| `binary::case_05_a_name_that_is_refused_is_a_wrong_usage_that_shows_the_value` | 5, both inputs |
+| `binary::case_06_the_usage_is_checked_before_the_clock` | 6 |
+| `binary::case_07_a_clock_that_cannot_be_created_fails_the_command_with_one_line` | 7, all three inputs |
+| `binary::case_08_a_daemon_whose_clock_cannot_be_created_exits_and_creates_nothing` | 8 |
+| `binary::case_09_run_without_a_daemon_fails_with_one_line_that_names_the_socket` | 9 |
+| `daemon::case_10_a_daemon_that_has_answered_has_done_its_start` | 10 |
+| `daemon::case_11_the_termination_signal_stops_the_daemon_cleanly` | 11 |
+| `run::case_12_run_prints_the_run_id_and_the_run_ends_in_success` | 12 |
+| `run::case_13_the_context_of_the_run_says_what_it_was_started_with` | 13 |
+| `run::case_14_the_step_ran_through_the_wrapper_and_left_its_state_and_its_result` | 14 |
+| `run::case_15_a_step_gets_its_own_environment_and_nothing_of_the_daemon` | 15 |
+| `run::case_16_a_step_is_not_in_the_process_group_of_the_daemon` | 16 |
+| `run::case_17_the_parent_of_the_shell_of_a_step_is_the_wrapper` | 17 |
+| `run::case_18_the_process_of_an_attempt_is_the_wrapper_process` | 18 |
+| `run::case_19_a_step_that_exits_with_3_fails_its_run` | 19 |
+| `protocol::case_20_run_start_is_answered_with_the_run_and_the_run_is_recorded_first` | 20 |
+| `protocol::case_21_another_method_is_answered_405_with_the_allow_header` | 21, both methods |
+| `protocol::case_22_a_target_that_is_no_command_is_answered_404` | 22, all six requests |
+| `protocol::case_23_a_body_that_is_no_request_is_answered_400_with_the_error_of_the_contracts` | 23, all six bodies |
+| `protocol::case_24_a_body_of_one_byte_more_than_the_limit_is_too_large_and_the_limit_itself_is_not` | 24 |
+| `protocol::case_25_a_space_that_does_not_exist_is_answered_404` | 25 |
+| `protocol::case_26_a_workflow_that_is_missing_or_not_valid_is_answered_404` | 26, both workflows |
+| `protocol::case_27_a_parameter_that_the_workflow_does_not_have_is_answered_422` | 27 |
+| `protocol::case_28_the_content_type_of_a_request_is_not_looked_at` | 28 |
+| `daemon::case_29_an_error_of_the_daemon_fails_the_command_with_one_line` | 29 |
+| `daemon::case_30_a_second_daemon_on_the_same_socket_fails_and_the_first_keeps_serving` | 30 |
+| `daemon::case_31_runs_take_their_ids_and_their_times_from_the_clock` | 31 |
+| `daemon::case_32_the_daemon_changes_nothing_in_the_spaces_root_and_in_the_apps_root` | 32 |
+| `harness::case_33_dropping_a_daemon_ends_its_process_and_waits_for_it` | 33 |
+| `harness::case_34_a_test_that_panics_leaves_no_daemon_running` | 34 |
+| `harness::case_35_the_test_clock_is_a_file_that_is_replaced` | 35 |
+| `harness::case_36_wait_for_returns_the_first_value_of_the_probe` | 36 |
+| `harness::case_37_a_sandbox_has_its_paths_its_clock_and_its_environment` | 37 |
+| `harness::case_38_state_documents_are_found_by_their_content_and_a_tree_lists_every_entry` | 38 |
+| `harness::case_39_the_executable_is_built_once_and_runs` | 39 |
+| `harness::case_40_http_request_sends_one_request_and_reads_one_answer` | 40 |
+| `harness::case_41_run_gives_the_code_and_keeps_the_two_outputs_apart` | 41 |
+| `daemon::case_42_bytes_that_are_not_http_leave_the_daemon_serving` | 42, which runs case 20 again |
+| `harness::case_43_an_answer_that_comes_before_the_request_is_read_is_still_one_whole_answer` | 43 |
+| `pero_acceptance::daemon::tests::case_44_terminate_sends_nothing_for_a_daemon_that_wait_ready_collected` | 44 |
+| `pero_acceptance::daemon::tests::case_45_drop_sends_nothing_for_a_daemon_that_wait_ready_collected` | 45 |
+| `pero_acceptance::daemon::tests::case_46_drop_of_a_held_daemon_signals_its_group_and_ends_it` | 46 |
+
+Every kind A case has a test. The cases of kind U (50 to 83), C (90 to 93) and R (94 to 105) are not mine.
+
+### What passes now and what waits for development
+
+The binary `pero` on this branch is still `fn main() {}`: it exits with 0 at once, whatever its arguments are. The harness builds it and starts it, so every test compiles and runs today. No test names an item of `pero-api`, `pero-wrapper` or `pero-workflow`: the tests use only `pero_acceptance`, `pero_contracts` and `pero_platform`, so nothing waits for an interface to compile.
+
+- **Pass now, 9:** cases 35, 36, 37, 38, 39, 40, 43, 44 and 45. Case 39 passes for a weak reason today (the empty binary exits with 0 for `--version` too); cases 2 and 41 are the ones that look at what `--version` prints.
+- **Fail until development is done, 37:** cases 1 to 34 and 41, 42 and 46. 27 of them fail in `wait_ready` with “the daemon has ended before it answered a request, with the exit code 0”, which is the harness saying that `pero daemon` exited; the others fail on the first assertion about the output or the exit code of `pero`. I read the reason of every failure in the output of the run; none fails for a reason inside the test or the harness.
+
+### How it was checked
+
+On macOS (aarch64), Rust 1.101.0, each command with a time limit and its output under `target/020-acceptance/`:
+
+- `cargo fmt --all -- --check`: passes.
+- `cargo clippy -p pero-acceptance --lib --locked -- -D warnings`: passes, also with `--target x86_64-unknown-linux-gnu`.
+- `cargo clippy --workspace --all-targets --locked -- -D warnings`: passes, also with `--target x86_64-unknown-linux-gnu`. This covers the test target `skeleton` and the unit tests of the library.
+- `cargo build --workspace --locked`: no warning, so no dependency of the manifest is unused.
+- The test targets of the merged tasks, with `cargo test -p pero-acceptance --locked --no-fail-fast --test …`: `contracts_foundation` 92 passed, `contracts_workflow` 74, `contracts_state` 50, `contracts_step_log` 57, `contracts_api` 85, `platform` 64. None failed.
+- Cases 44 and 45 first and by their names, before the harness started anything else, as `test-cases.md` asks: `cargo test -p pero-acceptance --lib --locked case_44`, then `case_45`. Both passed.
+- `cargo test -p pero-acceptance --lib --test skeleton --locked --no-fail-fast`: 9 passed and 37 failed, as listed above.
+- The seven cases of the target `skeleton` that pass now, twenty runs in a row: all passed each time.
+- Nothing ran on Linux. Case 43 first runs there in GitHub Actions, as `test-cases.md` says.
+
+`scripts/check.sh` is red now, and only in its last step: the dashboard steps, the formatting, the linter and the build pass, and `rust: tests` stops at the first failing target, the unit tests of `pero-acceptance` (case 46, which needs the daemon). Behind it the 36 failing tests of the target `skeleton` wait, for the same reason. It turns green when the binary of this task exists.
+
+Four things were tried once and are not part of the commit. The first, the second and the fourth lived in a file under `target/020-acceptance/` that a temporary `#[path]` line pulled into the crate, and the line was removed again; the third was a temporary change of `daemon.rs`:
+
+- The harness with a recording sender and `/bin/sleep 2`, a process that ends by itself: `terminate` of a held child records exactly `(SignalTarget::Process(pid), Signal::Terminate)`, the drop of a held child records exactly `(SignalTarget::Group(pid), Signal::Kill)` and ends the child, and `wait_ready` returns only after a whole answer: a listener of the test closed its first connection without an answer and answered the second one (finding 16 of design review 2).
+- After that, the sender of `Sandbox` once, again on `/bin/sleep 2` that the test started and held: `terminate` returned an `Output` without an exit code, the drop of a held child left no process, and a child that had exited with 4 was collected by `wait_exit` with that code. No other real signal was sent in this session, and none to an id that was not a child the test held.
+- Cases 44 and 45 against a harness without the look at the state: with the two checks `is_held` removed from `Daemon`, case 44 failed with the record `[(Process, Terminate), (Group, Kill)]` and case 45 with `[(Group, Kill)]`. The sender only recorded, so nothing was signalled. The file was restored and compared byte for byte.
+- The six workflow texts of `support.rs` read with `serde_saphyr` as `pero_contracts::workflow::Workflow`: the five that must run have exactly the members `format`, `name` and `steps` and a step with `id`, `run` and `timeout`, with the commands of the table (`noop` reads as the text `true`), and `bad` is refused.
+
+### For the developer and the reviewer
+
+- **Where the rule of H15 lives.** `child.rs` holds the state and is the only file that calls `try_wait` and `wait`; each of the two calls is the right side of the assignment that writes the state, for a status and for an error alike. `Daemon::signal` in `daemon.rs` is the one function that passes a signal to the sender; it looks at the state first and builds the target from `HeldChild::pid`, which is `Child::id()` read in `HeldChild::spawn`. `system_sender` is the only place that names `send_signal`.
+- **The watchdog in `Sandbox::run`.** `wait_for` panics by itself (H1), and H6 asks `run` to kill and collect its child before the panic goes on. So `run` catches the panic of `wait_for`, calls `Child::kill` and `Child::wait` through `HeldChild::kill_and_collect`, and resumes the panic. Nothing else is caught.
+- **The output files** of `Sandbox::run` and of a `Daemon` are in a folder `output` of the sandbox, next to `spaces`, `apps` and `clock`. H4 does not name it; H6 says “files of the sandbox”.
+- **`StateDocs::read`** reads regular files only; a symbolic link is not followed and not read. **`tree`** leaves out a file that disappears between the listing and the read, and panics for any other failure to read a file.
+- **`http_request`** refuses an answer whose header has more than 65 536 bytes; nothing in the specification sends one.
+- **The sender is `Send`**, so a `Daemon` can move to another thread; the specification does not ask for it and nothing depends on it.
+- **Sockets of the tests.** Cases 40 and 43 bind their listener at `socket()` of a `Sandbox`: that is a path in a temporary folder that does not exist and is at most 100 bytes long, so the cases do not depend on the length of the system temp folder.
+- **Case 14** checks that `env` of the invocation holds `PATH` and `PERO_RUN_ID` with their values, not that it holds nothing else, as the case says (“holds”) and decision D5 asks: 200 adds variables.
+- **Case 22** sends the body `REQ` with the five `POST` requests and no body with the one `GET`.
+- **Case 39** runs the executable through `Sandbox::run`, as every `pero` process of a test is run (H15: no `Command::status`).
+- **Case 42** does not look at the result of its write and of the shutdown of the writing side: the expectation is about the read alone, and a daemon may close before it has taken the bytes.
+- **Drop order.** In every test the `Daemon` is declared after its `Sandbox`, so it is stopped before the folder goes.
+
+### Leftover
+
+- `target/020-acceptance/` in the task worktree, under the ignored `target/` folder: the outputs of the commands above, the three scratch files (`scratch.rs`, `scratch_wf.rs`, `daemon.rs.orig`) and the folder `ps/` with three small text files of a shell check of the `ps` commands. They go away with the next `cargo clean` of the worktree or with the worktree itself; no `rm` was run.
+- Nothing outside the worktree, and nothing in the source tree.
+
+No process was left running: `pgrep -fl "pero daemon|pero wrapper"` and `pgrep -fl "/bin/sleep 2"` found nothing after the last run.
