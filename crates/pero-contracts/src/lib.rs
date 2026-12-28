@@ -19,6 +19,9 @@
 //! - They do not edit `Cargo.toml`, with one exception: a task that needs `serde_json` outside
 //!   tests moves its line from `[dev-dependencies]` to `[dependencies]`, in alphabetical
 //!   order, and changes nothing else.
+//!
+//! The module [`step_log`], the format of a step log file, was added by 015-contracts-log and
+//! belongs to it. It is reached by path as well, and nothing of it is re-exported here.
 
 pub mod api;
 pub mod clock;
@@ -26,6 +29,7 @@ pub mod format;
 pub mod hash;
 pub mod ids;
 pub mod state;
+pub mod step_log;
 pub mod time;
 pub mod workflow;
 
