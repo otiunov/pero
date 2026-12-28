@@ -289,3 +289,62 @@ What the prototype taught, which is now in the specification:
 ### Leftover that only `rm` can remove
 
 - `/var/folders/mz/nygtq4y91z9c06h2r53k5rkr0000gp/T/probe130/`, in the system temp directory, with the two files `pero.toml` (55 bytes) and `bad.toml` (3 bytes). The first run of the prototype wrote them there by a fixed name and not through `tempfile`. They hold test settings only. The system clears that directory by itself in time; until then the folder stays.
+
+## Development, iteration 1
+
+### What was built
+
+The crate `pero-config`, as the specification describes it, in seven private modules whose public items are exported from the crate root:
+
+| File | Holds |
+| --- | --- |
+| `src/lib.rs` | The crate documentation, the module list and the exports of sections 5.4 and 5.5 |
+| `src/settings.rs` | The eight constants, `SettingInfo` and `SETTINGS` |
+| `src/environment.rs` | `Environment` (E1) |
+| `src/level.rs` | `LogLevel` and `LogLevelError` (L1, L2) |
+| `src/error.rs` | `ConfigError`, `PathOrigin`, `ValueOrigin`, `ValueError`, and the replacement of control characters in the three texts of section 5.5 |
+| `src/value.rs` | The checks of the five kinds of value (V2 to V6) |
+| `src/file.rs` | The private file type with `deny_unknown_fields`, the bounded read of the main file (P5 to P7), the TOML read (F2, F3) and the function that turns a byte offset into a line and a column |
+| `src/load.rs` | `Config`, `ClientConfig`, the steps of G1, the defaults (R2, R3, C2) and the two overlap checks (O1, O4) |
+
+Points the reviews left, and where they are met:
+
+- The environment is a value: the crate names `std::env` only in one documentation comment, and no unit test reads or changes the environment of its process.
+- The main file: `file::read` asks `std::fs::metadata` once, returns `NotAFile` before any open, and reads through `Read::take(MAX_FILE_BYTES + 1)` whatever the path names. Nothing reads a file without the bound.
+- One line: `ConfigError` and `ValueOrigin` write `{file}`, `{path}` and `{variable}` through one function that replaces control characters by U+FFFD; the fields keep the original text. `ConfigError::File` is built from `message()` and `span()` of the reader's error, never from its `Display`.
+- The overlap rule uses `std::path::Path::starts_with`, which compares components, so a `/` at the end, a repeated `/` and a `.` do not count, and `/srv/pero/data2` is not inside `/srv/pero/data`. A socket that ends in `/` is taken as it is written.
+- No code that differs by system, nothing for the platform module, no process started and no signal sent.
+
+### Kind U cases and their tests
+
+| Case | Test |
+| --- | --- |
+| 56 | `file::tests::place_counts_lines_from_line_feeds_and_columns_in_characters` |
+| 57 | `value::tests::every_control_character_is_refused_in_a_path_and_in_a_text` (the control characters, for a path and for a text) and `value::tests::the_limits_of_a_count_are_exact` (`u32::MAX` and `u32::MAX + 1` as texts and as integers, `i64::MIN`, `i64::MAX`) |
+| 58 | `load::tests::the_socket_name_is_joined_to_a_data_root_without_its_last_slashes` and `load::tests::the_home_folder_loses_its_last_slashes` |
+
+The other unit tests (19 in all) cover private pieces beyond the three cases: the environment, the level, the message of an error with a control character, the bounded read, the place of an unknown key, the precedence, and the two overlap checks.
+
+### Departures from the specification
+
+None. No acceptance test defect was found: all 62 frozen tests pass unchanged.
+
+One thing for the reviewer to know: an integer of the main file is read as a TOML integer of 64 bits, so `max_steps = 99999999999999999999` is reported by the reader as `ConfigError::File`; F4 leaves open which of the two errors reports it.
+
+### Checks
+
+Run on macOS; the outputs are under `target/dev-130/`.
+
+| Check | Result |
+| --- | --- |
+| `scripts/check.sh` | Exit 0. `config_main` 62 passed; `pero-config` unit tests 19 passed; the skeleton target 43 passed; every other target passed, none failed |
+| `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | Exit 0 |
+| `cargo build --workspace --locked` | Exit 0 |
+| `cargo test -p pero-acceptance --locked --test config_main`, three runs, the third with `-- --test-threads=1` | 62 passed each time. The test binary takes 0.06 to 0.07 s in parallel and 0.15 s on one thread, so case 72 adds no wait |
+| `git diff --exit-code 95ad9f95a4260fb577b2d3b33a4f12580b8cf188 HEAD -- tests/acceptance/` | Prints nothing |
+| `cargo tree -p pero-config -e normal --depth 1` | `pero-contracts`, `serde`, `thiserror`, `toml` |
+| `Cargo.lock` | Against main: the line `"pero-config"` in the list of `pero-acceptance` (step 2a) and the five lines of the dependency list of `pero-config` (`pero-contracts`, `serde`, `tempfile`, `thiserror`, `toml`). No package is new |
+
+### Scratch files and leftovers
+
+Only the check outputs under `target/dev-130/`, which `cargo clean` removes. No process was left running, and nothing was written outside the worktree's `target/`.
