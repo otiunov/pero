@@ -464,3 +464,17 @@ No `rm` was run.
 - `target/integration-020-2/` in the task worktree, about 140 KB, under the ignored `target/` folder: the logs and the outputs of the three refused names. It goes away with `cargo clean` or with the worktree.
 
 No process was left running: the one daemon started by hand, 95948, ended on one `kill`, and `pgrep -fl "pero daemon"` and `pgrep -fl "pero wrapper"` found nothing afterwards.
+
+## Publish, attempt 1
+
+Done by the developer session with the step “publish”. No product code and no test was changed.
+
+- `git fetch origin`, then `git merge origin/main`: main was still 7e5a6b6, the commit the branch is based on, so the merge answered “Already up to date” and the head stayed e4665d9.
+- `scripts/check.sh`: green, “all checks passed”; 681 tests passed, 0 failed, 0 ignored, the 43 skeleton tests among them.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: green.
+- `cargo build --workspace --locked`: green.
+- Frozen acceptance tests: `git diff --exit-code cf6f9ef HEAD -- tests/acceptance/` printed nothing, and `git diff --name-status origin/main...HEAD -- tests/acceptance/` listed exactly the 17 files of this task (2 changed, 15 added).
+
+### Leftover
+
+No `rm` was run. `target/publish-020/` in the task worktree, under the ignored `target/` folder, holds the output of the commands above. It goes away with `cargo clean` or with the worktree.
