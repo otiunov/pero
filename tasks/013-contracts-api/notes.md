@@ -210,3 +210,76 @@ Because frozen tests that do not compile cost a whole round, the tests were also
 
 - `target/accept-013/` in this worktree, about 400 KB of sources: the scratch workspace described above (`Cargo.toml`, `Cargo.lock`, `CLAUDE.md`, `clippy.toml`, `crates/pero-contracts/`, `tests/acceptance/`, `scratch/mutate.py`). Its build output was cleared with `cargo clean --manifest-path target/accept-013/Cargo.toml`. It lies inside the ignored `target/` folder; `cargo clean` at the root of the worktree removes it together with the three prototype folders. The main session may want to run that before development starts, so that no stand-in lies next to the developer’s work.
 - Nothing was written outside the worktree.
+
+## Development, iteration 1
+
+### What was done
+
+The code of sections 4 and 5 of the specification, in `crates/pero-contracts/src/api/`:
+
+| File | Holds |
+| --- | --- |
+| `mod.rs` | The module documentation (the protocol of section 5.1, what the server does with a request, the order of the checks of a backend, the meaning of each error code, the run commands in short), the private submodules and the re-exports. Every public name is reached as `pero_contracts::api::<Name>` |
+| `error.rs` | `MAX_MESSAGE_CHARS`, `ErrorCode`, `ApiError`, `ErrorBody`, `ResponseError` |
+| `access.rs` | `Caller`, `AccessLevel` |
+| `command.rs` | `API_PREFIX`, `API_METHOD`, `STATUS_OK`, `MAX_REQUEST_BYTES`, `Command`, `CommandInfo`, `COMMANDS`, `command`, `command_path`, `route` |
+| `codec.rs` | `decode_request`, `encode_response`, `encode_error`, `decode_response` |
+| `backend.rs` | `Handle<C>`, `RunBackend` with its blanket implementation |
+| `run.rs` | `RunRef`, `RunSummary`, `StepView`, `RunDetail` |
+| `requests.rs` | The six requests of start, rerun, resume, cancel, list and show, `RunResponse`, `RunListResponse`, the two list limits |
+| `log.rs` | `RunLogRequest`, `LogItem`, `RunLogResponse`, `log_entry_bytes`, `LogBudget`, the four log limits |
+| `tests.rs` | 12 unit tests |
+
+The two changes outside the folder, as section 3 writes them:
+
+- Root `Cargo.toml`: the feature list of `serde_json` in `[workspace.dependencies]` is now `["std", "float_roundtrip"]`. `Cargo.lock` is unchanged.
+- `CLAUDE.md`, “Technical decisions”: the one sentence in “Serialization” after “with `serde_json`.”, and the passage of eight sentences in “Contracts” after “so that files come out in a stable order.”, each word for word with one space before and after. Nothing else in the file changed; the edit was not refused.
+
+Not touched: `crates/pero-contracts/Cargo.toml`, `crates/pero-contracts/src/lib.rs`, the other folders of the crate, `Cargo.lock`, everything under `tests/acceptance/`.
+
+### How some points of the specification were implemented
+
+- `params` of `RunStartRequest` is read by a private function (`deserialize_with`), because the derived reader of a map keeps the last value of a name that occurs twice, and statement Q4 asks for the error `the parameter NAME occurs twice`. It refuses `null`, like every reader of a map.
+- The only `schemars` attributes are the three kinds of decision D19, all in the form `#[schemars(extend(...))]` that 011 already uses: `"maximum" = u32::MAX` on `limit`, `max_bytes` and `attempt`; `"minLength" = 1` on `search`; `"dependentRequired"` on `RunListRequest` and `RunLogRequest`.
+- `RunDetail::new`: when the workflow lists the same step id twice (reading a workflow allows it, 011 statement R14), both views get the state of that key. Statement V5 says “one view for every step of `workflow.steps`”, with the state “when `steps` holds a state with that key”.
+- `encode_error` cannot fail for any `ApiError`, but the code has no `unwrap`: for a `serde_json` error it would return the status 500 and a fixed body that reads as an `ErrorBody` with the code `internal`. No input reaches that branch.
+- The message of N3 is `the answer of NAME could not be written: ` followed by the text of the `serde_json` error; the statement fixes only its start.
+- Documentation comments were added where section 5 gives none and the lint or statement X6 wants one: the member `uid` of `Caller::Local`, the member `source` of `ResponseError::Malformed`, each variant of `ErrorCode` (the “Meaning” column of the table of section 5.3), and the method `Handle::handle`. The comment of `COMMANDS` says “the table of the specification” where section 5.2 says “the table below”.
+
+### Deviations from the specification
+
+None. No frozen acceptance test contradicts the specification: all 85 pass without a workaround.
+
+### The kind U case
+
+| Case | Unit test | File |
+| --- | --- | --- |
+| 88 (statement X3) | `api::tests::case_88_a_float_reads_back_as_written` | `crates/pero-contracts/src/api/tests.rs` |
+
+It reads the body of case 88 with `decode_request::<RunStartRequest>` and compares `serde_json::to_string` of the request with the body. It was also run once with the feature taken out of the root `Cargo.toml`: it then fails with `{"a":902233.914176318,"b":0.102}`, as the case says. The line was restored; `git diff main...HEAD -- Cargo.toml` shows the one line of section 3.
+
+The other unit tests cover the same statements as the acceptance tests from inside the crate (texts of the enums, the cut of a message, `route`, the table, the order of the checks of `decode_request`, `params`, the answers, the views, the bytes of an entry, the budget, the three schema keywords).
+
+### How the command and reviewer cases can be checked
+
+- Case 89 (C): `cargo test -p pero-contracts --lib -- case_88_` lists `api::tests::case_88_a_float_reads_back_as_written ... ok`, and `cargo tree -p pero-contracts -e features -i serde_json` holds `serde_json feature "float_roundtrip"`. Both were run.
+- Case 92 (C): `scripts/check.sh` ends with “all checks passed”.
+- Case 93 (C): `git diff main...HEAD -- Cargo.toml CLAUDE.md`: one line removed and one added in `Cargo.toml`, two and two in `CLAUDE.md`. `git diff --word-diff main...HEAD -- CLAUDE.md` shows the two insertions alone.
+- Case 94 (C): `git diff --name-only main...HEAD`.
+- Case 2 and 85 (R): `grep -rn "unwrap\|expect\|panic\|println\|unsafe\|tokio\|std::fs\|std::env\|std::time" crates/pero-contracts/src/api/ --include='*.rs' --exclude=tests.rs` finds only `unwrap_or` in `command.rs` and `log.rs`, which are not `unwrap`.
+- Case 86 (R): `grep -rn "schemars(" crates/pero-contracts/src/api/` lists seven attributes, all `extend` with one of the three keywords; `grep -rn -B1 "pub struct" crates/pero-contracts/src/api/` shows `deny_unknown_fields` on every struct with a JSON form (all but `CommandInfo` and `LogBudget`).
+- Case 87 (R): `RUSTDOCFLAGS="-D warnings" cargo doc -p pero-contracts --no-deps` passes; the wording of the request types and their members is copied from section 5.8 and 5.9.
+
+### How it was checked
+
+Each with its output under `target/013/` in the worktree:
+
+- `scripts/check.sh` (`check.log`): all checks passed; 501 tests in 32 test binaries, none failed. Among them 143 unit tests of `pero-contracts` (131 before, 12 new) and the 85 tests of `contracts_api`.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` (`clippy-linux.log`): passes.
+- `cargo build --workspace --locked` (`build.log`): passes.
+- `git diff --exit-code 6d4a04b HEAD -- tests/acceptance/` and `git diff --exit-code 6d4a04b HEAD -- Cargo.lock`: both print nothing.
+
+### Leftovers
+
+- `target/013/` in this worktree: the three log files above. `cargo clean` removes them with the build output.
+- `/tmp/x`: an empty directory, created by mistake by the first shell command of this session, outside the worktree. It could only be removed with `rm`, so it stays.
