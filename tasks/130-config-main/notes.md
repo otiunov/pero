@@ -403,3 +403,16 @@ Verdict approved, in `integration-1.md`. Main had not moved (origin/main still 6
 
 - `target/integration-130-1/` in the task worktree holds the output of every command. It is ignored by git and goes with the next `cargo clean`.
 - `$TMPDIR/.tmppL9uig` (a daemon-style folder with `pero.sock`, dated 16:50) was already there before this session and is not from this task's tests. It was left untouched. Nothing needs `rm` from this session, and no process is left.
+
+## Publish, attempt 1
+
+Written by the developer session that publishes the task. No code and no test was changed.
+
+- `git fetch origin`, `git merge origin/main`: already up to date, origin/main is still 6bc7175 (the branch holds it since fd301da).
+- `scripts/check.sh` at 2b70a27, on macOS: exit 0, 39 test results, 932 tests passed, none failed or ignored; `config_main` 62 passed.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit 0.
+- `cargo build --workspace --locked`: exit 0.
+- Freeze: `git diff --exit-code 95ad9f9 HEAD -- tests/acceptance/tests/config_main/` prints nothing. Against origin/main the branch changes `tests/acceptance/Cargo.toml` (one added line, `pero-config = { workspace = true }`) and adds the 14 files of `tests/acceptance/tests/config_main/`, nothing else under `tests/acceptance/`.
+- The outputs are under `target/publish-130/`, ignored by git; they go with the next `cargo clean`. Nothing needs `rm`.
+
+The push, the pull request and the result of the check on GitHub are in the report of this session to the main session: after the push the branch gets no further commit from this session unless the Linux job runs and fails.
