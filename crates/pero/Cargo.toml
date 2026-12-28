@@ -9,3 +9,19 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+clap = { workspace = true }
+getrandom = { workspace = true }
+log = { workspace = true }
+pero-api = { workspace = true }
+pero-contracts = { workspace = true }
+pero-platform = { workspace = true }
+pero-workflow = { workspace = true }
+pero-wrapper = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["rt", "time", "signal", "macros"] }
+
+[dev-dependencies]
+tempfile = { workspace = true }

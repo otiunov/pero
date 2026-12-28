@@ -220,3 +220,126 @@ Four things were tried once and are not part of the commit. The first, the secon
 - Nothing outside the worktree, and nothing in the source tree.
 
 No process was left running: `pgrep -fl "pero daemon|pero wrapper"` and `pgrep -fl "/bin/sleep 2"` found nothing after the last run.
+
+## Development, iteration 1
+
+Implemented sections 4 to 6 of the specification in the four crates of section 9. No file under `tests/acceptance/` was touched: `git diff --exit-code cf6f9efa3815a146eafe633f81bacc8a5dfe52c4 HEAD -- tests/acceptance/` prints nothing. No acceptance test defect and no contradiction between the frozen tests and the specification was found.
+
+### What was done
+
+- `pero-workflow`: `parse` and `ParseError` (`src/lib.rs`).
+- `pero-wrapper`: `src/document.rs` (`StepStart` and the private document), `src/launcher.rs` (`Launcher`, `StartedStep`, `StartError`, `WaitError`), `src/command.rs` (`WrapperArgs`, `run_wrapper`, `WrapperError`), `src/tests.rs`, and the fixture `tests/fixtures/record-wrapper.sh` (executable bit set in git).
+- `pero-api`: `src/server.rs` (`Listener`, `BindError`, `Dispatch`, `answer`, `serve`, `ServeError`), `src/client.rs` (`Client`, `ClientError`), `src/cli.rs` (`RunArgs`, `run`, `CliError`), `src/tests.rs`.
+- `pero`: `src/main.rs` (the top-level command, the clock, the one runtime, the exit codes, the chain of an error), `logger.rs`, `settings.rs`, `store.rs`, `engine.rs`, `backend.rs`, `daemon.rs`, `src/tests.rs`, and the fixture `tests/fixtures/silent-wrapper.sh` (executable bit set in git).
+
+The public items are exactly those of sections 5.2 to 5.6. Product code sends no signal: there is no call of `send_signal`, `kill`, `start_kill` or `kill_on_drop` in the four crates.
+
+### Decisions the specification leaves to the code
+
+None of them is visible in a seam.
+
+- **The order in `Launcher::start`.** The document is written as JSON before the wrapper is started, so `StartError::Encode` means that nothing runs. After the spawn the order is that of W1: the start of the process, the write, the close.
+- **Connections of `serve`.** They are tasks of a `tokio::task::JoinSet` that `serve` owns, so they end when `serve` returns (T8: requests in flight get no answer). The `select!` of `serve` is biased and looks at `shutdown` first.
+- **The target given to `route`** is `Uri::to_string()` of the request, which for the origin form of a request line is the path and the query as they were sent.
+- **A status that is no HTTP status.** If a `Dispatch` returns a number that `hyper` cannot send (below 100 or above 999), the server answers 500 with an `internal` error. No statement covers it; T5 holds for every status that can be sent.
+- **A status of `sh` with neither a code nor a signal** cannot come from a wait; it would be written as `Exit::Signaled { signal: 0 }`.
+- **The detail of a lost attempt** is one of: `the wrapper process ended without a step result`; `the step result does not read: <chain>`; `the step result is for the attempt <n> of the step <step> of the run <id>`; `cannot read the step result: <error>`. Line breaks are replaced by spaces.
+- **`internal` messages of the backend** are the chain of the error that failed (`cannot create the folder <path>: …`, `cannot write the file <path>: …`), `cannot read the workflow file <path>: …`, and `no free run id was found for the workflow <name> in 16 draws`.
+- **A run folder is taken by creating it** (`create_dir`, where “exists already” means draw again), so two requests cannot take the same id.
+- **Test hook.** `Backend` has one field under `#[cfg(test)]`, the task of the run that was started last, so that cases 75 and 77 to 80 can let it finish without waiting for time.
+- **The command descriptions** in `pero --help` are the documentation comments of the three variants; the one of `wrapper` is hidden.
+
+### An observation about a message of section 5.7
+
+The start of the daemon gives `cannot read the host name` followed by its cause. `pero_platform::HostNameError::Os` has the same text, so for that variant the line reads `pero: cannot read the host name: cannot read the host name: <error of the system>`. The code follows section 5.7 as written. Nothing tests it, and 300 owns the module.
+
+### Kind U cases and their tests
+
+| Case | Test |
+| --- | --- |
+| 50 | `pero-api` `tests::bind_creates_a_socket_for_the_user_alone_and_refuses_a_path_that_exists` |
+| 51 | `pero-api` `tests::a_request_that_route_refuses_is_answered_without_the_dispatch` |
+| 52 | `pero-api` `tests::a_routed_request_is_dispatched_once_and_its_answer_is_passed_on_unchanged` |
+| 53 | `pero-api` `tests::a_body_beyond_the_limit_is_too_large_and_the_limit_itself_is_passed_on_whole` |
+| 54 | `pero-api` `tests::answer_reads_the_request_calls_the_backend_and_writes_its_result` |
+| 55 | `pero-api` `tests::a_connection_carries_several_requests_and_connections_do_not_wait_for_each_other` |
+| 56 | `pero-api` `tests::serve_returns_and_removes_the_socket_file_when_shutdown_completes` |
+| 57 | `pero-api` `tests::bytes_that_are_not_http_leave_the_server_serving` |
+| 58 | `pero-api` `tests::post_returns_the_answer_or_says_what_failed` |
+| 59 | `pero-api` `tests::call_returns_the_answer_of_the_command_or_its_error` |
+| 60 | `pero-api` `tests::run_prints_the_run_id_alone_and_does_not_hide_a_failure` |
+| 83 | `pero-api` `tests::a_connection_is_used_again_after_a_refused_request_with_a_body` |
+| 61 | `pero-wrapper` `tests::the_wrapper_writes_the_result_of_a_command_that_exits` |
+| 62 | `pero-wrapper` `tests::the_command_gets_its_folder_its_environment_and_its_own_process_group` |
+| 63 | `pero-wrapper` `tests::a_command_that_cannot_be_started_is_reported_as_not_started` |
+| 64 | `pero-wrapper` `tests::an_input_that_holds_no_step_starts_nothing_and_writes_nothing` |
+| 65 | `pero-wrapper` `tests::start_runs_the_executable_as_the_wrapper_and_hands_the_step_over` |
+| 66 | `pero-wrapper` `tests::an_executable_that_does_not_exist_gives_a_spawn_error` |
+| 67 | `pero-workflow` `tests::parse_returns_what_serde_saphyr_reads_and_wraps_its_error` |
+| 68 | `pero` `logger::tests::a_record_is_one_line_with_the_clock_time_and_debug_is_not_written` |
+| 69 | `pero` `tests::the_top_level_command_has_three_commands_and_refuses_a_wrong_usage` |
+| 70 | `pero` `settings::tests::the_settings_come_from_the_environment_and_the_first_bad_one_is_named` |
+| 71 | `pero` `tests::a_socket_path_that_exists_ends_the_start_before_anything_is_created` |
+| 82 | `pero` `tests::a_data_root_that_cannot_be_created_ends_the_start_and_removes_the_socket_file` |
+| 72 | `pero` `tests::every_command_but_run_start_is_answered_unavailable` |
+| 73 | `pero` `tests::a_caller_without_a_user_is_unauthenticated` |
+| 74 | `pero` `tests::a_space_or_a_workflow_that_is_not_there_is_not_found` |
+| 75 | `pero` `tests::a_workflow_that_the_stub_cannot_run_is_unavailable` |
+| 76 | `pero` `tests::a_parameter_that_the_workflow_does_not_have_is_invalid` |
+| 77 | `pero` `tests::a_run_is_recorded_before_the_answer_and_before_its_task_runs` |
+| 78 | `pero` `tests::a_run_id_that_is_taken_is_drawn_again_and_at_most_16_times` |
+| 79 | `pero` `tests::a_wrapper_that_cannot_be_started_fails_the_step_and_the_run` |
+| 80 | `pero` `tests::a_wrapper_that_leaves_no_result_loses_the_step_and_the_run_needs_attention` |
+| 81 | `pero` `engine::tests::an_attempt_ends_as_the_table_of_the_specification_says` |
+
+Beyond the cases:
+
+- Design review 2, finding 17 (P3): case 51 also sends `POST /v1/nope` with 1 048 577 bytes and expects 404, and a target with a query.
+- Design review 2, finding 16 (P3), the half that belongs to `pero`: `tests::a_shutdown_that_is_complete_already_ends_the_start_cleanly` runs the start from step 3 with a `shutdown` that is complete already. The harness half of that finding and finding 18 are not the developer’s.
+- `pero-api` `tests::every_command_of_the_table_reaches_the_dispatch` and `pero` `tests::the_chain_of_an_error_names_every_source`.
+
+Case 81 has four inputs for “no usable result”: the three of the case and a result file that cannot be read. Its run end is taken at a later time than T0, to show that the end of the run comes from the clock and the end of the attempt from the result.
+
+No unit test sleeps or reads real time. Case 55 waits for the first request to reach the dispatch by yielding to the runtime until the recording shows it, which is a wait for an event of the same process. The only processes that unit tests start are `/bin/sh` for the commands `exit 0`, `exit 3`, `echo …` and the command of case 62, and the two fixture scripts; each ends by itself at once, and nothing is signalled.
+
+### Dependencies added to the manifests
+
+All with `workspace = true`; each is in `[workspace.dependencies]` and in section 8.
+
+- `pero`: `clap`, `getrandom`, `log`, `pero-api`, `pero-contracts`, `pero-platform`, `pero-workflow`, `pero-wrapper`, `serde_json`, `thiserror`, `tokio` (`rt`, `time`, `signal`, `macros`). Dev: `tempfile`.
+- `pero-api`: `bytes`, `clap`, `http-body-util`, `hyper` (`server`, `client`), `hyper-util`, `log`, `pero-contracts`, `serde_json`, `thiserror`, `tokio` (`rt`, `net`, `macros`). Dev: `pero-platform`, `tempfile`.
+- `pero-wrapper`: `clap`, `pero-contracts`, `pero-platform`, `serde`, `serde_json`, `thiserror`, `tokio` (`rt`, `process`, `io-util`). Dev: `tempfile`, `tokio` (`macros`).
+- `pero-workflow`: `pero-contracts`, `serde-saphyr`, `thiserror`.
+
+Nothing of section 8 was left out and nothing beyond it was needed.
+
+`Cargo.lock` changed. `cargo update` was not run: the first build after the manifests changed ran once with `--offline` in place of `--locked`, which resolved the new packages from the local registry cache; every command after that ran with `--locked`. Added packages, all brought in by the dependencies above: `atomic-waker`, `bytes`, `clap`, `clap_builder`, `clap_derive`, `clap_lex`, `futures-core`, `http`, `http-body`, `http-body-util`, `httparse`, `httpdate`, `hyper`, `hyper-util`, `mio`, `signal-hook-registry`, `socket2`, `strsim`, `try-lock`, `want`, `wasi`. The other changes are the dependency lists of the four workspace crates and of `tokio`. No package that was in the file changed its version.
+
+### How it was checked
+
+On macOS (aarch64), Rust 1.101.0, each command with a time limit of ten minutes and its output under `target/dev-020/`:
+
+- `scripts/check.sh`: ends with `all checks passed`. Unit tests: `pero` 17, `pero-api` 13, `pero-wrapper` 6, `pero-workflow` 1, `pero-contracts` 143, `pero-platform` 31. Acceptance: the library 3, `skeleton` 43, `contracts_api` 85, `contracts_foundation` 92, `contracts_state` 50, `contracts_step_log` 57, `contracts_workflow` 74, `platform` 64. None failed.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: passes.
+- `cargo build --workspace --locked`: passes without a warning.
+- `cargo test -p pero-acceptance --lib --test skeleton --locked --no-fail-fast`, five runs in a row: 3 and 43 passed in each, no test ever failed.
+- The unit tests of the four crates, ten runs in a row: no test ever failed.
+- Nothing ran on Linux. Case 43 and the Linux branch of the platform module first run in GitHub Actions.
+
+The binary was not started by hand; it ran only through the acceptance tests and the unit tests.
+
+### For the reviewer and the integration tester
+
+- Case 91: `cargo test -p pero-acceptance --lib --test skeleton`. Case 92: `git diff --name-only main...HEAD`. Case 93: `cargo tree -p pero -e normal -f '{p} {f}'`; the line of `tokio` shows `io-util, macros, net, process, rt, signal, sync, time` and their helpers (`sync` is turned on by `hyper`), and the line of `hyper` shows `client, http1, server`.
+- Case 94: `crates/pero/src/main.rs`, the function `run`. Case 95: `current_exe` is called once, in `daemon::run`; `std::env::var_os` only in `main.rs`, in the closure `env` that the daemon and the settings read through (`clock_from_env` of `pero-platform` reads `PERO_TEST_CLOCK` itself). Case 96 and 105: `crates/pero/src/daemon.rs`, `run` for steps 1 and 2 and `start` for steps 3 to 5; the log line of D5 is written after `serve` has returned, so after the socket file is removed.
+- Case 97: `crates/pero-api/src/server.rs`: `connection` reads the caller once; `respond` reads the body with `read_body` before any answer on all four paths.
+- Case 98: `backend.rs` (`internal`, `store_failed`, the `spawn_local` at the end of `handle`) and `engine.rs` (`Engine::run` logs at `error`, the `warn` after `wait`, `end_attempt`).
+- Case 99: the writers are `store::write_bytes` and `store::write_state` in `pero`, and the end of `run_wrapper` in `pero-wrapper`.
+- Case 104: `crates/pero-wrapper/src/launcher.rs`, `Launcher::start`, and the `match status.code()` in `command.rs`.
+
+### Leftover
+
+- `target/dev-020/` in the task worktree, under the ignored `target/` folder: the outputs of the commands above. It goes away with the next `cargo clean` or with the worktree; no `rm` was run.
+- Nothing outside the worktree and nothing in the source tree.
+
+No process was left running: `pgrep -fl "pero daemon|pero wrapper"` found nothing after the last run.
