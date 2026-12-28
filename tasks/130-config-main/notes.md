@@ -1,5 +1,166 @@
 # 130-config-main: notes
 
+## Acceptance tests
+
+Step 2a, written from `spec.md` and `test-cases.md` at commit 6cbc293, design iteration 2, approved in `design-review-2.md`, before any code of the task exists. No file of `crates/pero-config/` was opened apart from its manifest, to see that the crate is empty. Nothing in the specification was missing for a test, and no case contradicts it. The section “Open points” below lists what a case leaves unsaid and what the test does there; none of it changes an expected value.
+
+### Files to freeze
+
+Added or changed under `tests/acceptance/`:
+
+- `tests/acceptance/Cargo.toml` (changed): the one line of section 3 of the specification, `pero-config = { workspace = true }` under `[dev-dependencies]`, between `jsonschema` and `schemars`. Nothing else in the file changed.
+- `tests/acceptance/tests/config_main/main.rs` (added): the module list of the one test target, `config_main`, and the rules of the tests.
+- `tests/acceptance/tests/config_main/support.rs` (added): the conventions of `test-cases.md` as helpers (`env`, `HOME`, `FIVE`, `FULL`, `file`, `load`, `chain`, `secs`, `BAD`, `at`, `with`); no tests.
+- `tests/acceptance/tests/config_main/surface.rs` (added)
+- `tests/acceptance/tests/config_main/defaults.rs` (added)
+- `tests/acceptance/tests/config_main/main_file.rs` (added)
+- `tests/acceptance/tests/config_main/which_file.rs` (added)
+- `tests/acceptance/tests/config_main/file_faults.rs` (added)
+- `tests/acceptance/tests/config_main/file_values.rs` (added)
+- `tests/acceptance/tests/config_main/variables.rs` (added)
+- `tests/acceptance/tests/config_main/order.rs` (added)
+- `tests/acceptance/tests/config_main/roots.rs` (added)
+- `tests/acceptance/tests/config_main/client.rs` (added)
+- `tests/acceptance/tests/config_main/general.rs` (added)
+- `tests/acceptance/tests/config_main/iteration2.rs` (added)
+
+`tests/acceptance/src/` is untouched, and so is every test file of another task. Outside `tests/acceptance/`, `Cargo.lock` changed by one line: `"pero-config"` in the dependency list of the package `pero-acceptance`, written by `cargo metadata --offline`; no `cargo update` ran and no package is new.
+
+Run them with `cargo test -p pero-acceptance --test config_main`.
+
+### Tests and the cases they cover
+
+62 tests, one for every case of kind A: the cases 1 to 55 and 68 to 74. The number in a test name is the number of its case.
+
+#### `tests/acceptance/tests/config_main/surface.rs`
+
+- `case_01_the_crate_root_exports_the_interface_and_the_constants_have_their_values`: case 1
+- `case_02_the_types_have_the_traits_and_the_loads_the_signatures_of_the_specification`: case 2
+- `case_03_every_error_prints_the_text_of_the_specification`: case 3
+- `case_04_the_table_starts_with_the_ten_settings_and_every_row_names_its_variable`: case 4
+
+#### `tests/acceptance/tests/config_main/defaults.rs`
+
+- `case_05_with_only_a_home_folder_every_setting_has_its_default`: case 5
+- `case_06_the_home_folder_is_taken_without_the_slashes_at_its_end`: case 6
+- `case_07_without_a_usable_home_folder_the_roots_have_no_default`: case 7
+- `case_08_the_first_root_without_a_default_is_reported_and_a_home_not_needed_is_ignored`: case 8
+- `case_09_the_default_socket_is_in_the_data_root_without_the_slashes_at_its_end`: case 9
+- `case_10_the_five_variables_of_a_sandbox_are_enough_for_the_daemon_and_for_a_client`: case 10
+
+#### `tests/acceptance/tests/config_main/main_file.rs`
+
+- `case_11_a_main_file_with_every_setting_gives_every_value`: case 11
+- `case_12_a_main_file_that_sets_nothing_is_valid`: case 12
+- `case_13_a_setting_that_the_main_file_leaves_out_has_its_default`: case 13
+- `case_14_a_variable_overrides_the_main_file_for_its_setting_only`: case 14
+- `case_15_a_variable_with_an_empty_value_overrides_nothing`: case 15
+
+#### `tests/acceptance/tests/config_main/which_file.rs`
+
+- `case_16_the_option_names_the_main_file_and_the_variable_only_without_it`: case 16
+- `case_17_no_file_at_a_usual_place_in_the_home_folder_is_read`: case 17
+- `case_18_a_relative_path_is_opened_as_it_is_given_and_returned_unchanged`: case 18
+- `case_19_a_main_file_that_is_missing_or_a_folder_or_not_utf8_is_an_error`: case 19
+- `case_20_a_path_of_the_main_file_that_is_not_utf8_is_an_error_that_names_its_origin`: case 20
+
+#### `tests/acceptance/tests/config_main/file_faults.rs`
+
+- `case_21_an_unknown_key_is_reported_with_its_place_and_its_name`: case 21
+- `case_22_the_keys_of_later_waves_and_keys_in_another_spelling_are_unknown`: case 22
+- `case_23_a_value_of_the_wrong_toml_type_is_reported_at_the_value`: case 23
+- `case_24_a_text_that_is_not_a_toml_document_is_reported_with_its_line`: case 24
+- `case_25_the_message_of_a_fault_holds_no_control_character`: case 25
+- `case_26_an_integer_that_does_not_fit_64_bits_is_refused`: case 26
+
+#### `tests/acceptance/tests/config_main/file_values.rs`
+
+- `case_27_a_path_in_the_main_file_is_checked_and_reported_with_its_place`: case 27
+- `case_28_a_path_and_a_text_are_taken_exactly_as_they_are_written`: case 28
+- `case_29_the_path_of_steps_is_any_text_without_a_control_character`: case 29
+- `case_30_a_count_in_the_main_file_is_an_integer_from_1_that_fits_32_bits`: case 30
+- `case_31_a_time_in_the_main_file_is_a_duration_that_is_not_zero`: case 31
+- `case_32_a_level_in_the_main_file_is_one_of_the_five_texts`: case 32
+
+#### `tests/acceptance/tests/config_main/variables.rs`
+
+- `case_33_a_variable_with_the_prefix_that_names_no_setting_is_an_error`: case 33
+- `case_34_a_variable_that_is_not_set_or_has_another_prefix_is_never_an_error`: case 34
+- `case_35_a_path_and_a_text_in_a_variable_are_checked_by_the_rule_of_the_main_file`: case 35
+- `case_36_a_count_in_a_variable_is_digits_only_from_1_that_fit_32_bits`: case 36
+- `case_37_a_time_and_a_level_in_a_variable_are_checked_by_the_rule_of_the_main_file`: case 37
+- `case_38_an_environment_keeps_what_the_configuration_reads_and_the_last_pair_of_a_name`: case 38
+
+#### `tests/acceptance/tests/config_main/order.rs`
+
+- `case_39_a_load_reports_the_first_failure_in_the_order_of_the_steps`: case 39
+
+#### `tests/acceptance/tests/config_main/roots.rs`
+
+- `case_40_a_data_root_that_overlaps_another_root_is_refused`: case 40
+- `case_41_roots_and_sockets_that_do_not_overlap_are_accepted`: case 41
+- `case_42_a_parent_component_is_refused_and_no_link_is_followed`: case 42
+- `case_43_a_client_does_not_compare_the_roots`: case 43
+
+#### `tests/acceptance/tests/config_main/client.rs`
+
+- `case_44_a_client_reads_the_socket_and_the_log_level_from_the_same_sources`: case 44
+- `case_45_the_socket_of_a_client_needs_the_home_folder_only_as_the_last_default`: case 45
+- `case_46_a_client_reports_every_fault_that_the_daemon_reports_before_the_defaults`: case 46
+- `case_47_where_the_daemon_succeeds_a_client_succeeds_with_the_same_values`: case 47
+
+#### `tests/acceptance/tests/config_main/general.rs`
+
+- `case_48_nothing_is_kept_between_two_loads`: case 48
+- `case_49_a_load_creates_nothing_and_does_not_look_at_the_roots`: case 49
+- `case_50_the_size_in_bytes_is_the_number_of_mebibytes_times_1048576`: case 50
+- `case_51_a_log_level_has_one_text_and_the_levels_are_ordered`: case 51
+- `case_52_the_chain_of_every_error_of_a_load_is_one_line`: case 52
+- `case_53_no_text_of_a_main_file_makes_a_load_panic`: case 53
+- `case_54_a_line_with_the_path_of_steps_is_a_valid_file_alone_and_in_front_of_another`: case 54
+- `case_55_the_source_of_the_crate_reads_nothing_of_the_process_and_has_no_code_by_system`: case 55
+
+#### `tests/acceptance/tests/config_main/iteration2.rs`
+
+- `case_68_a_socket_that_overlaps_a_root_other_than_by_lying_in_the_data_root_is_refused`: case 68
+- `case_69_the_roots_are_compared_before_the_socket_and_a_client_compares_neither`: case 69
+- `case_70_a_parent_component_is_refused_in_a_root_in_the_socket_and_in_the_home_folder`: case 70
+- `case_71_a_main_file_that_is_no_regular_file_is_refused_and_a_link_is_followed`: case 71
+- `case_72_a_named_pipe_is_refused_without_being_opened`: case 72
+- `case_73_a_main_file_may_have_1048576_bytes_and_not_one_more`: case 73
+- `case_74_a_control_character_in_a_path_or_a_name_is_replaced_in_the_message_only`: case 74
+
+### Open points
+
+No expected value is open. What a case does not say, and what its test does:
+
+- **Case 39, loads (f) and (g).** The case does not say whether `HOME` is set. By G1 the result is the same, so the test makes both loads with and without it.
+- **Cases 20, 70 and 74.** For a load whose error comes from step 1 or step 5 of G1, the case does not name the rest of the environment. The tests use `FIVE` (case 20, the load by `PERO_CONFIG`) and `HOME` (the others).
+- **Case 7.** “Also holds in a test process that has a `HOME` of its own” cannot be asserted without reading the environment of the process, which no test does. It is checked whenever the tests run with a `HOME`, as they do here and in GitHub Actions: a stand-in that read the `HOME` of the process failed cases 7, 8, 39, 45 and 52.
+- **Devices.** The message of the main session names `/dev/zero`; the conventions of `test-cases.md` forbid it, and the tests keep to the conventions: the only device is `/dev/null` (case 71). A load without the question about the kind reads nothing from it and returns at once, and the test fails.
+- **Assertions beyond the “Expected” column**, each fixed by a statement: the origin (line 1 and the column of the value, or the variable) of every refused value in cases 29, 31, 32, 35, 36 and 37 (V1); the texts in `Overlap` and `SocketOverlap` for every load of cases 40 and 68 (O1, O4, R5); `file` in the `NotAFile` and `Read` errors of case 71 (P5, P6); `file()` of the third load of case 48 and of the loads of case 47 (R6); the roots and the socket as they were given in the loads of case 41 (R5).
+- **Design review 2, finding 2.** No test asks for a second look at the opened file. **Finding 4.** Cases 28 and 41 test the socket paths that end in `/` as they are written. **Finding 5.** Case 72: the thread is started with `std::thread::spawn` and never joined, a poll that finds the channel closed fails the test at once, and `mkfifo` is run to its end with `Command::status`.
+
+### How the tests were checked
+
+The crate does not exist, so `scripts/check.sh` is red on this branch until development: the test target `config_main` does not compile. Checked: `cargo fmt --all -- --check` passes, and `cargo check -p pero-acceptance --test config_main --locked` fails only with unresolved imports from `pero_config` and their follow-on errors. `scripts/check.sh` itself was not run.
+
+A stand-in for `pero-config` was written from the specification in a scratch workspace, `target/accept-probe-130/root/`, whose test crate builds the frozen files in place, by a `[[test]]` path, and mirrors the layout so that case 55 scans the source of the stand-in. On 2026-12-28, on macOS 27.3 with the toolchain 1.101.0:
+
+- The 62 tests compile without a warning and pass `cargo clippy --all-targets -- -D warnings` with the `clippy.toml` of the workspace (`CLIPPY_CONF_DIR`); a `std::thread::sleep` in a scratch test was rejected there, so the configuration was in force.
+- All 62 pass on the stand-in: 15 runs in parallel and one with `--test-threads=1`, each in about 0.1 seconds. All 62 also pass on the prototype of the designer, `target/design-probe-130/`, used as a second stand-in.
+- 36 deliberate faults of the stand-in, one at a time, each made at least one test fail: no question about the kind of the file (cases 19, 71, 74); no bound (73); the size after the content (73); `..` accepted (7, 42, 70); no check of the socket (68); the socket before the roots (39, 40, 69); a socket that holds a root accepted (68); the values of the file in the order of the file (39); a client that checks only what it uses (46); a value in the file skipped when a variable overrides it (39, 46); control characters not replaced (3, 74); the raw message of the reader (25, 52); `HOME` not trimmed (6); the data root not trimmed for the socket (9, 45); the first pair of a name wins (38); an empty value counts as set (15, 16, 34, 38); a dropped pair in the `Debug` text (38); the last unknown variable reported (33); unknown variables ignored (33, 39, 46, 52, 74); a count read leniently (36, 52); a zero duration accepted (31, 37, 46, 52); a level in any case (32, 51); bytes as a million per unit (11, 50); the overlap by text prefix (40, 41, 68); a file at a usual place read (17); a cache between loads (48, 73); the data root created (49); `NoHome` in another order (7, 8, 70); a client that always needs `HOME` (9, 10, 43, 44, 45, 47, 69); `PERO_CONFIG` before the option (16); `..` refused in `path` (28, 70); the `HOME` of the process read (7, 8, 39, 45, 52); two rows of `SETTINGS` swapped (4); another default of `max_steps` (1, 5, 10, 12, 16, 17, 54); a relative path of the main file made absolute (18); columns counted from 0 (21, 22, 23, 27, 29, 30, 31, 32, 53, 70, 74).
+- Case 55, with a scratch file in the source of the stand-in: `env::var_os` in a nested folder, `target_os`, and a forbidden text after code on the same line each failed the test; a file of comment lines that name the texts passed.
+- Case 72 with a wrong load. A load that panics on the pipe: the test fails at once with “the thread of Config::load ended without a result”. A load that opens the pipe: the test fails when the watchdog of `wait_for` ends it, after 60 seconds, the other 61 tests pass, the run ends by itself with “finished in 60.05s”, and no process and no temporary folder is left. Nothing opened the pipe for writing, and nothing was signalled.
+
+Not checked: nothing ran on Linux. Case 72, and the cases with a device, a socket and file names with control characters, first run there in GitHub Actions.
+
+### Scratch files and leftovers
+
+- `target/accept-probe-130/` in the task worktree: the scratch workspace with the stand-in, 84 KB of sources after `cargo clean` there; the second target folder, of the check in the real workspace, was removed with `cargo clean --target-dir`. It is under `target/`, ignored by git, and goes with the next `cargo clean` in the worktree. The three scratch folders of the design and of the reviews were read and not changed.
+- Only `rm` can remove these two, so they stay, in the scratch folder of the session: `/private/tmp/claude-502/s/192299795534/scratchpad/probe-acceptance.Cargo.toml.keep`, a copy of a manifest of the scratch workspace, and `/private/tmp/claude-502/s/192299795534/scratchpad/names-130.md`, the list of test names above. The system clears that folder by itself.
+- The tests wrote only into temporary folders of `tempfile` and removed them, the named pipe, the socket and the files with control characters in their names included. No process is left.
+
 ## Design, iteration 2
 
 Revised after `design-review-1.md`: `spec.md`, `test-cases.md`, and the section `## 130-config-main` of `docs/open-questions.md`. All ten findings are closed; none is left for the backlog. The points of the review that it found sound (2, 3, 4, 5, 8 and 9 of its answers) were not reopened.
