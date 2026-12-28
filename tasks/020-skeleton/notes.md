@@ -451,3 +451,16 @@ No `rm` was run.
 - Nothing in the source tree.
 
 No process was left running: `pgrep -fl "pero daemon"`, `pgrep -fl "pero wrapper"` and `pgrep -fl "cr2-020"` found nothing after the last run.
+
+## Integration tests, iteration 2
+
+The result is `integration-2.md`: approved. F1 of `integration-1.md` is fixed; nothing failed, nothing was flaky. Nothing in the source tree was changed, and no file under `tests/acceptance/` was touched.
+
+### Leftover
+
+No `rm` was run.
+
+- `/tmp/pj.Lhah`, about 44 KB, in the system temp directory: the spaces, apps and data roots of the pass by hand, the daemon's pid and outputs, and the client outputs.
+- `target/integration-020-2/` in the task worktree, about 140 KB, under the ignored `target/` folder: the logs and the outputs of the three refused names. It goes away with `cargo clean` or with the worktree.
+
+No process was left running: the one daemon started by hand, 95948, ended on one `kill`, and `pgrep -fl "pero daemon"` and `pgrep -fl "pero wrapper"` found nothing afterwards.
