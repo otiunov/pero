@@ -333,3 +333,90 @@ All under `target/` of this worktree, ignored by git, never committed. They can 
 - The designer's and the reviewer's leftovers, `target/design-probe-100/` and `target/design-review-1-100/`, are unchanged.
 
 Nothing is running: no build, no test run and no other process was left behind.
+
+## Development, iteration 1
+
+### What was built
+
+The reader of workflow files in `crates/pero-workflow`, as section 5 and section 6 of the specification say. No dependency was added and `crates/pero-workflow/Cargo.toml` is unchanged; nothing outside `crates/pero-workflow/src/` and this file was touched.
+
+- `src/lib.rs`: the crate documentation and the exports `parse`, `parse_bytes`, `MAX_WORKFLOW_BYTES`, `ParseError`, `Place`. The stub of 020 and its unit test are gone.
+- `src/error.rs`: `Place`, `ParseError` with its fifteen variants, their `Display` texts through `thiserror` and `place()`; Q (`quoted`) and C (`clipped`) of M3. No variant has a source. The enum has 64 bytes at most (a unit test asserts it), far under what clippy's `result_large_err` allows, so the form of the specification is kept as it is.
+- `src/read.rs`: the five stages.
+  - Stages 1 and 2: the length, then `std::str::from_utf8`.
+  - Stages 3 and 4: one pass over the events of `serde_saphyr::granit_parser::Parser`, with `emit_anchor_events` on and `emit_comments` off. It refuses a tag, an anchor, an alias and a second document, turns an error of the parser into `Syntax` (or into `Anchor` and `Alias` for the two kinds that section 10 names), notes the place of the root mapping and the value of the first root key `format`, and judges that value after the pass.
+  - Stage 5: `serde_saphyr::from_str_with_options::<Workflow>` with the six options of section 6.7, and one function, `fault`, that turns an error of the library into a `ParseError` by the table of section 10.
+
+Section 10 was followed as written; the prototype itself was no longer there (`target/` had been cleared), so the code was written from the specification and the sources of the two libraries.
+
+### Unit tests and their cases
+
+16 unit tests. In `src/read.rs`:
+
+| Case | Test |
+| --- | --- |
+| 199 | `a_fault_for_which_the_library_names_no_place_has_the_place_of_the_root` |
+| 200 | `a_duplicate_key_for_which_the_library_names_no_key_has_an_empty_key` |
+| 201 | `a_fault_of_the_syntax_that_only_stage_5_sees_is_one_line_without_a_full_stop` |
+| 204 | `every_error_of_the_library_has_its_fault`: one error of each row of the table of section 10, built by hand, the ten later-wave fields in and out of their place, and four errors that fall to V9 |
+| 205 | `a_file_reads_to_its_workflow_and_an_unknown_field_fails`, which replaces the unit test of 020, case 67 |
+| 154 | `the_mapping_form_of_a_word_reads_as_the_word`: `on_overlap: {skip: ~}` and `{skip: }`. A unit test, as design review 1, finding 3 asks, so the contracts owner can change it without touching frozen tests |
+
+In `src/error.rs`:
+
+| Case | Test |
+| --- | --- |
+| 202 | `a_value_in_quotes_is_cut_at_64_characters_and_never_inside_an_escape` |
+| 203 | `a_text_that_is_taken_over_is_cut_at_300_characters_and_has_no_control_character` |
+
+Beyond the cases: `a_fault_of_a_value_names_the_value_as_the_file_has_it`, `an_anchor_on_the_root_fails_as_an_anchor`, `a_format_version_is_written_in_decimal_digits`, `only_the_first_key_format_of_the_root_is_judged`, `the_size_is_judged_first_and_the_encoding_second` in `read.rs`; `a_place_is_written_as_a_line_and_a_column`, `the_text_of_an_unsupported_format_is_the_text_of_the_contract_error`, `the_fault_is_small_enough_to_be_returned_by_value` in `error.rs`.
+
+The errors of the library can be built by hand only without a place (`Location::UNKNOWN` is the one public constructor of a location), so case 204 checks the variant and the message of each row with the place of the root; the places and “the value as written” are checked on real files by the acceptance tests and by `a_fault_of_a_value_names_the_value_as_the_file_has_it`.
+
+### Departures from the specification
+
+None from a statement of section 6. Four things a reviewer should know, each inside what the statements leave open:
+
+- **Where stage 3 reports a root that is not a mapping, and an empty document (O2, Y1, Y7).** It reports them when it meets the root, not after the rest of the file was read: `- a` followed by an unclosed quote fails as “this one is a list”, and `---`, `---` and a workflow fails with `Empty`, as design review 1, finding 9 describes for the prototype. This is the reading of O2, “the first fault that it meets when it reads the file from its start”. Only `format` (stage 4) waits for the end of the pass, as O1 asks. One exception keeps Y4 true: the parser reports an anchor right after the event of its node, so the fault of a root waits for one more event, and `&a hello`, `&a [x]` and `&a` alone fail with `Anchor`, not with the fault of the root.
+- **A message is never empty.** If the parser or the library gave a description that is empty after C, the message is `no description of the fault is known`. No file is known that reaches it; it keeps “the message must not be empty” of section 8 true for every input.
+- **`NonFiniteFloat`** shows the value as the file has it (the span of the library), as V8 says, and falls back to the value that the library carries when the library names no place.
+- **Stage 5 errors `MultipleDocuments` and `UnknownAnchor`** of the library become `SeveralDocuments` and `Alias`. Section 10 does not list them; stage 3 finds both first, so no file is known that reaches them.
+
+### P3 findings of design review 1 that the code touches
+
+- **Finding 6, second half** (the last arm over the `#[non_exhaustive]` events): closed. The pass names every kind of event it knows, and its last arm refuses anything else with `Syntax` and the message `an element of YAML that this version of Pero does not read`, so a kind that a later version of the parser adds cannot pass stage 3 unseen. `emit_comments` is set to off explicitly, so that a build in which another crate turns on the `comments` feature of the parser does not send comment events into that arm. The budgets of the library (`max_anchors`, `max_aliases`, `max_documents`, `reject_unsupported_tags`) were not set in stage 5: section 6.7 says “every other option is the default”.
+- **Finding 7** (a block scalar where a boolean or a whole number is expected): not specified, and the code gives what the reviewer saw, with one difference for the empty block scalar: the message ends with `not ""` and not with nothing.
+- **Finding 10** (C and Q escape different sets): left as specified. The frozen helper `c` of the acceptance tests is the narrow set, and unit case 203 defines it; widening it is a change of M3.
+- Findings 1, 2, 3 (but for the unit test of case 154), 4, 5, 8, 9, 11 and 12 are about the specification, other tasks or the person; no code for them.
+
+### Acceptance test defects
+
+None found. All 196 frozen tests pass unchanged.
+
+### What was run
+
+All on macOS (aarch64), each with a time limit, on the tree of the commit:
+
+| Command | Result |
+| --- | --- |
+| `cargo test -p pero-workflow --locked` | 16 passed, 0 failed |
+| `cargo test -p pero-acceptance --test workflow_parse --locked` | 196 passed, 0 failed (on the first run of the code and on three more) |
+| `cargo test -p pero-acceptance --test skeleton --locked` | 43 passed, 0 failed |
+| `scripts/check.sh` | green: dashboard, formatting, linter, build, every test of the workspace |
+| `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | no warning |
+| `cargo build --workspace --locked` | builds; `Cargo.lock` unchanged |
+
+`git diff --exit-code b673149 HEAD -- tests/acceptance/ Cargo.lock` is checked after the commit; the final message of the session gives its result.
+
+### Not verified, and Linux
+
+Nothing ran on Linux; only the linter ran for the Linux target. The reader reads no file, no clock and no environment, uses no `cfg`, no thread and no float arithmetic of its own, and both libraries are pure Rust at the versions of `Cargo.lock`, so no difference is expected. What could differ in principle: the `Debug` form of a `str`, which Q is built on, depends on the Unicode tables of the Rust standard library, which `rust-toolchain.toml` pins for both systems; and the size of `ParseError`, asserted as at most 64 bytes, is the same on every 64-bit target but would be smaller, not larger, on a 32-bit one.
+
+No fuzzing beyond the 16,116 inputs of acceptance case 7 was run on this code; the 1,500,000 mutated files of design review 1 were run on the prototype, not on it.
+
+### Leftovers
+
+- `target/check-100.log` in this worktree: the output of `scripts/check.sh`. Under `target/`, ignored by git; it goes with `cargo clean` or with the worktree.
+- The build output under `target/` was left in place for the code review. The leftovers of the earlier steps under `target/` were already gone when this step started.
+
+Nothing is running.
