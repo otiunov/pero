@@ -371,3 +371,14 @@ The refusal SG3 is as reviewed: `signal.rs` and `sys/` are unchanged, and the on
 
 - In `target/` of the worktree: `check-014.log`, `lint-linux-014.log`, `build-locked-014.log`, `lock-014.log`, `lock-main.txt`, `lock-old.txt`, `lock-new.txt`. They go with the next `cargo clean`.
 - Nothing was written outside `target/`. No leftover.
+
+## Code review 2
+
+The verdict and the findings are in `code-review-2.md`, which also lists the scratch files of the review under `target/`.
+
+### Leftovers
+
+Cannot be removed without `rm`, in the system temp directory. The review wrote neither on purpose: the tooling keeps the output of a command that runs in the background there.
+
+- `/private/tmp/claude-502/-Users-otiun-Projects-20k-experiment-pero/cd09c99c-bfc4-40bd-acd7-1a98cde6c20c/tasks/b7193wpfk.output`: 158 bytes, the last lines of the run of `scripts/check.sh`.
+- `/private/tmp/claude-502/-Users-otiun-Projects-20k-experiment-pero/cd09c99c-bfc4-40bd-acd7-1a98cde6c20c/tasks/bcu9rzv8t.output`: 338 bytes, the last lines of the lint and build runs.
