@@ -290,3 +290,13 @@ Decisions where the specification is silent:
 ### Scratch files
 
 `target/check-015.log`, the output of `scripts/check.sh`. `target/` is ignored by git, and `cargo clean` removes it. Nothing needs `rm`.
+
+## Code review 1
+
+Written: `code-review-1.md`. Verdict: approved; one P3 finding for the backlog, about two sentences that the module documentation leaves out.
+
+### Scratch files
+
+`target/review-015/` in this worktree: `check.log`, `probe-output.txt` and the package `probe/`, which compares the module with a second decoder and runs the reading procedure of section 5.9 over files of a writer that keeps F6 and F7. `target/` is ignored by git, so nothing of it is in a commit. The build output of the probe was removed with `cargo clean` inside it; the sources go with a `cargo clean` at the root of the worktree. Nothing needs `rm`.
+
+To run the probe again: `cargo test --offline --release` in `target/review-015/probe/`.
