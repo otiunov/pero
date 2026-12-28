@@ -326,3 +326,48 @@ The time source of cases 13 to 15 is a `pero_contracts::ManualClock` that the te
 
 - `target/check-014.log` in the worktree: the output of `scripts/check.sh`. It goes with the next `cargo clean`.
 - Nothing was written outside `target/`. No leftover.
+
+## Development, iteration 2
+
+One job: bring the latest main (4fe2eb6, with task 011-contracts-workflow) into the branch and let Cargo complete `Cargo.lock`. No source file was changed by hand; `git diff 1b969ce HEAD -- crates/pero-platform` is empty.
+
+### What was done
+
+- `git fetch origin`, then `git merge origin/main`. The only conflict was `Cargo.lock`; `docs/open-questions.md` and `tests/acceptance/Cargo.toml` merged by themselves. The merge commit is 724d6ee.
+- `Cargo.lock`: `git checkout --theirs Cargo.lock` (the file of origin/main), then `cargo metadata --format-version 1`, without `--locked`. Cargo reported "Locking 9 packages" and nine `Adding` lines. No `cargo update`, no edit by hand.
+
+### The lock file, compared
+
+Packages are counted as pairs of name and version.
+
+| File | Packages |
+| --- | --- |
+| origin/main (4fe2eb6) | 125 |
+| the branch before the merge (1b969ce) | 88 |
+| the merged file | 135 |
+
+- **Against origin/main: entries were only added.** All 125 packages of main are in the merged file with the same version. Ten were added: `errno 0.3.15`, `fastrand 2.5.0`, `linux-raw-sys 0.12.1`, `pero-platform 0.1.0`, `rustix 1.1.7`, `tempfile 3.27.0`, `tokio-macros 2.7.2`, `windows-link 0.101.0`, `windows-sys 0.61.2`, `windows-sys 0.101.0` (nine from the registry, which Cargo listed, and the workspace member). One line of main changed its text and not its meaning: in the dependencies of `parking_lot_core`, `"windows-link"` became `"windows-link 0.2.1"`, because the file now holds two versions of `windows-link` and Cargo has to name the one it means. `windows-link 0.2.1` itself is unchanged.
+- **Against 1b969ce: no version changed.** All 88 packages the branch had are in the merged file with the same version; the ten above came back with exactly the versions they had. 47 packages are new to the branch, and every one of them is a package of main. The lines that differ for a package the branch already had are again the naming of one of two versions: seven `"syn"` became `"syn 3.0.11"`, because main brings `syn 2.0.119` beside it.
+
+### Results
+
+- `scripts/check.sh`: exit 0. Acceptance tests: `platform` 64 passed, `contracts_foundation` 92 passed, `contracts_workflow` 74 passed. Unit tests: `pero-platform` 31 passed, `pero-contracts` 80 passed.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit 0.
+- `cargo build --workspace --locked`: exit 0, no "unused" line, so the lock file is complete.
+- Each of the three ran under `timeout 600`.
+
+### The acceptance tests
+
+Nothing under `tests/acceptance/` was touched by this session. The merge brought the tests of 011 and its one line in the manifest:
+
+- `git diff 22cb969e26f6a25aadc5a3a83523c59e3304b4a2 HEAD -- tests/acceptance/Cargo.toml` shows one added line, `jsonschema = { workspace = true }`, which is the line of 011 on main.
+- `git diff --name-status origin/main...HEAD -- tests/acceptance/` shows `M tests/acceptance/Cargo.toml` and the twelve added files of `tests/acceptance/tests/platform/`, the same set as before the merge.
+
+### Safety
+
+The refusal SG3 is as reviewed: `signal.rs` and `sys/` are unchanged, and the only things that ran are the reviewed tests through `scripts/check.sh`.
+
+### Scratch files
+
+- In `target/` of the worktree: `check-014.log`, `lint-linux-014.log`, `build-locked-014.log`, `lock-014.log`, `lock-main.txt`, `lock-old.txt`, `lock-new.txt`. They go with the next `cargo clean`.
+- Nothing was written outside `target/`. No leftover.
