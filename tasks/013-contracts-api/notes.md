@@ -55,3 +55,158 @@ Seen on the way, not changed. Section 5.3 of the 011 specification says that eve
 For the main session. The board needs nothing new from this iteration: the row of 016 and the dependency changes of iteration 1 are already there. The notes of section 11 that are new or longer are those for 020, 140, 150, 152, 151 to 153, 110 and 111, 112, 300 and 016.
 
 No new leftover: nothing was written outside `target/design-013/` and the files of the task.
+
+## Acceptance tests
+
+Step 2a, written from `spec.md` and `test-cases.md` of design iteration 2 (approved in `design-review-2.md`). 85 test functions, one for each of the 85 cases of kind A: 1, 3 to 84, 90 and 91. No acceptance case is without a test. Cases 2, 85, 86 and 87 (kind R), 88 (kind U) and 89, 92, 93 and 94 (kind C) are not acceptance tests.
+
+`tests/acceptance/Cargo.toml`, `Cargo.lock` and `tests/acceptance/src/lib.rs` are not changed, and no other folder of `tests/acceptance/tests/` is touched. The tests need no async runtime: `block_on` in `support.rs` polls a future once with `std::task::Waker::noop()`. They read no clock, never sleep and use no network. Only cases 90 and 91 read files: the root `Cargo.toml` and `CLAUDE.md`, found from `CARGO_MANIFEST_DIR`.
+
+### Files
+
+All new, all under `tests/acceptance/tests/contracts_api/`; this is the list for the freeze:
+
+- `tests/acceptance/tests/contracts_api/main.rs`
+- `tests/acceptance/tests/contracts_api/support.rs`
+- `tests/acceptance/tests/contracts_api/skeleton.rs`
+- `tests/acceptance/tests/contracts_api/protocol.rs`
+- `tests/acceptance/tests/contracts_api/commands.rs`
+- `tests/acceptance/tests/contracts_api/errors.rs`
+- `tests/acceptance/tests/contracts_api/decode.rs`
+- `tests/acceptance/tests/contracts_api/answers.rs`
+- `tests/acceptance/tests/contracts_api/caller.rs`
+- `tests/acceptance/tests/contracts_api/backend.rs`
+- `tests/acceptance/tests/contracts_api/views.rs`
+- `tests/acceptance/tests/contracts_api/requests.rs`
+- `tests/acceptance/tests/contracts_api/log.rs`
+- `tests/acceptance/tests/contracts_api/schemas.rs`
+- `tests/acceptance/tests/contracts_api/general.rs`
+- `tests/acceptance/tests/contracts_api/workspace.rs`
+
+`main.rs` names the modules. `support.rs` holds no test: the conventions of `test-cases.md` (`ts`, `rid`, `pos`, `line`, `gap`, `decode`, `block_on`, `serve`, “fails with”), the inputs and the examples of section 8 as texts and as values, the commands `Probe` and `Plain` with the answer `ProbeAnswer`, and the changes of an example text (`set`, `without`, `with_member` for a change “in the text”).
+
+### Tests and cases
+
+The number in a test name is the number of its case.
+
+| File | Test | Case |
+| --- | --- | --- |
+| `skeleton.rs` | `case_01_the_module_exports_its_names_and_its_constants` | 1 |
+| `protocol.rs` | `case_03_the_path_of_a_command_is_the_prefix_and_the_name` | 3 |
+| `protocol.rs` | `case_04_post_to_the_path_of_a_command_finds_the_command` | 4 |
+| `protocol.rs` | `case_05_a_target_that_is_not_the_path_of_a_command_is_an_unknown_command` | 5 |
+| `protocol.rs` | `case_06_the_message_of_an_unknown_command_holds_the_start_of_the_target` | 6 |
+| `protocol.rs` | `case_07_another_method_than_post_is_not_allowed` | 7 |
+| `commands.rs` | `case_08_the_seven_requests_are_the_commands_of_the_table` | 8 |
+| `commands.rs` | `case_09_a_request_names_its_space` | 9 |
+| `commands.rs` | `case_10_the_entry_of_a_command_holds_its_constants_and_its_schemas` | 10 |
+| `commands.rs` | `case_11_the_table_starts_with_the_seven_run_commands` | 11 |
+| `commands.rs` | `case_12_every_entry_of_the_table_has_a_name_of_its_own_and_is_found_by_it` | 12 |
+| `commands.rs` | `case_13_a_text_that_is_not_a_name_finds_no_command` | 13 |
+| `commands.rs` | `case_14_a_request_without_rules_of_its_own_is_valid` | 14 |
+| `errors.rs` | `case_15_the_eleven_codes_have_their_texts_and_their_statuses` | 15 |
+| `errors.rs` | `case_16_reading_a_code_accepts_exactly_the_eleven_texts` | 16 |
+| `errors.rs` | `case_17_a_new_error_keeps_at_most_512_characters_of_its_message` | 17 |
+| `errors.rs` | `case_18_an_error_body_is_written_and_read_strictly` | 18 |
+| `errors.rs` | `case_19_the_error_types_are_plain_data` | 19 |
+| `decode.rs` | `case_20_a_body_of_more_than_the_limit_is_too_large` | 20 |
+| `decode.rs` | `case_21_a_body_of_exactly_the_limit_is_read` | 21 |
+| `decode.rs` | `case_22_an_empty_body_is_read_as_an_empty_object` | 22 |
+| `decode.rs` | `case_23_a_body_that_is_not_an_object_is_a_bad_request` | 23 |
+| `decode.rs` | `case_24_what_serde_json_refuses_is_a_bad_request_with_its_text` | 24 |
+| `decode.rs` | `case_25_a_value_that_its_type_refuses_is_named_with_the_text_of_the_typed_error` | 25 |
+| `decode.rs` | `case_26_the_error_of_validate_is_returned_unchanged` | 26 |
+| `decode.rs` | `case_27_the_checks_are_made_in_order_and_the_first_failure_is_returned` | 27 |
+| `decode.rs` | `case_28_reading_accepts_what_is_valid_and_not_canonical` | 28 |
+| `decode.rs` | `case_29_no_message_of_decode_request_has_more_than_512_characters` | 29 |
+| `decode.rs` | `case_30_decode_request_never_panics_on_a_damaged_body` | 30 |
+| `answers.rs` | `case_31_an_error_is_written_with_the_status_of_its_code` | 31 |
+| `answers.rs` | `case_32_an_answer_is_written_as_a_success_or_as_its_error` | 32 |
+| `answers.rs` | `case_33_an_answer_that_cannot_be_written_is_an_internal_error` | 33 |
+| `answers.rs` | `case_34_a_success_is_read_as_the_answer_of_the_command` | 34 |
+| `answers.rs` | `case_35_any_other_status_is_read_as_an_error_body` | 35 |
+| `answers.rs` | `case_36_what_is_written_reads_back` | 36 |
+| `answers.rs` | `case_37_a_response_error_writes_its_message_and_names_its_source` | 37 |
+| `caller.rs` | `case_38_the_three_levels_have_their_texts_and_their_order` | 38 |
+| `caller.rs` | `case_39_two_local_callers_are_equal_when_their_user_id_is` | 39 |
+| `backend.rs` | `case_40_a_type_that_handles_the_seven_run_commands_is_a_run_backend` | 40 |
+| `backend.rs` | `case_41_a_backend_need_not_be_send_or_sync` | 41 |
+| `backend.rs` | `case_42_a_backend_for_one_command_is_served_without_the_others` | 42 |
+| `backend.rs` | `case_43_a_whole_request_is_routed_read_handled_and_answered` | 43 |
+| `views.rs` | `case_44_run_addresses_order_newest_first` | 44 |
+| `views.rs` | `case_45_a_summary_takes_its_members_from_the_state_and_the_context` | 45 |
+| `views.rs` | `case_46_cancel_requested_follows_the_requests_and_the_context_is_not_compared` | 46 |
+| `views.rs` | `case_47_the_address_of_a_summary_names_its_run` | 47 |
+| `views.rs` | `case_48_a_detail_holds_the_run_and_its_steps_in_the_order_of_the_workflow` | 48 |
+| `views.rs` | `case_49_a_step_without_a_state_is_waiting` | 49 |
+| `views.rs` | `case_50_the_other_states_follow_the_steps_in_the_order_of_their_keys` | 50 |
+| `views.rs` | `case_51_of_two_states_with_one_key_the_later_one_is_used` | 51 |
+| `views.rs` | `case_52_the_run_id_of_a_step_state_is_not_looked_at` | 52 |
+| `views.rs` | `case_53_the_views_and_the_answers_are_written_as_the_examples` | 53 |
+| `views.rs` | `case_54_the_views_and_the_answers_are_read_strictly` | 54 |
+| `views.rs` | `case_55_the_start_of_a_process_is_any_text_and_is_kept_as_it_is` | 55 |
+| `views.rs` | `case_56_an_empty_list_set_or_map_of_an_answer_is_written` | 56 |
+| `requests.rs` | `case_57_the_requests_are_written_and_read_as_the_examples` | 57 |
+| `requests.rs` | `case_58_null_is_left_out_for_an_option_and_refused_for_params` | 58 |
+| `requests.rs` | `case_59_params_holds_scalars_by_parameter_name` | 59 |
+| `requests.rs` | `case_60_the_limits_are_whole_numbers_from_1_and_the_attempt_from_0` | 60 |
+| `requests.rs` | `case_61_a_list_request_with_a_workflow_needs_a_space` | 61 |
+| `requests.rs` | `case_62_decode_request_returns_the_error_of_the_list_request` | 62 |
+| `requests.rs` | `case_63_the_effective_limit_and_active_only` | 63 |
+| `requests.rs` | `case_64_a_log_request_with_a_position_needs_an_attempt_and_a_search_is_not_empty` | 64 |
+| `requests.rs` | `case_65_a_log_request_names_a_step_key_and_a_rerun_request_a_step_id` | 65 |
+| `requests.rs` | `case_66_a_request_rejects_a_member_that_its_table_does_not_list` | 66 |
+| `requests.rs` | `case_67_a_request_without_a_required_member_is_refused` | 67 |
+| `log.rs` | `case_68_the_bytes_of_an_entry_are_those_that_encode_appends` | 68 |
+| `log.rs` | `case_69_the_bytes_of_an_entry_that_encode_refuses_follow_the_same_formula` | 69 |
+| `log.rs` | `case_70_a_budget_starts_empty_with_the_limits_of_the_request` | 70 |
+| `log.rs` | `case_71_a_budget_takes_no_more_entries_than_its_limit` | 71 |
+| `log.rs` | `case_72_an_entry_that_fills_the_bytes_exactly_is_taken` | 72 |
+| `log.rs` | `case_73_the_first_entry_is_taken_even_when_it_is_larger_than_the_bytes` | 73 |
+| `log.rs` | `case_74_after_a_refusal_a_budget_takes_nothing_more` | 74 |
+| `log.rs` | `case_75_a_log_item_is_a_position_and_an_entry` | 75 |
+| `log.rs` | `case_76_the_largest_answer_stays_within_six_times_its_bytes` | 76 |
+| `log.rs` | `case_77_every_answer_stays_within_the_bound_of_its_budget` | 77 |
+| `schemas.rs` | `case_78_the_schema_of_a_request_is_a_closed_object_with_descriptions` | 78 |
+| `schemas.rs` | `case_79_the_schemas_carry_the_bounds_and_the_members_that_need_another` | 79 |
+| `schemas.rs` | `case_80_the_schema_of_a_request_accepts_the_examples_and_refuses_what_the_reader_refuses` | 80 |
+| `schemas.rs` | `case_81_the_schema_is_wider_than_the_reader_in_the_cases_of_k5` | 81 |
+| `schemas.rs` | `case_82_the_schemas_of_the_answers_are_closed_objects_and_accept_the_examples` | 82 |
+| `general.rs` | `case_83_the_types_have_the_traits_of_the_specification` | 83 |
+| `general.rs` | `case_84_no_function_panics_whatever_it_is_given` | 84 |
+| `workspace.rs` | `case_90_serde_json_is_built_with_float_roundtrip_in_the_whole_workspace` | 90 |
+| `workspace.rs` | `case_91_claude_md_records_the_feature` | 91 |
+
+### How a case was read where its text leaves a choice
+
+No case contradicts the specification, and none could not be checked as written. These are the places where the test author chose, each time within what a statement of section 6 says:
+
+- `Plain` (conventions of `test-cases.md`): the text gives its name and says that it has no members and no `validate`. The tests give it the answer type `ProbeAnswer`, `READ_ONLY` false and `LEVEL` `Reader`; no expectation depends on these three.
+- Cases 5 and 7 compare the whole message for every target and every method, not only for the ones the case spells out: P4 and P5 give the text of the message for any input.
+- Case 18 also reads the changed `error` object alone as an `ApiError` (E4 speaks of both types).
+- Case 37 calls `source()` of the two `Api` errors and asserts nothing about it: N7 states the source only for `Malformed`.
+- Case 41 is a test of its own. Next to the run of case 40 it holds a compile-time check that the `Stub` is neither `Send` nor `Sync`, so that the case cannot pass with a stub that happens to be both.
+- Case 44 also compares every pair with the order of the table of section 8, which V1 defines.
+- Cases 54, 67 and 80 remove every required member of the type, one at a time.
+- Case 82 checks the example texts, read as JSON values, against the schemas, not values written by the module.
+- Cases 78 and 79 read `description`, `minimum`, `maximum` and `minLength` at the property itself and follow no reference, as K1 and K2 word them.
+- The compact text of `Ex1`, which `Ex8` and `Ex12` are built from, is the pretty text of the specification with the white space between its tokens removed (`compact` in `support.rs`).
+- No test depends on `float_roundtrip`: every number with a fraction in a request (`3.0`, `-2.5`, `1e3`, `1.50`, `-0`) is exact in binary. Cases 90 and 91 look at the two files, as they say.
+
+### How it was checked
+
+In the task worktree, every command with a time limit:
+
+- `cargo fmt --all -- --check`: passes.
+- `cargo build --workspace --locked`: passes.
+- `cargo test --workspace --locked --exclude pero-acceptance`: passes (131 unit tests of `pero-contracts`).
+- `cargo test -p pero-acceptance --locked --test contracts_foundation --test contracts_workflow --test contracts_state --test contracts_step_log`: passes, with 92, 74, 50 and 57 tests.
+- `cargo test --workspace --locked --no-run` and `cargo clippy --workspace --all-targets --locked -- -D warnings`: both fail, and only in the test target `contracts_api`: 15 errors, 14 of them `E0432` (unresolved imports from `pero_contracts::api`, one per file that imports from it) and one `E0220` that follows from them. That is the expected state before development: `src/api/mod.rs` is still its one line. So the steps “rust: linter” and “rust: tests” of `scripts/check.sh` are red until the module exists; the steps before them are not affected. The dashboard steps of `scripts/check.sh` were not run: the task touches nothing they look at.
+- After development, cases 90 and 91 pass only when the developer has made the two edits of section 3 (the root `Cargo.toml` and `CLAUDE.md`); today neither file holds `float_roundtrip`.
+
+Because frozen tests that do not compile cost a whole round, the tests were also compiled, linted and run once in a scratch workspace, `target/accept-013/`: a copy of `crates/pero-contracts` with a throwaway stand-in for `src/api/mod.rs` that the test author wrote from `spec.md` alone, and a manifest that builds the test files of this task by path, offline, with the lock file of the repository. There all 85 tests pass and `cargo clippy -p pero-acceptance --all-targets -- -D warnings` is clean. 33 deliberate faults were then put into the stand-in one at a time (a limit off by one, a rule left out, a `deny_unknown_fields` removed, and so on, in `scratch/mutate.py` there), and every one made at least one test fail. This shows that the tests compile, are free of lint findings and notice faults. It does not show that the specification is right, and the stand-in is not the implementation: **the developer does not read or copy `target/accept-013/`**. The prototypes of the designer and of the reviewers (`target/design-013/`, `target/review-013/`, `target/review2-013/`) were not opened, built or used.
+
+### Leftovers
+
+- `target/accept-013/` in this worktree, about 400 KB of sources: the scratch workspace described above (`Cargo.toml`, `Cargo.lock`, `CLAUDE.md`, `clippy.toml`, `crates/pero-contracts/`, `tests/acceptance/`, `scratch/mutate.py`). Its build output was cleared with `cargo clean --manifest-path target/accept-013/Cargo.toml`. It lies inside the ignored `target/` folder; `cargo clean` at the root of the worktree removes it together with the three prototype folders. The main session may want to run that before development starts, so that no stand-in lies next to the developer’s work.
+- Nothing was written outside the worktree.
