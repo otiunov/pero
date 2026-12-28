@@ -7,6 +7,7 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -272,6 +273,66 @@ fn the_top_level_command_has_three_commands_and_refuses_a_wrong_usage() {
     assert!(Cli::try_parse_from(["pero", "run", "Demo", "hello"]).is_err());
     assert!(Cli::try_parse_from(["pero", "daemon", "x"]).is_err());
     assert!(Cli::try_parse_from(["pero"]).is_err());
+}
+
+/// M3 and section 7: a refused space or workflow name is a wrong usage that shows the
+/// refused value and the usage of `run`, on standard error, with the exit code 2.
+#[test]
+fn a_refused_name_is_a_wrong_usage_that_shows_the_value_and_the_usage() {
+    for (args, refused) in [
+        (["pero", "run", "Demo", "hello"], "Demo"),
+        (["pero", "run", "demo", "Hello"], "Hello"),
+        (["pero", "run", "demo", "Hello World"], "Hello World"),
+    ] {
+        let args: Vec<OsString> = args.iter().map(OsString::from).collect();
+        let error = match crate::parse(&args) {
+            Ok(cli) => panic!("expected a wrong usage, found {cli:?}"),
+            Err(error) => error,
+        };
+        assert_eq!(error.exit_code(), 2, "{args:?}");
+        // The whole answer goes to standard error, so standard output stays empty.
+        assert!(error.use_stderr(), "{args:?}");
+        let text = error.render().to_string();
+        assert!(text.contains(&format!("'{refused}'")), "{text}");
+        assert!(
+            text.lines()
+                .any(|line| line == "Usage: pero run <SPACE> <WORKFLOW>"),
+            "{text}"
+        );
+    }
+}
+
+/// M3: the answers of `clap` that `parse` leaves as they are keep their exit code and
+/// their stream.
+#[test]
+fn the_other_answers_of_the_parser_are_unchanged() {
+    for (args, code, stderr) in [
+        (vec!["pero"], 2, true),
+        (vec!["pero", "frob"], 2, true),
+        (vec!["pero", "--frob"], 2, true),
+        (vec!["pero", "run", "demo"], 2, true),
+        (vec!["pero", "run", "a", "b", "c"], 2, true),
+        (vec!["pero", "daemon", "x"], 2, true),
+        (vec!["pero", "wrapper", "x"], 2, true),
+        (vec!["pero", "--help"], 0, false),
+        (vec!["pero", "--version"], 0, false),
+    ] {
+        let os: Vec<OsString> = args.iter().map(OsString::from).collect();
+        let ours = match crate::parse(&os) {
+            Ok(cli) => panic!("expected an answer of the parser, found {cli:?}"),
+            Err(error) => error,
+        };
+        let plain = match Cli::try_parse_from(&os) {
+            Ok(cli) => panic!("expected an answer of the parser, found {cli:?}"),
+            Err(error) => error,
+        };
+        assert_eq!(ours.exit_code(), code, "{args:?}");
+        assert_eq!(ours.use_stderr(), stderr, "{args:?}");
+        assert_eq!(ours.render().to_string(), plain.render().to_string());
+        if code == 2 {
+            assert!(ours.render().to_string().contains("Usage"), "{args:?}");
+        }
+    }
 }
 
 /// The chain of an error: its text and the text of every source.

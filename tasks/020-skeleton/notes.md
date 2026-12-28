@@ -374,3 +374,60 @@ Result in `integration-1.md`.
 - `target/integration-020-1/` in the task worktree, under the ignored `target/` folder: the command outputs and the scratch target folders `load-target` and `load-target-release` of the load builds. They go away with `cargo clean` or with the worktree.
 
 No process was left running: `pgrep -fl "pero daemon"` and `pgrep -fl "pero wrapper"` found nothing after the last run.
+
+## Development, iteration 2
+
+Closes F1 of `integration-1.md` (P1, specification M3 and section 7) and changes nothing else.
+
+### What was done
+
+- `crates/pero/src/main.rs`: `main` no longer calls `Cli::parse()`. It collects the arguments and calls the new private function `parse(&[OsString]) -> Result<Cli, clap::Error>`, and on an error calls `clap::Error::exit`, which is what `Cli::parse()` did: the message to standard error and exit code 2 for a wrong usage, standard output and 0 for the help and the version.
+- `parse` is `Cli::try_parse_from` plus one addition. When the error has the kind `ValueValidation` (a value that the parser of an argument refuses, here `SpaceName` and `WorkflowName`) and carries no usage, it puts the usage of the command the arguments name into the error (`ContextKind::Usage`), so `clap` itself renders it in its usual place, between the error line and the hint. The command is found by walking the arguments from the top-level command down through the commands they name. Every other answer of `clap` passes through untouched.
+- No public item, no seam of `pero_api::cli`, no message that the specification fixes and no manifest changed. `Cargo.lock` is unchanged.
+- `crates/pero/src/tests.rs`: two unit tests.
+  - `tests::a_refused_name_is_a_wrong_usage_that_shows_the_value_and_the_usage`: for `run Demo hello`, `run demo Hello` and `run demo "Hello World"`, the answer has exit code 2, goes to standard error only (`use_stderr`, so standard output is empty), holds the refused value in quotes and the line `Usage: pero run <SPACE> <WORKFLOW>`. It was run once with the addition switched off and failed there (the assertion on the `Usage` line); it passes with the fix.
+  - `tests::the_other_answers_of_the_parser_are_unchanged`: for no command, `frob`, `--frob`, `run demo`, `run a b c`, `daemon x`, `wrapper x`, `--help` and `--version`, the answer of `parse` has the same text as that of `Cli::try_parse_from`, the expected exit code (2, or 0 for the help and the version) and the expected stream, and every wrong usage contains `Usage`.
+
+### The three inputs after the fix
+
+Each: exit code 2, standard output 0 bytes, standard error as shown.
+
+```text
+$ pero run Demo hello
+error: invalid value 'Demo' for '<SPACE>': the space name "Demo" has the character 'D' at position 0: a name is made of a to z, 0 to 9, '-' and '_', and starts with a letter or a digit
+
+Usage: pero run <SPACE> <WORKFLOW>
+
+For more information, try '--help'.
+
+$ pero run demo Hello
+error: invalid value 'Hello' for '<WORKFLOW>': the workflow name "Hello" has the character 'H' at position 0: a name is made of a to z, 0 to 9, '-' and '_', and starts with a letter or a digit
+
+Usage: pero run <SPACE> <WORKFLOW>
+
+For more information, try '--help'.
+
+$ pero run demo "Hello World"
+error: invalid value 'Hello World' for '<WORKFLOW>': the workflow name "Hello World" has the character 'H' at position 0: a name is made of a to z, 0 to 9, '-' and '_', and starts with a letter or a digit
+
+Usage: pero run <SPACE> <WORKFLOW>
+
+For more information, try '--help'.
+```
+
+### How it was checked
+
+- The binary of 6787327/d5a6a89 and the new binary were run on 17 command lines (`target/dev-020-2/probe.sh`, outputs `before.txt` and `after.txt`): no command, `frob`, `--frob`, `run`, `run demo`, `run a b c`, `run --frob`, `daemon x`, `wrapper x`, `--help`, `--version`, `run --help`, `help`, `help run` and the three refused names. The only differences are the three added `Usage` blocks above (and the program name in the old outputs, because the old binary was run from a copy named `pero-before`). Exit codes and streams are the same everywhere.
+- `scripts/check.sh`: exit 0, "all checks passed"; the crate `pero` has 19 unit tests (17 before). Output in `target/dev-020-2/check.log`.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit 0, no warning (`clippy-linux.log`).
+- `cargo build --workspace --locked`: exit 0, no warning (`build.log`).
+- `git diff --exit-code cf6f9efa3815a146eafe633f81bacc8a5dfe52c4 HEAD -- tests/acceptance/` prints nothing.
+- No daemon was started.
+
+### For the reviewer
+
+- In the usage that `parse` adds, the program name is always `pero`, the name of the command. In the usages `clap` adds itself it is the file name of the executable, which is also `pero` unless somebody renames the binary. P3 at most; the specification writes `Usage: pero run <SPACE> <WORKFLOW>`.
+
+### Leftover
+
+- `target/dev-020-2/` in the task worktree, under the ignored `target/` folder: the logs, the probe script, a copy of the old binary (`pero-before`) and a copy of `main.rs`. It goes away with `cargo clean` or with the worktree.

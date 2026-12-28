@@ -18,7 +18,8 @@ use std::ffi::OsString;
 use std::io::Write;
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand};
+use clap::error::{ContextKind, ContextValue, ErrorKind};
+use clap::{CommandFactory, Parser, Subcommand};
 use pero_api::cli::{CliError, RunArgs};
 use pero_api::client::Client;
 use pero_contracts::SharedClock;
@@ -77,10 +78,44 @@ pub(crate) fn chain(error: &dyn Error) -> String {
     text
 }
 
+/// Parses the arguments of the process, the name of the program first.
+///
+/// The error is the answer of `clap`: the help or the version, or a wrong usage. `clap`
+/// puts the usage into every wrong usage but one, a value that its parser refuses, such as
+/// the space or the workflow of `run`. That one gets the usage of its command here, so
+/// every wrong usage shows it.
+fn parse(args: &[OsString]) -> Result<Cli, clap::Error> {
+    Cli::try_parse_from(args).map_err(|mut error| {
+        if error.kind() == ErrorKind::ValueValidation && error.get(ContextKind::Usage).is_none() {
+            let mut command = Cli::command();
+            // Building gives every command its full name, `pero run`, for its usage.
+            command.build();
+            // The command of the arguments: every argument that names a command of the
+            // command before it leads one level down.
+            for arg in args.iter().skip(1) {
+                let name = arg.to_string_lossy();
+                match command.find_subcommand(name.as_ref()) {
+                    Some(found) => command = found.clone(),
+                    None => break,
+                }
+            }
+            error.insert(
+                ContextKind::Usage,
+                ContextValue::StyledStr(command.render_usage()),
+            );
+        }
+        error
+    })
+}
+
 fn main() -> ExitCode {
-    // A wrong usage is found before anything else is done: `clap` writes its message and
-    // exits with 2, and with 0 for the help and the version.
-    let cli = Cli::parse();
+    // A wrong usage is found before anything else is done: the message of `clap` is
+    // written and the process exits with 2, and with 0 for the help and the version.
+    let args: Vec<OsString> = std::env::args_os().collect();
+    let cli = match parse(&args) {
+        Ok(cli) => cli,
+        Err(error) => error.exit(),
+    };
     match run(cli) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
