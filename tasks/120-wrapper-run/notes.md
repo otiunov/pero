@@ -243,3 +243,133 @@ Not run: anything on Linux; a real `pero wrapper` on the clock file; the `Stoppe
 
 - `target/proto-120/` in this worktree: the sources of the prototype, a copy of `Cargo.lock`, its build output and its scratch folders. It is under the ignored `target/`, is not part of any commit, and `cargo clean` in the worktree removes it.
 - No process: `pgrep -fl "pero daemon"`, `pgrep -fl "pero wrapper"` and `pgrep -fl "proto-120"` found nothing at the end of the session.
+
+## Development, iteration 1
+
+### What was built
+
+All of it in `crates/pero-wrapper`. Nothing outside the crate and this folder changed, except one line of `Cargo.lock` (`log` in the dependency list of `pero-wrapper`). `crates/pero` is unchanged.
+
+| File | What it holds |
+| --- | --- |
+| `src/signals.rs` | `Sender`, the one way a signal leaves the crate; `Sender::system` is the one function that names `pero_platform::send_signal` (K1). `Listener`, `Install`, and `system_listener`, the one function that names `tokio::signal::unix::signal` (K7) |
+| `src/shell.rs` | The type of K4: `HeldShell` (the `Child` of the shell and its `SignalGate`), the only place with `try_wait` and `SignalTarget::Group`. `SignalGate` is the part that decides "may a signal be sent": a usable id and not collected. The interface `Shell` of K6: `has_ended`, `try_collect`, `signal` |
+| `src/sequence.rs` | Sections 5.3 to 5.5: the running look S1 and the stop sequence S2 to S10, written against `Shell`. The only place with `Signal::Kill` (K5) |
+| `src/command.rs` | `run_wrapper` hands in the system sender and the system installation; `run_with` carries out R2 (input, SIGTERM listener, SIGCHLD listener, `started_at`, shell); `supervise` builds the result; the write through `write_atomic` |
+| `src/launcher.rs` | P1 (`process_group(0)` for the wrapper process), `Held` (the held state behind one lock, Q6), `Stopper`, `StopRequest`, `StopError`, `ProcessRefError`, `Drop` for `StartedStep` (Q2) |
+| `src/adopted.rs` | `wrapper_is_alive` and `request_stop` for a `ProcessRef` (5.8), the checks of L3 in order |
+| `src/document.rs` | The members `timeout` and `grace`, `StepStart::timeout`, `StepStart::grace` |
+| `src/tests/` | The unit tests, one module per group of cases; `real.rs` is the module `real` (X6) |
+| `tests/fixtures/record-wrapper.sh` | Extended to write its process group (case 64) |
+| `tests/fixtures/gate-wrapper.sh` | New: a stand-in that ends when `go.txt` exists and gives up after 200 rounds (the case of F15) |
+
+The interim of D4 is marked with "Interim (122-wrapper-grace-group)" in `sequence.rs` where S3, S4, S6, S8, S10 (list 1) and T6 are carried out, and in the head of that file (design review 2, F17).
+
+### Kind U cases and their tests
+
+All in `crates/pero-wrapper/src/tests/`; the name is `tests::<module>::<test>`.
+
+| Case | Test |
+| --- | --- |
+| 30 | `sequence::a_shell_that_exits_is_reported_and_nothing_is_sent` |
+| 31 | `sequence::a_shell_that_a_signal_ended_is_reported_without_a_stop` |
+| 32 | `sequence::the_timeout_stops_a_shell_that_dies_of_the_termination_signal` |
+| 33 | `sequence::the_grace_passes_and_the_group_and_the_shell_are_killed` |
+| 34 | `sequence::a_grace_of_zero_kills_without_a_wait` |
+| 35 | `sequence::the_grace_counts_from_the_termination_signal` |
+| 36 | `sequence::the_longest_timeout_does_not_overflow` |
+| 37 | `sequence::a_stop_request_stops_a_step_without_a_timeout` |
+| 38 | `sequence::a_request_and_a_passed_deadline_at_one_look_give_requested` |
+| 39 | `sequence::a_shell_that_has_ended_at_the_look_ended_by_itself` |
+| 40 | `sequence::a_second_request_changes_nothing` |
+| 41 | `sequence::the_deadline_is_not_looked_at_once_a_stop_has_begun` |
+| 42 | `sequence::a_collection_that_is_not_ready_waits_for_the_next_notification` |
+| 43 | `sequence::without_the_look_a_shell_that_ends_within_the_grace_is_not_swept` |
+| 44 | `sequence::without_the_look_the_grace_passes_and_the_kill_is_sent_once` |
+| 45 | `sequence::a_signal_that_the_system_refuses_does_not_end_the_sequence` |
+| 46 | `sequence::a_collection_that_fails_gives_the_wait_error_and_sends_nothing`, and `sequence::a_collection_that_fails_after_the_sweep_sends_nothing_more` |
+| 47 | `sequence::nothing_is_sent_for_a_collected_shell` (and `sequence::the_gate_of_a_held_shell_sends_to_its_group_and_its_process` for the other side) |
+| 48 | `sequence::the_times_of_the_result_are_the_times_of_the_clock` |
+| 25 | `sequence::nothing_is_sent_for_a_shell_without_a_usable_id` |
+| 49 | `document::a_step_without_timeout_and_grace_writes_no_timeout_and_the_default_grace` |
+| 50 | `document::the_timeout_and_the_grace_are_written_and_the_last_call_wins` |
+| 51 | `document::a_document_of_the_020_form_is_a_step_without_a_timeout_and_with_the_default_grace` |
+| 52 | `document::a_document_with_an_unknown_member_starts_nothing_and_writes_nothing` |
+| 53 | `stopping::a_stopper_and_its_clone_send_the_termination_signal_to_the_held_wrapper` |
+| 54 | `stopping::a_wait_that_returns_ends_the_held_state` |
+| 55 | `stopping::a_drop_and_a_cancelled_wait_end_the_held_state` |
+| 56 | `stopping::the_answers_of_the_system_become_the_answers_of_the_request` |
+| 23 | `stopping::a_stopper_sends_nothing_once_the_step_is_no_longer_held` |
+| 24 | `stopping::a_stopper_sends_nothing_for_a_wrapper_without_a_usable_id` |
+| F15 of design review 2 | `stopping::a_stop_request_is_sent_while_the_wait_is_pending` |
+| 57 | `adopted::the_id_zero_is_no_process_id` |
+| 58 | `adopted::process_one_and_the_own_process_are_refused` |
+| 59 | `adopted::a_start_that_cannot_be_read_is_an_error` |
+| 60 | `adopted::a_process_that_does_not_run_or_cannot_be_looked_at_is_not_signalled` |
+| 61 | `adopted::a_process_that_runs_gets_the_termination_signal_and_nothing_else` |
+| 62 | `adopted::liveness_is_the_same_id_with_the_same_start` |
+| 68 | `listeners::a_listener_that_cannot_be_installed_gives_not_started` |
+| 63 | `real::the_wrapper_writes_the_result_of_a_command_that_exits`, `real::the_command_gets_its_folder_its_environment_and_its_own_process_group`, `real::a_command_that_cannot_be_started_is_reported_as_not_started`, `real::an_input_that_holds_no_step_starts_nothing_and_writes_nothing`, `real::start_runs_the_executable_as_the_wrapper_and_hands_the_step_over`, `real::an_executable_that_does_not_exist_gives_a_spawn_error` |
+| 64 | `real::the_wrapper_process_leads_its_own_process_group` |
+| 65 | `real::the_three_standard_streams_of_the_command_are_dev_null` |
+| 66 | `real::a_command_that_writes_into_a_closed_pipe_dies_of_sigpipe` |
+| 67 | Withdrawn, not written |
+| 69 | `types::the_public_types_keep_their_traits` |
+
+50 unit tests: 41 outside `real`, 9 in `real`.
+
+### Departures from the specification
+
+None in behaviour, names, signatures or errors. Readings that a reviewer should know:
+
+- **Case 46 is tested one level below the file.** The scripted shell enters at `command::supervise`, which returns the `StepResult` or the error; `run_with` writes the file only from its `Ok` value. So "no result file" is asserted as "the error is returned", not by looking at a folder.
+- **Case 42 scripts two "not ended" answers, not one.** A listener keeps one notification until it is taken, as Tokio's does. The notification of the end of the shell is still kept when the first collection after the sweep says "not ended", so the wrapper tries once more at once; only the second "not ended" makes it wait for a new notification, which is what the case asserts.
+- **Case 34, "no sleep was pending between the first and the second record".** Asserted by the sequence ending with all four records while the clock stays at `T0 + 60 s`, with no pending sleep left.
+- **S7, the look after the kill of S4.** After the kill the wait without a limit is a new wait, so the sequence looks at the shell once at its begin, as S7 says for the begin of a wait, and then after every notification of SIGCHLD.
+- **K3, a shell without a usable id.** `HeldShell::start` logs it once; a stop sequence then logs the look that cannot be made once more and every dropped signal (S11). Three kinds of lines for a state that no system produces.
+- **E3, "in one line".** Line breaks in the error text of the system are replaced by spaces; the text of R4 is passed on as it is.
+- **A listener whose Tokio stream has ended** (`poll_recv` gives `None`, which Tokio does not do for a signal stream) counts as "no notification".
+- **X6 and `wrapper_is_alive`.** Case 62 calls the public `wrapper_is_alive` outside `real`: it only reads and holds no sender. The public `request_stop(&ProcessRef)` is called by no unit test; its body is `request_stop_with` with the two values of the system.
+
+No question for `docs/open-questions.md` came up: the specification answered everything that was needed.
+
+### Unverified
+
+- **Everything on Linux** (U1). No Linux machine was used; only `cargo clippy --target x86_64-unknown-linux-gnu` ran, which compiles and lints. Read for Linux: `process_start` returns `Ok(None)` for the states `Z`, `X` and `x` of `/proc/<pid>/stat` (`pero-platform/src/sys/procfs.rs`), so S7 sees an ended, held shell; the kernel sets that state before it notifies the parent, so the look after the notification of SIGCHLD finds it. `Child::try_wait` of Tokio does not collect in the background on Linux either: its pidfd reaper collects only inside a polled `wait`, which the wrapper never calls on the shell. The pull request check is the first Linux run of the stop sequence and of the `dash` of the runner (U7).
+- **Two threads on the lock of Q6.** One thread was tested (the case of F15); that two threads cannot divide the look and the send is from reading: both are under one `Mutex`.
+- **The real public `request_stop(&ProcessRef)`** runs only in acceptance case 18.
+- **K-L10** (a process created at the moment of the kill, macOS) was not looked for.
+
+### Checks, in the order asked
+
+All on macOS, output in `target/dev-120/`.
+
+| # | Command | Result | Time |
+| --- | --- | --- | --- |
+| 1 | `cargo build --workspace --locked` | green | 6 s |
+| 1 | `cargo fmt --all -- --check` | green | under 1 s |
+| 1 | `cargo clippy --workspace --all-targets --locked -- -D warnings` | green | 7 s |
+| 1 | The same with `--target x86_64-unknown-linux-gnu` | green | 9 s |
+| 2 | `cargo test -p pero-wrapper --lib -- --skip real::` (case 95) | 41 passed | 0.30 s of tests |
+| 3 | `cargo test -p pero-wrapper --lib -- real::` | 9 passed | 0.06 s of tests |
+| 4 | `cargo test -p pero-acceptance --locked --test wrapper_run` | 22 passed | 1.67 s of tests, 11 s with the build |
+| 4 | `pgrep -fl "pero wrapper"`, `pgrep -fl "pero daemon"` | nothing | |
+| 5 | `cargo test -p pero-acceptance --locked --lib --test skeleton` | 3 and 43 passed | 3 s |
+| 6 | `scripts/check.sh` | green, "all checks passed" | 29 s |
+| 7 | `wrapper_run` twice more | 22 passed, 22 passed | 1.44 s and 1.44 s of tests |
+| 7 | The three `pgrep` looks, 30 s after the last run (`pero wrapper`, `pero daemon`, `pero_wrapper-`) | nothing | |
+| 8 | `git diff --exit-code 0f7ab0f HEAD -- tests/acceptance/` | no output | |
+| 8 | `git diff origin/main HEAD -- Cargo.lock` | two lines: `pero-wrapper` under `pero-acceptance` (from the acceptance tests) and `log` under `pero-wrapper` (this iteration) | |
+
+Case 95 was green before `real::`, the acceptance target or `scripts/check.sh` ran for the first time, and the code of sections 5.5, 5.7 and 5.8 was not changed afterwards (only `cargo fmt`). The first runs of the two unit commands and of the first build used `--offline` in place of `--locked`, because the lock file did not have the `log` line yet; Cargo added that one line and no package. Command case 93 asks for ten runs of `wrapper_run`; three were made here, as the main session asked, and the other seven are left to the integration tester.
+
+No test failed at any point, no run reached a watchdog or a time limit, and no `pero` process was ever left behind. No signal was sent by hand, and no experiment outside the tests was run (X8).
+
+### For the reviewer
+
+- The unit test of case 55 leaves two stand-in scripts running for a moment after the test has ended (that is the case: a dropped `StartedStep` signals nothing). They end by themselves at once; when the temporary folder is gone first they print "No such file or directory" lines on the standard error of the test run. Nothing is left afterwards.
+- `Sender` is `Arc<dyn Fn … + Send + Sync>`, so `Launcher` and `Stopper` stay `Send + Sync` (case 69). A test recorder is the same type built with `Sender::recording`, which exists only under `cfg(test)`, as do `Stopper::over`, `Stopper::held` and `Held::pid`.
+
+### Leftovers
+
+- `target/dev-120/`: the outputs of the checks and `tests_old.rs`, the old test file after its tests were moved into `src/tests/real.rs` (the deletion in the tree was made with `git rm --cached`, the file itself was moved, not removed). It goes with `cargo clean`.
