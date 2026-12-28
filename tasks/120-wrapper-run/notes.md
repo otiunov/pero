@@ -373,3 +373,19 @@ No test failed at any point, no run reached a watchdog or a time limit, and no `
 ### Leftovers
 
 - `target/dev-120/`: the outputs of the checks and `tests_old.rs`, the old test file after its tests were moved into `src/tests/real.rs` (the deletion in the tree was made with `git rm --cached`, the file itself was moved, not removed). It goes with `cargo clean`.
+
+## Code review, iteration 1
+
+The result is `code-review-1.md`: changes requested, one P1 (a stop request that arrived before the shell was started is found one look late; with a timeout of `0s` the cause in the result is then `timeout` and not `requested`, against R5 and R6) and four P3 for the backlog. Reviewed at 14cebcf. The review was paused once by the person; the state at the pause was committed as `code-review-1-wip.md` (889dc10), and that file is removed in the commit of the review.
+
+### What was run
+
+- On the unchanged tree, in the order of X7: the unit tests outside `real` (41 passed), `real::` (9 passed), `wrapper_run` (22 passed, 1.58 s), `scripts/check.sh` (green, 998 tests), the linter for the Linux target, the build. The table is in the review.
+- 49 mutants, in a scratch copy of the crate under `target/review-120-c1/mut/`, never in `crates/`. On that copy only `cargo test --manifest-path target/review-120-c1/mut/Cargo.toml --lib --offline -- --skip real::` ran, with a time limit of 30 seconds. 12 of the runs ended on that limit, because tests of a wrong sequence wait without an end; after each I waited 31 seconds and looked with `pgrep` before the next run, and nothing was left.
+- One probe by X8, `target/review-120-c1/sigprobe/`: a program that starts itself as a child in a process group of its own, holds it, and sends that child one termination signal through `pero_platform::send_signal`. 40 rounds, each child ended by itself with the code 0. It measured when a listener of Tokio shows a signal (finding 1).
+- No `kill`, `pkill` or `killall`, no signal by hand, no `rm`. No test of the unchanged tree failed, and none reached a watchdog.
+
+### Leftovers
+
+- No process: `pgrep -fl "pero wrapper"`, `pgrep -fl "pero daemon"` and `pgrep -fl "pero_wrapper-"` found nothing after the last run.
+- `target/review-120-c1/`, under 1 MB: the outputs of the checks, of the mutant runs and of the probe, the driver `mutate.py`, and the sources of the scratch copy `mut/` and of the probe `sigprobe/`. The build output of both was removed with `cargo clean --manifest-path target/review-120-c1/mut/Cargo.toml`. The rest goes with a `cargo clean` of the worktree.
