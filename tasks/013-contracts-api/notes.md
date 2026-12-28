@@ -293,3 +293,14 @@ The review is `code-review-1.md`: approved, with five P3 findings for the backlo
 - `target/code-review-1/` in this worktree, about 2.6 MB: the logs of the checks, the results of the 169 mutants (`mutants.jsonl`, `mutant-table.md`), `probe.log`, and the scratch copy of the sources in `mw/`, in which the mutants were made. The build output of the scratch copy was removed with `cargo clean --manifest-path target/code-review-1/mw/Cargo.toml`. The folder lies inside the ignored `target/` folder; `cargo clean` at the root of the worktree removes it.
 - `/private/tmp/claude-502/s/192299795534/scratchpad/cr1/`, in the system temp directory, outside the worktree: six Python scripts (`claude_md_check.py`, `doc_check.py`, `mutants.py`, `mutant_table.py`, `finish_review.py`, `last_words.py`), the probe test `probe_cr1.rs` and a `__pycache__` folder. They could only be removed with `rm`, so they stay.
 - Nothing tracked was changed by the review: no mutant was made in the worktree itself.
+
+## Publish, attempt 1
+
+- Merge: `git merge origin/main` (d9aaac2, with the merged 014-platform) into the task branch at 4bbf283 was clean, no conflict. The merge commit is 5c9e60a.
+- The three shared files hold both sides once: the root `Cargo.toml` (`serde_json` with `float_roundtrip` from this task, `pero-platform` and `libc` from 014), `CLAUDE.md` (the insertions of this task in “Serialization” and “Contracts”, the `pero-platform` row from 014) and `docs/open-questions.md` (the sections `014-platform` and `013-contracts-api`, each once, each with a blank line before its heading).
+- Seen, not changed: in `docs/open-questions.md` the headings `015-contracts-log`, `012-contracts-state` and `011-contracts-workflow` have no blank line before them. That is the state of main at d9aaac2, not a result of this merge.
+- `scripts/check.sh`: green, 596 tests passed in 35 test binaries, none failed, none ignored. The output is in `target/publish-013/check.log`.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: green.
+- `cargo build --workspace --locked`: green. `Cargo.lock` did not change; the work tree was clean after the builds.
+- Frozen acceptance tests: no difference to 6d4a04b in `tests/acceptance/tests/contracts_api/`, and against main the branch adds exactly the 16 files of that folder under `tests/acceptance/`.
+- Leftovers: none in the source tree. The logs are under `target/publish-013/`, which `cargo clean` removes.
