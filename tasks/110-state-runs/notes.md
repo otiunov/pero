@@ -259,3 +259,30 @@ Nothing ran on Linux; the Linux target was only linted.
 - `target/dev-110/` in the task worktree, under the ignored `target/` folder: the outputs of the checks, a few hundred KB. `target/` also holds the build output of this step. Both go with `cargo clean` or with the worktree; no `rm` was run.
 
 No process was left running.
+
+## Code review, iteration 1
+
+Written: `code-review-1.md`, at head `77c4741`. Verdict: approved. No P0, P1 or P2 finding; eleven P3 findings for the backlog.
+
+- For the designer, at the next pass over the specification: findings 1 (the order inside one element of N2), 9 (the text of case 86) and 11 (a link at the path of a document).
+- For a contracts task or the main session: finding 2 (the size of `CreateRunError` and the one `expect` of `clippy::result_large_err`).
+- For the developer, as unit tests in the crate, with no change of a frozen file: findings 3 to 8, the seven deliberate faults that no test notices. Finding 10 is one doc comment in `src/file/io.rs`.
+
+### Checks
+
+Run on macOS with the pinned toolchain; the outputs are under `target/review-110-c1/`. Nothing ran on Linux; the Linux target was linted.
+
+1. `scripts/check.sh`: exit 0. 769 Rust tests passed and none failed, among them 76 of `state_runs`, 43 of `skeleton` and 12 unit tests of `pero-state`.
+2. `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit 0.
+3. `cargo build --workspace --locked`: exit 0. `cargo test -p pero-state --locked`: 12 passed.
+4. `git diff --exit-code 9694bbe3aecbe4d75945bd42d1fbe6cf8c97607a HEAD -- tests/acceptance/` prints nothing.
+5. `cargo tree --locked -p pero-state --edges normal --depth 1`: exactly `pero-contracts`, `pero-platform`, `thiserror`. `Cargo.lock` against main: 7 added lines in the entries `pero-acceptance` and `pero-state`, no new package.
+6. Deliberate faults, each put alone into a scratch copy of the sources of the crate under `target/review-110-c1/mutants/`, never into `crates/`, and run against the 12 unit tests and the 76 frozen acceptance tests: 148 faults, 139 fail a test (44 unit and acceptance tests, 81 only acceptance tests, 14 only unit tests), 2 do not compile, 7 pass unnoticed. The seven are listed in `code-review-1.md`, point 10. No fault starts a process or sends a signal.
+7. A trial `git merge-tree --write-tree HEAD origin/main` against main at `74ca573` reports no conflict. It changes no branch and no file; nothing was merged.
+
+### Leftover
+
+- `target/review-110-c1/` in the task worktree, under the ignored `target/` folder, 3.8 MB: the outputs of the checks and the scratch workspace `mutants/` (manifests, a lock file, two copies of the sources of the crate, the fault script with its `__pycache__`, `results.json`, the run logs, one log per fault, a size probe). Its build output was removed with `cargo clean --manifest-path target/review-110-c1/mutants/Cargo.toml`.
+- `target/doc/`, 2.8 MB: the documentation of `pero-state`, built for finding 10.
+
+Both go with the next `cargo clean` of the worktree or with the worktree itself; no `rm` was run. No process was left running.
