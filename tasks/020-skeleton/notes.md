@@ -343,3 +343,23 @@ The binary was not started by hand; it ran only through the acceptance tests and
 - Nothing outside the worktree and nothing in the source tree.
 
 No process was left running: `pgrep -fl "pero daemon|pero wrapper"` found nothing after the last run.
+
+## Code review, iteration 1
+
+The review is `code-review-1.md`: approved, 0 P0, 0 P1, 0 P2, 8 P3 for the backlog. Nothing in the source tree was changed, and no file under `tests/acceptance/` was touched.
+
+### How it was done
+
+- `scripts/check.sh`, the clippy run for the Linux target and `cargo build --workspace --locked` ran in the task worktree.
+- Mutants and probes ran in a copy of the tree, made with `git archive HEAD` under `target/cr1-020/ws`, with its own target folder. Only product code was changed there, one change at a time, and each file was put back after its run. The harness was never changed, and no mutant and no probe sends a signal: the only signals were those of the unchanged harness for daemons it held.
+- Mutant Y (the data root is not created) made the unit test of case 82 wait for ever, as finding 5 of the review describes. That one test process, started by this session in the copy of the tree, was stopped by its own process id after its command line was checked. Nothing else was signalled by this session.
+
+### Leftover
+
+No `rm` was run.
+
+- `target/cr1-020/` in the task worktree, under the ignored `target/` folder, 4 MB: the outputs of the commands (`check.log`, `clippy-linux.log`, `build.log`, `tree.txt`, `main-lock-names.txt`, `base-unit.log`, `base-acc.log`, `probe.log`, `probe2.log`), `mutants/` with the change and the test output of each mutant, `stress/` with the twenty loaded runs, and `ws/`, the copy of the tree with the two probe files `tests/acceptance/tests/probe.rs` and `tests/acceptance/tests/probe2.rs`. The build output of the copy was cleared with `cargo clean` inside it. The rest goes away with the next `cargo clean` in the worktree or with the worktree.
+- In the system temp directory, which this session cannot delete from: `/private/tmp/claude-502/s/192299795534/scratchpad/cr1/runmut.sh` (the script that ran one mutant) and `/private/tmp/claude-502/s/192299795534/scratchpad/fds-baseline.txt` (ten bytes). The other files of that `cr1` folder are dated four hours before this session started; it did not make them and did not touch them.
+- Nothing in the source tree.
+
+No process was left running: `pgrep -fl "pero daemon"`, `pgrep -fl "pero wrapper"` and `pgrep -fl "cr1-020/ws"` found nothing after the last run.
