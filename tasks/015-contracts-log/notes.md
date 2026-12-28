@@ -300,3 +300,15 @@ Written: `code-review-1.md`. Verdict: approved; one P3 finding for the backlog, 
 `target/review-015/` in this worktree: `check.log`, `probe-output.txt` and the package `probe/`, which compares the module with a second decoder and runs the reading procedure of section 5.9 over files of a writer that keeps F6 and F7. `target/` is ignored by git, so nothing of it is in a commit. The build output of the probe was removed with `cargo clean` inside it; the sources go with a `cargo clean` at the root of the worktree. Nothing needs `rm`.
 
 To run the probe again: `cargo test --offline --release` in `target/review-015/probe/`.
+
+## Publish, attempt 1
+
+- Merge: `git merge origin/main` (b2a704e, with the merged tasks 011 and 012) into 506bbdb was clean, merge commit 4747351. `crates/pero-contracts/src/lib.rs` holds every side's lines once: the modules `api`, `state`, `step_log` and `workflow`, and the paragraph on `step_log`.
+- `scripts/check.sh` after the merge: “all checks passed”, exit code 0.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: no warning, exit code 0.
+- Frozen acceptance tests: no difference from 5c1774f in `tests/acceptance/tests/contracts_step_log/`, and against main the branch adds exactly those 13 files under `tests/acceptance/`.
+- No code and no test was changed in this step.
+
+### Scratch files
+
+`target/publish-015/` in this worktree: `check.log` and `clippy-linux.log`. `target/` is ignored by git, and `cargo clean` removes it. Nothing needs `rm`.
