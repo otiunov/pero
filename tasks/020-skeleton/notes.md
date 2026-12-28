@@ -363,3 +363,14 @@ No `rm` was run.
 - Nothing in the source tree.
 
 No process was left running: `pgrep -fl "pero daemon"`, `pgrep -fl "pero wrapper"` and `pgrep -fl "cr1-020/ws"` found nothing after the last run.
+
+## Integration, iteration 1
+
+Result in `integration-1.md`.
+
+### Leftover
+
+- `/tmp/pi.axId`: the temporary folder of the pass by hand (spaces, apps and data roots and the captured outputs). Left in place, no `rm` was run.
+- `target/integration-020-1/` in the task worktree, under the ignored `target/` folder: the command outputs and the scratch target folders `load-target` and `load-target-release` of the load builds. They go away with `cargo clean` or with the worktree.
+
+No process was left running: `pgrep -fl "pero daemon"` and `pgrep -fl "pero wrapper"` found nothing after the last run.
