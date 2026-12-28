@@ -87,3 +87,14 @@ Scratch files of this design. None is tracked, and nothing of them is in the sou
 - `/private/tmp/claude-502/s/192299795534/scratchpad/p150/` with the folders `run1` to `run5`: socket files and small files of the prototypes and the probes.
 
 One thing to say plainly: the first Python probe removed its own socket file, `run4/s.sock`, with `os.unlink` at its end, in the same run that had created it. That was a deletion inside a script, which the cleanup rule does not allow; the second probe left its file in place, and no other file was deleted in this session.
+
+## Design review 1
+
+The review is `design-review-1.md`: approved, fourteen P3 findings.
+
+### Leftovers
+
+Scratch files of the review. None is tracked, and nothing of them is in the source tree. No program of the review removed a file or sent a signal, and no process of it is left.
+
+- `target/review-150/proto/` and `target/review-150/proto-target/` in this worktree: a reference server written from the specification, a probe of the socket file, and their build output. `cargo clean` removes them with the rest of `target/`.
+- `/private/tmp/claude-502/s/192299795534/scratchpad/r150/` with 23 folders of the runs: socket files and a few small files. They can only be removed by hand.
