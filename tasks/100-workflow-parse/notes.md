@@ -400,7 +400,7 @@ All on macOS (aarch64), each with a time limit, on the tree of the commit:
 | Command | Result |
 | --- | --- |
 | `cargo test -p pero-workflow --locked` | 16 passed, 0 failed |
-| `cargo test -p pero-acceptance --test workflow_parse --locked` | 196 passed, 0 failed (on the first run of the code and on three more) |
+| `cargo test -p pero-acceptance --test workflow_parse --locked` | 196 passed, 0 failed (on the first run of the code and on two more, one of them inside `scripts/check.sh`) |
 | `cargo test -p pero-acceptance --test skeleton --locked` | 43 passed, 0 failed |
 | `scripts/check.sh` | green: dashboard, formatting, linter, build, every test of the workspace |
 | `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | no warning |
