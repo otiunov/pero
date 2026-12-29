@@ -385,3 +385,29 @@ Verdict approved, in `integration-1.md`. `origin/main` (3c43189) was merged firs
 ### Leftovers
 
 - `target/it1-111/` of this worktree (logs and the probe crate with its build output) and two probe data roots in the system temp folder, `/private/var/folders/mz/nygtq4y91z9c06h2r53k5rkr0000gp/T/it1-111-probe.WC3PfjpApA` and `/private/var/folders/mz/nygtq4y91z9c06h2r53k5rkr0000gp/T/it1-111-probe.A4lzq8oI9X`. Nothing is running.
+
+## Publish
+
+`origin/main` (3ec8fac, with tasks 150-api-server and 100-workflow-parse) was merged into the branch cleanly, as `a7b3033`. No code and no test was changed in this step.
+
+### Local runs on the merged tree
+
+On macOS, each with a time limit and its output under `target/publish-111/`:
+
+| Command | Result | Output |
+| --- | --- | --- |
+| `scripts/check.sh` | all checks passed; 1489 tests passed, 0 failed, 0 ignored, in 44 test results | `check.txt` |
+| `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | clean | `clippy-linux.txt` |
+| `cargo build --workspace --locked` | built | `build.txt` |
+
+No run hit its limit. `git status --porcelain` was empty after the runs, so the lock file did not change, and `pgrep -fl pero` found no leftover process.
+
+### Freeze checks
+
+- `git diff --exit-code 5cfc7afa8b1f1ac7439dbc7bd6d7a0bc2f31c50e HEAD -- tests/acceptance/tests/state_workflows/` shows nothing (exit 0).
+- `git diff --name-status origin/main...HEAD -- tests/acceptance/` lists only the eleven added files of `tests/acceptance/tests/state_workflows/`.
+- `git diff origin/main -- Cargo.lock tests/acceptance/Cargo.toml tests/acceptance/src` is empty.
+
+### Leftovers
+
+- `target/publish-111/` of this worktree (`check.txt`, `clippy-linux.txt`, `build.txt`), under the ignored `target/`; it goes with the next `cargo clean`.
