@@ -163,7 +163,7 @@ mod tests {
     use std::pin::pin;
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::mpsc::{Receiver, Sender, channel};
+    use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
     use std::task::{Context, Poll, Waker};
 
     use pero_contracts::ManualClock;
@@ -172,8 +172,9 @@ mod tests {
 
     const T0: &str = "2026-12-25T03:00:00.000Z";
 
-    /// How long a test waits for a lookup to start before it fails. It only ends a failing
-    /// test: a passing one never waits that long, and no result depends on it.
+    /// How long a test waits for a lookup to start, and a held lookup for its release, before
+    /// it fails. It only ends a failing test: a passing one never waits that long, and no
+    /// result depends on it.
     const WATCHDOG: std::time::Duration = std::time::Duration::from_secs(60);
 
     fn clock() -> Arc<ManualClock> {
@@ -202,7 +203,8 @@ mod tests {
     impl Everybody {
         /// From now on every lookup sends its user id to the first end and then waits for a
         /// message on the second. A lookup also goes on when the sending end is gone, so a
-        /// test that fails does not leave its lookup waiting.
+        /// test that fails does not leave its lookup waiting. A lookup that is neither let
+        /// through nor left behind within `WATCHDOG` panics: see `user_by_uid`.
         fn close_gate(&self) -> (Receiver<u32>, Sender<()>) {
             let (started, on_start) = channel();
             let (release, on_release) = channel();
@@ -222,7 +224,19 @@ mod tests {
             {
                 // Either end may be gone when the test has ended: the lookup goes on.
                 let _ = started.send(uid);
-                let _ = release.recv();
+                // The one other wait on real time of these tests, and a watchdog like the
+                // first: a test lets its lookup through, or drops the sending end, at once, so
+                // a passing test never waits for it and no result depends on it. It only ends
+                // a test whose code is wrong in a way that keeps the test from ever letting
+                // the lookup through: a lookup on the thread of the test itself, or a second
+                // lookup that no test expects. Such a lookup panics, so the call that waits
+                // for it gets no answer of the user database and its test fails.
+                match release.recv_timeout(WATCHDOG) {
+                    Ok(()) | Err(RecvTimeoutError::Disconnected) => {}
+                    Err(RecvTimeoutError::Timeout) => panic!(
+                        "the held lookup of the user id {uid} was not let through in {WATCHDOG:?}"
+                    ),
+                }
             }
             Ok(Some(User {
                 uid,
@@ -384,6 +398,60 @@ mod tests {
             Err(error) => panic!("the user id 501 has no identity: {error}"),
         }
         assert_eq!(clock.pending_sleeps(), 0);
+    }
+
+    /// N12 (code review 1, F7): the older answers are measured when the new answer is kept,
+    /// at the end of its lookup, and not when that lookup started.
+    #[tokio::test(flavor = "local")]
+    async fn an_answer_that_ran_out_during_a_lookup_is_dropped_when_that_lookup_is_kept() {
+        let clock = clock();
+        let users = Arc::new(Everybody::default());
+        let auth = LocalUsers::with_lookup(clock.clone(), 501, Arc::clone(&users));
+
+        // An answer of T0, and thirty seconds later a lookup for another user id that is held.
+        assert_eq!(identity_of(&auth, 1000).await, user(1000));
+        clock.advance(Duration::from_secs(30));
+        let (started, release) = users.close_gate();
+        let caller = local(1001);
+        let mut call = pin!(auth.authenticate(&caller));
+        let mut context = Context::from_waker(Waker::noop());
+        assert!(call.as_mut().poll(&mut context).is_pending());
+        match started.recv_timeout(WATCHDOG) {
+            Ok(uid) => assert_eq!(uid, 1001),
+            Err(error) => panic!("the lookup of the user id 1001 did not start: {error}"),
+        }
+        assert_eq!(kept_answers(&auth), 1);
+
+        // While it is held the first answer runs out: usable at the start of the lookup, 60
+        // seconds old at its end.
+        clock.advance(Duration::from_secs(30));
+        if release.send(()).is_err() {
+            panic!("the lookup of the user id 1001 is gone before it was let through");
+        }
+        match call.await {
+            Ok(identity) => assert_eq!(identity, user(1001)),
+            Err(error) => panic!("the user id 1001 has no identity: {error}"),
+        }
+        assert_eq!(kept_answers(&auth), 1, "the answer of T0 is still kept");
+        assert_eq!(users.calls.load(Ordering::SeqCst), 2);
+    }
+
+    /// N1 (code review 1, F5): an owner is the user id of the daemon or `ROOT_UID`, and no
+    /// other one, also not a user id below the daemon's.
+    #[tokio::test(flavor = "local")]
+    async fn a_user_id_below_the_one_of_the_daemon_is_no_owner() {
+        let auth = LocalUsers::with_lookup(clock(), 501, Arc::new(Everybody::default()));
+
+        for uid in [1, 500, 502] {
+            let identity = identity_of(&auth, uid).await;
+            assert_eq!(identity, user(uid));
+            assert!(!identity.is_owner(), "the user id {uid} is an owner");
+        }
+        for uid in [ROOT_UID, 501] {
+            let identity = identity_of(&auth, uid).await;
+            assert_eq!(identity, Identity::owner(format!("user{uid}"), ["eng"]));
+            assert!(identity.is_owner(), "the user id {uid} is no owner");
+        }
     }
 
     /// N7: outside a runtime no lookup is made, nothing is kept, and the call does not wait.
