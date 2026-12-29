@@ -1,4 +1,5 @@
-//! Every path below the data root, and the name of a marker. No other module builds a path.
+//! Every path below the data root, and the names of a marker, of an accepted copy and of an
+//! audit record. No other module builds a path.
 
 use pero_contracts::api::RunRef;
 use pero_contracts::state::StepKey;
@@ -8,6 +9,10 @@ use pero_contracts::{RunId, SpaceName, WorkflowName};
 const ACTIVE: &str = "active";
 /// The folder of the runs, directly below the data root.
 const RUNS: &str = "runs";
+/// The folder of what the daemon keeps per workflow, directly below the data root.
+const WORKFLOWS: &str = "workflows";
+/// The folder of the audit records, in the folder of a workflow.
+const AUDIT: &str = "audit";
 /// What ends the name of a marker.
 const MARKER_SUFFIX: &str = ".json";
 
@@ -108,6 +113,98 @@ impl Layout {
     pub(crate) fn log_file(&self, run: &RunRef, step: &StepKey, attempt: u32) -> String {
         format!("{}/attempt-{attempt}.log", self.step_dir(run, step))
     }
+
+    /// `<root>/workflows/<space>`: one folder per workflow of the space.
+    pub(crate) fn kept_space_dir(&self, space: &SpaceName) -> String {
+        self.below(&format!("{WORKFLOWS}/{space}"))
+    }
+
+    /// `<root>/workflows/<space>/<workflow>`: everything the daemon keeps for a workflow.
+    pub(crate) fn kept_dir(&self, space: &SpaceName, workflow: &WorkflowName) -> String {
+        self.below(&format!("{WORKFLOWS}/{space}/{workflow}"))
+    }
+
+    /// The record of a workflow. The workflow exists exactly when something is here.
+    pub(crate) fn accepted_record(&self, space: &SpaceName, workflow: &WorkflowName) -> String {
+        format!("{}/accepted.json", self.kept_dir(space, workflow))
+    }
+
+    /// The accepted copy of one version of a workflow.
+    pub(crate) fn accepted_copy(
+        &self,
+        space: &SpaceName,
+        workflow: &WorkflowName,
+        version: u32,
+    ) -> String {
+        format!("{}/{}", self.kept_dir(space, workflow), copy_name(version))
+    }
+
+    /// The tombstone of a workflow: the bytes of its record at its last removal.
+    pub(crate) fn tombstone(&self, space: &SpaceName, workflow: &WorkflowName) -> String {
+        format!("{}/removed.json", self.kept_dir(space, workflow))
+    }
+
+    /// The paused state of a workflow.
+    pub(crate) fn paused_state(&self, space: &SpaceName, workflow: &WorkflowName) -> String {
+        format!("{}/paused.json", self.kept_dir(space, workflow))
+    }
+
+    /// The last scheduled interval of a workflow.
+    pub(crate) fn last_interval(&self, space: &SpaceName, workflow: &WorkflowName) -> String {
+        format!("{}/last-interval.json", self.kept_dir(space, workflow))
+    }
+
+    /// The folder of the audit records of a workflow.
+    pub(crate) fn audit_dir(&self, space: &SpaceName, workflow: &WorkflowName) -> String {
+        format!("{}/{AUDIT}", self.kept_dir(space, workflow))
+    }
+
+    /// One audit record of a workflow.
+    pub(crate) fn audit_record(
+        &self,
+        space: &SpaceName,
+        workflow: &WorkflowName,
+        number: u32,
+    ) -> String {
+        format!("{}/{}", self.audit_dir(space, workflow), audit_name(number))
+    }
+}
+
+/// The name of the accepted copy of a version: `v<version>.yaml`.
+pub(crate) fn copy_name(version: u32) -> String {
+    format!("v{version}.yaml")
+}
+
+/// The version that a copy name names, or `None` for any other name: `v`, a number from 1 to
+/// 4294967295 in decimal digits without a leading zero, and `.yaml`.
+pub(crate) fn version_of_copy_name(name: &str) -> Option<u32> {
+    let digits = name.strip_prefix('v')?.strip_suffix(".yaml")?;
+    if digits.starts_with('0') || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    // A text without digits and a number that is too great do not parse; 0 starts with a zero.
+    digits.parse::<u32>().ok()
+}
+
+/// The name of an audit record: its number in ten digits, and `.json`.
+pub(crate) fn audit_name(number: u32) -> String {
+    format!("{number:010}.json")
+}
+
+/// The number that a record name names, or `None` for any other name: exactly ten decimal
+/// digits that are a number from 1 to 4294967295, and `.json`.
+pub(crate) fn number_of_audit_name(name: &str) -> Option<u32> {
+    let digits = name.strip_suffix(".json")?;
+    if digits.len() != 10 || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse::<u32>().ok().filter(|number| *number != 0)
+}
+
+/// The workflow that the name of a folder below `workflows/<space>` is the name of, or `None`
+/// for any other name.
+pub(crate) fn workflow_of_folder_name(name: &str) -> Option<WorkflowName> {
+    WorkflowName::new(name).ok()
 }
 
 /// The name of the marker of a run: `<space>.<workflow>.<run id>.json`. The three texts hold
@@ -236,5 +333,118 @@ mod tests {
         assert_eq!(step_of_folder_name("on_failure.0"), Some(hook));
         assert_eq!(step_of_folder_name(".hidden"), None);
         assert_eq!(step_of_folder_name("Not A Key"), None);
+    }
+
+    /// Case 35 of 111-state-workflows: the names of LY2 and LY3.
+    #[test]
+    fn case_35_a_copy_name_and_a_record_name_have_one_spelling_and_read_back_as_their_number() {
+        assert_eq!(copy_name(1), "v1.yaml");
+        assert_eq!(copy_name(12), "v12.yaml");
+        assert_eq!(copy_name(u32::MAX), "v4294967295.yaml");
+        assert_eq!(audit_name(1), "0000000001.json");
+        assert_eq!(audit_name(41), "0000000041.json");
+        assert_eq!(audit_name(u32::MAX), "4294967295.json");
+        for number in [1, 2, 9, 10, 12, 4_294_967_294, u32::MAX] {
+            assert_eq!(version_of_copy_name(&copy_name(number)), Some(number));
+            assert_eq!(number_of_audit_name(&audit_name(number)), Some(number));
+        }
+
+        // What LY2 calls no copy name, and a few more.
+        for foreign in [
+            "v0.yaml",
+            "v01.yaml",
+            "v4294967296.yaml",
+            "V1.yaml",
+            "v1.yml",
+            "v.yaml",
+            "v+1.yaml",
+            "v-1.yaml",
+            "v1.yaml.bak",
+            ".v1.yaml.tmp",
+            "v 1.yaml",
+            "v1 .yaml",
+            "v1/.yaml",
+            "v../1.yaml",
+            "1.yaml",
+            "v\u{661}.yaml",
+            "accepted.json",
+            "",
+        ] {
+            assert_eq!(version_of_copy_name(foreign), None, "{foreign:?}");
+        }
+
+        // What LY3 calls no record name, and a few more.
+        for foreign in [
+            "0000000000.json",
+            "1.json",
+            "00000000001.json",
+            "4294967296.json",
+            "9999999999.json",
+            "0000000001.json.bak",
+            ".0000000002.json.tmp",
+            "0000000079.JSON",
+            "+000000001.json",
+            "-000000001.json",
+            "000000001 .json",
+            "00000/0001.json",
+            "\u{661}000000001.json",
+            ".json",
+            "",
+        ] {
+            assert_eq!(number_of_audit_name(foreign), None, "{foreign:?}");
+        }
+
+        assert_eq!(
+            workflow_of_folder_name("portal-export"),
+            Some("portal-export".parse().unwrap())
+        );
+        for foreign in ["Bad.Name", ".billing.tmp", "..", ".", "a/b", ""] {
+            assert_eq!(workflow_of_folder_name(foreign), None, "{foreign:?}");
+        }
+    }
+
+    /// Case 35 of 111-state-workflows: the paths of section 6.
+    #[test]
+    fn case_35_every_path_of_a_workflow_is_the_root_one_slash_and_its_row() {
+        let space: SpaceName = "team".parse().unwrap();
+        let workflow: WorkflowName = "portal-export".parse().unwrap();
+        for (root, start) in [
+            ("/srv/pero/data", "/srv/pero/data/"),
+            ("/srv/pero/data//", "/srv/pero/data/"),
+            ("/", "/"),
+        ] {
+            let layout = Layout::new(root);
+            let dir = format!("{start}workflows/team/portal-export");
+            assert_eq!(
+                layout.kept_space_dir(&space),
+                format!("{start}workflows/team")
+            );
+            assert_eq!(layout.kept_dir(&space, &workflow), dir);
+            assert_eq!(
+                layout.accepted_record(&space, &workflow),
+                format!("{dir}/accepted.json")
+            );
+            assert_eq!(
+                layout.accepted_copy(&space, &workflow, 12),
+                format!("{dir}/v12.yaml")
+            );
+            assert_eq!(
+                layout.tombstone(&space, &workflow),
+                format!("{dir}/removed.json")
+            );
+            assert_eq!(
+                layout.paused_state(&space, &workflow),
+                format!("{dir}/paused.json")
+            );
+            assert_eq!(
+                layout.last_interval(&space, &workflow),
+                format!("{dir}/last-interval.json")
+            );
+            assert_eq!(layout.audit_dir(&space, &workflow), format!("{dir}/audit"));
+            assert_eq!(
+                layout.audit_record(&space, &workflow, 41),
+                format!("{dir}/audit/0000000041.json")
+            );
+        }
     }
 }

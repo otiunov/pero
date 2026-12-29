@@ -7,9 +7,14 @@
 //!
 //! [`RunStore`] is the interface for runs: create a run, write its run state and its step
 //! states, read every document of a run, list the runs that are not finished, and take a run
-//! that nobody owns. The tasks 111-state-workflows (accepted workflows, the paused state, the
-//! audit records, the run history) and 112-state-logs (reading a step log) add their
-//! interfaces next to it.
+//! that nobody owns.
+//!
+//! [`WorkflowStore`] is the interface for what the daemon keeps per workflow: the accepted
+//! version with its record and its copy, the paused state, the last scheduled interval and
+//! the audit trail.
+//!
+//! The task 112-state-logs adds the reading of a step log next to them. The listing of the
+//! run history and the removal of runs are tasks of their own.
 //!
 //! The crate is plain file handling: it has no code that differs between Linux and macOS and
 //! nothing that the compiler cannot check for memory safety, it reads no clock, starts no
@@ -20,7 +25,14 @@
 mod error;
 mod file;
 mod store;
+mod workflow_store;
 
-pub use error::{CreateRunError, DataRootError, ReadStateError, StorageError, WriteStateError};
+pub use error::{
+    ChangeWorkflowError, CreateRunError, DataRootError, ReadStateError, ReadWorkflowError,
+    StorageError, WriteStateError, WriteWorkflowError,
+};
 pub use file::FileStore;
 pub use store::{AttemptFiles, NewRun, RunFiles, RunStore, StepFiles, Take};
+pub use workflow_store::{
+    Acceptance, AcceptedCopy, AuditTrail, NewVersion, Removal, WorkflowStore,
+};
