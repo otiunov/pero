@@ -466,3 +466,31 @@ All on macOS, on the committed source, each under a time limit; the outputs are 
 ### Leftovers of iteration 2
 
 No `rm` was run, nothing was deleted in another way, no signal was sent, nothing was pushed. No process is left. No leftover of a mutant: `git status --porcelain` was empty after the last one, before the final runs. Under `/Users/otiun/Projects/20k_experiment/pero/.worktrees/140-access/target/dev2-140/`, which git ignores and `cargo clean` removes: `mutate.py` and `run-mutant.sh` (they change one tracked file of `crates/pero-access/src/` and put it back with `git checkout --`; they delete nothing and send no signal), the logs `<mutant>.build.log` and `<mutant>.test.log` for C19, C20, C21, C22, L17, L24, L36, L42 and L45, and `unit-1.log`, `unit-final.log`, `access.log`, `check.log`, `clippy-linux.log`.
+
+## Development, iteration 3
+
+One job: update the branch with main after 132-config-secrets was merged (main `ffcec34`), and resolve the conflict. No source file and no test was changed.
+
+### The merge
+
+`git merge origin/main` on head `b3c45ce` gave the merge commit `94f100f` (parents `b3c45ce` and `ffcec34`). It conflicted in exactly two files, as expected, because both tasks add a line right after `jsonschema`. Both lines were kept, each in its alphabetical place:
+
+- `tests/acceptance/Cargo.toml`, `[dev-dependencies]`: `log = { workspace = true }` (from 132), then `pero-access = { workspace = true }` (from 140).
+- `Cargo.lock`, the `dependencies` of the package `pero-acceptance`: `"log",` then `"pero-access",`. Nothing else in the lock was written by hand. `cargo metadata --locked --format-version 1` exits 0, and `cargo build --workspace --locked` exits 0, so the lock is whole and matches the manifests.
+
+The result is main plus the lines of 140: `git diff origin/main -- tests/acceptance/Cargo.toml` shows one added line, `pero-access`; `git diff origin/main -- Cargo.lock` shows the `pero-access` line in `pero-acceptance` and the four dependency lines of the package `pero-access` (`pero-contracts`, `pero-platform`, `thiserror`, `tokio`) and nothing else.
+
+### The runs
+
+All on macOS, on the merge commit, each under a time limit; the outputs are under `target/dev3-140/`.
+
+- `cargo test -p pero-access --locked`: 12 passed, none failed.
+- `cargo test -p pero-acceptance --test access --locked`: 56 passed.
+- `cargo test -p pero-acceptance --test config_secrets --locked`: 64 passed.
+- `scripts/check.sh`: exit code 0, "all checks passed", 1 640 tests passed, none failed, none ignored (`check.txt`). That is the 1 572 of main plus the 12 and the 56 of this task.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit code 0, no warning (`clippy-linux.txt`).
+- The freeze: `git diff --exit-code 8af5a85e9bec2097890a5268380aac86bffb815c HEAD -- tests/acceptance/tests/access/` shows nothing. `git diff --name-status origin/main...HEAD -- tests/acceptance/` lists `tests/acceptance/Cargo.toml` and the 13 files of `tests/acceptance/tests/access/` only.
+
+### Leftovers of iteration 3
+
+No `rm` was run, nothing was deleted in another way, no signal was sent, nothing was pushed. No run hit its time limit and no process is left. Under `/Users/otiun/Projects/20k_experiment/pero/.worktrees/140-access/target/dev3-140/`, which git ignores and `cargo clean` removes: `merge.txt`, `metadata.json`, `metadata.err`, `build.txt`, three `test_*.txt` files, `check.txt` and `clippy-linux.txt`.
