@@ -316,3 +316,13 @@ All in the worktree, on macOS, with a time limit; outputs under `target/dev1-112
 ### Left behind
 
 Nothing in the source tree. Under the git-ignored `target/dev1-112/` of the worktree, which `cargo clean` takes: the outputs of the builds and runs, the lists `accbin.txt` and `bins.txt`, and the script `fault.sh`. Nothing was deleted and nothing needs `rm`; the tests' files lived in `TempDir`s. No process is left: `pgrep -fl 'state_logs|/out/pero_state-'` shows none, and no process was signalled.
+
+## Publish
+
+- Published head: this commit, whose parent is 8732cab (code review 1 and integration 1 approved). No code and no test changed.
+- Merge of main: not needed. `origin/main` was 9e0a27d after `git fetch` and is an ancestor of the branch.
+- `scripts/check.sh`, whole, on macOS: exit 0, “all checks passed”; 2 334 tests passed, none failed, none ignored, in 57 test targets. `state_logs`: 67 passed.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit 0. `cargo build --workspace --locked`: exit 0.
+- Freeze: `git diff --exit-code 1c331a6f56914f3028fd2daf10da4fd04742386f HEAD -- tests/acceptance/tests/state_logs` is empty; `git diff --name-status origin/main...HEAD -- tests/acceptance/` lists only the 11 files of that folder.
+- On macOS three tests print that they did not run with a name that is not UTF-8, because the file system refuses such a name: case 26 of `config_sources`, a unit test of the scan in `pero-config`, and case 53 of 114 in `pero-state`. Nothing has run on Linux before the check of the pull request.
+- Left behind: the outputs under the git-ignored `target/publish-112/` of the worktree, which `cargo clean` takes. Nothing was deleted.
