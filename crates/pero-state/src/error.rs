@@ -2,7 +2,7 @@
 
 use pero_contracts::api::RunRef;
 use pero_contracts::state::{ReadError, RunStatus, StepKey, WriteError};
-use pero_contracts::{ContentHash, RunId};
+use pero_contracts::{ContentHash, RunId, SpaceName, WorkflowName};
 
 /// The storage refused an operation.
 #[derive(Debug, thiserror::Error)]
@@ -219,6 +219,163 @@ pub enum ReadStateError {
         expected: ContentHash,
         /// The hash of the bytes of the file.
         found: ContentHash,
+    },
+    /// The storage refused an operation.
+    #[error(transparent)]
+    Storage(#[from] StorageError),
+}
+
+/// Why something of a workflow was not read.
+#[derive(Debug, thiserror::Error)]
+pub enum ReadWorkflowError {
+    /// The file is there and is not a document of its kind that this build reads.
+    #[error("the file {path} cannot be used")]
+    Document {
+        /// The file that was read.
+        path: String,
+        /// What is wrong with its bytes.
+        #[source]
+        source: ReadError,
+    },
+    /// The document is whole and names another space or workflow than its place.
+    /// `kind` is `StateFile::KIND` of the document, for example `accepted workflow`.
+    #[error("the {kind} in the file {path} belongs to another place")]
+    Misplaced {
+        /// The file that was read.
+        path: String,
+        /// The kind of document.
+        kind: &'static str,
+    },
+    /// The record is there and the accepted copy that it names is not.
+    #[error("the accepted copy {path} is missing")]
+    CopyMissing {
+        /// Where the copy must be.
+        path: String,
+    },
+    /// The accepted copy does not have the hash that its record names.
+    #[error("the accepted copy {path} has the hash {found}, and its record names {expected}")]
+    CopyHash {
+        /// The file that was read.
+        path: String,
+        /// The hash that the record names.
+        expected: ContentHash,
+        /// The hash of the bytes of the file.
+        found: ContentHash,
+    },
+    /// The accepted copy has the hash of its record and is not UTF-8 text.
+    #[error("the accepted copy {path} is not UTF-8 text")]
+    CopyNotText {
+        /// The file that was read.
+        path: String,
+    },
+    /// The storage refused an operation.
+    #[error(transparent)]
+    Storage(#[from] StorageError),
+}
+
+/// Why a workflow was not accepted or not removed.
+#[derive(Debug, thiserror::Error)]
+pub enum ChangeWorkflowError {
+    /// The base version of the caller is not the accepted version. `found` is the accepted
+    /// version, or `None` when the workflow does not exist.
+    #[error(
+        "the workflow {workflow} of the space {space} is not at the version {base}: {}",
+        accepted_version(.found)
+    )]
+    Conflict {
+        /// The space of the workflow.
+        space: SpaceName,
+        /// The workflow.
+        workflow: WorkflowName,
+        /// The base version of the caller.
+        base: u32,
+        /// The accepted version, if the workflow exists.
+        found: Option<u32>,
+    },
+    /// The last version of the workflow is the greatest number there is.
+    #[error(
+        "the workflow {workflow} of the space {space} has the version 4294967295, and there is no next one"
+    )]
+    VersionOverflow {
+        /// The space of the workflow.
+        space: SpaceName,
+        /// The workflow.
+        workflow: WorkflowName,
+    },
+    /// The audit trail of the workflow holds the greatest number there is.
+    #[error(
+        "the audit trail of the workflow {workflow} of the space {space} has the number 4294967295, and there is no next one"
+    )]
+    AuditFull {
+        /// The space of the workflow.
+        space: SpaceName,
+        /// The workflow.
+        workflow: WorkflowName,
+    },
+    /// A document could not be turned into the bytes of its file.
+    #[error("a document of the workflow {workflow} of the space {space} cannot be written")]
+    Encode {
+        /// The space of the workflow.
+        space: SpaceName,
+        /// The workflow.
+        workflow: WorkflowName,
+        /// Which document was refused, and why.
+        #[source]
+        source: WriteError,
+    },
+    /// A record or a tombstone that the change must read is there and cannot be used, and
+    /// the change does not get past it: the document has a newer format, or the file is
+    /// damaged and the call has a base version.
+    #[error("the file {path} cannot be used")]
+    Document {
+        /// The file that was read.
+        path: String,
+        /// What is wrong with its bytes.
+        #[source]
+        source: ReadError,
+    },
+    /// A document that the change must read names another space or workflow than its place.
+    #[error("the {kind} in the file {path} belongs to another place")]
+    Misplaced {
+        /// The file that was read.
+        path: String,
+        /// The kind of document.
+        kind: &'static str,
+    },
+    /// The storage refused an operation.
+    #[error(transparent)]
+    Storage(#[from] StorageError),
+}
+
+/// The second half of the message of a conflict: what the accepted version is.
+fn accepted_version(found: &Option<u32>) -> String {
+    match found {
+        Some(version) => format!("its accepted version is {version}"),
+        None => "it does not exist".to_owned(),
+    }
+}
+
+/// Why a paused state or a last interval was not written.
+#[derive(Debug, thiserror::Error)]
+pub enum WriteWorkflowError {
+    /// The workflow that the document names does not exist.
+    #[error("the workflow {workflow} does not exist in the space {space}")]
+    NotFound {
+        /// The space that the document names.
+        space: SpaceName,
+        /// The workflow that the document names.
+        workflow: WorkflowName,
+    },
+    /// The document could not be turned into the bytes of its file.
+    #[error("a document of the workflow {workflow} of the space {space} cannot be written")]
+    Encode {
+        /// The space that the document names.
+        space: SpaceName,
+        /// The workflow that the document names.
+        workflow: WorkflowName,
+        /// Why the document was refused.
+        #[source]
+        source: WriteError,
     },
     /// The storage refused an operation.
     #[error(transparent)]

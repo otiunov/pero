@@ -290,3 +290,90 @@ Nothing ran on Linux; the tests were only linted for that target. No test compar
 - `target/standin-111/` in the task worktree, under the ignored `target/` folder: `Cargo.toml`, `Cargo.lock` (a copy of the root one, extended by Cargo), `baseline.lib.rs`, `designer.lib.rs`, `faults.py`, `pero-state/Cargo.toml`, `pero-state/src/lib.rs`, `accept/Cargo.toml`, `accept/src/lib.rs`, `out/faults.log` and `out/notes-section.md`, about 350 KB. Its build output, 1.0 GiB, was removed with `cargo clean --manifest-path target/standin-111/Cargo.toml`. The files go away with the next `cargo clean` of the worktree or with the worktree itself; no `rm` was run. `target/design-111-2/` and `target/review-111-2/` were read and left as they were.
 
 No process was left running: this step started only `cargo`, `python3` for the fault script and the test executables, which ended by themselves; no run hit its time limit, and `pgrep -fl state_workflows` found nothing after the last one. No test starts a process or sends a signal.
+
+## Development, iteration 1
+
+Started at 5cfc7af. First `git fetch origin` and `git merge origin/main` (353f3be, task 120) as a commit of its own, 49b74e9; the merge was clean.
+
+### What was built
+
+All in `crates/pero-state/src`; `Cargo.toml` and `Cargo.lock` are unchanged, and nothing outside the crate and this task folder was touched.
+
+- `workflow_store.rs` (new): the trait `WorkflowStore` with its twelve methods and the values `NewVersion`, `Acceptance`, `Removal`, `AcceptedCopy` and `AuditTrail`, as section 5 gives them.
+- `error.rs`: the three enums `ReadWorkflowError`, `ChangeWorkflowError` and `WriteWorkflowError` with the variants, fields and messages of section 5.3. Nothing of 110 changed in the file but the import line.
+- `lib.rs`: the re-exports and the crate documentation of section 4.
+- `file/layout.rs`: the paths of section 6 (`kept_space_dir`, `kept_dir`, `accepted_record`, `accepted_copy`, `tombstone`, `paused_state`, `last_interval`, `audit_dir`, `audit_record`) and the names of LY2 and LY3 (`copy_name`, `version_of_copy_name`, `audit_name`, `number_of_audit_name`, `workflow_of_folder_name`). No other module builds a path.
+- `file/workflows.rs` (new): `impl WorkflowStore for FileStore`. Every file operation goes through the helpers of `file/io.rs`, which did not change; `FileStore` has no new member.
+- `file.rs`: one line, `mod workflows;`.
+
+How the order is kept, for the reviewer of case 66:
+
+- `accept`: the read of the record (AC1); the base version (AC2), before the hash and before anything else; then the same file (`accept_same_file`: AC4, AC5) or the base of the number (AC6), the overflow check and the bytes of both documents; then the steps 1 to 6 of AC7, one statement each, with the step numbers in comments.
+- `remove`: the read (RM1), the surviving count only for a damaged record, the bytes of the audit record, then the steps 1 to 5 of RM2. The tombstone is written from the bytes that `read_for_change` returned, never from a document that was encoded again.
+- `change_with_audit` is the one place that writes an audit record and then makes the change (the write or the removal of `accepted.json`); when the change fails it removes that record and reports the failure of the change (AC8, RM3, AU6).
+- `surviving_count` is called from three places only: a damaged record in an accept without a base version, a damaged tombstone in an accept, a damaged record in a removal. It lists, reads and changes nothing. When the caller has just found the tombstone damaged, it does not read it again, so the cost is that of the table of section 2.
+- What is removed, and how the path is made: `accepted.json` in a removal; an audit record by the call that wrote it; `paused.json` and `last-interval.json` by their own methods; and in a cleanup (`clean_copies`) every entry of the folder of the workflow that is a regular file and has a copy name. The path of a copy that is removed is built by the layout from the space name, the workflow name and the number that the name parsed to, not from the listed name; a copy name has one spelling, so it is the same file. No folder is removed, and nothing is removed recursively.
+
+### Unit tests and their cases
+
+| Case | File | Test |
+| --- | --- | --- |
+| 29 | `file/workflows/tests.rs` | `case_29_a_first_accept_that_dies_at_any_operation_leaves_no_workflow_and_can_be_repeated` |
+| 30 | `file/workflows/tests.rs` | `case_30_a_new_version_that_dies_at_any_operation_leaves_the_earlier_pair_or_the_new_one` |
+| 31 | `file/workflows/tests.rs` | `case_31_when_the_write_of_the_record_fails_alone_its_audit_record_is_removed_again` |
+| 32 | `file/workflows/tests.rs` | `case_32_the_failure_of_the_record_is_reported_when_the_audit_record_cannot_be_removed` |
+| 33 | `file/workflows/tests.rs` | `case_33_a_failure_of_the_cleanup_is_not_reported_and_the_next_cleanup_makes_up_for_it` |
+| 34 | `file/workflows/tests.rs` | `case_34_a_record_that_takes_another_source_is_the_earlier_one_or_the_new_one` |
+| 35 | `file/layout.rs` | `case_35_a_copy_name_and_a_record_name_have_one_spelling_and_read_back_as_their_number`, `case_35_every_path_of_a_workflow_is_the_root_one_slash_and_its_row` |
+| 40 | `file/workflows/tests.rs` | `case_40_a_removal_that_dies_at_any_operation_leaves_the_workflow_or_removes_it` |
+| 78 | `file/workflows/tests.rs` | `case_78_a_look_that_fails_lists_the_name_and_only_the_listing_fails_the_names` |
+| 79 | `file/workflows/tests.rs` | `case_79a_an_accept_over_a_damaged_record_that_dies_leaves_the_record_damaged_or_replaced`, `case_79b_a_removal_over_a_damaged_record_that_dies_leaves_it_damaged_or_removes_it` |
+
+The walks (29, 30, 34, 40, 79) set the switch of L4 to fail from the n-th operation on, for every n up to one past the last operation of the call, and compare for each n the variant and the path of the error with a written list of the operations in the order of AC7 and RM2. So a change of the order fails them, not only a change of the outcome. In case 79 a failed read of the tombstone or of an audit record inside the surviving count is, by DM2, no error of the call; the test expects the error of the next operation that does fail the call.
+
+Beyond the cases, for what must not be removed:
+
+- `a_cleanup_removes_the_regular_copies_of_its_own_workflow_and_nothing_else`: beside the copies there are names that are no copy names, a folder and a symbolic link with a copy name (the link leads outside the data root), files named `v1.yaml` in the audit folder, in the folders above, in another workflow, in another space and below `runs`, a tombstone of another workflow, and the two small documents. After the cleanup of an accept and of a removal, the whole tree is compared: exactly the older copies, and then the record and the copy, are gone.
+- `a_failed_change_removes_the_audit_record_that_it_wrote_and_no_other`.
+- `the_removal_of_a_small_document_removes_that_one_file_and_follows_no_link`: also a link at the path (the link goes, its target stays) and a folder with a file at the path (refused, unchanged).
+- `a_removal_of_a_workflow_that_does_not_exist_removes_no_copy_and_no_document`.
+- `making_a_store_reads_nothing_and_the_workflow_store_owns_no_run`.
+- `the_errors_of_the_workflow_store_stay_below_the_size_that_the_linter_refuses`.
+
+The helpers of these tests (`Tmp`, `ready`, the conventions of `test-cases.md`) are their own; `file/tests.rs` of 110 is unchanged.
+
+### Departures from the specification
+
+None. No acceptance test defect was found. No dependency and no lint attribute was added: the only one in the crate is the `expect` of 110 on the creation of a run, and the source holds neither of the two texts of case 81 of 010.
+
+### What was run
+
+On macOS, on the finished tree, each with a time limit and its output under `target/dev-111/`:
+
+| Command | Result | Output |
+| --- | --- | --- |
+| `cargo test -p pero-state --locked` | 30 passed (12 of 110, 18 new) | `unit.txt` |
+| `cargo test -p pero-acceptance --test state_workflows --locked` | 95 passed | `accept-state_workflows.txt` |
+| `cargo test -p pero-acceptance --test state_runs --locked` | 76 passed | `accept-state_runs.txt` |
+| `cargo test -p pero-acceptance --test skeleton --locked` | 43 passed | `accept-skeleton.txt` |
+| `scripts/check.sh` | all checks passed; 1114 tests passed, 0 failed | `check.txt` |
+| `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | clean | `clippy-linux.txt` |
+| `cargo build --workspace --locked` | built | `build.txt` |
+
+No run hit its limit or a watchdog; `pgrep -fl` for `state_workflows-`, `pero_state-`, `pero wrapper` and `pero daemon` found nothing afterwards.
+
+`origin/main` moved again while this iteration ran, to 3c43189 (task 131). The branch holds 353f3be; the publishing step merges the rest. Compared with the newer main, `Cargo.lock` differs by one line of `pero-config` that 131 added; this task changed nothing in it.
+
+### Not verified, and what may differ on Linux
+
+Nothing of this task ran on Linux; the code was only linted for that target.
+
+- The kind of the system error differs for a folder in the place of a file: removing a folder as a file is “operation not permitted” on macOS and “is a directory” on Linux. The store and the tests look only at the variant and the path of the `StorageError`, never at the kind. Reading a folder as a file, and anything below a plain file, give the same kinds on both and are fixed by the frozen tests of 110.
+- A rename over a folder, and a folder at the temporary name of a write, are refused by `write_atomic` on both systems (014); the frozen cases 27, 75 and 76 rely on it and ran on macOS only.
+- The order of the entries of a folder differs. The store sorts what it returns (`workflow_names`, the trail), takes a greatest number where it counts, and removes copies in the order of the listing, where the order changes no outcome. In the unit tests that fail one operation of a cleanup alone (33) there is one copy to remove, so no test depends on the order.
+- The unit test of the error sizes assumes a 64-bit system.
+
+### Leftovers
+
+- `target/dev-111/`, the outputs named above, under the ignored `target/`; they go with the next `cargo clean`.
+- Nothing is running, and nothing was written outside `crates/pero-state/src`, this file and `target/`.
