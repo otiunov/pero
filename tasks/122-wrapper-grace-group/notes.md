@@ -81,3 +81,100 @@ Nothing was deleted with `rm` or in any other way than the one `cargo clean` abo
 - Section 7.5 of the specification is the argument that no frozen test changes. It rests on reading for the paths and on the prototype for the one fact that reading cannot give: that the group of a one-process step and of TRAP is empty at the first look.
 - Three assumptions are marked for the person (GA1 to GA3). None of them has to be answered before development.
 - The task proposes no split and needs no task in another crate.
+
+## Acceptance tests
+
+Step 2a, written from `spec.md` and `test-cases.md` at design iteration 1 (approved in `design-review-1.md`), before development. The implementation of the stop sequence was not read. Before the tests were written the branch was updated with main c9908ff by a merge commit, 65e50dd, without a conflict.
+
+### Files
+
+All new, in the new target `tests/acceptance/tests/wrapper_grace_group/`. No file that existed under `tests/acceptance/` was changed, and no manifest and no lock file: Cargo finds the target by its `main.rs`.
+
+| File | What it holds |
+| --- | --- |
+| `main.rs` | The rules of the target (process safety, time) and the list of its modules |
+| `support.rs` | The commands LINGER, FINISH and LINGERLOG, byte for byte as `test-cases.md` has them (compared by a script); the case with its sandbox, its launcher and the folders `work` and `attempt`; the waits for a file, the lookup of a process, the result, the log; `checked` (TR1 to TR3); `wrapper_ends_with_0` (TR4) |
+| `wait.rs` | Cases 1 and 2 |
+| `request.rs` | Case 3 |
+| `output.rs` | Case 4 |
+| `poll.rs` | Case 5 |
+
+### Tests
+
+One test for each case of kind A, five in all. Each is `#[tokio::test(flavor = "local")]`.
+
+| Test | Case |
+| --- | --- |
+| `wait::case_1_a_child_that_outlives_the_shell_is_waited_for_until_the_grace_has_passed` | 1 |
+| `wait::case_2_when_the_child_has_finished_its_work_the_stop_ends_one_poll_later` | 2 |
+| `request::case_3_a_second_stop_request_during_the_wait_for_the_group_changes_nothing` | 3 |
+| `output::case_4_what_a_member_writes_while_the_wrapper_waits_for_it_reaches_the_log` | 4 |
+| `poll::case_5_the_poll_is_one_second` | 5 |
+
+**None is skipped on either system.** No test has a condition on the system, an `#[ignore]` or an early return: each of the five runs on Linux and on macOS, and a case that cannot do its work fails.
+
+The filter `case_1` of command case 61 selects the test of case 1 and no other: no other test name and no module name of the target holds that text. After that command the run must say “1 passed” (design review 1, F8).
+
+### How the text of the cases was read
+
+Nothing had to be guessed. Four places where the wording leaves a choice, and what was taken:
+
+- **Which steps run inside `checked`.** `test-cases.md` says “steps 2 to the last but one”, and TR1 says “everything between `Launcher::start` and `wait_wrapper`”. For cases 1 to 3 both give the same. Case 4 has one step after “the wrapper ends with 0”, the read of the final log, so there TR1 decides: steps 2 to 9 run inside `checked`, step 10 is `wait_wrapper`, and step 11 reads the log after it. In case 3 the stopper is taken in step 1, before `checked`, and both requests are made inside it.
+- **The assertions on the result and on the processes** (step 8 and 9 of case 1 and the like) are part of the checks and run inside `checked`, so a case that fails on one of them still lets its wrapper go.
+- **“Wait until the log has n lines”** waits for at least n lines, as the support of 121 does, and the case then asserts that the look holds exactly n. In step 3 of case 4 the whole look is compared with the one line; in step 6 the count is 2 and the second line is compared.
+- **Case 5** starts no process. It is `#[tokio::test(flavor = "local")]` all the same, because `test-cases.md` says so of every acceptance case.
+
+Kept as the design review asks: both values of `ended_at` in step 8 of case 2 (T0 + 60 s or T0 + 61 s), and no move of the clock after step 9 of case 4.
+
+### `checked`
+
+`fn checked<T>(case: &Case, started: &StartedStep, checks: impl FnOnce() -> T) -> T`, as TR1 to TR3 and “What the support of the new target gives” say: the checks run inside `std::panic::catch_unwind` with `AssertUnwindSafe`. When they panic, it takes `started.process()`, converts the id with `Pid::new` and the start with `ProcessStart::from_str`, and calls `wait_for`, inside a second `catch_unwind`, with a look that first moves the clock of the sandbox by 3600 seconds and then answers whether `pero_platform::process_is_alive` is `Ok(false)`. A step without a process, and an id or a start that does not convert, leave nothing to wait for. The panic of the second wait is dropped, and the first one goes on with `std::panic::resume_unwind`. It uses only what exists: `wait_for`, `TestClock::advance`, `StartedStep::process()`.
+
+It was not run (GU3 stays unverified until the developer’s first failing run).
+
+### Signals
+
+The tests send no signal. No file of the target holds the text `kill` in any spelling, `send_signal`, `Launcher::new`, `StartedStep::wait` or the crate-root `pero_wrapper::request_stop` (checked with `grep -i`; review case 52). For that reason the comments of the target say “ended by force” where the specification says “killed”. `request_stop` appears twice, both times as `stopper.request_stop()` in case 3 (XG2). A process id that a command wrote to a file is only looked up with `process_start` and `process_is_alive`. `checked` moves the clock and reads the state of the wrapper process.
+
+### Built, not run
+
+**The new tests were not run**, not against the product and not against a stand-in: the merged wrapper has the old stop sequence, and a wrapper left under a standing test clock never ends by itself (XG7; design review 1, F4). Their first run belongs to the developer, in the order of command cases 60 to 62.
+
+The target cannot build against the product before development, because `pero_wrapper::GROUP_POLL` does not exist yet. No stand-in for it is anywhere in the source tree. So that a frozen test does not fail to compile for another reason, the target was **compiled, and only compiled**, in a scratch workspace that is not part of the workspace of Pero and is not committed: `target/acc-122/check/`. Its package `acc122-check` has one test target whose path is the `main.rs` of the new target; its stand-in crate `standin` re-exports the real `pero-wrapper` by path (`pub use real::*;`) and adds the one constant of section 4.1 of the specification; `pero-acceptance`, `pero-contracts` and `pero-platform` are the real crates by path, and the lock file is a copy of the one of the workspace. There, with `--offline`:
+
+- `cargo check --tests`: no error and no warning.
+- `cargo clippy --all-targets -- -D warnings`, with the `clippy.toml` of the workspace (`CLIPPY_CONF_DIR`): green on macOS.
+- The same with `--target x86_64-unknown-linux-gnu`: green.
+- That the linter really reads the package was tried once with a line in the scratch `lib.rs` that calls `std::thread::sleep`: it was rejected as a disallowed method; the line was taken out again.
+
+No test binary of the new target was built (`cargo test --no-run` was not used), so nothing exists that could be started by mistake.
+
+In the worktree: `cargo fmt --all -- --check` is green with the new files.
+
+### The workspace check between the freeze and development
+
+From this commit until the developer has added `pero_wrapper::GROUP_POLL`, every command that builds all test targets of `pero-acceptance` fails, and for this one reason: `cargo build --workspace --all-targets`, `cargo clippy --workspace --all-targets`, `cargo test --workspace`, `cargo test -p pero-acceptance` without `--test`, and so `scripts/check.sh` (at its step “rust: linter”). This is expected and is no fault of the tree. A single existing target still builds and runs: `cargo test --locked -p pero-acceptance --test wrapper_run`. The exact output of the build on this branch is under “After the commit” below.
+
+### The existing targets
+
+Run to see that nothing of them changed, each from its built test binary under an alarm of 900 seconds, with the output in a file:
+
+- `wrapper_run`: 22 passed, 0 failed (`target/acc-122/existing-wrapper_run.txt`).
+- `wrapper_logs`: 25 passed, 0 failed (`target/acc-122/existing-wrapper_logs.txt`).
+
+Neither run reached its limit. `pgrep -fl 'pero wrapper'` and `pgrep -fl 'wrapper_run-|wrapper_logs-|wrapper_grace_group-'` found nothing before the runs and nothing after them.
+
+### Nothing in the specification that could not be turned into a test
+
+All five cases of kind A are written as they stand.
+
+### What is left under `target/`
+
+Ignored by git, not committed, nothing deleted with `rm` or in any other way than `cargo clean`:
+
+- `target/acc-122/check/`: the scratch workspace of the compile check (`Cargo.toml`, `Cargo.lock`, `lib.rs`, `standin/`), and the output files `check-1.txt`, `check-2.txt`, `clippy-macos.txt`, `clippy-linux.txt`, `clippy-probe.txt`. Its build output was removed with `cargo clean --manifest-path target/acc-122/check/Cargo.toml`.
+- `target/acc-122/`: `fmt-check.txt`, `existing-build.txt`, `existing-wrapper_run.txt`, `existing-wrapper_logs.txt`, and the output of the build after the commit.
+- `target/debug/`: the build output of the worktree.
+- `target/design1-122/` and `target/dr1-122/` with `target/dr1-122-frozen-trace.txt`: the designer’s and the design reviewer’s, untouched.
+
+`cargo clean` in the worktree removes all of it.
