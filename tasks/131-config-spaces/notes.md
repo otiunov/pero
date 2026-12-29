@@ -39,3 +39,15 @@ No `rm` was run. What is left:
 
 - `target/design-probe-131/` in the task worktree: the sources of the two scratch packages, 37 files and about 400 kB. Their build output was removed with `cargo clean` in each; to run them again, `cargo test --offline` in `target/design-probe-131/pero-config/` builds it anew. `cargo clean` at the root of the worktree removes the folder with the rest of `target/`.
 - `/private/tmp/claude-502/s/192299795534/scratchpad/p131.6xKUV6/`: an empty file `afile` and a link `dangling` that leads nowhere, from the third point above. It lies in the temporary folder of the system and can only be removed with `rm`.
+
+## Design review, iteration 1
+
+The review is `design-review-1.md`; it says what was run.
+
+### Leftovers
+
+No `rm` was run. The build output of the review was removed with `cargo clean` in `target/review-131/proto`, in `target/review-131/ws/crates/pero-config` and in `target/design-probe-131/pero-config`, where the review ran the designer’s tests. What is left:
+
+- `target/review-131/` in the task worktree: the sources of two scratch packages (`proto/`, and `ws/crates/pero-config/`, a copy of the designer’s probe with one more test file) and `fs-scratch/` with the file `afile`, the folder `CaseProbe` and the link `dangling`, which leads nowhere. `cargo clean` at the root of the worktree removes it with the rest of `target/`.
+- `target/review-131-board.md` in the task worktree: a copy of the board, made with `git show board:tasks/board.md`. Removed by the same command.
+- `/private/tmp/claude-502/-Users-otiun-Projects-20k-experiment-pero/cd09c99c-bfc4-40bd-acd7-1a98cde6c20c/tasks/ba3eg96vm.output`: the output of one test run, 7 kB. It lies in the temporary folder of the system and can only be removed with `rm`.
