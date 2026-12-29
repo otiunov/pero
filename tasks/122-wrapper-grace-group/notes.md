@@ -196,3 +196,108 @@ Every other target of the workspace that the build reached had compiled or was c
 ### State at the pause of the loop
 
 The main session paused the loop while the build above ran. The build came to its own end; nothing was started after it and nothing was interrupted. The acceptance tests of this step were finished and committed before the pause: the five tests, the support and the list above are complete, and nothing of step 2a is open. The only thing not done is the cleaning of the scratch build output named above, which the pause forbids.
+
+## Development 1
+
+Development, iteration 1. The stop sequence of `pero-wrapper` waits for the whole process group of the step after the termination signal, as `spec.md` section 5.1 says. No departure from the specification.
+
+### Files changed
+
+| File | What changed |
+| --- | --- |
+| `crates/pero-wrapper/src/sequence.rs` | `GROUP_POLL` (4.1). The function `stop` is rewritten by GW1 to GW15: the wait with its looks, the kill at the end of the grace, the wait after it, the last kill, the collection. The head comment describes the wait for the group. Every “Interim” comment is gone (GK6). |
+| `crates/pero-wrapper/src/shell.rs` | The interface `Shell` has a fourth ability, `group_has_member`. `SignalGate::group_to_look_at` is the decision of GK2; `HeldShell::group_has_member` is the one function that names `pero_platform::process_group_has_members` (GK1). The new private error `GroupLookError`. |
+| `crates/pero-wrapper/src/lib.rs` | The export of `GROUP_POLL` and the sentence of GK7. |
+| `crates/pero-wrapper/src/tests/sequence.rs` | The scripted shell answers by the time of the clock (7.2), the new cases, the changed cases of 9.4. |
+| `crates/pero-wrapper/src/tests/capture.rs` | Cases 34 and 35, the call of `Script::parts` with the clock, one comment (“swept”). |
+
+Not changed: `capture.rs` (GC4), `command.rs`, `launcher.rs`, `adopted.rs`, `signals.rs`, `document.rs`, `encoder.rs`, `mask.rs`, `logfile.rs`, every manifest, `Cargo.lock`, everything under `tests/acceptance/`, `docs/open-questions.md` (no new question came up).
+
+### How each send is guarded
+
+Every signal of the sequence goes through `send_or_log`, then `Shell::signal`, then `SignalGate::send`, which refuses for a collected shell and for a shell without a usable id and builds the target only from the `Pid` that the `Child` value of the shell gave. The shell is collected only by `HeldShell::try_collect`, which marks the gate on a status and on an error.
+
+| Send | Where | Why the shell is held |
+| --- | --- | --- |
+| `T→G` (GW1) | The first statement of `stop` after the read of the clock | `run` enters `stop` only after a `try_collect` that answered “not ended” |
+| `K→G`, `K→P` (GW6, shell not ended or not describable) | After the wait loop, for `WaitEnd::GraceWithShell` | The wait loop calls `try_collect` only for a shell without a usable id (GW13), for which the gate sends nothing anyway; for a shell with an id it only looks (`process_start`, `process_group_has_members`), and both only read |
+| The last kill `K→G` (GW8) | One place, right before the collection loop | It is reached only after a look that saw the shell as ended by `has_ended` (from the wait loop, or from the loop after the kill), and before the first `try_collect` of the collection loop. In the loop after the kill, a `try_collect` that gives a status or an error returns at once, so that path never reaches the last kill (list 3) |
+| After the collection | Nothing | The collection loop only calls `try_collect` and waits for a notification; every return of `stop` follows a collection |
+
+The look at the group (`HeldShell::group_has_member`) takes its id from `SignalGate::group_to_look_at`, which refuses for a collected shell and for one without a usable id, without calling the system. In `stop` it is called in the wait loop only, when the same look said “ended”, and the wait loop ends before any kill is sent (GK4).
+
+Design review 1, F1: on both branches of GW6 the signals are sent first and the line “the grace of the step … has passed: its process group is killed” is written after them. On the branch with an ended shell the line stands between the last kill and the first `try_collect`, as the ruling says; the logger reads the clock there, which the ruling accepts for review case 43.
+
+On the path GW3 (1) the look does not read the clock: (c) is skipped when (b) said “no member” (GW2 says “at most once”), so nothing stands between that look and the last kill.
+
+### Unit tests, by case number
+
+All in `src/tests/sequence.rs` unless noted, outside `real`, over the id 2147483647, a recorder and a `ManualClock`. The two assertions of every stop case (looks at the group only while the recorder holds exactly `[T→G]`; nothing asked or sent after the collection) are `State::assert_discipline`, called from `Scene::outcome`.
+
+| Case | Test |
+| --- | --- |
+| 10 | `the_timeout_stops_a_shell_that_dies_of_the_termination_signal` (case 32 of 120) |
+| 11 | `a_stop_request_stops_a_step_without_a_timeout` (case 37 of 120) |
+| 12 | `a_member_that_outlives_the_shell_is_polled_until_the_group_is_empty` |
+| 13 | `a_member_that_never_ends_is_polled_every_second_and_killed_when_the_grace_has_passed` |
+| 14 | `a_clock_that_jumps_to_the_end_of_the_grace_ends_the_wait_for_the_group` |
+| 15 | `a_grace_of_zero_kills_the_group_of_an_ended_shell_without_a_wait` |
+| 16 | `the_poll_counts_from_the_look_and_never_passes_the_end_of_the_grace` |
+| 17 | `a_group_that_cannot_be_told_once_is_asked_again_at_the_next_look` |
+| 18 | `a_group_that_can_never_be_told_is_waited_for_until_the_grace_has_passed` (five variants) |
+| 19 | The tests of cases 33, 34, 35, 40 and 41 of 120, each with `Group::Member` and the assertion of zero looks at the group |
+| 20 | `a_shell_that_ends_within_the_grace_turns_the_wait_into_a_poll_of_its_group` |
+| 21 | `a_shell_that_has_ended_when_the_grace_has_passed_is_not_killed` (both groups) |
+| 22 | `a_second_request_during_the_wait_for_the_group_causes_no_look` |
+| 23 | `a_shell_that_cannot_be_described_is_waited_for_until_the_grace_has_passed` (replaces 43 of 120) |
+| 24 | `a_shell_that_cannot_be_described_and_dies_of_the_kill_gets_the_kill_once` (replaces 44 of 120) |
+| 25 | `a_shell_that_cannot_be_described_once_is_asked_again_at_the_next_look` |
+| 26 | `a_shell_that_cannot_be_described_at_the_end_of_the_grace_is_killed` |
+| 27 | `the_last_kill_is_sent_once_when_the_collection_is_not_ready` |
+| 28 | `a_collection_that_fails_is_met_only_after_the_last_kill` |
+| 29 | `signals_that_the_system_refuses_do_not_change_the_wait_for_the_group` |
+| 30 | `no_such_process_does_not_end_the_wait` |
+| 31 | `nothing_is_sent_for_a_shell_without_a_usable_id` (case 25 of 120; its script now answers `LookError::NoUsableId`, design review 1, F8) |
+| 32 | The tests of cases 30, 31 and 39 of 120, each with `Group::Member` and zero looks |
+| 33 | `the_group_is_looked_at_only_for_a_held_shell_with_a_usable_id` |
+| 34 | `tests/capture.rs`: `what_is_written_during_the_wait_for_the_group_is_captured` |
+| 35 | `tests/capture.rs`: `reads_of_a_pipe_cause_no_look` |
+| F2 (a), row 1 | `after_the_kill_a_shell_that_cannot_be_described_is_waited_for` |
+| F2 (a), row 2 | `after_the_kill_a_shell_that_is_then_seen_as_ended_gets_the_last_kill` |
+| F2 (b) | `after_the_kill_a_collection_that_fails_ends_the_sequence` |
+| F2 (c) | `a_shell_that_can_be_described_again_and_runs_is_waited_for_until_the_grace_ends` |
+
+Cases 42, 45, 46 and the others of 120 keep their values; the “Interim” notes and the word “sweep” are gone from the crate.
+
+### What was run, on macOS
+
+Output files are under `target/dev1-122/`.
+
+- Command case 60, `cargo test --locked -p pero-wrapper --lib -- --skip real::`: 101 passed. It was green before anything else ran, and was run again after the last change to `shell.rs`. Then the whole library target: 112 passed.
+- Command case 61: the built binary of `wrapper_grace_group` under an alarm, `case_1 --test-threads 1`: “1 passed” (F8). Then cases 2 to 5 one at a time, each 1 passed.
+- Command case 62: the whole target five times in a row from its binary under an alarm, 5 passed each time, and a sixth time inside `scripts/check.sh`.
+- Command case 63: `wrapper_run` 22 passed and `wrapper_logs` 25 passed, from their binaries under an alarm, and once more inside the check.
+- Command case 64: `scripts/check.sh` green, 2410 tests passed, 0 failed, 0 ignored.
+- Command case 65: `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` green.
+- Frozen case 81 of 010: `grep -rn 'unsafe_code\|target_os' crates/pero-wrapper/src` finds nothing.
+
+No run failed on a watchdog or hit its limit. After every run `pgrep -fl 'pero wrapper'` found nothing; the last look, with `pero daemon`, `pero_wrapper-`, `wrapper_grace_group-`, `wrapper_run-` and `wrapper_logs-` too, found nothing.
+
+### Signals
+
+No signal was sent by this session from a shell or by any code of its own. The only signals were those of the product inside the acceptance tests and of the frozen tests, for steps that those tests started. No unit test sends a signal or calls a function of the platform that looks at a group.
+
+### What was not tested
+
+- **Linux, entirely.** Nothing ran there; only the lint for the Linux target was run. The first run on Linux is the pull request check (GU1).
+- `checked` of the acceptance target (TR2) never had to let a wrapper go, because no case failed (GU3 stays unverified).
+- The three log lines of GE4 are checked by reading only (review case 48); the line of the grace was seen in the output of case 1.
+- No mutant was run.
+
+### Proposed tasks
+
+None.
+
+### What is left under `target/`
+
+`target/dev1-122/` (output files of the runs above), the build output of the worktree, and the folders of the earlier steps, untouched. Nothing was deleted. `cargo clean` in the worktree removes all of it.
