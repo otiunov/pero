@@ -1,13 +1,14 @@
 //! The two loads: every setting for the daemon, and the socket with the log level for a
 //! client command.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use pero_contracts::Duration;
 use pero_contracts::workflow::{Hook, PoolName, VarName};
 use toml::Spanned;
 
+use crate::access::{self, AccessSubject};
 use crate::environment::Environment;
 use crate::error::{ConfigError, PathOrigin, ValueError, ValueOrigin};
 use crate::file::{self, FileSettings};
@@ -46,6 +47,7 @@ pub struct Config {
     pools: BTreeMap<PoolName, u32>,
     notify_failed: Vec<Hook>,
     notify_recovered: Vec<Hook>,
+    administrators: BTreeSet<AccessSubject>,
 }
 
 impl Config {
@@ -114,6 +116,7 @@ impl Config {
             pools: values.tables.pools,
             notify_failed: values.tables.failed.unwrap_or_default(),
             notify_recovered: values.tables.recovered.unwrap_or_default(),
+            administrators: values.administrators,
         })
     }
 
@@ -212,6 +215,12 @@ impl Config {
     pub fn notify_recovered(&self) -> &[Hook] {
         &self.notify_recovered
     }
+
+    /// The setting `administrators`: the subjects that the main file names as
+    /// administrators of the daemon. Empty without the key.
+    pub fn administrators(&self) -> &BTreeSet<AccessSubject> {
+        &self.administrators
+    }
 }
 
 /// What a client command needs of the settings.
@@ -226,7 +235,7 @@ impl ClientConfig {
     /// Reads the settings of a client command, from the same sources as `Config::load`.
     ///
     /// The main file and every variable are checked as `Config::load` checks them, also for
-    /// the settings that a client does not use. The roots are not compared, and only the
+    /// the settings that a client does not use, the administrators among them. The roots are not compared, and only the
     /// socket may need the home folder for its default.
     pub fn load(option: Option<&Path>, env: &Environment) -> Result<ClientConfig, ConfigError> {
         let (file, values) = gather(option, env)?;
@@ -279,11 +288,14 @@ struct Values {
     schedules_on: Option<bool>,
     /// The three tables. They have no variable, so only the main file gives them.
     tables: Tables,
+    /// The administrators. They have no variable either.
+    administrators: BTreeSet<AccessSubject>,
 }
 
 impl Values {
     /// The values of `self`, which are those of the variables, and, where it has none, those
-    /// of `below`, which are those of the main file. The tables are those of `below`.
+    /// of `below`, which are those of the main file. The tables and the administrators are
+    /// those of `below`.
     fn over(self, below: Values) -> Values {
         Values {
             spaces_root: self.spaces_root.or(below.spaces_root),
@@ -299,6 +311,7 @@ impl Values {
             timezone: self.timezone.or(below.timezone),
             schedules_on: self.schedules_on.or(below.schedules_on),
             tables: below.tables,
+            administrators: below.administrators,
         }
     }
 }
@@ -343,7 +356,7 @@ fn file_path(option: Option<&Path>, env: &Environment) -> Result<Option<String>,
     }
 }
 
-/// The values of the main file, checked in table order.
+/// The values of the main file, checked in table order, with the administrators last.
 fn file_values(file: &str, text: &str, settings: &FileSettings) -> Result<Values, ConfigError> {
     let path = |setting, value: &Option<Spanned<String>>| {
         file_value(file, text, setting, value, |value| {
@@ -383,6 +396,10 @@ fn file_values(file: &str, text: &str, settings: &FileSettings) -> Result<Values
             settings.vars.as_ref(),
             settings.pools.as_ref(),
             settings.notify.as_ref(),
+        )?,
+        administrators: access::administrators(
+            Source { file, text },
+            settings.administrators.as_ref(),
         )?,
     })
 }
@@ -438,6 +455,7 @@ fn env_values(env: &Environment) -> Result<Values, ConfigError> {
         })?,
         schedules_on: env_value(env, SCHEDULES_ON, value::switch)?,
         tables: Tables::default(),
+        administrators: BTreeSet::new(),
     })
 }
 
