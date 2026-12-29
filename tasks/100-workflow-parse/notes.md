@@ -531,3 +531,28 @@ On the merged tree, on macOS (aarch64), under `timeout`, outputs under `target/i
 `target/it2-100/` in this worktree, 21 files, ignored by git; `integration-2.md` lists them. It goes with `cargo clean` or with the worktree.
 
 Nothing is running.
+
+## Publish
+
+Main 7273b52 (150-api-server) was merged into the branch at 49e8695 with `git merge origin/main`, without a conflict: merge commit 1fe07b8. No code and no test was changed in this step.
+
+On the merged tree, on macOS (aarch64), each under `timeout`, outputs under `target/publish-100/`:
+
+| Run | Result |
+| --- | --- |
+| `scripts/check.sh` | green: 43 test results, 1,376 passed, 0 failed, 0 ignored; `workflow_parse` 196 passed |
+| `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | no warning |
+| `cargo build --workspace --locked` | passes; `git status --porcelain` empty afterwards, `Cargo.lock` unchanged |
+
+Freeze checks on the merged tree:
+
+- `git diff --exit-code b67314938359b6e53c42c4201171b488121509ca HEAD -- tests/acceptance/tests/workflow_parse/` shows nothing.
+- `git diff --name-status origin/main...HEAD -- tests/acceptance/` lists `tests/acceptance/Cargo.toml` as modified and the twelve files of `tests/acceptance/tests/workflow_parse/` as added, and nothing else.
+- Against origin/main, `Cargo.lock` differs by the one added line `"pero-workflow",` and `tests/acceptance/Cargo.toml` by the one added line `pero-workflow = { workspace = true }` under `[dev-dependencies]`.
+- `git diff ae181a0 HEAD -- crates/pero-workflow` is empty.
+
+### Leftovers
+
+`target/publish-100/` in this worktree, ignored by git: `check.log`, `clippy-linux.log`, `build.log`. It goes with `cargo clean` or with the worktree.
+
+No run hit its time limit and nothing is running.
