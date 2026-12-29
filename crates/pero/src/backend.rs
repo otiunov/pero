@@ -1,8 +1,11 @@
-//! The backend of the daemon: the `Dispatch` with one arm, and the checks of `run_start`.
+//! The backend of the daemon: the checks of `run_start`, the answer of `workflow_schema`,
+//! and `unavailable` for the other seventeen commands.
 //!
 //! A stub of task 020-skeleton: it is no interface. It admits every caller that the socket
-//! lets in and checks no level; it reads the workflow from the space folder when the run
-//! starts, with the version 1; and it runs only a workflow with one plain step. Task 140
+//! lets in and checks no level, so the daemon binds its socket for its own user alone; it
+//! reads the workflow from the space folder when the run starts, with the version 1; and it
+//! runs only a workflow with one plain step. It is served through `Commands` of `pero-api`,
+//! so every command reads its request before anything else. Task 140
 //! builds the access check, task 151 the run commands inside `pero-api`, tasks 111, 221 and
 //! 222 the accepted copy of a workflow, and task 300 removes this module.
 
@@ -10,10 +13,14 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use pero_api::server::{Dispatch, answer};
+use pero_api::server::workflow_schema_response;
 use pero_contracts::api::{
-    ApiError, Caller, Command, CommandInfo, ErrorCode, Handle, RunResponse, RunStartRequest,
-    RunSummary, encode_error,
+    ApiError, Caller, Command, DaemonReloadRequest, DaemonStatusRequest, ErrorCode, Handle,
+    RunCancelRequest, RunListRequest, RunLogRequest, RunRerunRequest, RunResponse,
+    RunResumeRequest, RunShowRequest, RunStartRequest, RunSummary, SecretNamesRequest,
+    SpaceVarsRequest, WorkflowApplyRequest, WorkflowCheckRequest, WorkflowDeleteRequest,
+    WorkflowListRequest, WorkflowPauseRequest, WorkflowResumeRequest, WorkflowSchemaRequest,
+    WorkflowSchemaResponse, WorkflowShowRequest,
 };
 use pero_contracts::state::{
     Actor, RunContext, RunState, RunStatus, StateFile, StepKey, StepState, StepStatus, Trigger,
@@ -87,23 +94,74 @@ impl Backend {
     }
 }
 
-impl Dispatch for Backend {
-    async fn dispatch(
-        &self,
-        command: &'static CommandInfo,
-        caller: &Caller,
-        body: &[u8],
-    ) -> (u16, Vec<u8>) {
-        if command.name == RunStartRequest::NAME {
-            answer::<RunStartRequest, _>(self, caller, body).await
-        } else {
-            encode_error(&ApiError::new(
-                ErrorCode::Unavailable,
-                format!("the skeleton does not serve the command {}", command.name),
-            ))
-        }
+/// The user of a caller. Every caller that the socket lets in is admitted, and no level is
+/// checked.
+fn user_of(caller: &Caller) -> Result<pero_platform::User, ApiError> {
+    let Caller::Local { uid } = *caller;
+    match pero_platform::user_by_uid(uid) {
+        Ok(Some(user)) => Ok(user),
+        Ok(None) => Err(ApiError::new(
+            ErrorCode::Unauthenticated,
+            format!("no user has the user id {uid}"),
+        )),
+        Err(error) => Err(internal(chain(&error))),
     }
 }
+
+impl Handle<WorkflowSchemaRequest> for Backend {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        _request: WorkflowSchemaRequest,
+    ) -> Result<WorkflowSchemaResponse, ApiError> {
+        user_of(caller)?;
+        Ok(workflow_schema_response())
+    }
+}
+
+/// The commands that the skeleton does not serve: each is answered `unavailable`, after its
+/// request is read.
+macro_rules! not_served {
+    ($($request:ty),+ $(,)?) => {
+        $(
+            impl Handle<$request> for Backend {
+                async fn handle(
+                    &self,
+                    _caller: &Caller,
+                    _request: $request,
+                ) -> Result<<$request as Command>::Response, ApiError> {
+                    Err(ApiError::new(
+                        ErrorCode::Unavailable,
+                        format!(
+                            "the skeleton does not serve the command {}",
+                            <$request as Command>::NAME
+                        ),
+                    ))
+                }
+            }
+        )+
+    };
+}
+
+not_served!(
+    RunRerunRequest,
+    RunResumeRequest,
+    RunCancelRequest,
+    RunListRequest,
+    RunShowRequest,
+    RunLogRequest,
+    WorkflowListRequest,
+    WorkflowShowRequest,
+    WorkflowCheckRequest,
+    WorkflowApplyRequest,
+    WorkflowDeleteRequest,
+    WorkflowPauseRequest,
+    WorkflowResumeRequest,
+    DaemonStatusRequest,
+    DaemonReloadRequest,
+    SecretNamesRequest,
+    SpaceVarsRequest,
+);
 
 impl Handle<RunStartRequest> for Backend {
     async fn handle(
@@ -111,18 +169,9 @@ impl Handle<RunStartRequest> for Backend {
         caller: &Caller,
         request: RunStartRequest,
     ) -> Result<RunResponse, ApiError> {
-        // Who is calling. Every caller that the socket lets in is admitted, and no level is
-        // checked.
-        let Caller::Local { uid } = *caller;
-        let started_by = match pero_platform::user_by_uid(uid) {
-            Ok(Some(user)) => Actor::User { name: user.name },
-            Ok(None) => {
-                return Err(ApiError::new(
-                    ErrorCode::Unauthenticated,
-                    format!("no user has the user id {uid}"),
-                ));
-            }
-            Err(error) => return Err(internal(chain(&error))),
+        // Who is calling.
+        let started_by = Actor::User {
+            name: user_of(caller)?.name,
         };
 
         // The space.
