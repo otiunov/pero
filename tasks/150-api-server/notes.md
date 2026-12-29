@@ -394,3 +394,25 @@ Nothing of this task has run on Linux. What to look at first when the check on G
 
 - `target/dev-150/` in this worktree: the outputs of the runs, the script `run-all.sh` that ran them, and three copies of source files made while working. `cargo clean` removes it with the rest of `target/`.
 - Nothing in the scratchpad, no socket file outside temporary folders of tests, no process.
+
+## Code review 1
+
+Step 4, iteration 1: `code-review-1.md`, verdict approved. No P0, P1 or P2; nine P3 findings for the backlog. Nothing in the tree was changed but the review file and this section.
+
+For the next sessions:
+
+- The review rates the windows of the four removals P3 and says why at its top. A second process must replace the file at the bind path between two calls of the daemon that follow each other; that is the class of F5. If the main session reads its rule on removals more strictly, findings 1 and 2 are the ones to raise.
+- Finding 8 lists four assumptions that a session with the right to write `docs/open-questions.md` should record under `## 150-api-server`.
+- Findings 4 and 5 are about tests that never end when they should fail: run the unit tests of `pero-api` with a limit that ends the test binary, and not as the user id 0.
+
+### What was run
+
+On this Mac, on the unchanged tree, each test binary under an alarm of its own: `cargo test -p pero-api` (44 passed), `cargo test -p pero` (20 passed), `api_server` three times (48 passed each time), `skeleton` (43 passed), `scripts/check.sh` (exit 0, 1012 tests passed), the linter for the Linux target (exit 0, from the build cache of the developer’s run of the same sources), and the freeze of `tests/acceptance/` against `b9445ea` (no difference). Nothing ran on Linux, as root or with a second user.
+
+A mutation pass of 112 mutants over the five server files, `daemon.rs` and `backend.rs`, in a scratch copy: 68 caught by a failing test, 18 only by the time limit around the test binary, 1 not compiling, 25 passing the unit tests. Of the 25, 10 are removal code and ran against no acceptance test; of the other 15, the whole frozen `api_server` binary catches 6, and 9 pass everything. The review judges each.
+
+### Leftovers
+
+- `target/cr-150/` in this worktree, about 3.3 GB: two scratch copies of the sources with their own build output (`mut/` for the mutants, `probe/` for three probe tests), the scripts `run.sh`, `mut/mutate.py` and `mut/full.py`, and the outputs of every run. `cargo clean` removes it with the rest of `target/`.
+- `/private/tmp/claude-502/s/192299795534/scratchpad/cr150/tmpcpovju6j/`: one temporary folder of a probe in Python, with one socket file that nobody listens on. It is outside the repository and can only go by hand.
+- No process. After every batch `pgrep` showed no `pero daemon` and no test binary of this review. Nothing was signalled, nothing was deleted, and no `rm` ran. Processes of another session (task 111) were running on the machine and were left alone.
