@@ -396,7 +396,7 @@ The reasons are in `tasks/131-config-spaces/spec.md`, section 2; the numbers A1 
 
 ## 132-config-secrets
 
-The reasons are in `tasks/132-config-secrets/spec.md`, section 2; the numbers A1 to A16 are those of its section 11. Seven entries are for the person; they are marked.
+The reasons are in `tasks/132-config-secrets/spec.md`, section 2; the numbers A1 to A16 are those of its section 11. Eight entries are for the person; they are marked.
 
 - **Question:** the concept lists “the secrets file” among the settings of a space and does not name the key, and it does not say whether the main file can name a secrets file for all spaces. **Assumption (A1):** the key is `secrets_file`, in a space file only. The main file and the environment name no secrets file, because “secrets are bound to a space”: a file of the daemon would give every space the same secrets.
 - **Question:** relative to what is the path, and is there a usual place for the file? **Assumption (A2):** the path is absolute, as every path of the configuration is (130 V2), and there is no default place: a space whose file does not name the key has no secrets file.
@@ -421,3 +421,4 @@ The reasons are in `tasks/132-config-secrets/spec.md`, section 2; the numbers A1
 - **For the person:** there are no secrets of the daemon (A1). A default notification of the main file runs in every space, so the secrets that it names must be in the secrets file of every space or of its parent.
 - **For the person:** the format is strict by intent (A10): `TOKEN=abc # note`, `TOKEN=two words` and `TOKEN="a\nb"` are faults with the line and the name in the message, not values that are read in one of several possible ways. A file that another tool wrote may need quotes around some values.
 - **For the person:** the known limitation of the concept stands: a step runs as the user of the daemon and can read the secrets file of any space from the disk, whatever this task checks.
+- **For the person:** secret values are not cleared from the memory of the daemon (A14). A value lives from the read of the file to the start of the step and is then dropped like any other text, so it may stay in freed memory until that memory is used again. Clearing it reliably needs `unsafe` or one more dependency (`zeroize`), cannot be checked by a test, and protects only against a reader of the memory of the daemon, who runs as the user of the daemon and can read the secrets file itself. Added in development, from finding 11 (a) of design review 1.
