@@ -15,9 +15,9 @@ use pero_contracts::{Clock, Duration, RunId};
 use tokio::net::UnixStream;
 
 use super::{
-    Fixed, Gate, Recording, captured, conflict, err, error_of, exchange, me, one_answer, request,
-    request_bytes, rest, run_response, send, settle, shared, socket_in_temp, start, start_with, t0,
-    until,
+    Fixed, Gate, Recording, bounded, captured, conflict, ended, err, error_of, exchange, me,
+    one_answer, request, request_bytes, rest, run_response, send, settle, shared, socket_in_temp,
+    start, start_with, t0, until,
 };
 use crate::server::{
     ACCEPT_PAUSE, ANSWER_TIMEOUT, Commands, DRAIN_TIMEOUT, Dispatch, Door, Limits, Listener,
@@ -182,7 +182,10 @@ async fn connections_do_not_wait_for_each_other() {
         first.request(Method::POST, "/v1/run_start", b"wait").await
     });
     // The first request has reached the dispatch and waits there.
-    until(|| dispatch.started() == 1).await;
+    until("the command of the first connection to start", || {
+        dispatch.started() == 1
+    })
+    .await;
     let a = served
         .connect()
         .await
@@ -193,7 +196,9 @@ async fn connections_do_not_wait_for_each_other() {
     assert_eq!(dispatch.started(), 2);
 
     dispatch.release.open();
-    let a = waiting.await.unwrap();
+    let a = bounded("the answer of the command that was released", waiting)
+        .await
+        .unwrap();
     assert_eq!((a.status, a.body.as_slice()), (418, b"xyz".as_slice()));
 }
 
@@ -230,7 +235,7 @@ async fn serve_returns_and_removes_the_socket_file_when_shutdown_completes() {
     let folder = served.temp.path().to_path_buf();
     let clock = served.clock.clone();
     served.shutdown.open();
-    served.task.await.unwrap();
+    ended(served.task).await;
     assert!(!socket.exists());
     assert!(folder.exists());
     assert_eq!(clock.pending_sleeps(), 0);
@@ -433,8 +438,18 @@ async fn serve_through_door(
 /// connection, before a byte of it is read, also for one that waited in the queue.
 #[tokio::test(flavor = "local")]
 async fn with_owner_a_peer_that_is_not_the_user_of_the_daemon_is_closed_unread() {
-    captured::start();
     let mine = pero_platform::current_uid();
+    if mine == 0 {
+        // 154, T4: for the user id 0 the listener admits the peer whatever user id it holds
+        // (150, I4), and the test would wait for a close that never comes. A skipped test is
+        // counted as passed: the message is seen only with `--nocapture`.
+        eprintln!(
+            "with_owner_a_peer_that_is_not_the_user_of_the_daemon_is_closed_unread: skipped \
+             for the user id 0, which a listener admits whatever user id it holds"
+        );
+        return;
+    }
+    captured::start();
     let other = another_uid();
     let whole = request_bytes("POST", "/v1/run_start", b"abc");
 
@@ -598,13 +613,16 @@ async fn a_drain_time_of_zero_drops_the_command_at_once() {
 
     let stream = UnixStream::connect(&served.socket).await.unwrap();
     send(&stream, &request_bytes("POST", "/v1/run_start", b"wait")).await;
-    until(|| dispatch.started() == 1).await;
+    until("the command to start before the stop", || {
+        dispatch.started() == 1
+    })
+    .await;
 
     let clock = served.clock.clone();
     let socket = served.socket.clone();
     let _temp = served.temp;
     served.shutdown.open();
-    served.task.await.unwrap();
+    ended(served.task).await;
 
     assert_eq!(clock.now(), t0());
     assert_eq!(clock.pending_sleeps(), 0);
@@ -626,7 +644,10 @@ async fn a_stop_waits_for_the_command_in_flight_and_refuses_new_ones() {
 
     let stream = UnixStream::connect(&served.socket).await.unwrap();
     send(&stream, &request_bytes("POST", "/v1/run_start", b"wait")).await;
-    until(|| dispatch.started() == 1).await;
+    until("the command to start before the stop", || {
+        dispatch.started() == 1
+    })
+    .await;
     assert_eq!(served.clock.pending_sleeps(), 0);
 
     served.shutdown.open();
@@ -645,12 +666,15 @@ async fn a_stop_waits_for_the_command_in_flight_and_refuses_new_ones() {
     assert!(!served.task.is_finished());
     let drain = t0().checked_add(DRAIN_TIMEOUT).unwrap();
     // The two connections that were answered have ended: the one sleep is the one of the stop.
-    until(|| served.clock.pending_sleeps() == 1).await;
+    until("the sleep of the drain", || {
+        served.clock.pending_sleeps() == 1
+    })
+    .await;
     assert_eq!(served.clock.next_deadline(), Some(drain));
 
     dispatch.release.open();
     assert_eq!(one_answer(&rest(&stream).await), (418, b"xyz".to_vec()));
-    served.task.await.unwrap();
+    ended(served.task).await;
     assert_eq!((dispatch.finished.get(), dispatch.dropped.get()), (1, 0));
     assert_eq!(served.clock.pending_sleeps(), 0);
     assert!(!served.socket.exists());
@@ -664,13 +688,19 @@ async fn a_command_runs_to_its_end_when_its_client_has_gone() {
 
     let stream = UnixStream::connect(&served.socket).await.unwrap();
     send(&stream, &request_bytes("POST", "/v1/run_start", b"wait")).await;
-    until(|| dispatch.started() == 1).await;
+    until("the command to start before its peer leaves", || {
+        dispatch.started() == 1
+    })
+    .await;
     drop(stream);
     settle().await;
     assert_eq!((dispatch.finished.get(), dispatch.dropped.get()), (0, 0));
 
     dispatch.release.open();
-    until(|| dispatch.finished.get() == 1).await;
+    until("the command to finish after its peer has left", || {
+        dispatch.finished.get() == 1
+    })
+    .await;
     assert_eq!(dispatch.dropped.get(), 0);
     served.stop().await;
 }
@@ -745,28 +775,43 @@ async fn a_connection_holds_the_sleep_of_its_request_then_none_then_the_one_of_i
 
     // The request has 30 seconds from the moment the connection is accepted.
     let stream = UnixStream::connect(&served.socket).await.unwrap();
-    until(|| clock.next_deadline() == Some(after(30))).await;
+    until("the sleep of the request of the first connection", || {
+        clock.next_deadline() == Some(after(30))
+    })
+    .await;
     assert_eq!(clock.pending_sleeps(), 1);
     clock.advance(Duration::from_secs(29));
     // While the command runs, the connection holds no sleep.
     send(&stream, &request_bytes("POST", "/v1/run_start", b"wait")).await;
-    until(|| dispatch.started() == 1).await;
+    until("the command of the first connection to start", || {
+        dispatch.started() == 1
+    })
+    .await;
     assert_eq!(clock.pending_sleeps(), 0);
     clock.advance(Duration::from_secs(100));
     // The answer has 30 seconds from the moment it is ready; a connection that has ended
     // holds no sleep.
     dispatch.release.open();
     assert_eq!(one_answer(&rest(&stream).await), (418, b"xyz".to_vec()));
-    until(|| clock.pending_sleeps() == 0).await;
+    until("the sleep of the answer to end", || {
+        clock.pending_sleeps() == 0
+    })
+    .await;
 
     // A request that is not whole when its time is over gets no answer.
     let late = UnixStream::connect(&served.socket).await.unwrap();
     send(&late, b"POST /v1/run_start HTTP/1.1\r\nHost: pe").await;
-    until(|| clock.next_deadline() == Some(after(159))).await;
+    until("the sleep of the request of the late connection", || {
+        clock.next_deadline() == Some(after(159))
+    })
+    .await;
     clock.advance(Duration::from_secs(30));
     assert!(rest(&late).await.is_empty());
     assert_eq!(dispatch.started(), 1);
-    until(|| clock.pending_sleeps() == 0).await;
+    until("the sleep of the late connection to end", || {
+        clock.pending_sleeps() == 0
+    })
+    .await;
     served.stop().await;
 }
 
@@ -795,7 +840,7 @@ async fn a_stop_without_a_connection_returns_at_once() {
     assert!(!task.is_finished());
     assert!(socket.exists());
     gate.open();
-    task.await.unwrap();
+    ended(task).await;
     assert!(!socket.exists());
     assert_eq!(clock.pending_sleeps(), 0);
 }
