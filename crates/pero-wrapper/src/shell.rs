@@ -11,7 +11,7 @@ use std::process::{ExitStatus, Stdio};
 
 use pero_contracts::state::StepKey;
 use pero_platform::{Pid, ProcessError, Signal, SignalError, SignalTarget, process_start};
-use tokio::process::{Child, Command};
+use tokio::process::{Child, ChildStderr, ChildStdout, Command};
 
 use crate::document::Document;
 use crate::signals::Sender;
@@ -128,8 +128,21 @@ impl HeldShell {
     /// Starts the shell for the command of the step: in the working directory of the step,
     /// with an environment that holds exactly the variables of the step, as the leader of a
     /// new process group whose id is its own process id, and with `/dev/null` as its standard
-    /// input, standard output and standard error.
+    /// input.
+    ///
+    /// For a step without a log file the standard output and the standard error are
+    /// `/dev/null` too. For a step with one they are two pipes, one each, whose reading ends
+    /// [`HeldShell::take_outputs`] gives. The pipes are opened by the standard library, which
+    /// keeps the writing ends out of this process once the shell is started and marks the
+    /// reading ends so that no started program inherits them.
     pub(crate) fn start(document: &Document, sender: Sender) -> std::io::Result<HeldShell> {
+        let output = || {
+            if document.log_file.is_some() {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            }
+        };
         let mut command = Command::new(SHELL);
         command
             .arg("-c")
@@ -139,8 +152,8 @@ impl HeldShell {
             .envs(&document.env)
             .process_group(0)
             .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
+            .stdout(output())
+            .stderr(output());
         let child = command.spawn()?;
         let gate = SignalGate::new(child.id(), sender);
         if gate.pid().is_none() {
@@ -150,6 +163,13 @@ impl HeldShell {
             );
         }
         Ok(HeldShell { child, gate })
+    }
+
+    /// The reading ends of the two pipes of a step with a log file: the standard output and
+    /// the standard error of the command. Each is given once; a step without a log file has
+    /// none.
+    pub(crate) fn take_outputs(&mut self) -> (Option<ChildStdout>, Option<ChildStderr>) {
+        (self.child.stdout.take(), self.child.stderr.take())
     }
 }
 
