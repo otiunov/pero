@@ -1,5 +1,5 @@
-//! Unit tests of the stubs and of the start of the daemon: cases 69, 71 to 80 and 82 of
-//! 020-skeleton. Cases 68, 70 and 81 are next to their code, in `logger`, `settings` and
+//! Unit tests of the stubs and of the start of the daemon: cases 69, 71, 73 to 80 and 82 of
+//! 020-skeleton, and cases 74 and 75 of 150-api-server, of which 74 replaces case 72 of 020. Cases 68, 70 and 81 are next to their code, in `logger`, `settings` and
 //! `engine`.
 //!
 //! No test installs a signal handler, and no test sends a signal. A wrapper is a path that
@@ -13,10 +13,10 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use clap::Parser;
-use pero_api::server::Dispatch;
+use pero_api::server::{Commands as ApiCommands, Dispatch, workflow_schema_response};
 use pero_contracts::api::{
     ApiError, COMMANDS, Caller, ErrorBody, ErrorCode, Handle, RunResponse, RunStartRequest,
-    RunSummary,
+    RunSummary, WorkflowSchemaRequest,
 };
 use pero_contracts::state::{
     Actor, Attempt, FailureReason, Invocation, RunContext, RunState, RunStatus, StateFile, StepKey,
@@ -408,16 +408,44 @@ async fn a_shutdown_that_is_complete_already_ends_the_start_cleanly() {
     assert!(!Path::new(&settings.socket).exists());
 }
 
-/// Case 72 (E1).
+/// A body that is a valid request of the command with this name.
+fn valid_request(name: &str) -> String {
+    let run_id = RunId::new(t0(), 7);
+    let workflow = r#""space":"demo","workflow":"hello""#;
+    match name {
+        "run_start" | "workflow_show" | "workflow_delete" | "workflow_pause"
+        | "workflow_resume" => format!("{{{workflow}}}"),
+        "run_rerun" => format!(r#"{{{workflow},"run_id":"{run_id}","from_step":"hello"}}"#),
+        "run_resume" | "run_cancel" | "run_show" => {
+            format!(r#"{{{workflow},"run_id":"{run_id}"}}"#)
+        }
+        "run_log" => format!(r#"{{{workflow},"run_id":"{run_id}","step":"hello"}}"#),
+        "run_list" | "workflow_list" | "workflow_schema" | "daemon_status" | "daemon_reload" => {
+            "{}".to_owned()
+        }
+        "workflow_check" | "workflow_apply" => r#"{"space":"demo","yaml":"x"}"#.to_owned(),
+        "secret_names" | "space_vars" => r#"{"space":"demo"}"#.to_owned(),
+        other => panic!("the test has no request for the command {other}"),
+    }
+}
+
+/// Case 74 of 150-api-server (K2), which replaces case 72 of 020 (E1): the seventeen
+/// commands that the skeleton does not serve are unavailable, after their request is read.
 #[tokio::test(flavor = "local")]
-async fn every_command_but_run_start_is_answered_unavailable() {
+async fn the_commands_that_the_skeleton_does_not_serve_are_unavailable_after_their_request_is_read()
+{
     let world = World::new();
-    let backend = world.backend(entropy(&[7]), world.no_wrapper());
+    world.write_workflow("demo", "hello", HELLO.as_bytes());
+    let commands = ApiCommands::new(world.backend(entropy(&[7]), world.no_wrapper()));
     let mut seen = 0;
-    for info in COMMANDS.iter().filter(|info| info.name != "run_start") {
-        let (status, body) = backend.dispatch(info, &this_user(), b"{}").await;
-        assert_eq!(status, 503);
-        let error = serde_json::from_slice::<ErrorBody>(&body).unwrap().error;
+    for info in COMMANDS
+        .iter()
+        .filter(|info| !matches!(info.name, "run_start" | "workflow_schema"))
+    {
+        let body = valid_request(info.name);
+        let (status, answer) = commands.dispatch(info, &this_user(), body.as_bytes()).await;
+        assert_eq!(status, 503, "{}", info.name);
+        let error = serde_json::from_slice::<ErrorBody>(&answer).unwrap().error;
         assert_eq!(error.code, ErrorCode::Unavailable);
         assert_eq!(
             error.message,
@@ -425,16 +453,51 @@ async fn every_command_but_run_start_is_answered_unavailable() {
         );
         seen += 1;
     }
-    assert_eq!(seen, COMMANDS.len() - 1);
-    assert!(!world.data().exists());
+    assert_eq!(seen, 17);
+    assert_eq!(seen, COMMANDS.len() - 2);
 
-    // The one arm: a body that is no request is answered by `answer`, not as unavailable.
-    let run_start = COMMANDS
-        .iter()
-        .find(|info| info.name == "run_start")
+    // A body that is no request of its command is `bad_request` for every command, the two
+    // that the skeleton serves included.
+    for info in COMMANDS {
+        let (status, answer) = commands.dispatch(info, &this_user(), b"[]").await;
+        assert_eq!(status, 400, "{}", info.name);
+        let error = serde_json::from_slice::<ErrorBody>(&answer).unwrap().error;
+        assert_eq!(error.code, ErrorCode::BadRequest);
+        assert_eq!(
+            error.message,
+            format!(
+                "the request of {} is not valid: expected a JSON object",
+                info.name
+            )
+        );
+    }
+    assert!(!world.data().exists());
+}
+
+/// Case 75 of 150-api-server (K2): `workflow_schema` is served for a caller that has a
+/// user, and a caller without one is unauthenticated as for `run_start`.
+#[tokio::test(flavor = "local")]
+async fn workflow_schema_is_served_for_a_caller_that_has_a_user() {
+    let world = World::new();
+    let backend = world.backend(entropy(&[7]), world.no_wrapper());
+
+    let uid = [2_147_483_646u32, 2_147_483_645, 2_147_483_644]
+        .into_iter()
+        .find(|uid| matches!(pero_platform::user_by_uid(*uid), Ok(None)))
+        .expect("one of the three user ids has no user");
+    let error = backend
+        .handle(&Caller::Local { uid }, WorkflowSchemaRequest {})
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::Unauthenticated);
+    assert_eq!(error.message, format!("no user has the user id {uid}"));
+
+    let response = backend
+        .handle(&this_user(), WorkflowSchemaRequest {})
+        .await
         .unwrap();
-    let (status, _) = backend.dispatch(run_start, &this_user(), b"[]").await;
-    assert_eq!(status, 400);
+    assert_eq!(response, workflow_schema_response());
+    assert!(!world.data().exists());
 }
 
 /// Case 73 (E2, E8).

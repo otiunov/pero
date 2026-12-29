@@ -1,16 +1,22 @@
-//! Unit tests of the server, the client and the command `pero run`: cases 50 to 60 and 83 of
-//! 020-skeleton.
+//! Unit tests of `pero-api`. This file holds what the tests share and the tests of the client
+//! and of the command `pero run` (cases 58 to 60 of 020-skeleton); the tests of the server
+//! are in `tests/server.rs`, `tests/socket.rs` and `tests/limits.rs`.
 //!
-//! No test waits for time: each waits for a future of its own process. No request body has
-//! more than `MAX_REQUEST_BYTES + 1` bytes.
+//! No test waits for time: each waits for a future of its own process, and time is a
+//! `ManualClock`. No request body has more than `MAX_REQUEST_BYTES + 1` bytes. Every socket
+//! is in a temporary folder of its test.
+
+mod limits;
+mod server;
+mod socket;
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::poll_fn;
-use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
+use std::io::{ErrorKind, Write};
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::task::{Poll, Waker};
 
 use bytes::Bytes;
@@ -20,18 +26,19 @@ use hyper::header::HeaderMap;
 use hyper::{Method, Request};
 use hyper_util::rt::TokioIo;
 use pero_contracts::api::{
-    ApiError, COMMANDS, Caller, CommandInfo, ErrorBody, ErrorCode, Handle, MAX_REQUEST_BYTES,
-    ResponseError, RunResponse, RunStartRequest, RunSummary, decode_request, encode_error,
-    encode_response, route,
+    ApiError, Caller, CommandInfo, ErrorBody, ErrorCode, Handle, ResponseError, RunResponse,
+    RunStartRequest, RunSummary,
 };
 use pero_contracts::state::{Actor, RunContext, RunState, RunStatus, StateFile, Trigger};
-use pero_contracts::{ContentHash, Interval, RunId, SpaceName, Timestamp, WorkflowName};
+use pero_contracts::{
+    ContentHash, Interval, ManualClock, RunId, SharedClock, SpaceName, Timestamp, WorkflowName,
+};
 use tokio::net::{UnixListener, UnixStream};
 use tokio::task::JoinHandle;
 
 use crate::cli::{CliError, RunArgs, run};
 use crate::client::{Client, ClientError};
-use crate::server::{BindError, Dispatch, Listener, ServeError, answer, serve};
+use crate::server::{Dispatch, Limits, Listener, SocketAccess, answer, serve};
 
 /// A future that completes once it is opened; it stands for a release and for a shutdown.
 #[derive(Default)]
@@ -62,12 +69,16 @@ impl Gate {
 }
 
 /// A `Dispatch` that records its calls and returns a fixed answer. A request with the body
-/// `wait` is answered only after the release.
+/// `wait` is answered only after the release, and one with the body `panic` panics.
 struct Recording {
     status: u16,
     body: Vec<u8>,
     calls: RefCell<Vec<(&'static str, Caller, Vec<u8>)>>,
     release: Gate,
+    /// The calls that returned.
+    finished: Cell<usize>,
+    /// The calls whose future was dropped before it returned.
+    dropped: Cell<usize>,
 }
 
 impl Recording {
@@ -77,7 +88,30 @@ impl Recording {
             body: body.to_vec(),
             calls: RefCell::new(Vec::new()),
             release: Gate::default(),
+            finished: Cell::new(0),
+            dropped: Cell::new(0),
         })
+    }
+
+    fn started(&self) -> usize {
+        self.calls.borrow().len()
+    }
+}
+
+/// Counts a call that is dropped before it has returned.
+struct Call<'a> {
+    of: &'a Recording,
+    returned: bool,
+}
+
+impl Drop for Call<'_> {
+    fn drop(&mut self) {
+        let count = if self.returned {
+            &self.of.finished
+        } else {
+            &self.of.dropped
+        };
+        count.set(count.get() + 1);
     }
 }
 
@@ -91,33 +125,65 @@ impl Dispatch for Recording {
         self.calls
             .borrow_mut()
             .push((command.name, caller.clone(), body.to_vec()));
+        let mut call = Call {
+            of: self,
+            returned: false,
+        };
         if body == b"wait" {
             self.release.opened().await;
         }
+        if body == b"panic" {
+            panic!("the dispatch of a test was asked to panic");
+        }
+        call.returned = true;
         (self.status, self.body.clone())
     }
 }
 
-/// A running `serve` on a socket in a temporary folder.
+/// A running `serve` on a socket in a temporary folder, with the clock of the test.
 struct Served {
     temp: tempfile::TempDir,
     socket: PathBuf,
+    clock: ManualClock,
     shutdown: Rc<Gate>,
-    task: JoinHandle<Result<(), ServeError>>,
+    task: JoinHandle<()>,
 }
 
-fn start<D: Dispatch + 'static>(dispatch: Rc<D>) -> Served {
+/// A socket path in a new temporary folder. The path is short enough for a socket.
+fn socket_in_temp() -> (tempfile::TempDir, PathBuf) {
     let temp = tempfile::tempdir().unwrap();
     let socket = temp.path().join("s.sock");
-    let listener = Listener::bind(&socket).unwrap();
+    (temp, socket)
+}
+
+fn shared(clock: &ManualClock) -> SharedClock {
+    Arc::new(clock.clone())
+}
+
+/// Serves the dispatch for the user of the test alone, with the limits of the product.
+async fn start<D: Dispatch + 'static>(dispatch: Rc<D>) -> Served {
+    start_with(dispatch, SocketAccess::Owner, Limits::default()).await
+}
+
+async fn start_with<D: Dispatch + 'static>(
+    dispatch: Rc<D>,
+    access: SocketAccess,
+    limits: Limits,
+) -> Served {
+    let (temp, socket) = socket_in_temp();
+    let listener = Listener::bind(&socket, access).await.unwrap();
     assert_eq!(listener.socket(), socket);
+    let clock = ManualClock::new(t0());
     let shutdown = Rc::new(Gate::default());
     let gate = Rc::clone(&shutdown);
-    let task =
-        tokio::task::spawn_local(async move { serve(listener, dispatch, gate.opened()).await });
+    let time = shared(&clock);
+    let task = tokio::task::spawn_local(async move {
+        serve(listener, dispatch, time, limits, gate.opened()).await;
+    });
     Served {
         temp,
         socket,
+        clock,
         shutdown,
         task,
     }
@@ -131,9 +197,186 @@ impl Served {
     async fn connect(&self) -> Conn {
         Conn::open(&self.socket).await
     }
+
+    /// Completes the `shutdown` and waits until `serve` has returned.
+    async fn stop(self) {
+        self.shutdown.open();
+        self.task.await.unwrap();
+    }
 }
 
-/// One connection of an HTTP/1 client that stays open, with the whole answer to look at.
+/// Lets the other tasks of the runtime run until the condition holds. It waits for no time:
+/// every pass hands the thread to the tasks that are ready and to the events of the system.
+async fn until(mut condition: impl FnMut() -> bool) {
+    while !condition() {
+        tokio::task::yield_now().await;
+    }
+}
+
+/// Lets every task that is ready run, a fixed number of passes. Used only before an
+/// assertion that something has not happened, at a moment at which it cannot have happened.
+async fn settle() {
+    for _ in 0..50 {
+        tokio::task::yield_now().await;
+    }
+}
+
+/// Writes all the bytes on a connection of the test.
+async fn send(stream: &UnixStream, mut bytes: &[u8]) {
+    while !bytes.is_empty() {
+        stream.writable().await.unwrap();
+        match stream.try_write(bytes) {
+            Ok(count) => bytes = &bytes[count..],
+            Err(error) if error.kind() == ErrorKind::WouldBlock => {}
+            Err(error) => panic!("cannot write to the connection: {error}"),
+        }
+    }
+}
+
+/// Reads a connection of the test until it ends, by its end or by an error of the system.
+async fn rest(stream: &UnixStream) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    let mut chunk = vec![0_u8; 65_536];
+    loop {
+        if stream.readable().await.is_err() {
+            return bytes;
+        }
+        match stream.try_read(&mut chunk) {
+            Ok(0) => return bytes,
+            Ok(count) => bytes.extend_from_slice(&chunk[..count]),
+            Err(error) if error.kind() == ErrorKind::WouldBlock => {}
+            Err(_) => return bytes,
+        }
+    }
+}
+
+/// A whole request with this method, this target and this body.
+fn request_bytes(method: &str, target: &str, body: &[u8]) -> Vec<u8> {
+    let mut bytes = format!(
+        "{method} {target} HTTP/1.1\r\nHost: pero\r\nContent-Length: {}\r\n\r\n",
+        body.len()
+    )
+    .into_bytes();
+    bytes.extend_from_slice(body);
+    bytes
+}
+
+/// The status and the body of the one answer that the bytes are.
+fn one_answer(bytes: &[u8]) -> (u16, Vec<u8>) {
+    let end = bytes
+        .windows(4)
+        .position(|window| window == b"\r\n\r\n")
+        .unwrap_or_else(|| panic!("no answer: {:?}", String::from_utf8_lossy(bytes)));
+    let head = std::str::from_utf8(&bytes[..end]).unwrap();
+    let status = head.split(' ').nth(1).unwrap().parse().unwrap();
+    let length: usize = head
+        .lines()
+        .find_map(|line| line.strip_prefix("content-length: "))
+        .unwrap()
+        .parse()
+        .unwrap();
+    let body = &bytes[end + 4..];
+    assert_eq!(body.len(), length, "{:?}", String::from_utf8_lossy(bytes));
+    (status, body.to_vec())
+}
+
+/// A request on a connection of its own and everything that comes back. A server that
+/// closes the connection before it has taken the request ends the writing, and what came
+/// back is read all the same.
+async fn exchange(socket: &Path, request: &[u8]) -> Vec<u8> {
+    let stream = UnixStream::connect(socket).await.unwrap();
+    let mut bytes = request;
+    while !bytes.is_empty() {
+        if stream.writable().await.is_err() {
+            break;
+        }
+        match stream.try_write(bytes) {
+            Ok(count) => bytes = &bytes[count..],
+            Err(error) if error.kind() == ErrorKind::WouldBlock => {}
+            Err(_) => break,
+        }
+    }
+    rest(&stream).await
+}
+
+/// The records of the log that the server wrote on the thread of the test. A test of the
+/// runtime `local` runs every task on its own thread, so each test sees its own records.
+mod captured {
+    use std::cell::RefCell;
+    use std::sync::Once;
+
+    use log::{Level, LevelFilter, Log, Metadata, Record};
+
+    thread_local! {
+        static RECORDS: RefCell<Vec<(Level, String)>> = const { RefCell::new(Vec::new()) };
+    }
+
+    struct Capture;
+
+    impl Log for Capture {
+        fn enabled(&self, _metadata: &Metadata<'_>) -> bool {
+            true
+        }
+
+        fn log(&self, record: &Record<'_>) {
+            if record.target().starts_with("pero_api") {
+                RECORDS.with(|records| {
+                    records
+                        .borrow_mut()
+                        .push((record.level(), record.args().to_string()));
+                });
+            }
+        }
+
+        fn flush(&self) {}
+    }
+
+    /// Starts to keep the records of this thread. Called first in a test that reads them.
+    pub(super) fn start() {
+        static INSTALL: Once = Once::new();
+        INSTALL.call_once(|| {
+            log::set_logger(&Capture).unwrap();
+            log::set_max_level(LevelFilter::Debug);
+        });
+        RECORDS.with(|records| records.borrow_mut().clear());
+    }
+
+    /// The texts of the records of this thread at this level, in their order.
+    pub(super) fn at(level: Level) -> Vec<String> {
+        RECORDS.with(|records| {
+            records
+                .borrow()
+                .iter()
+                .filter(|(found, _)| *found == level)
+                .map(|(_, text)| text.clone())
+                .collect()
+        })
+    }
+}
+
+/// An error with its causes, joined by `: `.
+fn chain(error: &dyn std::error::Error) -> String {
+    let mut text = error.to_string();
+    let mut source = error.source();
+    while let Some(cause) = source {
+        text.push_str(": ");
+        text.push_str(&cause.to_string());
+        source = cause.source();
+    }
+    text
+}
+
+fn err(code: ErrorCode, message: &str) -> (u16, Vec<u8>) {
+    pero_contracts::api::encode_error(&ApiError::new(code, message))
+}
+
+fn me() -> Caller {
+    Caller::Local {
+        uid: pero_platform::current_uid(),
+    }
+}
+
+/// One connection of an HTTP/1 client, with the whole answer to look at.
 struct Conn {
     sender: SendRequest<Full<Bytes>>,
 }
@@ -151,7 +394,7 @@ impl Answer {
 }
 
 impl Conn {
-    async fn open(socket: &std::path::Path) -> Conn {
+    async fn open(socket: &Path) -> Conn {
         let stream = UnixStream::connect(socket).await.unwrap();
         let (sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
             .await
@@ -282,249 +525,11 @@ fn conflict() -> ApiError {
     ApiError::new(ErrorCode::Conflict, "the workflow hello is paused")
 }
 
-/// Case 50 (T1).
-#[tokio::test(flavor = "local")]
-async fn bind_creates_a_socket_for_the_user_alone_and_refuses_a_path_that_exists() {
-    let temp = tempfile::tempdir().unwrap();
-
-    let free = temp.path().join("free.sock");
-    let listener = Listener::bind(&free).unwrap();
-    assert_eq!(listener.socket(), free);
-    let mode = std::fs::metadata(&free).unwrap().permissions().mode();
-    assert_eq!(mode & 0o777, 0o600);
-
-    let file = temp.path().join("file");
-    std::fs::write(&file, b"keep").unwrap();
-    match Listener::bind(&file).unwrap_err() {
-        BindError::Bind { socket, .. } => assert_eq!(socket, file),
-        other => panic!("expected Bind, found {other:?}"),
-    }
-    assert_eq!(std::fs::read(&file).unwrap(), b"keep");
-
-    let live = temp.path().join("live.sock");
-    let alive = UnixListener::bind(&live).unwrap();
-    let error = Listener::bind(&live).unwrap_err();
-    assert_eq!(
-        error.to_string(),
-        format!("cannot listen on the socket {}", live.display())
-    );
-    match error {
-        BindError::Bind { socket, .. } => assert_eq!(socket, live),
-        other => panic!("expected Bind, found {other:?}"),
-    }
-    let (connected, accepted) = tokio::join!(UnixStream::connect(&live), alive.accept());
-    connected.unwrap();
-    accepted.unwrap();
-}
-
-/// Case 51 (T2, T6), with the request of design review 2, finding 17.
-#[tokio::test(flavor = "local")]
-async fn a_request_that_route_refuses_is_answered_without_the_dispatch() {
-    let dispatch = Recording::new(418, b"xyz");
-    let served = start(Rc::clone(&dispatch));
-
-    let a = served
-        .connect()
-        .await
-        .request(Method::GET, "/v1/run_start", b"")
-        .await;
-    assert_eq!(a.status, 405);
-    assert_eq!(a.header("allow"), Some("POST"));
-    assert_eq!(a.header("content-type"), Some("application/json"));
-    assert_eq!(
-        a.body,
-        encode_error(&route("GET", "/v1/run_start").unwrap_err()).1
-    );
-
-    let a = served
-        .connect()
-        .await
-        .request(Method::POST, "/v1/nope", b"{}")
-        .await;
-    assert_eq!(a.status, 404);
-    assert_eq!(a.header("allow"), None);
-    assert_eq!(a.header("content-type"), Some("application/json"));
-    assert_eq!(
-        a.body,
-        encode_error(&route("POST", "/v1/nope").unwrap_err()).1
-    );
-
-    // The route decides before the length of the body does.
-    let big = vec![b' '; MAX_REQUEST_BYTES + 1];
-    let (status, body) = served.client().post("/v1/nope", big).await.unwrap();
-    assert_eq!(status, 404);
-    assert_eq!(error_of(&body).code, ErrorCode::UnknownCommand);
-
-    // A query is part of the target.
-    let (status, _) = served
-        .client()
-        .post("/v1/run_start?x=1", Vec::new())
-        .await
-        .unwrap();
-    assert_eq!(status, 404);
-
-    assert!(dispatch.calls.borrow().is_empty());
-}
-
-/// Case 52 (T3, T5, T6).
-#[tokio::test(flavor = "local")]
-async fn a_routed_request_is_dispatched_once_and_its_answer_is_passed_on_unchanged() {
-    let dispatch = Recording::new(418, b"xyz");
-    let served = start(Rc::clone(&dispatch));
-
-    let a = served
-        .connect()
-        .await
-        .request(Method::POST, "/v1/run_start", b"abc")
-        .await;
-    assert_eq!(a.status, 418);
-    assert_eq!(a.body, b"xyz");
-    assert_eq!(a.header("content-type"), Some("application/json"));
-    assert_eq!(a.header("content-length"), Some("3"));
-    assert_eq!(a.header("date"), None);
-
-    let calls = dispatch.calls.borrow();
-    assert_eq!(calls.len(), 1);
-    assert_eq!(calls[0].0, "run_start");
-    assert_eq!(
-        calls[0].1,
-        Caller::Local {
-            uid: pero_platform::current_uid()
-        }
-    );
-    assert_eq!(calls[0].2, b"abc");
-}
-
-/// Case 53 (T4, K1).
-#[tokio::test(flavor = "local")]
-async fn a_body_beyond_the_limit_is_too_large_and_the_limit_itself_is_passed_on_whole() {
-    let dispatch = Recording::new(418, b"xyz");
-    let served = start(Rc::clone(&dispatch));
-
-    let big = vec![b' '; MAX_REQUEST_BYTES + 1];
-    let (status, body) = served.client().post("/v1/run_start", big).await.unwrap();
-    assert_eq!(status, 413);
-    let error = error_of(&body);
-    assert_eq!(error.code, ErrorCode::TooLarge);
-    assert_eq!(
-        error.message,
-        "the request of run_start has more than 1048576 bytes"
-    );
-    assert!(dispatch.calls.borrow().is_empty());
-
-    let full = vec![b'x'; MAX_REQUEST_BYTES];
-    let (status, body) = served
-        .client()
-        .post("/v1/run_start", full.clone())
-        .await
-        .unwrap();
-    assert_eq!((status, body.as_slice()), (418, b"xyz".as_slice()));
-    let calls = dispatch.calls.borrow();
-    assert_eq!(calls.len(), 1);
-    assert!(calls[0].2 == full);
-}
-
-/// Case 54 (T5).
-#[tokio::test(flavor = "local")]
-async fn answer_reads_the_request_calls_the_backend_and_writes_its_result() {
-    let caller = Caller::Local { uid: 501 };
-    let body = serde_json::to_vec(&request()).unwrap();
-
-    for result in [Ok(run_response()), Err(conflict())] {
-        let backend = Fixed::new(result.clone());
-        let got = answer::<RunStartRequest, _>(&*backend, &caller, &body).await;
-        assert_eq!(got, encode_response::<RunStartRequest>(&result));
-        assert_eq!(*backend.calls.borrow(), [(caller.clone(), request())]);
-    }
-
-    let backend = Fixed::new(Ok(run_response()));
-    let broken = br#"{"space":"#;
-    let got = answer::<RunStartRequest, _>(&*backend, &caller, broken).await;
-    let error = decode_request::<RunStartRequest>(broken).unwrap_err();
-    assert_eq!(got, encode_error(&error));
-    assert_eq!(got.0, 400);
-    assert!(backend.calls.borrow().is_empty());
-}
-
-/// Case 55 (T7).
-#[tokio::test(flavor = "local")]
-async fn a_connection_carries_several_requests_and_connections_do_not_wait_for_each_other() {
-    let dispatch = Recording::new(418, b"xyz");
-    let served = start(Rc::clone(&dispatch));
-
-    let mut one = served.connect().await;
-    assert_eq!(
-        one.request(Method::POST, "/v1/run_start", b"a")
-            .await
-            .status,
-        418
-    );
-    assert_eq!(
-        one.request(Method::POST, "/v1/run_start", b"b")
-            .await
-            .status,
-        418
-    );
-
-    let mut first = served.connect().await;
-    let waiting = tokio::task::spawn_local(async move {
-        first.request(Method::POST, "/v1/run_start", b"wait").await
-    });
-    // The first request has reached the dispatch and waits there.
-    while !dispatch.calls.borrow().iter().any(|call| call.2 == b"wait") {
-        tokio::task::yield_now().await;
-    }
-    let mut second = served.connect().await;
-    let a = second.request(Method::POST, "/v1/run_start", b"c").await;
-    assert_eq!(a.status, 418);
-    assert!(!waiting.is_finished());
-    assert_eq!(dispatch.calls.borrow().len(), 4);
-
-    dispatch.release.open();
-    let a = waiting.await.unwrap();
-    assert_eq!((a.status, a.body.as_slice()), (418, b"xyz".as_slice()));
-}
-
-/// Case 56 (T8).
-#[tokio::test(flavor = "local")]
-async fn serve_returns_and_removes_the_socket_file_when_shutdown_completes() {
-    let served = start(Recording::new(418, b"xyz"));
-    assert!(served.socket.exists());
-    served
-        .client()
-        .post("/v1/run_start", Vec::new())
-        .await
-        .unwrap();
-
-    served.shutdown.open();
-    served.task.await.unwrap().unwrap();
-    assert!(!served.socket.exists());
-    assert!(served.temp.path().exists());
-}
-
-/// Case 57 (T9).
-#[tokio::test(flavor = "local")]
-async fn bytes_that_are_not_http_leave_the_server_serving() {
-    let served = start(Recording::new(418, b"xyz"));
-
-    let mut raw = std::os::unix::net::UnixStream::connect(&served.socket).unwrap();
-    raw.write_all(b"this is not http\r\n\r\n").unwrap();
-    drop(raw);
-
-    let (status, body) = served
-        .client()
-        .post("/v1/run_start", b"abc".to_vec())
-        .await
-        .unwrap();
-    assert_eq!((status, body.as_slice()), (418, b"xyz".as_slice()));
-    assert!(!served.task.is_finished());
-}
-
 /// Case 58 (K1, C4).
 #[tokio::test(flavor = "local")]
 async fn post_returns_the_answer_or_says_what_failed() {
     let dispatch = Recording::new(418, b"xyz");
-    let served = start(Rc::clone(&dispatch));
+    let served = start(Rc::clone(&dispatch)).await;
     assert_eq!(served.client().socket(), served.socket);
 
     let (status, body) = served
@@ -595,17 +600,17 @@ impl Dispatch for Nonsense {
 /// Case 59 (K2).
 #[tokio::test(flavor = "local")]
 async fn call_returns_the_answer_of_the_command_or_its_error() {
-    let served = start(Fixed::new(Ok(run_response())));
+    let served = start(Fixed::new(Ok(run_response()))).await;
     let response = served.client().call(&request()).await.unwrap();
     assert_eq!(response, run_response());
 
-    let served = start(Fixed::new(Err(conflict())));
+    let served = start(Fixed::new(Err(conflict()))).await;
     match served.client().call(&request()).await.unwrap_err() {
         ClientError::Response(ResponseError::Api(error)) => assert_eq!(error, conflict()),
         other => panic!("expected Api, found {other:?}"),
     }
 
-    let served = start(Rc::new(Nonsense));
+    let served = start(Rc::new(Nonsense)).await;
     match served.client().call(&request()).await.unwrap_err() {
         ClientError::Response(ResponseError::Malformed {
             command, status, ..
@@ -638,7 +643,7 @@ async fn run_prints_the_run_id_alone_and_does_not_hide_a_failure() {
     };
 
     let backend = Fixed::new(Ok(run_response()));
-    let served = start(Rc::clone(&backend));
+    let served = start(Rc::clone(&backend)).await;
     let mut out = Vec::new();
     run(args(), &served.client(), &mut out).await.unwrap();
     assert_eq!(out, format!("{}\n", RunId::new(t0(), 7)).into_bytes());
@@ -655,43 +660,10 @@ async fn run_prints_the_run_id_alone_and_does_not_hide_a_failure() {
     assert!(matches!(error, CliError::Output(_)));
     assert_eq!(error.to_string(), "cannot write the output");
 
-    let served = start(Fixed::new(Err(conflict())));
+    let served = start(Fixed::new(Err(conflict()))).await;
     let mut out = Vec::new();
     let error = run(args(), &served.client(), &mut out).await.unwrap_err();
     assert!(matches!(error, CliError::Client(_)));
     assert_eq!(error.to_string(), "the workflow hello is paused");
     assert!(out.is_empty());
-}
-
-/// Case 83 (T2, T4, T7).
-#[tokio::test(flavor = "local")]
-async fn a_connection_is_used_again_after_a_refused_request_with_a_body() {
-    let dispatch = Recording::new(418, b"xyz");
-    let served = start(Rc::clone(&dispatch));
-
-    let mut conn = served.connect().await;
-    let a = conn
-        .request(Method::POST, "/v1/nope", &vec![b' '; 100_000])
-        .await;
-    assert_eq!(a.status, 404);
-    let a = conn.request(Method::POST, "/v1/run_start", b"abc").await;
-    assert_eq!((a.status, a.body.as_slice()), (418, b"xyz".as_slice()));
-
-    let calls = dispatch.calls.borrow();
-    assert_eq!(calls.len(), 1);
-    assert_eq!(calls[0].2, b"abc");
-}
-
-/// Every command of the table is routed to the dispatch with its own entry (T5).
-#[tokio::test(flavor = "local")]
-async fn every_command_of_the_table_reaches_the_dispatch() {
-    let dispatch = Recording::new(200, b"{}");
-    let served = start(Rc::clone(&dispatch));
-    for info in COMMANDS {
-        let target = format!("/v1/{}", info.name);
-        served.client().post(&target, Vec::new()).await.unwrap();
-    }
-    let names: Vec<&str> = dispatch.calls.borrow().iter().map(|call| call.0).collect();
-    let expected: Vec<&str> = COMMANDS.iter().map(|info| info.name).collect();
-    assert_eq!(names, expected);
 }
