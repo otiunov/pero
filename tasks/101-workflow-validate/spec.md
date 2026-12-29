@@ -2,6 +2,8 @@
 
 Design pass 1, iteration 1.
 
+Task 102-workflow-cron changes statements of this specification (G1, D18, G5, O1, M1, M3, M4, section 5.11, X3 and the last bullet of section 7). They are listed in section 5.10 of `tasks/102-workflow-cron/spec.md` and hold from the approval of that specification. In this file only the number in M4 was corrected, from 346 to 349.
+
 ## 1. Scope
 
 The board line: crate `pero-workflow`; layer 1 validation: step ids, dependencies and cycles, the required timeout, parameter defaults against their types, the content hash. It depends on 100-workflow-parse, which is merged.
@@ -314,7 +316,7 @@ Nothing else is judged: `grace: 0s`, `retries.delay: 0s`, a timeout of many days
   - L(list) is the path of the list in the file: `on_success`, `on_failure`, `always`, `notify.failed` or `notify.recovered`.
 - M2. The `Display` text of a `ValidationError` is its message when it has no key, and otherwise the `Display` text of the key, a colon, one blank and the message: `fetch: run has no command: it is empty or holds only white space`, `on_failure.0: timeout is 0s, and a timeout is at least 1s`. So for every fault `fault.to_string()` is equal to `fault.finding().to_string()`.
 - M3. A message repeats of the workflow only names, numbers and, through Q, at most 64 characters of a `default` or of a choice. It never repeats `run`, `probe`, `workdir`, `check.file`, `check.schema` or a `description`.
-- M4. No `Display` text of a `ValidationError` has more than 400 characters, for every value of the type, also one built by hand. The longest that `validate` makes is a `Cycle` of more than three steps with ids of 64 characters: 346 characters.
+- M4. No `Display` text of a `ValidationError` has more than 400 characters, for every value of the type, also one built by hand. The longest that `validate` makes is a `Cycle` of more than three steps with ids of 64 characters: 349 characters.
 - M5. No `Display` text holds a line break, another control character, U+2028 or U+2029.
 - M6. Every `Display` text starts with a lower-case letter or a digit and does not end with a full stop.
 

@@ -11,6 +11,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+croner = { workspace = true }
+jiff = { workspace = true }
 pero-contracts = { workspace = true }
 serde-saphyr = { workspace = true }
 thiserror = { workspace = true }
