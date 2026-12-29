@@ -82,6 +82,11 @@ impl Io {
         self.calls.set(0);
     }
 
+    /// How many calls were made since the switch was last set, the failed ones included.
+    pub(crate) fn calls(&self) -> usize {
+        self.calls.get()
+    }
+
     /// Counts one call and says whether the switch makes it fail.
     fn fails(&self) -> Option<io::Error> {
         let call = self.calls.get() + 1;
@@ -221,5 +226,43 @@ impl Io {
             entries.push(Entry { name, kind });
         }
         Ok(Some(entries))
+    }
+
+    /// Hands every entry of a folder to `each`, one at a time and in no order, with its name
+    /// and its kind, and keeps none of them. `false` when nothing is at the path, `true`
+    /// for a folder, an empty one included.
+    ///
+    /// A name that is not UTF-8 is handed on with the character U+FFFD for what is not text
+    /// in it, so its first character is a dot exactly when its first byte is one. The kind is
+    /// the one of the entry itself: a link is not followed. An entry that is gone when its
+    /// kind is asked is not handed on, like a folder that is gone when it is listed.
+    pub(crate) fn each_entry(
+        &self,
+        path: &str,
+        mut each: impl FnMut(&str, Kind),
+    ) -> Result<bool, StorageError> {
+        let failed = |source| StorageError::ListFolder {
+            path: path.to_owned(),
+            source,
+        };
+        #[cfg(test)]
+        if let Some(source) = self.fails() {
+            return Err(failed(source));
+        }
+        let reader = match fs::read_dir(path) {
+            Ok(reader) => reader,
+            Err(source) if source.kind() == io::ErrorKind::NotFound => return Ok(false),
+            Err(source) => return Err(failed(source)),
+        };
+        for entry in reader {
+            let entry = entry.map_err(failed)?;
+            let kind = match entry.file_type() {
+                Ok(file_type) => Kind::of(file_type),
+                Err(source) if source.kind() == io::ErrorKind::NotFound => continue,
+                Err(source) => return Err(failed(source)),
+            };
+            each(&entry.file_name().to_string_lossy(), kind);
+        }
+        Ok(true)
     }
 }

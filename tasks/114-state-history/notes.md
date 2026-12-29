@@ -297,3 +297,120 @@ Nothing was deleted, by `rm` or in any other way, and no deletion is inside a sc
 All of it goes with `cargo clean` in the worktree or with the worktree itself. The temporary folders of the test runs were removed by the tests themselves.
 
 No process was left running: this step started only `cargo`, `rustfmt`, `perl` for the alarm, `python3` for text edits of its own files, and the test binary, which all ended by themselves; no run hit its time limit, and `pgrep -fl 'state_history-'` found nothing after the last one. No test starts a process or sends a signal.
+
+## Development, iteration 1
+
+`origin/main` (030dc41, with 121-wrapper-logs) was merged into the task branch first, as a commit of its own, 46aff83, without a conflict.
+
+### What was built, and where
+
+All in `crates/pero-state/`. No public item of 110 and 111 changed, and `src/file/workflows.rs`, `src/file/workflows/tests.rs`, `src/file/tests.rs`, `src/store.rs` and `src/workflow_store.rs` are untouched.
+
+| File | What |
+| --- | --- |
+| `src/history_store.rs` (new) | The trait `HistoryStore` and the values of section 5.1: `RUN_LIST_SLACK`, `RunScope`, `RunQuery`, `RunPage`, `UnlistedRun`, `ForeignEntries`, with the comments of the specification |
+| `src/error.rs` | The two enums of section 5.3, `UnlistedRunError` and `ListRunsError`, added at the end. Nothing above them changed |
+| `src/file/history.rs` (new) | The implementation. `Selection` (the first `W` addresses of the order, in a vector that never grows beyond `W + 1`), `Foreign` (the count with its bound and the least path), `Pass` with the function `pass` (every look and listing of HD1 to HD7 and HA1 to HA3, no file opened), `FileStore::examine` with `examine_history`, `examine_active`, `folder_on_the_way`, `summary` and `listed_document` (HE1 to HE7, HO3 to HO5), and `impl HistoryStore for FileStore` |
+| `src/file/history/tests.rs` (new) | The unit tests of the listing |
+| `src/file/blocking.rs` (new) | The one private helper of HT1, `off_thread(local: &Io, work)`: `Handle::try_current`, then `spawn_blocking` on that handle with an `Io` of its own, or the work in place with the `Io` of the caller outside a runtime |
+| `src/file/blocking/tests.rs` (new) | Case 75 and three more tests of the helper. They are in a file of their own so that the text search of case 88 for `std::thread` finds nothing in a file that holds product code |
+| `src/file/io.rs` | The helper of L4, `Io::each_entry(path, each) -> Result<bool, StorageError>`, and, in the test build, `Io::calls()` |
+| `src/file/layout.rs` | `Layout` is `Clone` (the pass on a blocking thread holds a copy); `runs_dir`, `runs_space_dir`, `runs_workflow_dir`; `run_of_folder_name`, `entry_of`, `is_hidden`; one unit test |
+| `src/file.rs` | Two module lines, `mod blocking;` and `mod history;`. `FileStore` has no new member |
+| `src/lib.rs` | The module line, the re-exports of section 5, and the crate documentation as L1 asks |
+| `Cargo.toml`, `Cargo.lock` | Below |
+| `docs/open-questions.md` | Two entries at the end of the section of 114, DV1 and DV2 (below). The file is not in the developer list of section 11 of the specification; the task message and the role ask for the entries there |
+
+### The manifest and the lock, line by line
+
+- `crates/pero-state/Cargo.toml`: `+tokio = { workspace = true, features = ["rt"] }` in `[dependencies]`, and `+tokio = { workspace = true, features = ["macros", "rt"] }` in `[dev-dependencies]`. The file is now the one of section 4 of the specification.
+- `Cargo.lock`: `+ "tokio",` in the entry of `pero-state`. No other line, no package.
+- No other manifest changed.
+
+Tokio is named in product code in two places: the two `use` lines of `src/file/blocking.rs` (`tokio::runtime::Handle`, `tokio::task::JoinError`) and the type of the field of `ListRunsError::Worker` in `src/error.rs`. Test code names it for `#[tokio::test(flavor = "local")]` and, in one test, for a current-thread runtime built by hand (the dev features are `macros` and `rt`). The texts of case 81 of 010 are nowhere below `crates/pero-state/src`.
+
+### How the code is laid out against the statements
+
+- **The pass** (`pass`) gets an `&Io`, a `&Layout` and the query, and returns the candidates of the window, whether more follow, and `foreign`. `list_runs` gives it to `off_thread` as a closure that owns a copy of the layout and of the query; that closure holds every look and every listing of HD and HA. For the empty set of spaces `list_runs` returns before the helper is called (HS2, HT1).
+- **The examination** (`FileStore::examine`) runs after the one `.await`, with `self.io`, and has no `.await` (HT2). It stops at the listed run number `L + 1`; it remembers how many unlisted entries it had when the page became full and cuts `unlisted` back to that when it finds the run beyond the page (HO5).
+- **Links.** Every listing follows a look or a listing of the same call that gave `Kind::Folder`, and every read follows a look that gave `Kind::File`; both come from `symlink_metadata` or from the kind of the entry itself (HF5). A foreign entry is only ever turned into a path text.
+- **Memory.** In a workflow folder the pass keeps one address, whose run id it replaces for every entry, and the selection copies it only when it takes it; in a space folder it keeps the workflow names of that space (HB4).
+- **The switch.** `off_thread` hands the closure the `Io` of the store outside a runtime and a new `Io` on a blocking thread, as section 4 says. The switch is still a member of one store value; nothing is shared by the process.
+
+### Where the specification was read in one of several ways
+
+1. **`foreign.first` and a name that is not UTF-8 (DV1 in `docs/open-questions.md`).** The least path is chosen by the path as `first` writes it, with U+FFFD. `Io::each_entry` hands a name on only in that form (`to_string_lossy`), which also makes “its first byte is a dot” the same as “its first character is a dot”. The other reading, by the bytes of the name, was left open by design review 1, finding 4.
+2. **A listing that the system refuses for another reason than “nothing there” (DV2).** A folder that turned into something else between the look and the listing, an error while the entries are read, and an entry whose kind the system refuses for another reason than that it is gone all fail the call with `StorageError::ListFolder` and the path of the folder (D15, HR1). Only a folder that is gone gives no entries (HD7), and only an entry that is gone is passed over (section 4).
+3. **HE1, “a path that a look of this call has found to be a folder is not looked at again”.** Only a folder is remembered. A look on the way that found nothing, found something else or was refused is made again for the next candidate, which is what case 42 (b) expects for a refusal. The run folder itself is looked at once per candidate and not remembered.
+4. **HE2, a run state that is gone at the read.** `Io::read` gives `None` for a file that is gone; the listing takes that as “nothing is there”, so in the history mode it looks at the run folder next, exactly as when the look found nothing.
+5. **HD6, the order inside a set of spaces.** The spaces are visited in the order of the set; for each one the look, then its listing, then the listing of each of its workflow folders. The specification leaves the order open.
+6. **HA2, the scope and the kind.** A marker name of a run outside the scope is neither a candidate nor foreign only when the entry is a regular file. A folder or a link with a marker name is foreign whatever run it names: HA2 lists it among “every other entry”.
+7. **The helper of HT1 takes the `Io` of the caller.** Section 4 asks that the switch reach the pass outside a runtime and that a pass on a blocking thread use a helper value of its own. So the helper is `off_thread(local: &Io, work: impl FnOnce(&Io) -> T + Send + 'static)` and not a plain “run this closure”: 112 gets its file operations from the argument of its closure.
+8. **`Layout` is `Clone`.** The closure of the pass must own what it uses; a copy of the layout is one text.
+
+### The unit tests
+
+In `src/file/history/tests.rs`, `src/file/blocking/tests.rs` and one test in `src/file/layout.rs`. The number in a name is the case.
+
+| Case | Test |
+| --- | --- |
+| 41 | `case_41_a_refusal_for_one_run_makes_that_run_unlisted` |
+| 42 | `case_42_a_refusal_for_a_folder_of_the_history_fails_the_call`, `case_42_a_refusal_in_the_active_mode` |
+| 43 | `case_43_a_root_in_which_no_run_can_be_read_gives_a_cut_page` |
+| 53 | `case_53_a_name_that_is_not_utf_8_is_foreign_unless_it_starts_with_a_dot` |
+| 63 | `case_63_a_run_folder_that_is_gone_at_the_examination_is_passed_over`, `case_63_a_run_of_a_marker_that_is_gone_at_the_examination_is_unlisted` |
+| 64 | `case_64_a_run_that_finishes_between_the_pass_and_the_examination_is_passed_over` |
+| 66 to 72 | `case_66_…` to `case_72_…`, one each, with the counts of the cases: 48, 48, 208, 208; 24, 48, 208, 2 008; 25; 20, 33, 15; 1, 0, 1, 1, 2, 3; 10 and 8; 48 |
+| 73 | `case_73_the_selection_keeps_the_first_of_the_order_in_bounded_memory` |
+| 75 | `case_75_on_a_runtime_the_work_runs_on_another_thread`, `case_75_outside_a_runtime_the_work_runs_in_place` |
+
+Beyond the cases:
+
+- **HE7, the note of the acceptance test author.** `he7_the_times_of_the_two_documents_and_of_the_run_id_are_not_compared`: one run whose run state says `started_at` = `T0` + 3 minutes and whose context says `T0` + 5 minutes, while its run id is `id(0)`, so all three times differ. Expected, from HE7 (“nothing else is compared or checked: … not `started_at` of the two documents or the time in the run id”) and from the comment of `RunSummary::new` (“nothing of the two documents is compared”): the run is listed, in both modes and both scopes, with `RunSummary::new(&state, &context)`, whose `started_at` is the one of the state. A store that compares either pair of times reports the run as unlisted or passes it over and fails the test.
+- `a_damaged_document_is_reported_with_its_path_and_the_kind_of_the_document`: `Document` carries the `ReadError` of the right document, also when the context is the damaged one.
+- `a_document_that_is_gone_at_the_read_is_taken_as_nothing_there` (reading 4 above), `a_workflow_folder_that_is_gone_when_it_is_listed_gives_no_runs` (HD7) and `the_folder_listing_tells_nothing_there_from_an_empty_folder` (the half of L4 that design review 1, finding 5, left for the backlog).
+- `the_count_of_foreign_entries_stops_at_its_bound_and_first_is_the_least_path` (case 54, HF1), `the_limit_is_clamped_and_the_window_is_the_page_one_run_and_the_slack` (HS1), `a_listing_writes_nothing` (HG5).
+- `on_a_runtime_the_switch_of_the_store_reaches_the_examination_alone` (HT1, HT2: on a runtime the store counts 44 operations for a page that costs 48, and with every operation of the store failing the pass still finds its 43 candidates), `on_a_runtime_the_empty_set_is_ready_at_once`, `the_page_is_the_same_on_a_runtime_and_outside_one` (HT6), `a_task_that_panics_is_an_error` (HT4) and two tests of which `Io` the helper hands on.
+
+No unit test sets a switch that is shared by the process, none sleeps, and each works in a temporary folder of its own. The only removals are `std::fs::remove_dir_all` and `remove_file` on run folders below the temporary folder of a test (cases 63 and reading 4), which is how those cases remove a run between the pass and the examination.
+
+### Case 53
+
+Written as the case says, and wider: beside the two names in `WF` it puts such names into the folder of a space and into `active`. It tries to create the entries and looks at the result; it uses no `cfg`. Where the file system refuses the name it prints one line on standard error, `case 53 DID NOT RUN and gives no verdict: …`, with the system that `pero_platform::Platform::current()` names and the error, and returns. **On this Mac it did not run**: APFS refused the name with “Illegal byte sequence”, so the test passes without a verdict here, and its first verdict is the Linux check of the pull request. Its expected values are derived from HF4, HD5 and DV1 and were never produced.
+
+`a_name_that_is_not_utf_8_is_written_with_the_replacement_character` is the half that needs no file and runs everywhere: the written form of the two names of the case, that the dot of the first byte survives, and that such a name is the name of no run, no workflow and no marker.
+
+### The frozen tests
+
+`state_history` ran against real code for the first time: all 62 passed at the first run, and no test had to be held against the specification. I believe no frozen test contradicts the specification.
+
+### Runs
+
+All on macOS (Apple silicon, APFS), with the pinned toolchain, after the last change of a source file; the logs are in `target/dev1-114/`. No run hit a time limit.
+
+| Command | Result |
+| --- | --- |
+| `scripts/check.sh` | Green, “all checks passed”, no warning: 1 847 tests passed, 0 failed, 0 ignored. That is the 1 751 of main, the 62 of `state_history` and 34 new unit tests of `pero-state` |
+| `cargo test -p pero-state --locked` | 64 passed (30 before this task) |
+| `cargo test -p pero-acceptance --locked --test state_history`, three times | 62 passed each time, in under a second; no test that passes only sometimes was seen |
+| `cargo test -p pero-acceptance --locked --test state_runs` | 76 passed, unchanged |
+| `cargo test -p pero-acceptance --locked --test state_workflows` | 95 passed, unchanged |
+| `cargo test -p pero-acceptance --locked --test skeleton` | 43 passed |
+| `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | Clean |
+| `cargo build --workspace --locked` | Clean, no warning about an unused dependency |
+| `cargo test -p pero-state --locked case_53 -- --nocapture` | Passed without a verdict: `case 53 DID NOT RUN and gives no verdict: the file system of this system (Macos) refuses a name that is not UTF-8: Illegal byte sequence (os error 92)` |
+
+An earlier whole run of `scripts/check.sh` (`check1.log`) was green as well; it is not the one that counts, because the tests of the helper were moved into a file of their own while it ran.
+
+The freeze: `git diff --exit-code e4077e96a12caf85a6f1c62e28bde6ced52785f0 HEAD -- tests/acceptance/tests/state_history` is empty, and this session changed nothing under `tests/acceptance/`.
+
+### Not run
+
+- Nothing ran on Linux: the code was only linted for `x86_64-unknown-linux-gnu`. Case 53 gives no verdict on the Mac. Assumption A15 (what a folder listing gives while the folder changes) is untested on Linux, as before.
+- `cargo tree` of case 82 and the other commands of kind C are the integration tester's; the diff of the manifest and of the lock is above.
+
+### Left behind
+
+Nothing was deleted, by `rm` or in any other way. `target/dev1-114/` in the worktree holds the logs of this session (`build1.log`, `accept1.log`, `unit1.log`, `clippy-host.log`, `clippy-linux.log`, `check1.log`, `check2.log`, `final.txt`, `unit2.log`, `history-1.log` to `history-3.log`, `state_runs.log`, `state_workflows.log`, `skeleton.log`, `clippy-linux2.log`, `build2.log`, `case53.log`); it is ignored by git and goes with `cargo clean` or with the worktree. The build output of the worktree in `target/debug/` and `target/x86_64-unknown-linux-gnu/` stays for the next session. What the earlier steps left in `target/design-114/`, `target/dr1-114/`, `target/dr2-114/` and `target/at-114/` was not read and is as it was. No run hit a time limit and no process of this session is left running.
+
+One slip of this session, repaired: a script of mine that added the two entries to `docs/open-questions.md` failed after it had opened the file for writing and left it empty; the file was restored with `git checkout -- docs/open-questions.md` and the entries were added again. Its diff against the branch is the two added lines.
