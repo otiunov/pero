@@ -105,3 +105,85 @@ A1 to A6 of the specification, each with its choices and what each costs in `doc
 - Nothing in the system temp directory: every run ended with the exit code 0 and each temporary folder was removed by the `tempfile::TempDir` that made it. The two folders that `probe-1.log` names were checked and are gone.
 - No process of this session is left running.
 - Nothing could only be deleted with `rm`, and `rm` was not run.
+
+## Design 2
+
+Design, pass 1, iteration 2, after `design-review-1.md` (changes requested: one P0, one P1, three P2, twelve P3). Read first: the review in full; then, for the decisions, `crates/pero-platform/src/lib.rs` (what it offers for the user of the process), `crates/pero-state/src/file/io.rs` (what of `std::os::unix` the crate already uses), the frozen case 81 of 010 (what it forbids outside `pero-platform`), contract 012 (`reused_from`) and the unit test of case 53 of 114.
+
+### How each finding was resolved
+
+1. **P0 (a), outside the data root when a folder is swapped during a call: bounded and said, not closed with handles.** The store itself refuses: `remove_run`, `remove_run_logs` and `sweep_leftovers` begin with one look at the data root and answer `PruneError::NotOwner` when the effective user of the process (`pero_platform::current_uid`, which exists) is not its owner, root included (D21, PG7, S8, section 5.3). Reason: whoever can swap a folder below the data root can write there and has the rights of the daemon’s user already, so with this rule the cleanup has no right that such a process lacks. The three statements no longer promise more than the code keeps: PK5 names three cases (a tree that lies still; a tree changed by the daemon, the wrapper and the steps as the concept lets them; a process that swaps an entry during a call, where the last part of a path is safe and a folder above it is not), and S6 and PN6 refer to it. The looks at `RUNS`, the space folder and the workflow folder are repeated after the weighing, directly before the rename (PR3, PR4) and before every tree removal of the sweep (PW2), so the window is a few system calls and never the walk of a tree. Section 12 tells 230 what it gets and must do; A16 puts the question to the person, with the platform task as a choice. Cases: 89 and 90 (a swap before the repeated looks, into a second temporary folder that stays unchanged), 91 (the refusal, with a user id that a unit test tells the `Io`), 95 (by reading: the limit is named and nothing stands between the looks and the operation).
+   **P0 (b), a run with a marker: closed.** The marker is looked at once more after the read, whatever the state says (D5, PS8). The order of the looks is `RUNS`, the space folder, the workflow folder, `DIR(r)`, `ACTIVE`, `MARKER(r)`, `RUN(r)`, the read, `MARKER(r)` again (PS10: 8 looks and 1 read). Section 9 goes through the daemon’s writers again with it and has a row for the cleanup that is held up for the whole life of a run. Cases 87 and 88; the counts of 56 to 58 and 60 to 62 moved.
+2. **P1, the size: the store answers the space on disk.** `TreeSize` has a third field, `on_disk`: 512 times the blocks that the system reports for every entry, folders and links included, read with `std::os::unix::fs::MetadataExt`, which is allowed in this crate (the frozen case 81 of 010 forbids only `unsafe_code` and `target_os` outside `pero-platform`, and the crate uses `FileExt` already). `bytes` and `entries` stay beside it because they are exact (D16, section 5.1, section 7, PZ4, A9). Section 12 names `on_disk` for `max_size_mb` and for the report. The cases compare `bytes` and `entries`; `on_disk` is compared by case 85 alone, on synced files.
+3. **P2, the rerun: said, and put to the person.** The data root does say which runs are reused (the step states of the runs with a marker); the store does not read them, as the simplest decision (D22). The consequence is stated, the wrong reason is gone, the note for 203 fits contract 012 now, and A10 is a question for the person with three choices and a conditional task.
+4. **P2, case 74:** the pattern is `-e 'fs::remove_file' -e 'fs::remove_dir' -e 'fs::rename'`, and the expectation speaks of files that are not named `tests.rs`. Run on the merged code: one such match, `src/file/io.rs:217`.
+5. **P2, names that are not UTF-8:** case 92, kind U, in the form of case 53 of 114: a verdict on Linux, and on macOS a line on standard error that it gave none. Case 79 stays.
+
+### The P3 findings, one line each
+
+- 6: taken. Section 9 says what a call that reads two files can see; noted for 151 and for the backlog of 114 in section 12.
+- 7: taken. PR4 answers `Kept(Absent)` when the weighing finds nothing; PW5 names a look.
+- 8: taken. The sentence on logs is limited to attempts with an end time, and the edge of 112 is named.
+- 9: taken. Section 12 has the two rules for 200, 201 and 210; D7 and section 9 name them, and so do A6 and A7 in `docs/open-questions.md`.
+- 10: taken, all four: (i) the log file of the daemon is 230’s own and no state; (ii) a parked folder that cannot be removed stays in the size; (iii) a cleanup by hand is a run of no workflow, for 230 to put to the person; (iv) two cleanups can count a removal twice (D20, A13).
+- 11: taken. A walk from a time uses a run id one second earlier.
+- 12: taken. Section 10 and A14 have the numbers for 525 000 run folders; section 4 says that the cleanup has its own selection; section 11 says that nothing of `history.rs` is made generic.
+- 13: taken. Section 3 says “from the merge of 113” for each passage.
+- 14: taken. T5 and case 36 use a guard that sets the mode back when it is dropped.
+- 15: taken, but for three statements. PW6: case 46 sweeps at `Timestamp::UNIX_EPOCH` first. PS6: case 86. PS8 with nothing at `ACTIVE`: case 88. PO7 and the “gone” half of PW5: case 93. PT1 on a runtime: case 2 polls once. Answered: PZ3 stays by reading, because the size is calls of *weigh* and each is one file operation, so the action of L4 cannot stand inside a walk; PT3 and PT4 stay by reading, as in 114.
+- 16: taken. Section 7 says that the weight and the tree removal do not stop at a mount point.
+- 17: taken. A15 says that the assumption on a listing is checked nowhere and why it is harmless.
+
+### Changes that no finding asked for
+
+Each follows from one of the findings above and is small; they are listed so that the second review does not have to find them.
+
+- The helper *remove tree* also says when nothing was at the path (section 4). PW5 says exactly what “gone” means in the sweep, at a look, a listing, a weighing and a removal, and PR6 says what `remove_run` answers when the parked folder is gone at the tree removal: `Removed`. Without it case 93 could not tell right from wrong. It rests on the documentation of `std::fs::remove_dir_all`, which returns “not found” only when nothing was removed; cases 62 (c), 65 and 93 (c) check it on both systems.
+- PW2: a repeated look that finds nothing passes the parked folder over; one that finds something else is a failure.
+- PR4: a repeated look that the storage refuses ends the call with `PruneError::Storage`.
+- Section 4: the documentation of `PruneStore` in the code says for whom the store removes and names the limit of PK5 (case 95).
+- Case 1 checks the text of `NotOwner`; case 94 is a new command, `grep` for `current_uid` and `MetadataExt`, which gives no match on main today.
+
+### What changed and what is byte-identical
+
+Compared with `target/design2-113/spec-it1.md` and `test-cases-it1.md`, the copies of iteration 1, by `target/design2-113/compare.py`.
+
+Specification, sections that are byte-identical: 5.2 (the trait: no signature changed), and in section 8 “The runs, the oldest first”, “Removing the logs of a run” and “The thread”. Every other section has at least one changed line. By statement:
+
+- Identical: D1 to D4, D6, D8 to D10, D12 to D15, D17 to D19; S1 to S5, S7; T1 to T4, T6; PG1 to PG6; PO1 to PO8; PS1 to PS3, PS9; PR1, PR2, PR5, PR7, PR8; PL1 to PL7; PW1, PW3, PW4, PW6; PZ1 to PZ3; PK1 to PK4; PN1 to PN5, PN7; PT1 to PT5; PB1, PB3 to PB5; PX2.
+- Changed: D5, D7, D11, D16, D20; S6; T5; PS4 to PS8, PS10; PR3, PR4, PR6, PR9; PW2, PW5; PZ4; PK5; PN6; PB2; PX1. PS4 to PS8 carry finding 1 (b): each of the four standings without a marker, `Leftover`, `Damaged`, `Finished` and `Unfinished`, is answered only after the second look at the marker, where iteration 1 made that look for `Unfinished` alone.
+- New: D21, D22; S8; PG7; `TreeSize::on_disk`; `PruneError::NotOwner`.
+- Sections 1, 3, 4, 7, 9, 10, 11, 12 and 13: changed as the findings say. Section 13: A1, A5, A6, A9, A10, A13 and A15 changed, A16 is new, and the entries for the person are A2, A3, A4, A5, A10 and A16.
+
+Test cases: 95, where iteration 1 had 84. No number moved.
+
+- Changed: 1, 2, 36, 39, 46, 56, 57, 58, 60, 61, 62, 64, 65, 70, 74, 76, 79; the head, two conventions (`weight`, and the numbers of the file operations) and the coverage table.
+- New: 85 and 86 (kind A), 87 to 93 (kind U), 94 (kind C), 95 (kind R).
+- Byte-identical: every other case, and the whole sections “Removal safety of the tests”, “The runs, the oldest first” (6 to 16), “How a run stands” (17 to 24), “Removing the logs of a run” (40 to 45) and “The size” (52 to 55). Case 59 is unchanged in its text: operation 9 of `run_standing` was and is the second look at the marker.
+- By kind: 57 A (1 to 55, 85, 86), 20 U (56 to 68, 87 to 93), 8 C (69 to 75, 94), 10 R (76 to 84, 95). The acceptance target is still `tests/acceptance/tests/state_prune/`.
+
+`docs/open-questions.md`: the section `## 113-state-prune` was rewritten as a whole; nothing else of the file changed.
+
+No sentence of a merged specification changes beyond the three descriptive passages of section 3, which iteration 1 had already; two of them read differently now (the crate documentation names the owner, L2 names `current_uid` and `MetadataExt`, L4 counts five helpers). No frozen test changes.
+
+### Proposed tasks
+
+- `116-state-links`, crate `pero-state`: on the board already; after 113; waits for A5.
+- `platform-open-beneath`, crate `pero-platform`, and after it `state-prune-handles`, crate `pero-state`: only if the person asks for them in the answer to A16. 113 does not depend on them.
+- `state-prune-reused-runs`, crate `pero-state`: only if the person chooses (b) of A10.
+
+No split and no contracts task.
+
+### For the person
+
+A2 (with the second effect: such a run stands as running in every run list), A3, A4, A5 (the rule holds for links that lie still), A10 (may retention remove a run that a rerun reuses: three choices) and A16 (who may run the cleanup: only the owner of the data root, or anybody, with a platform task). For 230 to put: what a cleanup by hand leaves in the history.
+
+### What was run
+
+No probe and no prototype in this iteration, so nothing was removed anywhere. Read-only commands: `grep` over `crates/pero-state/src`, `crates/pero-platform/src` and `crates/pero-contracts/src`, and reads of the files named above. The four files were edited by small scripts under `target/design2-113/` that open only the three files of `tasks/113-state-prune/` and `docs/open-questions.md`; one of them counts the cases by kind. Nothing of this design was run on Linux, as before (A15). The probes of the review under `target/dr1-113/` were not run again.
+
+### Left behind
+
+- `target/design2-113/` in the worktree, about 200 KB, ignored by git: the copies of iteration 1 (`spec-it1.md`, `test-cases-it1.md`), the edit scripts (`edit_spec.py`, `edit_spec2.py`, `edit_spec3.py`, `edit_spec4.py`, `edit_fix5.py`, `edit_cases.py`, `edit_oq.py`), the texts they insert (`spec-tail.md`, `oq-section.md`) and `compare.py`.
+- `target/design1-113/`, 108 MB, as iteration 1 left it.
+- Nothing in the system temp directory, no process left running, and `rm` was not run.
