@@ -83,3 +83,52 @@ Everything is below `target/design-114/` in the worktree, which git ignores; it 
 | `target/design-114/*.log` | `build.log`, `build-2.log` to `build-5.log`, `gen.log`, `measure-1.log`, `probe-1.log` to `probe-4.log` | small |
 
 No process of this session is left running.
+
+## Design, iteration 2
+
+After `design-review-1.md` (verdict: changes requested; no P0 and no P1, two P2, six P3). Changed: sentences of `spec.md` in its sections 2 (the reasons of D3, D7 and D13, and the mark “for the person” in the last cell of D13 and of D15), 3, 4 (two new points), 12 and 13 (the marks and consequences, A2, A3, A8 and the new A15); the section `## 114-state-history` of `docs/open-questions.md`; and the wording of three cases of `test-cases.md`, none of kind A. **No statement of section 7 and no value of section 5 changed**: the sections 1 and 5 to 11 of the specification are byte for byte those of iteration 1, which `git diff 65a875f -- tasks/114-state-history/spec.md` shows and which was checked with `cmp` on the two cuts of the file. No code and no test of the repository was changed.
+
+### The findings
+
+| # | Level | Finding | What was done | Where |
+| --- | --- | --- | --- | --- |
+| 1 | P2 | The specification lets 151 send a cut page before the contract allows one | Closed. `answer` is the answer of the command when `cut` is `false`; no command sends a cut page before B11 of 013 is reworded; until then, and for good if the person refuses A2, 151 keeps B11 itself: it joins pages of the store up to a bound of its own and answers `internal` beyond it. The order is written down: 114 first and it does not wait, then the contracts task, then the design of 151. The task has the id of the board, `021-contracts-run-list-next` | `spec.md`: D3; section 3; section 12, “Contracts” (rewritten: what, the order, until B11 is reworded, how often); notes 1 and 3 for 151; A2. `docs/open-questions.md`: the entries of A2 and of the contracts task |
+| 2 | P2 | Note 4 for 113 gives a cleanup the removal of markers | Closed. The marker is out of the list of what only a cleanup removes. The note says that the daemon removes a marker without a run with `take_run` (110, T1), that a listing reports it until then, and that a cleanup never writes or removes anything in `active`, with the three reasons of the review | `spec.md`, section 12, note for 113, item 4 |
+| 3 | P3 | The documents are read on the daemon thread, and only a warm cache was measured | Taken as sentences. (a) That HC1 rests on G3 of 110 is said in D13 and in a new note of section 12 for any task that makes a method of `RunStore` wait. The text of HT2, which already names G3, is not touched. (b) The measurement is called what it was, with every file in the cache, in D13, in note 4 for 151 and in A9; the way out that the review names, the reads on the blocking thread, is in the note for 301 as a later change of the specification. A9 is marked for the person | `spec.md`: D13; section 12, notes for 151, for 300 and 301 and the new note; A9 |
+| 4 | P3 | Case 53 cannot run where the loop runs | The case says that its first verdict is the Linux check of the pull request and that its expected value was derived. Its kind stays U. Not closed, for the backlog: the second unit case that gives the name conversion its bytes without a file, and the question whether “the least in the order of its bytes” of HF1 compares a name as it is or as `first` writes it. The second would change HF1 and the comment of `ForeignEntries::first`, a statement of section 7 and a value of section 5 | `test-cases.md`, case 53 |
+| 5 | P3 | The pass relies on a property of a folder listing that no statement names | Taken as sentences outside section 7. The property is named in a new point of section 4 and is the new assumption A15, with what the reviewer tested (APFS) and what nobody tested (Linux). The same point says that an address met twice is kept once and that an entry that is gone when its kind is asked is passed over. Not closed, for the backlog: the same words inside HO9 and HD7, a kind U case for the half of the helper that tells “nothing there” from an empty folder, and a test of the property on Linux | `spec.md`: section 4, “The pass and what a folder listing gives”; A15. `docs/open-questions.md`: A15. `test-cases.md`: cases 73 and 74 |
+| 6 | P3 | A cut page is not as rare as D7 says | Closed. D7 no longer says that a healthy root never sees a cut page: it names the two ordinary ways of the review, a full disk (110, N7; no retention by default, 130, A9) and a cleanup between the pass and the examination. A3, A2 and section 12 follow. HO6 said nothing of how often and is unchanged | `spec.md`: D7; A2; A3; section 12, “Contracts”, “How often”, and note 3 for 151. `docs/open-questions.md`: A2, A3 |
+| 7 | P3 | One folder that cannot be listed fails every listing over it, and the person is not asked | Closed. A11 is marked for the person, with the consequence and the other choice, a third report beside the page. The behaviour, D15 and HR1, is unchanged | `spec.md`, A11; `docs/open-questions.md`, A11 |
+| 8 | P3 | Small things | (1) HO8 and a candidate that is passed over: the reading is said in A8; the text of HO8 is not touched, for the backlog. (2) The note for 202 says that the engine looks at `cut` and at `unlisted` before it takes `runs[0]`, and that the 12 operations hold when nothing in the way is damaged. (3) HX5 and what changes in the 110 specification: section 4 lists the three places beside the sentence of L2; the text of HX5 is not touched, for the backlog. (4) The contracts task: its entry says that the two comments are descriptions in the published schema of `run_list` (013, K1) and that “at most 1 000 files” can become 1 002 | `spec.md`: A8; section 12, note for 202 and “Contracts”; section 4 |
+
+### For the person
+
+A1, A2, A5, A9 and A11 are marked in section 13 of the specification and in `docs/open-questions.md`, each with the consequence that section 3 of the review names. A9 and A11 are new marks.
+
+### Test cases that changed
+
+No case was added or removed, no kind changed, and no case of kind A changed: 88 cases, 61 of kind A, 15 of kind U, 5 of kind C, 7 of kind R, as in iteration 1.
+
+| Case | Kind | What changed | Why |
+| --- | --- | --- | --- |
+| 53 | U | One sentence in its start: it gives no verdict on the Mac, and its first verdict is the Linux check of the pull request. Action and expected result are unchanged | Finding 4 |
+| 73 | U | A third round: the same 35 addresses, one of them offered a second time; the selection holds the 35, each once, and says that there were no more | Finding 5: the sentence “an address that the pass meets twice is kept once” would otherwise have no check. The reviewer names this case for it |
+| 74 | R | One more point to read: an entry that is gone when its kind is asked is passed over and is no error | Finding 5: no test can make a file system refuse the kind of an entry, so the sentence is checked by reading |
+
+The coverage table got the case 73 in the row of HO1 and one row for the new point of section 4.
+
+### Left for the backlog, with the reason
+
+Each would change a statement of section 7 or a value of section 5, which this iteration was told to leave alone, or add a case.
+
+- The words of the property of a folder listing inside HO9, and “an entry that is gone when its kind is asked” inside HD7 (finding 5). They stand in section 4 and in A15.
+- HF1 and the comment of `ForeignEntries::first`: whether the least path is chosen by the name as it is or as `first` writes it; and a unit case of the name conversion that needs no file, so that it runs on the Mac (finding 4).
+- The wording of HO8 (“every candidate that cannot”) and of HX5 (“the one sentence of L2”) themselves (finding 8). Their reading stands in A8 and in section 4.
+- A kind U case for the helper of L4 that tells a path at which nothing is from an empty folder, and a test of A15 on Linux (finding 5).
+- The reads of a page on the blocking thread (finding 3, b): a later change of the specification, if 301 or use shows the stretch.
+
+### What was run, and what is left behind
+
+Nothing was built and nothing was measured in this iteration: text searches of the specifications of 110, 013 and 130 for the statements that the new sentences cite (110: N5, N7, T1, G3, K1, K4, L2, X1, section 10; 013: B11, K1, the code `internal`, the note of section 11; 130: A9), the line of 021 on the board, a count of the cases by kind, and `git diff` with `cmp` to see that the sections 1 and 5 to 11 of the specification did not change. `scripts/check.sh` was not run: no code changed.
+
+Left behind by this iteration: the folder `target/design-114/it2/` with six small text files, the old specification, the cuts of the two versions that `cmp` compared, and one diff. Nothing was deleted. What iteration 1 left in `target/design-114/` and what the reviewer left in `target/dr1-114/` is still there; all of it is ignored by git and goes with `cargo clean` or with the worktree. No process of this session is left running.

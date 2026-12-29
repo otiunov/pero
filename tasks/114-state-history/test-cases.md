@@ -1,6 +1,6 @@
 # 114-state-history: test cases
 
-Design pass 1, iteration 1. The statements are those of `spec.md`, section 7 (HG, HS, HD, HA, HO, HE, HU, HF, HR, HT, HC, HB, HX), its sections 4 and 5 and its examples E1 to E6.
+Design pass 1, iteration 2: the wording of the cases 53 (kind U), 73 (kind U) and 74 (kind R) changed after design review 1, as `notes.md` lists; no case of kind A changed, and the numbers and the kinds are those of iteration 1. The statements are those of `spec.md`, section 7 (HG, HS, HD, HA, HO, HE, HU, HF, HR, HT, HC, HB, HX), its sections 4 and 5 and its examples E1 to E6.
 
 There are 88 cases. Kind A: 1 to 7, 9 to 40, 44 to 52, 55 to 62, 65, 76 to 78 and 80. Kind U: 41 to 43, 53, 63, 64, 66 to 73 and 75. Kind C: 81 to 84 and 88. Kind R: 8, 54, 74, 79 and 85 to 87. That is 61 of kind A, 15 of kind U, 5 of kind C and 7 of kind R.
 
@@ -128,7 +128,7 @@ The expected pages, reports and counts of the cases of kind A and of the cases 4
 | 50 | By hand a plain file at `ROOT` | `list_runs` with `wf(5)` and with `wf(5).active()` | `Err(Storage(StorageError::Inspect { path, .. }))` with the path `ROOT/runs`, and with `ROOT/active` | HR1 | A |
 | 51 | By hand a folder `TMP/real` and a link at `ROOT` that leads to it; then `made(r(0), Running)` | `list(wf(5))`, `list(wf(5).active())` | Both: `refs` `[r(0)]`, clean | HF5 | A |
 | 52 | By hand: `hand(r(0), Running)`, `hand_marker(r(0))`; a folder `WF/.` + `id(1)` with the two documents of `r(1)`; a folder `ROOT/runs/team/.hidden/` + `id(2)`; the files `ROOT/runs/team/.DS_Store` and `WF/.DS_Store`; a file in `ROOT/active` whose name is a dot, the marker name of `r(0)` and `.tmp` | `list` of `wf(5)`, `sp([team], 5)`, `wf(5).active()`, `sp([team], 5).active()` | Each: `refs` `[r(0)]`, no `next`, clean | HD5 | A |
-| 53 | A unit test: `r(0)` exists; in `WF` an entry whose name is the bytes `0xFF` and `x`, and one whose name is a dot and the byte `0xFF`. The test ends without a verdict when the file system refuses such a name, as the one of macOS does | `list_runs(&wf(5))` | `refs` `[r(0)]`; `foreign` with the count 1 and `first` `WF/` + U+FFFD + `x` | HF4 | U |
+| 53 | A unit test: `r(0)` exists; in `WF` an entry whose name is the bytes `0xFF` and `x`, and one whose name is a dot and the byte `0xFF`. The test ends without a verdict when the file system refuses such a name, as the one of macOS does. So it gives no verdict where the loop runs: its first verdict is the Linux check of the pull request, after the one push, and the expected value was derived from HF4 and not produced | `list_runs(&wf(5))` | `refs` `[r(0)]`; `foreign` with the count 1 and `first` `WF/` + U+FFFD + `x` | HF4 | U |
 | 54 | The diff of the branch | Read the code that counts foreign entries | The count is added with a bound at `u32::MAX`; `first` is replaced only by a path that is less by the order of its bytes; a foreign entry is never passed to a look, a read or a listing | HF1, HF3 | R |
 
 ## Cut pages
@@ -165,8 +165,8 @@ All of kind U, in a data root without foreign entries unless the case says other
 | 70 | (a) `ROOT` does not exist. (b) The folder `ROOT/runs` alone. (c) The folder `ROOT/runs/team` alone | `wf(5)` in each; in (a) also `sp([], 5)`, `sp([team, sandbox], 5)` and `wf(5).active()` | (a) 1, 0, 1 and 1. (b) 2. (c) 3 | HB3, HS2 | U |
 | 71 | `r(0)` exists, finished, and its marker is put back by hand; `DIR(r(1))` is an empty folder | `wf(5)`; `wf(5).active()` | 10 operations: 4 for the folders, 2 looks for `r(1)`, 4 for `r(0)`. 8 operations: 2 for `active`, 3 looks on the way, and for `r(0)` a look at its folder, a look and a read of its state | HB2, HE2, HE4 | U |
 | 72 | `r(0)` to `r(59)` exist; `run.json` of `r(0)` to `r(39)` is then emptied by hand | `list_runs(&wf(10))` | 10 runs, `next` `r(50)`, clean, and 48 operations: nothing beyond the page and its look-ahead is opened | HB3, HO5 | U |
-| 73 | A unit test of the selection that the pass fills | 10 000 addresses are offered in an order that is not the list order, with the size 35; then exactly 35 are offered | It holds the first 35 of the list order and says that there were more; with 35 it holds all of them and says that there were no more. At no time does it hold more than one address beyond its size | HB4, HO3 | U |
-| 74 | The diff of the branch | Read the pass | No collection grows with the number of entries of a workflow folder; every folder of the scope is listed once; the workflow names of one space are the most that is kept beside the selection; a folder that is gone when it is listed gives no entries and no error; in the active mode no folder below `runs` is listed | HB1, HB4, HD7, HA3 | R |
+| 73 | A unit test of the selection that the pass fills | 10 000 addresses are offered in an order that is not the list order, with the size 35; then exactly 35 are offered; then the same 35, and one of them a second time | It holds the first 35 of the list order and says that there were more; with 35 it holds all of them and says that there were no more; with the second offer of an address it holds, it holds the 35, each once, and says that there were no more. At no time does it hold more than one address beyond its size | HB4, HO3, HO1; section 4, “The pass and what a folder listing gives” | U |
+| 74 | The diff of the branch | Read the pass | No collection grows with the number of entries of a workflow folder; every folder of the scope is listed once; the workflow names of one space are the most that is kept beside the selection; a folder that is gone when it is listed gives no entries and no error; an entry that is gone when its kind is asked is passed over and is no error; in the active mode no folder below `runs` is listed | HB1, HB4, HD7, HA3; section 4, “The pass and what a folder listing gives” | R |
 
 ## The thread
 
@@ -205,7 +205,7 @@ All of kind U, in a data root without foreign entries unless the case says other
 | HS1 to HS4 | 12, 16; 17, 19, 20, 70; 19, 21; 10, 13, 14, 25, 62 |
 | HD1 to HD7 | 3, 49; 47, 48; 46; 30, 31, 44; 28, 44, 52; 41, 42; 74 |
 | HA1 to HA3 | 3, 32; 24, 25, 27, 28; 69, 74 |
-| HO1 to HO9 | 9, 17, 27; 9, 16; 33, 55, 56, 73; 9 to 11, 33, 35, 39, 55 to 59; 29, 38, 39, 59, 72; 11, 38, 39, 59; 3; 15, 18, 60; 61, 62 |
+| HO1 to HO9 | 9, 17, 27, 73; 9, 16; 33, 55, 56, 73; 9 to 11, 33, 35, 39, 55 to 59; 29, 38, 39, 59, 72; 11, 38, 39, 59; 3; 15, 18, 60; 61, 62 |
 | HE1 to HE7 | 28, 31, 42, 63; 28, 30, 34, 40, 63, 71; 28, 34; 28, 64, 65, 71; 34; 41, 42, 43; 9, 22, 23, 34, 37 |
 | HU1, HU2 | 34, 56; 35 |
 | HF1 to HF5 | 28, 44, 46, 54; 29, 45; 44, 54; 53; 31, 34, 47 to 49, 51, 87 |
@@ -215,5 +215,6 @@ All of kind U, in a data root without foreign entries unless the case says other
 | HB1 to HB5 | 68, 74; 16, 43, 56, 71; 66 to 70, 72; 73, 74; 67 |
 | HX1 to HX5 | 82, 85, 88; 81; 81, 83, 84; 83; 84, 86 |
 | L1 to L5, as section 4 has them | 85; 88; 87; 87; 87 |
+| Section 4, “The pass and what a folder listing gives” | 73 (an address met twice); 74 (an entry that is gone when its kind is asked). The property itself, assumption A15, has no case: no test changes a folder while a pass lists it |
 | Sections 5.1 to 5.3 | 1, 36, 78, 80, 86 |
 | E1 to E6 | 9, 10, 66; 17; 38; 55; 69; 44 |
