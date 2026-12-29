@@ -16,8 +16,18 @@ pub const DEFAULT_PATH: &str = "/usr/local/bin:/usr/bin:/bin";
 pub const DEFAULT_MAX_STEPS: u32 = 8;
 /// The default of the setting `log_level`.
 pub const DEFAULT_LOG_LEVEL: LogLevel = LogLevel::Info;
-/// The most bytes that the main file may have.
+/// The most bytes that the main file or a space file may have.
 pub const MAX_FILE_BYTES: u64 = 1_048_576;
+/// The name of the folder of the space files, next to the main file.
+pub const SPACE_FILES_FOLDER: &str = "spaces.d";
+/// What the name of a space file ends with.
+pub const SPACE_FILE_SUFFIX: &str = ".toml";
+/// The name of the built-in space. No space file and no folder makes a space of this name.
+pub const SYSTEM_SPACE: &str = "system";
+/// The default of the setting `timezone`.
+pub const DEFAULT_TIMEZONE: &str = "UTC";
+/// The default of the setting `schedules_on`.
+pub const DEFAULT_SCHEDULES_ON: bool = true;
 
 /// One daemon-wide setting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,10 +88,28 @@ pub(crate) const LOG_LEVEL: SettingInfo = SettingInfo {
     name: "log_level",
     variable: "PERO_DAEMON_LOG_LEVEL",
 };
+/// The setting `timezone`.
+pub(crate) const TIMEZONE: SettingInfo = SettingInfo {
+    name: "timezone",
+    variable: "PERO_DAEMON_TIMEZONE",
+};
+/// The setting `schedules_on`.
+pub(crate) const SCHEDULES_ON: SettingInfo = SettingInfo {
+    name: "schedules_on",
+    variable: "PERO_DAEMON_SCHEDULES_ON",
+};
+/// The setting `vars` of the main file and of a space file. It has no variable.
+pub(crate) const VARS: &str = "vars";
+/// The setting `pools` of the main file and of a space file. It has no variable.
+pub(crate) const POOLS: &str = "pools";
+/// The setting `notify` of the main file and of a space file. It has no variable.
+pub(crate) const NOTIFY: &str = "notify";
 
-/// The daemon-wide settings. The first ten rows are the three roots, the socket, the `PATH`
-/// of steps, the global limit, the three retention rules and the log level, in the order of
-/// the table of the specification. A later task adds its rows after them.
+/// The daemon-wide settings that have a variable. The first ten rows are the three roots, the
+/// socket, the `PATH` of steps, the global limit, the three retention rules and the log
+/// level; then come the time zone and the schedule default, which give a default to all
+/// spaces. The order is that of the table of the specification. A later task adds its rows
+/// after them.
 pub const SETTINGS: &[SettingInfo] = &[
     SPACES_ROOT,
     APPS_ROOT,
@@ -93,6 +121,8 @@ pub const SETTINGS: &[SettingInfo] = &[
     KEEP_RUNS,
     MAX_SIZE_MB,
     LOG_LEVEL,
+    TIMEZONE,
+    SCHEDULES_ON,
 ];
 
 #[cfg(test)]

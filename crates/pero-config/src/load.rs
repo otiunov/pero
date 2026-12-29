@@ -1,9 +1,11 @@
 //! The two loads: every setting for the daemon, and the socket with the log level for a
 //! client command.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use pero_contracts::Duration;
+use pero_contracts::workflow::{Hook, PoolName, VarName};
 use toml::Spanned;
 
 use crate::environment::Environment;
@@ -11,10 +13,12 @@ use crate::error::{ConfigError, PathOrigin, ValueError, ValueOrigin};
 use crate::file::{self, FileSettings};
 use crate::level::LogLevel;
 use crate::settings::{
-    APPS_ROOT, CONFIG_ENV, DATA_ROOT, DEFAULT_LOG_LEVEL, DEFAULT_MAX_STEPS, DEFAULT_PATH, HOME_ENV,
-    HOME_FOLDER, KEEP_LOGS, KEEP_RUNS, LOG_LEVEL, MAX_SIZE_MB, MAX_STEPS, PATH, SETTINGS, SOCKET,
-    SPACES_ROOT, SettingInfo,
+    APPS_ROOT, CONFIG_ENV, DATA_ROOT, DEFAULT_LOG_LEVEL, DEFAULT_MAX_STEPS, DEFAULT_PATH,
+    DEFAULT_SCHEDULES_ON, DEFAULT_TIMEZONE, HOME_ENV, HOME_FOLDER, KEEP_LOGS, KEEP_RUNS, LOG_LEVEL,
+    MAX_SIZE_MB, MAX_STEPS, PATH, SCHEDULES_ON, SETTINGS, SOCKET, SPACES_ROOT, SettingInfo,
+    TIMEZONE,
 };
+use crate::tables::{self, Source, Tables};
 use crate::value;
 
 /// The name of the socket file in the data root, for the default of the setting `socket`.
@@ -36,6 +40,12 @@ pub struct Config {
     keep_runs: Option<Duration>,
     max_size_mb: Option<u32>,
     log_level: LogLevel,
+    timezone: String,
+    schedules_on: bool,
+    vars: BTreeMap<VarName, String>,
+    pools: BTreeMap<PoolName, u32>,
+    notify_failed: Vec<Hook>,
+    notify_recovered: Vec<Hook>,
 }
 
 impl Config {
@@ -96,6 +106,14 @@ impl Config {
             keep_runs: values.keep_runs,
             max_size_mb: values.max_size_mb,
             log_level: values.log_level.unwrap_or(DEFAULT_LOG_LEVEL),
+            timezone: values
+                .timezone
+                .unwrap_or_else(|| DEFAULT_TIMEZONE.to_owned()),
+            schedules_on: values.schedules_on.unwrap_or(DEFAULT_SCHEDULES_ON),
+            vars: values.tables.vars,
+            pools: values.tables.pools,
+            notify_failed: values.tables.failed.unwrap_or_default(),
+            notify_recovered: values.tables.recovered.unwrap_or_default(),
         })
     }
 
@@ -162,6 +180,38 @@ impl Config {
     pub fn log_level(&self) -> LogLevel {
         self.log_level
     }
+
+    /// The setting `timezone`, as it was written. Whether the zone exists is asked by
+    /// `Spaces::load`.
+    pub fn timezone(&self) -> &str {
+        &self.timezone
+    }
+
+    /// The setting `schedules_on`: whether schedules are on by default, in a space that does
+    /// not say.
+    pub fn schedules_on(&self) -> bool {
+        self.schedules_on
+    }
+
+    /// The setting `vars`: the variables that every space has.
+    pub fn vars(&self) -> &BTreeMap<VarName, String> {
+        &self.vars
+    }
+
+    /// The setting `pools`: the pools of the daemon, each with its limit.
+    pub fn pools(&self) -> &BTreeMap<PoolName, u32> {
+        &self.pools
+    }
+
+    /// The commands of `notify.failed` of the main file, in the order of the file.
+    pub fn notify_failed(&self) -> &[Hook] {
+        &self.notify_failed
+    }
+
+    /// The commands of `notify.recovered` of the main file, in the order of the file.
+    pub fn notify_recovered(&self) -> &[Hook] {
+        &self.notify_recovered
+    }
 }
 
 /// What a client command needs of the settings.
@@ -225,10 +275,15 @@ struct Values {
     keep_runs: Option<Duration>,
     max_size_mb: Option<u32>,
     log_level: Option<LogLevel>,
+    timezone: Option<String>,
+    schedules_on: Option<bool>,
+    /// The three tables. They have no variable, so only the main file gives them.
+    tables: Tables,
 }
 
 impl Values {
-    /// The values of `self` and, where it has none, those of `below`.
+    /// The values of `self`, which are those of the variables, and, where it has none, those
+    /// of `below`, which are those of the main file. The tables are those of `below`.
     fn over(self, below: Values) -> Values {
         Values {
             spaces_root: self.spaces_root.or(below.spaces_root),
@@ -241,6 +296,9 @@ impl Values {
             keep_runs: self.keep_runs.or(below.keep_runs),
             max_size_mb: self.max_size_mb.or(below.max_size_mb),
             log_level: self.log_level.or(below.log_level),
+            timezone: self.timezone.or(below.timezone),
+            schedules_on: self.schedules_on.or(below.schedules_on),
+            tables: below.tables,
         }
     }
 }
@@ -257,7 +315,7 @@ fn gather(
     let from_file = match &file {
         Some(file) => {
             let text = file::read(file)?;
-            let settings = file::parse(file, &text)?;
+            let settings: FileSettings = file::parse(file, &text)?;
             file_values(file, &text, &settings)?
         }
         None => Values::default(),
@@ -315,6 +373,17 @@ fn file_values(file: &str, text: &str, settings: &FileSettings) -> Result<Values
         log_level: file_value(file, text, LOG_LEVEL, &settings.log_level, |value| {
             value::level(value)
         })?,
+        timezone: file_value(file, text, TIMEZONE, &settings.timezone, |value| {
+            value::check_text(value).map(|()| value.clone())
+        })?,
+        // A switch of the main file is a TOML boolean: it has no fault that is found here.
+        schedules_on: settings.schedules_on,
+        tables: tables::tables(
+            Source { file, text },
+            settings.vars.as_ref(),
+            settings.pools.as_ref(),
+            settings.notify.as_ref(),
+        )?,
     })
 }
 
@@ -326,24 +395,7 @@ fn file_value<V, T>(
     value: &Option<Spanned<V>>,
     check: impl Fn(&V) -> Result<T, ValueError>,
 ) -> Result<Option<T>, ConfigError> {
-    let Some(value) = value else {
-        return Ok(None);
-    };
-    match check(value.get_ref()) {
-        Ok(checked) => Ok(Some(checked)),
-        Err(source) => {
-            let (line, column) = file::place(text, value.span().start);
-            Err(ConfigError::Value {
-                setting: setting.name,
-                origin: ValueOrigin::File {
-                    file: file.to_owned(),
-                    line,
-                    column,
-                },
-                source,
-            })
-        }
-    }
+    Source { file, text }.optional(setting.name, value, check)
 }
 
 /// Refuses a variable that is set, starts with `PERO_DAEMON_` and is the variable of no
@@ -381,6 +433,11 @@ fn env_values(env: &Environment) -> Result<Values, ConfigError> {
         keep_runs: env_value(env, KEEP_RUNS, value::time)?,
         max_size_mb: env_value(env, MAX_SIZE_MB, value::count_from_text)?,
         log_level: env_value(env, LOG_LEVEL, value::level)?,
+        timezone: env_value(env, TIMEZONE, |value| {
+            value::check_text(value).map(|()| value.to_owned())
+        })?,
+        schedules_on: env_value(env, SCHEDULES_ON, value::switch)?,
+        tables: Tables::default(),
     })
 }
 
@@ -438,7 +495,7 @@ fn no_home(setting: SettingInfo) -> ConfigError {
 /// Whether one path is the other or lies inside it: whether the components of one are the
 /// first components of the other. A `/` at the end, a repeated `/` and a `.` do not count.
 /// Only the texts are compared: nothing is asked of the file system.
-fn overlap(a: &str, b: &str) -> bool {
+pub(crate) fn overlap(a: &str, b: &str) -> bool {
     holds(a, b) || holds(b, a)
 }
 

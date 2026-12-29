@@ -1,13 +1,16 @@
-//! The main file: reading its bytes, reading its text as TOML, and the place of a fault.
+//! The main file and the reading that a space file shares with it: reading the bytes of a
+//! file, reading its text as TOML, and the place of a fault.
 
 use std::fs::{self, File};
 use std::io::Read;
 
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use toml::Spanned;
 
 use crate::error::ConfigError;
 use crate::settings::MAX_FILE_BYTES;
+use crate::tables::{RawNotify, RawPools, RawVars, TableOnly};
 
 /// The main file as the TOML reader gives it: every key is the name of a setting, every key
 /// is optional, and a value keeps its place in the text. The values are not checked yet.
@@ -24,9 +27,14 @@ pub(crate) struct FileSettings {
     pub(crate) keep_runs: Option<Spanned<String>>,
     pub(crate) max_size_mb: Option<Spanned<i64>>,
     pub(crate) log_level: Option<Spanned<String>>,
+    pub(crate) timezone: Option<Spanned<String>>,
+    pub(crate) schedules_on: Option<bool>,
+    pub(crate) vars: Option<RawVars>,
+    pub(crate) pools: Option<RawPools>,
+    pub(crate) notify: Option<TableOnly<RawNotify>>,
 }
 
-/// Reads the text of the main file.
+/// Reads the text of the main file or of a space file.
 ///
 /// The kind of the file is asked once, with links followed, before the file is opened: the
 /// open itself would wait on a named pipe that nobody writes to. The read is bounded whatever
@@ -59,8 +67,9 @@ pub(crate) fn read(file: &str) -> Result<String, ConfigError> {
     })
 }
 
-/// Reads the text of the main file as one TOML document.
-pub(crate) fn parse(file: &str, text: &str) -> Result<FileSettings, ConfigError> {
+/// Reads the text of the main file or of a space file as one TOML document, into the type
+/// that names its keys.
+pub(crate) fn parse<T: DeserializeOwned>(file: &str, text: &str) -> Result<T, ConfigError> {
     toml::from_str(text).map_err(|error| {
         let (line, column) = match error.span() {
             Some(span) => place(text, span.start),
@@ -144,7 +153,7 @@ mod tests {
 
     #[test]
     fn parse_reports_an_unknown_key_at_its_first_character() {
-        let error = match parse("/e/pero.toml", "# c\n\nsockt = \"/x\"\n") {
+        let error = match parse::<FileSettings>("/e/pero.toml", "# c\n\nsockt = \"/x\"\n") {
             Err(error) => error,
             Ok(settings) => panic!("unexpected success: {settings:?}"),
         };

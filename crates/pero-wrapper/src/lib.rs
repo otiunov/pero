@@ -6,18 +6,31 @@
 //! passes between the two ends, one JSON document on the standard input of the wrapper
 //! process, is private to this crate, and nothing of a step is in the arguments.
 //!
-//! Task 020-skeleton added these items as a stub behind the final seam: the wrapper enforces
-//! no timeout, sends no signal and captures no output. Tasks 120 and 121 own the growth of
-//! this crate: the timeout, the termination signal with its wait and the group kill, the log
-//! capture and the masking of secrets.
+//! The wrapper process leads a process group of its own, and the shell of the step leads
+//! another. The wrapper enforces the timeout of the step and answers a stop request with the
+//! stop sequence: the termination signal for the group of the step, the wait, the kill of the
+//! group. The daemon asks for a stop through a [`Stopper`], or through [`request_stop`] for a
+//! step that an earlier daemon started, and [`wrapper_is_alive`] tells whether such a step
+//! still has its wrapper. Task 121 adds the log capture and the masking of secrets.
+//!
+//! Every signal of this crate goes through one sender, which only `signals.rs` connects to
+//! the system, and reaches only a process that this crate started and holds, or the process
+//! of a step state after it was found alive.
 
+mod adopted;
 mod command;
 mod document;
 mod launcher;
+mod sequence;
+mod shell;
+mod signals;
 
+pub use adopted::{request_stop, wrapper_is_alive};
 pub use command::{WrapperArgs, WrapperError, run_wrapper};
 pub use document::StepStart;
-pub use launcher::{Launcher, StartError, StartedStep, WaitError};
+pub use launcher::{
+    Launcher, ProcessRefError, StartError, StartedStep, StopError, StopRequest, Stopper, WaitError,
+};
 
 #[cfg(test)]
 mod tests;
