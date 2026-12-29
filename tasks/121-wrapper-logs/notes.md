@@ -198,3 +198,206 @@ Nothing was removed, because no session of the loop runs `rm`. No process of thi
   - `fds-sh.out`, `fds-sh.err`, `fds-dash.out`, `fds-dash.err`, `fds-sh-35.out`, `fds-sh-35.err`, `fds-dash-35.out`, `fds-dash-35.err`, `fds-inherited-sh.out`, `fds-inherited-sh.err`, `fds-inherited-dash.out`, `fds-inherited-dash.err`: a first run of the loop of the review.
   - `v2/big-sh/`, `v2/big-dash/`, `v2/giveup-sh/`, `v2/giveup-dash/`, `v2/fds-sh/`, `v2/fds-dash/`, `v2/fds35-sh/`, `v2/fds35-dash/`: the runs of the final texts, each with `out.txt` and `err.txt`, the `big` folders with their sixteen `go` files and the `fds` folders with `fds.txt`.
 - The scratch of iteration 1 (`target/design-121/`) and of design review 1 (`target/dr1-121/`) is still there, as their notes list it.
+
+## Acceptance tests
+
+Step 2a, written from `spec.md` and `test-cases.md` as design review 2 approved them, without reading `crates/pero-wrapper/src`. New files only: no existing file under `tests/acceptance/` changed, no manifest and no line of `Cargo.lock`. Nothing under `crates/` was touched, not in a copy either.
+
+### For the main session
+
+- **74 tests, one per kind A case**: 49 in `wrapper_logs_pure` (cases 1 to 45 and 130 to 133) and 25 in `wrapper_logs` (cases 51 to 74 and 134). A test is named `case_NNN_…`, so `cargo test … case_058` finds it.
+- **The acceptance crate does not build on this branch until the developer adds the public items of section 4** (`StepStart::log_file`, `StepStart::mask`, `MASK_TEXT`, `LOG_DRAIN`, `Mask`, `MaskStream`, `LogEncoder`, `LogFile`, `LogFileError`). That is the normal state after step 2a. Since one crate holds all acceptance targets, `scripts/check.sh` is red on the branch until then.
+- **`wrapper_logs_pure` was run, `wrapper_logs` was compiled and not run.** Details under “What was run”.
+- **One gap in `test-cases.md`**, found by a seeded fault and not closed by me, because a new case goes through specification review: no kind A case pushes into a `MaskStream` after `finish` when the stream before ended inside a covered run. Details under “Seeded faults”.
+- **Nothing blocks the task.** No case needed a change of the harness or of a manifest.
+- **No process is left.** Leftover files are scratch under `target/at-121/`, listed at the end.
+
+### The files
+
+All new, 3 141 lines.
+
+`tests/acceptance/tests/wrapper_logs_pure/` (no process; names neither `Launcher`, `launcher`, `start_daemon` nor `pero_exe`, and uses nothing of `pero_acceptance`):
+
+| File | Lines | Tests |
+| --- | --- | --- |
+| `main.rs` | 38 | none: the documentation of the target and its modules |
+| `support.rs` | 303 | none: `masked`, `masked_byte_by_byte`, `ref_mask`, `ref_held`, `ref_cut_off`, `ref_entries`, the lines of `out`, `read_after` (015, 5.9), the generator `Xorshift` |
+| `mask.rs` | 452 | 15: cases 1 to 13, 130, 131 |
+| `encoder.rs` | 551 | 21: cases 14 to 20, 22 to 32, 35, 132, 133 |
+| `encoder_generated.rs` | 333 | 3: cases 21, 33, 34 |
+| `file.rs` | 235 | 9: cases 36 to 44 |
+| `step.rs` | 47 | 1: case 45 |
+
+`tests/acceptance/tests/wrapper_logs/` (a real wrapper, only through `pero_acceptance::launcher`):
+
+| File | Lines | Tests |
+| --- | --- | --- |
+| `main.rs` | 61 | none: the documentation of the target and its modules |
+| `support.rs` | 423 | none: the 19 commands, `Case` (the folders, “the step of”, start, the result, the gates, the clock), `read_log` (8.3), `wait_for_log_lines`, `final_log` |
+| `capture.rs` | 353 | 13: cases 51 to 62, 134 |
+| `stop.rs` | 208 | 7: cases 63 to 69 |
+| `failures.rs` | 137 | 5: cases 70 to 74 |
+
+### The tests and their cases
+
+`wrapper_logs_pure`, `mask.rs`:
+
+- 1 `case_001_a_value_in_one_piece_is_replaced`
+- 2 `case_002_the_table_of_m3`
+- 3 `case_003_a_stream_divided_at_any_position_gives_the_same`
+- 4 `case_004_a_stream_pushed_byte_by_byte_gives_the_same`
+- 5 `case_005_what_is_held_back_and_when_it_is_settled`
+- 6 `case_006_the_replacement_comes_when_the_first_byte_of_its_run_is_settled`
+- 7 `case_007_finish_lets_the_held_bytes_go_and_begins_a_new_stream`
+- 8 `case_008_empty_values_repeated_values_and_the_order_of_the_values`
+- 9 `case_009_longest_is_the_length_in_bytes`
+- 10 `case_010_generated_streams_equal_the_definition_however_they_are_divided`
+- 11 `case_011_values_of_wide_characters_that_overlap_are_one_run_of_valid_text`
+- 12 `case_012_a_thousand_values_and_one_long_value`
+- 13 `case_013_debug_of_the_mask_and_of_a_stream_shows_no_value_and_no_byte`
+- 130 `case_130_a_stream_that_is_cut_off_drops_what_was_held`
+- 131 `case_131_generated_streams_cut_off_at_every_position`
+
+`wrapper_logs_pure`, `encoder.rs`:
+
+- 14 `case_014_one_line_is_one_entry_of_35_bytes`
+- 15 `case_015_the_example_of_the_encoder_alone`
+- 16 `case_016_an_entry_carries_the_time_of_the_call_that_completed_it`
+- 17 `case_017_the_two_streams_are_apart`
+- 18 `case_018_empty_lines_and_calls_that_append_nothing`
+- 19 `case_019_nothing_but_the_line_feed_is_taken_from_a_text`
+- 20 `case_020_bytes_that_are_not_text_become_the_replacement_character`
+- 22 `case_022_a_line_of_exactly_one_entry_is_not_followed_by_an_empty_one`
+- 23 `case_023_an_entry_is_written_when_the_first_character_that_does_not_fit_arrives`
+- 24 `case_024_no_character_is_cut_at_the_border_of_an_entry`
+- 25 `case_025_a_long_line_in_two_calls_and_its_end`
+- 26 `case_026_after_end_the_stream_begins_again`
+- 27 `case_027_a_value_across_the_cut_of_two_entries_is_masked`
+- 28 `case_028_a_value_in_two_reads_is_masked`
+- 29 `case_029_a_value_with_a_line_feed_is_masked`
+- 30 `case_030_the_end_of_a_stream_that_looks_like_the_beginning_of_a_value`
+- 31 `case_031_a_line_feed_that_may_begin_a_value_is_held_back`
+- 32 `case_032_what_out_held_before_stays_in_front`
+- 35 `case_035_debug_of_the_encoder_shows_no_value_and_no_byte`
+- 132 `case_132_a_stream_that_is_cut_off`
+- 133 `case_133_a_value_of_wide_characters_is_masked_at_every_pair_of_cuts`
+
+`wrapper_logs_pure`, `encoder_generated.rs`:
+
+- 21 `case_021_generated_bytes_become_text_however_they_are_divided`
+- 33 `case_033_generated_streams_give_the_entries_of_the_reference`
+- 34 `case_034_two_generated_streams_that_alternate_stay_apart`
+
+`wrapper_logs_pure`, `file.rs` and `step.rs`:
+
+- 36 `case_036_create_leaves_a_file_of_exactly_the_header`
+- 37 `case_037_append_writes_behind_what_the_file_holds`
+- 38 `case_038_a_reader_with_an_open_handle_sees_the_file_grow`
+- 39 `case_039_create_replaces_a_file_and_never_changes_it`
+- 40 `case_040_a_temporary_file_that_was_left_behind_is_taken_over`
+- 41 `case_041_a_folder_that_does_not_exist_gives_the_create_error`
+- 42 `case_042_a_path_without_a_file_name_is_an_invalid_input`
+- 43 `case_043_a_folder_at_the_path_of_the_log_is_left_as_it_was`
+- 44 `case_044_what_the_encoder_and_the_file_write_is_read_back_as_a_log`
+- 45 `case_045_debug_of_a_step_shows_no_value`
+
+`wrapper_logs`, `capture.rs`:
+
+- 51 `case_051_the_two_streams_of_a_command_are_in_its_log`
+- 52 `case_052_a_command_that_writes_nothing_leaves_a_log_of_the_header`
+- 53 `case_053_the_lines_of_each_stream_keep_their_order`
+- 54 `case_054_an_entry_carries_the_time_of_the_clock_at_its_read`
+- 55 `case_055_a_last_line_without_a_line_feed_is_an_entry`
+- 56 `case_056_a_long_line_is_cut_into_two_entries`
+- 57 `case_057_a_byte_that_is_not_text_becomes_the_replacement_character`
+- 58 `case_058_every_round_of_a_large_output_is_in_the_file_before_the_command_goes_on`
+- 59 `case_059_the_standard_input_of_the_command_is_at_its_end`
+- 60 `case_060_the_last_words_of_a_command_that_fails_are_in_its_log`
+- 61 `case_061_a_value_to_mask_reaches_no_file_of_the_attempt`
+- 62 `case_062_a_value_that_is_written_in_two_parts_is_masked`
+- 134 `case_134_a_step_holds_no_descriptor_of_the_wrapper`
+
+`wrapper_logs`, `stop.rs`:
+
+- 63 `case_063_the_timeout_stops_a_command_whose_output_is_captured`
+- 64 `case_064_output_that_is_written_during_the_stop_is_captured`
+- 65 `case_065_after_the_kill_the_pipes_end_and_the_capture_with_them`
+- 66 `case_066_a_request_right_after_the_start_leaves_a_whole_log_or_none`
+- 67 `case_067_the_capture_goes_on_until_the_pipes_end_and_the_end_time_does_not_wait`
+- 68 `case_068_a_pipe_that_stays_open_is_read_for_the_drain_time_and_no_longer`
+- 69 `case_069_a_stop_request_stops_a_command_whose_output_is_captured`
+
+`wrapper_logs`, `failures.rs`:
+
+- 70 `case_070_a_command_that_cannot_be_started_leaves_a_log_of_the_header`
+- 71 `case_071_a_log_that_cannot_be_created_stops_the_step_before_it_starts`
+- 72 `case_072_a_file_at_the_path_of_the_log_is_replaced_and_never_changed`
+- 73 `case_073_a_step_without_a_log_file_has_no_log_and_its_mask_has_no_effect`
+- 74 `case_074_once_the_result_exists_the_log_never_changes_again`
+
+### Applied on the word of design review 2
+
+These three differ from the text of `test-cases.md` and were applied because `design-review-2.md` and the main session say so, not on a judgement of mine.
+
+- **F15, case 134.** The test asserts that every line of the step’s `fds.txt` is a line of the `fds.txt` of the test’s own child, not that the two files are equal byte for byte. Equality would freeze limit LIM17, which a later platform task may close. That the last line of the step’s file is `probe-ok` is asserted as the case says. The second round is taken when this comparison fails, where the case says “when the two files differ”.
+- **F16, case 134.** When the test takes its second round it writes one line to its standard error: `case 134 takes its second round: …`, with the lines of both files of the first round.
+- **F18, first point.** A look at a log file that does not exist yet counts as no lines, so “wait until the log has n lines” keeps waiting and does not fail on the missing file. Every other read of the log fails when the file is missing.
+
+### Where a case left a choice, and what I took
+
+None of these contradicts the case; each is a point that the case leaves open and the code had to fix.
+
+- **The generator (cases 10, 21, 33, 34, 131).** The conventions fix the three shifts and the seed, and say that the draws come in a fixed order. They do not say how a draw becomes a number below `n`: the tests take `(draw >> 32) % n`, the upper half of the draw, because the lowest bits of a xorshift are its weakest. The order of the draws is the order of the words of each case: the alphabet, the number of values, for each value its length and then its letters, the length of the stream and then its letters; the pieces of a division are drawn while the stream is pushed. A different reduction or order gives other inputs of the same kind, so no implementation depends on it.
+- **“Letters” in cases 10 and 131** are members of the alphabet, so `é` and `€` count as one letter and a stream of 23 letters can have up to 69 bytes.
+- **“Every second long round” in case 33** is every long round with an odd number, counted from 0.
+- **Case 33, its own size.** The sentence “a long stream has at most about 33 000 bytes, and the case pushes about 5 MB in all” is checked as bounds on what the test generates (it guards the test, not the product).
+- **The order in cases 54, 62, 63, 64, 67 and 69**, which write “the result; the final log”: the test takes the result, then waits for the wrapper to end with 0, then reads the final log. The conventions say both that every case ends with “the wrapper ends with 0” and that the final log is the log read after the wrapper has ended.
+- **“As 51”** (cases 52, 53, 55 to 57, 59 to 61) is read as the action of case 51. `exited 0` and “no `stop`” are asserted where the case names them, and also in 53, 55, 56, 57 and 61, where the case is silent and the command plainly ends with 0.
+- **Case 66** matches on `code()` and `signal()` of the status that `wait_wrapper` returns; anything but (code 0) or (no code, signal 15) is a panic. In outcome (i) the result file must exist.
+- **Case 68** moves the clock inside the probe of `wait_for`, at every look that does not find the result file, through `Sandbox::clock().advance(LOG_DRAIN)`. The lines are asserted by stream and text and by their number; their times are not, as the case names none.
+- **Case 74** reads the bytes of the log inside the same probe that finds the result file. It then also runs the checks that every result gets.
+- **Case 72** takes the result only for the checks that every result gets; it asserts nothing about the exit, as the case names none.
+- **Case 38** asserts, beyond the two sentences of the case, that each read is the read before it plus exactly the line appended. It follows from G4 and from case 37.
+- **Case 9** cannot tell a length in bytes from a count of characters with the values it names; a stand-in whose `longest()` counted characters failed case 10 alone. Recorded as an observation, the case is written as given.
+
+### Process safety
+
+- The tests of `wrapper_logs` start a wrapper only through `pero_acceptance::launcher` and wait only with `wait_for` and `wait_wrapper`. No test calls `send_signal`, `kill`, `killpg` or `libc`, none starts a process group, and none builds a process id. The only request to stop goes through `started.stopper().request_stop()`, in cases 66 and 69, for a step that the test started and holds.
+- The one child that a test starts itself is that of case 134 (XL11): `/bin/sh -c FDS` with `std::process::Command`, the working directory `base`, the environment `PATH` = `STEP_PATH` alone, `/dev/null` three times, collected with `status()`.
+- The 19 commands were compared byte for byte with the table and the two blocks of `test-cases.md` by a script: all equal. BIG has 379 bytes and 48 dots in each of its two `echo`; FDS has 154 bytes.
+- No test reads the system time or sleeps. Time moves only through the clock file of the sandbox.
+
+### What was run
+
+Nothing was built or run in the workspace of the worktree: its `target/debug` does not exist. Everything ran in a scratch workspace under `target/at-121/ws/`, with `CARGO_TARGET_DIR=target/at-121/build` and `--offline`. That workspace has three packages, and its test targets point at the test files of the worktree by path, so the files that were checked are the files that are committed:
+
+- `standin`: a package named `pero-wrapper-standin`, written from the specification alone. It has working `Mask`, `MaskStream`, `LogEncoder`, `LogFile`, `LogFileError`, `MASK_TEXT`, `LOG_DRAIN` and the builder `StepStart`. It also has `Launcher`, `StartedStep`, `Stopper`, `StopRequest` and the three error types as **signatures only**: their one constructor and every method panic. It starts no process and sends no signal, and it holds no code that could. It is not a stand-in for the wrapper process.
+- `pure`: the target `wrapper_logs_pure` against the stand-in.
+- `acc`: a package named `pero-acceptance` whose library is `tests/acceptance/src/lib.rs` of the worktree and whose dependencies are a subset of those of the real manifest, with the stand-in in the place of `pero-wrapper`. It holds both new targets.
+
+Results, on the committed files:
+
+- **`wrapper_logs_pure`, run**: 49 passed, 0 failed, in 1.6 s (`target/at-121/logs/pure-run-2.log`). The test binary was started under `perl -e 'alarm shift; exec @ARGV' 300`, with its output in a file.
+- **`wrapper_logs`, compiled and not run**: `cargo test --offline -p pero-acceptance --test wrapper_logs --test wrapper_logs_pure --no-run` ends with 0, so the 25 tests type-check against the interface of the specification and against the frozen harness. The binary was never started. Reason: XL2 and 120 X7 let the acceptance tests with a wrapper run only on a tree whose unit tests are green, and they are written for a wrapper that captures; the wrapper of main has no capture, and the stand-in has no wrapper at all. The rules do not clearly allow a run, so there was none. The first run of these 25 tests is the developer’s, in the order of U1.
+- **Clippy**: `cargo clippy --offline -p pero-acceptance -p at121-pure --all-targets -- -D warnings` with `CLIPPY_CONF_DIR` set to the root of the worktree, so that `clippy.toml` applies: nothing found in the test files.
+- **Format**: `cargo fmt --all -- --check` in the worktree ends with 0.
+- **Not done**: a build of the real `pero-acceptance` on this branch. It would fail on the items of 121 that do not exist yet, as said above.
+- **Looks for processes (XL7)**, after the last run: `pgrep -fl "pero wrapper"`, `pgrep -fl "pero daemon"`, `pgrep -fl pero_wrapper-` and `pgrep -fl wrapper_logs-` each found nothing. No `kill`, `pkill` or `killall` was run, and no `rm`.
+
+### Seeded faults
+
+The stand-in has 79 faults, each switched on by the environment variable `AT121_FAULT=<number>`; `target/at-121/run-faults.sh` runs the pure test binary once for each and writes `target/at-121/faults/summary.tsv` (the number, the exit code, how many tests failed, their case numbers). They cover the mask (what is held back, runs, overlaps, empty and repeated values, `longest`, `finish`, `cut_off`, `Debug`), the encoder (the time of an entry, the two streams, the cut at 16 384 bytes and at a character, `continued`, `end`, `cut_off`, what `out` held before, `Debug`), the file (the temporary file, the rename, replacing and not changing, the errors and their texts, `append`) and `StepStart` (`Debug`).
+
+- **78 of 79 are caught.** 30 of them by exactly one test, which shows that the cases are not redundant there: for example the faults of the forced end by cases 131 and 132 alone, and those of the temporary file by case 40 alone.
+- **Not caught, fault 20**: `MaskStream::finish` does not forget that a run was open. A stream that ended inside a covered run and a next stream on the same `MaskStream` that begins with an occurrence then share one `***`, so the second stream shows no replacement at its start. M6 says that `finish` begins a new stream. No kind A case reaches it: case 7 pushes again after `finish`, but not after a stream that ended in a run, and case 131 covers the same for `cut_off` (fault 80, caught). I added no test for it, because the tests follow `test-cases.md` and a new case goes through specification review. **Proposed case** for the designer or as a unit test of the developer: the mask of `ab`; `push(b"ab")`, `finish`, `push(b"ab")`, `finish` gives `******`, not `***`.
+- One fault is caught less cleanly than `summary.tsv` shows: 82, an entry limit that is one byte too high. Six tests fail under it. Cases 23 and 132 fail on their own assertions; in cases 25, 27, 33 and 34 the stand-in itself panics, because `encode_line` of the contracts refuses a text of 16 385 bytes. A product with this fault would fail in its own way there, so only 23 and 132 are counted on.
+
+### Left behind
+
+Nothing was removed, because no session of the loop runs `rm`. All of it is ignored by git and goes with `cargo clean` in the worktree, which removes `target/`.
+
+- `/Users/otiun/Projects/20k_experiment/pero/.worktrees/121-wrapper-logs/target/at-121/ws/`: the scratch workspace (`Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, and the packages `standin`, `pure` and `acc`).
+- `/Users/otiun/Projects/20k_experiment/pero/.worktrees/121-wrapper-logs/target/at-121/build/`: its build output, 617 MB.
+- `/Users/otiun/Projects/20k_experiment/pero/.worktrees/121-wrapper-logs/target/at-121/run-faults.sh`, `faults/` (one log per fault, `summary.tsv`, and `summary-1.tsv` of the first run), `logs/` (the outputs of the builds, runs, clippy and format checks) and the empty folder `cwd/`.
+
+The tests of `file.rs` and the stand-in work in folders of `tempfile::tempdir()`, which remove themselves; the stand-in removes its own temporary file there when a `create` fails, as G3 asks. No process of this session is left.
