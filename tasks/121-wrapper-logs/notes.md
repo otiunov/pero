@@ -527,3 +527,14 @@ One failure on the way was mine and not the product’s: the test binary of the 
 ### Left behind
 
 Nothing in the source tree. Scratch that git ignores, which `cargo clean` removes with the build output: `/Users/otiun/Projects/20k_experiment/pero/.worktrees/121-wrapper-logs/target/dev1-121/` with the logs named above and the build logs `build1.log`, `build-ws.log`, `unit-build.log`, `pure-build.log`, `logs-build.log`, `clippy-1.log`. The scratch of the earlier sessions under `target/` is as their notes list it. No process is left.
+
+## Publish
+
+Publish, attempt 1. No code and no test was changed.
+
+- The head that is published is the commit that adds this section, on top of d8f13b9, the head that was reviewed and tested. `origin/main` is 0e9756e and is already an ancestor of the branch (merge commit d0bcba8), so no merge was made.
+- `scripts/check.sh` on d8f13b9, on macOS: all checks passed, 1 751 tests, none failed, none ignored.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: clean. `cargo build --workspace --locked`: built.
+- Freeze: `git diff --exit-code f04cfbee9bd0aed6fc164ef0657481178f0cbc0a HEAD -- tests/acceptance/tests/wrapper_logs_pure tests/acceptance/tests/wrapper_logs` and `git diff --exit-code 0f7ab0f HEAD -- tests/acceptance/tests/wrapper_run tests/acceptance/src/wrapper.rs` show no difference. Against `origin/main` the branch adds only the 12 files under `tests/acceptance/` (7 in `wrapper_logs_pure/`, 5 in `wrapper_logs/`) and changes none of `Cargo.lock`, `tests/acceptance/Cargo.toml`, `crates/pero-wrapper/Cargo.toml`.
+- After the check, `pgrep -fl "pero wrapper"`, `pgrep -fl "pero daemon"`, `pgrep -fl pero_wrapper-` and `pgrep -fl wrapper_logs-` each found nothing.
+- Left behind: the logs of this step in `target/publish-121/`, which git ignores and `cargo clean` removes.
