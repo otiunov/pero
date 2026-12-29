@@ -242,3 +242,77 @@ Nothing in the source tree beyond the eleven files and this section. Under the g
 - `target/debug/` (2.0 GB): the build of the 24 other acceptance targets.
 
 The folders `target/design-112/`, `target/design2-112/`, `target/dr1-112/` and `target/dr2-112/` are those of the earlier steps and were not touched. No run hit its time limit, no process was signalled and none is left (`pgrep -fl state_logs` shows none). Nothing was deleted and nothing needs `rm`: every file of a test lived in a `TempDir` that removed itself.
+
+## Development, iteration 1
+
+### What was built, and where
+
+- `crates/pero-state/src/log_store.rs` (new): `LogStore`, `LogRead`, `DamagedLines` and `LOG_SCAN_LIMIT`, as section 5 of the specification writes them.
+- `crates/pero-state/src/error.rs`: `ReadLogError` with the variants, fields and messages of section 5.3, and the private `missing_attempt`.
+- `crates/pero-state/src/file/logs.rs` (new): `impl LogStore for FileStore` and the reading. On the calling thread: the step state (through `read_step`, the reader of `RunStore::step_state`), the choice of the attempt, the path from the layout. Then one call of `blocking::off_thread` with a closure that owns the path and a private value `Ask` (attempt number, `ended`, `after`, the two limits, the search) and nothing of the store or of the request. The private function `read(io, path, ask, scan_limit)` makes operations 2 and later of section 6; the store passes `LOG_SCAN_LIMIT`, the unit cases 78 to 80 pass their own bound.
+- `crates/pero-state/src/file/io.rs`: the helpers `open` (one operation: `File::open` and the kind and size from the handle) and `read_at` (`read_exact_at`, so a file that became shorter gives `UnexpectedEof`); under `cfg(test)` the action `Io::before(n, action)`; the private function `entry_name`, which `each_entry` now calls, with the unit test of case 85 in a test module of that file.
+- `crates/pero-state/src/file.rs` (one module line), `src/lib.rs` (the re-exports and the crate documentation), `src/file/blocking.rs` (the comment at its head).
+- `crates/pero-state/src/file/logs/tests.rs` (new): 24 unit tests. `crates/pero-state/src/file/history/tests.rs`: the three tests of section 10.
+- `docs/open-questions.md`: three entries at the end of `## 112-state-logs`.
+
+No manifest and no lock file changed. No file outside section 11 of the specification changed.
+
+### How the reading works
+
+- The scan reads pieces of at most 65 536 bytes into one buffer. From the end it looks for line feeds backwards in each piece; forwards it looks for them forwards. A line that lies inside one piece is examined as a slice of the buffer, without a copy. Of a line that lies in two pieces the first part seen is kept in a `Partial` (at most 16 413 bytes; of a longer line only the length is kept and the bytes are dropped), and the line is joined once when its other end is found. So a line is always examined, searched and decoded as one line, wherever a piece ends (SR2), and the memory beside the answer is the piece, the kept part and the joined line (BD2).
+- The examining is the order of section 6, step 8, in `Examining::examine`: the note by its offset `N`, the length, the search on the bytes from the offset 29 on, the decoding.
+- The search (`holds`) goes over the runs of valid UTF-8 of the bytes with `<[u8]>::utf8_chunks` and searches each run that is at least as long as the text with `str::contains` (SR9). A search text of more than 16 384 bytes becomes `Search::InNoLine` on the calling thread and is not copied; the empty text and `None` are `Search::None`.
+- No index, no slice that can panic and no plain arithmetic in the product code: offsets are `u64` with `saturating_*` and `checked_*`, lengths are converted with two small functions, parts of a buffer are taken with `get`.
+
+### Where the specification was read one way among several
+
+1. **A missing log of an ended attempt with `after` not 0** is `NoLog`, not `NotAPosition`: FI3 decides before FI4. No case holds it. Entry in `docs/open-questions.md`.
+2. **A line of fewer than 29 bytes under a search** has no text, so it is passed over and not counted (step 3; case 54 expects it). Entry in `docs/open-questions.md`.
+3. **The action of D16** counts from the moment it is given (`Io::before` starts the count again and leaves the failure switch). Entry in `docs/open-questions.md`.
+4. **The note is offered from the read of step 6.** The line at `N` is not decoded a second time when the scan passes it: FI6 has read and decoded exactly those bytes through the same handle. Step 2 (the length) never applies to it, because FI6 holds its line feed within 83 bytes.
+5. **TL2 by its letter:** with `W0` above `H`, a line that starts exactly at `W0` is not within the scan, because the line feed before it is not. The part of a line at the start of such a scan is dropped and never counted, also when it is longer than an entry (DL4, “a line outside the scan”). Unit case 79 (scans of 83 and 84 bytes) holds it.
+6. **`NoLineEnd` keeps the number 67108864 in its message** also when a unit test passes a smaller bound to the private function: the message is the one of section 5.3, and the store never passes another bound.
+7. **The open is one operation** although it is two calls of the system (`open`, then the kind and size from the handle), as L4 words it. A failure of the second is `StorageError::Read` too.
+8. **Where the unit test of case 85 lives:** in a test module inside `src/file/io.rs`, because the function is private to that file. The older test `a_name_that_is_not_utf_8_is_written_with_the_replacement_character` of `history/tests.rs` is left as it is: section 11 lets this task change three tests of that file and no other.
+
+### The backlog of 114 (code review 1, four P3)
+
+- **Finding 1, closed.** `a_document_that_is_gone_at_the_read_is_taken_as_nothing_there` now has the document at the look and removes it with the action directly before the read, once through `listed_document` (2 operations counted) and once through `examine_history` (3 operations: the look, the read, the look at the folder). What it expects of the listing is what it expected.
+- **Finding 2, closed.** (a) Case 53 fails with `panic!` on Linux when the file system refuses the name, and elsewhere writes its line with `writeln!` to `std::io::stderr()`; `cargo test -p pero-state case_53` without `--nocapture` shows `case 53 DID NOT RUN ...` on this Mac. (b) `each_entry` converts a name through `entry_name`, and the unit test of case 85 hands it `FF 78` and `2E FF`.
+- **Finding 3, closed.** `the_page_is_the_same_on_a_runtime_and_outside_one` builds its runtime with `build_local`; unit case 82 of this task does the same.
+- **Finding 4** was closed by the design. The findings 2 and 3 of code review 1 of 111 are left in the backlog, as the design says.
+
+### The four seeded faults that pass the frozen tests
+
+Each was seeded by hand into `src/file/logs.rs` (the script `target/dev1-112/fault.sh`), the unit tests were run under an alarm, and the file was restored with `git checkout --`.
+
+| Fault | Seeded as | Unit tests that fail |
+| --- | --- | --- |
+| 46 (TL2) | the part of a line at the start of the scan is examined as a line | cases 78, 79, 80 |
+| 73 (FW2) | the scan forwards is one byte longer, so a line feed at `W` counts | case 79 |
+| 25 (FI6) | the byte before the note is not checked | `a_note_that_does_not_begin_a_line_is_not_at_its_place` |
+| 125 (DL4) | the examining goes on after the refused entry and counts | `a_damaged_line_after_the_refused_entry_is_not_counted`, and case 69 |
+
+The expected values of the two new tests were derived from FI6 and DL4 and agree with the rows of the acceptance test author. For 25: `pero-log 1 gap=30`, 30 bytes of a line without a line feed, then the lines of g3 and e4, gives `NoNote` with the position 30, for the tail and from 0; the same bytes with the line feed (gap=31) are a log of two entries. For 125: on `D2`, `limit` 1 from the end gives `[e3@163] next 197`, clean, and `limit` 3 gives the three entries with damaged (3, 45); on the header, e1, e4 and `garbage line`, `after` 0 with `limit` 1 gives `[e1@0] next 45 more`, clean, and without the limit damaged (1, 90).
+
+### Results of the runs
+
+All in the worktree, on macOS, with a time limit; outputs under `target/dev1-112/`. No run hit its limit.
+
+- `scripts/check.sh`: exit 0, “all checks passed”; 2 334 tests passed, none failed (main has 2 242; plus the 67 of `state_logs` and 25 new unit tests).
+- The unit tests of `pero-state`, the built binary under an alarm: 89 passed (64 before).
+- `state_logs`, the built binary under an alarm, its first runs against the product: 67 passed, six times (the first run and five more). Run time 2.14 to 2.42 seconds for the whole target in a debug build; no test passed only sometimes. No frozen test contradicts the specification.
+- `state_runs` 76, `state_workflows` 95, `state_history` 62, `wrapper_logs` 25, `wrapper_logs_pure` 49, `skeleton` 43: all passed.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit 0. `cargo build --workspace --locked`: exit 0. `cargo fmt --all -- --check`: exit 0.
+- `git diff --exit-code 1c331a6f56914f3028fd2daf10da4fd04742386f HEAD -- tests/acceptance/tests/state_logs`: empty. `git diff --name-status origin/main...HEAD -- tests/acceptance/`: the 11 files. The diff of command 101 (manifests, the lock file, contracts, platform, wrapper): empty.
+- Not run: anything on Linux. Case 53 of 114 gets its verdict only there; the Linux-target linter passed, and no test ran on Linux.
+
+### For the reviewer
+
+- The frozen target passed at its first run, so nothing in the tests told the code apart from the stand-in but the four faults above; the unit tests were checked against those by seeding.
+- `Io` holds the action in a `RefCell` under `cfg(test)` only; a build without `cfg(test)` has neither the switch nor the action.
+- A1 and the open P3 findings of design review 2 (9 (d), 10, 11) are untouched: `cut` is as TL5 says, also for a tail that is full by the count of entries (unit case 79, `.limit(2)` with a scan of 100).
+
+### Left behind
+
+Nothing in the source tree. Under the git-ignored `target/dev1-112/` of the worktree, which `cargo clean` takes: the outputs of the builds and runs, the lists `accbin.txt` and `bins.txt`, and the script `fault.sh`. Nothing was deleted and nothing needs `rm`; the tests' files lived in `TempDir`s. No process is left: `pgrep -fl 'state_logs|/out/pero_state-'` shows none, and no process was signalled.
