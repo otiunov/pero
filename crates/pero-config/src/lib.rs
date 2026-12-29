@@ -22,24 +22,44 @@
 //! synchronous functions and keep nothing between two calls. The crate never reads the
 //! environment of the process: the binary builds one [`Environment`] and passes it in.
 //!
-//! Not built here: the secret provider and the inheritance of secrets belong to task 132, the
-//! access to a space and the administrators to task 133, and what lies inside a space folder,
-//! its sources and their workflow files, to task 134.
+//! Built by task 132-config-secrets: one more key of a space file, `secrets_file`, which names
+//! the secrets file of the space; the interface that every user of secrets calls,
+//! [`SecretProvider`], with the names that a space offers and the values of the names that
+//! one step asks for; its one implementation, [`EnvFileSecrets`], which reads an env file of
+//! `NAME=value` lines strictly and anew at every call, refuses a file that the group or
+//! others may reach, and gives a space the secrets of its parent too, the own value first;
+//! and [`SecretValue`], the type of one value. [`Spaces::load`] checks the text of the path
+//! of a secrets file and never looks at the file.
+//!
+//! A secret value leaves the crate only through [`SecretValue::expose`]. No error, no
+//! `Debug` or `Display` text and no panic message of the crate holds a value or the text of
+//! a line of a secrets file; an error names the file, the space, the line and the name. The
+//! crate writes no log. One thing follows from the format and cannot be helped by the
+//! reader: the text in front of the first `=` of a line is a name whenever it has the form of
+//! one, also when a person meant it as a value, so a value never stands on a line of its own
+//! (see [`SecretLineError`]).
+//!
+//! Not built here: the access to a space and the administrators belong to task 133, and what
+//! lies inside a space folder, its sources and their workflow files, to task 134.
 
 mod environment;
 mod error;
 mod file;
 mod level;
 mod load;
+mod secret_text;
+mod secrets;
 mod settings;
 mod spaces;
 mod tables;
 mod value;
 
 pub use environment::Environment;
-pub use error::{ConfigError, PathOrigin, ValueError, ValueOrigin};
+pub use error::{ConfigError, PathOrigin, SecretLineError, SecretsError, ValueError, ValueOrigin};
 pub use level::{LogLevel, LogLevelError};
 pub use load::{ClientConfig, Config};
+pub use secret_text::MAX_SECRET_BYTES;
+pub use secrets::{EnvFileSecrets, SecretProvider, SecretValue};
 pub use settings::{
     CONFIG_ENV, DEFAULT_LOG_LEVEL, DEFAULT_MAX_STEPS, DEFAULT_PATH, DEFAULT_SCHEDULES_ON,
     DEFAULT_TIMEZONE, ENV_PREFIX, HOME_ENV, HOME_FOLDER, MAX_FILE_BYTES, SETTINGS,
