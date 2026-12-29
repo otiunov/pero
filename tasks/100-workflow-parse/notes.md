@@ -453,3 +453,40 @@ On the unchanged tree at 5ac1720, on macOS (aarch64), each with a time limit tha
 `target/review-1-100/` in this worktree, about 1 MB, ignored by git: the probe crate `probe/`, the scratch workspace of the mutation pass `ws/`, `mutate.py`, `r76.py`, `mutants.jsonl` and the outputs of the runs. The build output of both scratch workspaces was removed with `cargo clean`. The folder goes with `cargo clean` in the worktree or with the worktree; only `rm` could remove it alone.
 
 Nothing is running.
+
+## Development, iteration 2
+
+One finding, from the main session (P1, “Push once per task” and “Merge” of `CLAUDE.md`): after task 120-wrapper-run reached main (353f3be), the branch no longer merged with main. No product code, no test and no file under `tests/acceptance/` was changed by hand.
+
+### The merge
+
+`git merge origin/main` on ae181a0 gave the merge commit 3d28b66. One file conflicted, `Cargo.lock`, in the dependency list of the package `pero-acceptance`: this task had added `"pero-workflow",` and main `"pero-wrapper",` at the same place. Both lines are kept, `"pero-workflow",` before `"pero-wrapper",`, the alphabetical order Cargo writes. Nothing else of the lock was touched by hand. `tests/acceptance/Cargo.toml` and `docs/open-questions.md` merged by themselves.
+
+Cargo agrees with the result: `cargo build --workspace --locked` passes and leaves `Cargo.lock` byte for byte as resolved, and `git diff origin/main -- Cargo.lock` is exactly one added line, `"pero-workflow",`.
+
+### Freeze checks, at 3d28b66
+
+- `git diff --exit-code b673149 HEAD -- tests/acceptance/tests/workflow_parse/`: empty, exit 0.
+- `git diff b673149 HEAD -- tests/acceptance/Cargo.toml Cargo.lock` and `git diff 657cad7 origin/main -- tests/acceptance/Cargo.toml Cargo.lock` show the same three added lines: `"pero-wrapper",` in the list of `pero-acceptance` and `"log",` in the list of `pero-wrapper` in the lock, and `pero-wrapper = { workspace = true }` in the manifest. So these two files differ from the freeze commit only by what main changed in them.
+- `git diff --name-status origin/main...HEAD -- tests/acceptance/` lists `M tests/acceptance/Cargo.toml` and the twelve added files of `tests/acceptance/tests/workflow_parse/`, nothing else. The two-dot form against origin/main lists the same.
+
+### What was run
+
+On the merged tree at 3d28b66, on macOS (aarch64), outputs under `target/dev-100-i2/`. `scripts/check.sh` and the Linux linter ran under `timeout 540`; the three test commands ran under the 600 s limit of the session’s shell only. None came near a limit.
+
+| Command | Result |
+| --- | --- |
+| `cargo build --workspace --locked` | builds; `Cargo.lock` unchanged |
+| `cargo test -p pero-workflow --locked` | 16 passed, 0 failed |
+| `cargo test -p pero-acceptance --test workflow_parse --locked` | 196 passed, 0 failed |
+| `cargo test -p pero-acceptance --test skeleton --locked` | 43 passed, 0 failed |
+| `scripts/check.sh` | green, exit 0: 41 test result lines, 1,212 passed, 0 failed, 0 ignored; the wrapper tests of task 120 ran only here |
+| `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | no warning |
+
+After `scripts/check.sh`, `pgrep -fl` for `pero wrapper`, `pero daemon` and `pero_wrapper-` found nothing. Nothing ran on Linux.
+
+### Leftovers
+
+`target/dev-100-i2/` in this worktree, ignored by git: the outputs of the runs and a copy of the resolved lock. It goes with `cargo clean` or with the worktree.
+
+Nothing is running.
