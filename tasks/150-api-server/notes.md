@@ -248,3 +248,149 @@ Scratch files of this step. None is tracked, and nothing of them is in the sourc
 
 - `target/accept-150/ws/` in this worktree: the scratch workspace with the stand-in crates, `faults.py`, `faults-out/`, `faults-run.log` and its build output in `target/accept-150/ws/target/`. `cargo clean` in the worktree removes all of it with the rest of `target/`.
 - In `/private/tmp/claude-502/s/192299795534/scratchpad/`, to be removed by hand: the folder `dbg/` (125 small records of a debug patch of the stand-in, which was taken out again), `run-1.txt` to `run-8.txt`, `run-dbg.txt`, `sample-1-58561.txt` and `faults-all.tsv`.
+
+## Development, iteration 1
+
+Step 3. Built: the server of `pero-api` as `spec.md` says, and the changes of the skeleton daemon and its backend (section 5.4). Nothing of 154, 155 or 151. No dependency was added: `pero-api` has `pero-platform` under `[dependencies]` now and turns on the feature `sync` of `tokio` (section 8); `Cargo.lock` did not change by these two manifests.
+
+Commits: `96b4c07` (the interface of section 5.1 with the server behind it and the callers in `crates/pero` adapted, so that the acceptance crate builds again; the takeover of F1, step 3 was left out of it, and the unit tests of what `bind` refuses were in it), then the takeover with its tests, then these notes.
+
+### What was built
+
+`crates/pero-api/src/server.rs` became the folder `crates/pero-api/src/server/`:
+
+- `mod.rs`: the constants, `SocketAccess`, `Limits`, `Dispatch` and `answer` (both unchanged), and what the module exports.
+- `socket.rs`: `Listener::bind` (F1 to F7), `BindError`, and the removal of the socket file at the stop (Z5). The only two removals of the server are here.
+- `serving.rs`: `serve`, the one task that accepts: the check of the peer (I1, I4), the limit on open connections (N6), the errors of `accept` (X1, X2), the stop with its drain (Z1 to Z6), and the task of a command (N3).
+- `connection.rs`: one connection and its one request (Q1 to Q7, M1 to M5, R1 to R4, N5, T1 to T5).
+- `commands.rs`: `Commands<B>` with an arm for each of the nineteen commands, and `workflow_schema_response`.
+
+How it works, for the reviewer:
+
+- `hyper` is built with `keep_alive(false)`, `half_close(true)`, `auto_date_header(false)`, `max_buf_size(MAX_HEAD_BYTES)` and no timer.
+- A connection holds at most one sleep, in one cell (T5): the sleep of its request from the start, nothing from the moment the request is whole, and the sleep of its answer from the moment the answer is ready. The task of the connection polls `hyper` first and the cell after it, in the same poll, so the sleep of the request is gone before the task of the command can run (T2).
+- The time `a` of T1 is read in the accept loop, when the connection is accepted, as case 36 needs it.
+- `dispatch` runs in a task of its own, started with `spawn_local`. The connection waits for its answer on a channel; a channel that closes without an answer is a call that panicked (N5). A connection is open while the task of the connection or the task of its command holds its place (N6), and busy from the call of `dispatch` on (Z3).
+- `shutdown` is polled first at every pass of the accept loop, through `tokio::task::unconstrained` (Z1, Z2).
+- When `serve` returns, the tasks of the connections are ended and waited for, then every command that is left is logged, ended and waited for, then the socket file is removed and the socket closed (Z4 to Z6).
+- Private seams for the unit tests, all `pub(crate)`: `Source` (where connections come from, and the user id of a peer), `serve_from` (`serve` over any source), `Door` (the path, the access, the kept user id and the file numbers of a listener), `Listener::into_parts`, and the rule `admits`.
+
+In `crates/pero`: `daemon.rs` binds with `SocketAccess::Owner`, serves `Commands::new(backend)` with the clock of the binary and `Limits::default()`, and `DaemonError::Serve` is gone. `backend.rs` has no `Dispatch` any more: the backend implements `Handle` for all nineteen request types, `workflow_schema` through `workflow_schema_response()` after the look-up of the user of the caller, the other seventeen through one macro that answers `unavailable`.
+
+### Unit tests and their cases
+
+In `crates/pero-api/src/tests.rs` (the shared helpers and the tests of the client and of `pero run`, unchanged in what they assert) and the new files `tests/server.rs`, `tests/socket.rs` and `tests/limits.rs` next to it. 44 tests in `pero-api`, 20 in `pero`.
+
+| Case | Test |
+| --- | --- |
+| 60, and 013 design review 1, finding 5 | `server::every_command_of_the_table_has_its_own_arm` |
+| 61 | `server::a_command_without_an_arm_is_a_fault_of_the_daemon` |
+| 62 | `server::the_constants_the_default_limits_the_modes_and_the_backend_of_commands` |
+| 63, and design review 1, finding 14 | `server::with_owner_a_peer_that_is_not_the_user_of_the_daemon_is_closed_unread` (a connection that sends nothing, one that sends a whole request, and one that was made before `serve` was called); the rule: `server::owner_admits_the_kept_user_id_and_zero_and_everyone_admits_all` |
+| 64 | `server::a_peer_without_credentials_is_unauthenticated_after_the_route` |
+| 65 | `limits::an_error_of_accept_pauses_the_server_for_a_second_and_does_not_end_it`, `limits::a_pause_after_an_error_of_accept_ends_when_a_connection_is_no_longer_open` |
+| 66 | `limits::the_source_is_not_asked_for_a_connection_beyond_the_limit`, `limits::a_limit_of_no_connection_is_a_limit_of_one`, `limits::reaching_the_limit_is_logged_again_only_after_half_of_it_was_free` |
+| 67 | `socket::a_socket_file_that_cannot_be_removed_is_a_stale_error_and_is_left`, `socket::a_socket_that_cannot_be_looked_at_is_a_probe_error_and_is_left`, `socket::a_path_that_cannot_be_bound_is_a_bind_error_and_creates_nothing` |
+| 68 | `socket::a_listener_that_is_dropped_without_serve_leaves_its_socket_file` |
+| 69 | `server::a_shutdown_that_is_complete_at_the_call_accepts_nothing` |
+| 70 | `server::the_answer_of_workflow_schema_holds_the_schema_of_the_contracts` |
+| 71 | The adapted tests of 020, listed below |
+| 72 | `server::a_drain_time_of_zero_drops_the_command_at_once` |
+| 73 | `server::two_requests_on_one_connection_get_one_answer` |
+| 74 | Crate `pero`: `the_commands_that_the_skeleton_does_not_serve_are_unavailable_after_their_request_is_read` |
+| 75 | Crate `pero`: `workflow_schema_is_served_for_a_caller_that_has_a_user` |
+| 76 | Crate `pero`, not changed: `a_socket_path_that_exists_ends_the_start_before_anything_is_created`, `a_data_root_that_cannot_be_created_ends_the_start_and_removes_the_socket_file`, `a_shutdown_that_is_complete_already_ends_the_start_cleanly` |
+| 77 | `server::a_head_request_gets_the_headers_of_its_answer_and_no_body` |
+| 78 | `socket::a_stop_leaves_a_path_that_no_longer_names_its_socket_file`, `socket::a_stop_returns_when_its_socket_file_cannot_be_removed` |
+
+Beyond the list of cases:
+
+- The refusals of `bind`, written and passing before the takeover was in the code: `socket::a_path_that_names_no_socket_is_refused_and_left_alone` (a folder, empty and not; a link to a file, to nothing, to a socket file that nobody listens on and to a living listener), `socket::a_path_that_ends_with_a_slash_is_refused_as_a_folder`, `socket::a_path_below_a_regular_file_is_a_probe_error`, and the living listener in the changed case 50 of 020.
+- The takeover: `socket::a_socket_file_that_nobody_listens_on_is_taken_over`.
+- Q3, which the acceptance tests cannot see on macOS (the fault `body-not-read-for-route-error`): `server::the_body_of_a_refused_request_is_read_before_the_answer`.
+- `server::a_stop_waits_for_the_command_in_flight_and_refuses_new_ones` (Z2, Z3), `server::a_command_runs_to_its_end_when_its_client_has_gone` (N3), `server::a_panic_and_a_status_out_of_range_are_answered_internal_and_logged` (N5, R3, with the records), `server::a_connection_holds_the_sleep_of_its_request_then_none_then_the_one_of_its_answer` (T1, T2, T4, T5, L1), `server::a_stop_without_a_connection_returns_at_once`.
+- The fault `slot-free-before-command-ends`, which no acceptance case catches, is caught by the first test of case 66: the clients of both commands leave, and the source is still not asked.
+
+The records of section 5.3 are read in the tests through a logger of the test binary that keeps the records of each test thread: the record of the takeover, of N6, of I4, of X1 (once per row of errors), of Z4, both records of Z5, and the three `internal` messages.
+
+Three unit tests are skipped with a message when the test runs as the user id 0 (`a_socket_file_that_cannot_be_removed_…`, `a_socket_that_cannot_be_looked_at_…`, `a_stop_returns_when_its_socket_file_cannot_be_removed`); they take the write permission of a folder of their own temporary folder, or the mode of a socket file there, and give it back before they assert.
+
+### Tests of 020 that were changed or removed
+
+Design review 1, finding 11. Each with the statement that changes it. Tests that only got the new signatures (`bind` with an access and `.await`, `serve` with a clock and limits) keep their name and what they assert.
+
+| Test of 020 | What became of it | Statement |
+| --- | --- | --- |
+| Unit case 50, `bind_creates_a_socket_for_the_user_alone_and_refuses_a_path_that_exists` | Renamed `socket::bind_creates_a_socket_with_the_mode_of_its_access_and_refuses_a_path_in_use`. A regular file is `NotASocket`, a living listener is `InUse` (both were `Bind`), with their new messages; both modes are checked; the look at the living listener is one connection without a byte | F1 steps 2 and 3, F2, M4 |
+| Unit case 51, `a_request_that_route_refuses_is_answered_without_the_dispatch` | Moved to `tests/server.rs`; each request has a connection of its own; assertions unchanged | N1 |
+| Unit case 52, `a_routed_request_is_dispatched_once_and_its_answer_is_passed_on_unchanged` | Moved; one assertion added: `connection: close` | R2 |
+| Unit case 53, `a_body_beyond_the_limit_…` and case 54, `answer_reads_the_request_…` | Moved, unchanged | |
+| Unit case 55, `a_connection_carries_several_requests_and_connections_do_not_wait_for_each_other` | Removed. Its first half (two requests on one connection are both answered) is replaced by `server::two_requests_on_one_connection_get_one_answer`; its second half is kept as `server::connections_do_not_wait_for_each_other` | N1, Q7; case 73 |
+| Unit case 56, `serve_returns_and_removes_the_socket_file_when_shutdown_completes` | Moved. `serve` returns `()`, so it no longer expects `Ok(())`; it also asserts that no sleep is left | Z6; section 2 (`ServeError` removed) |
+| Unit case 57, `bytes_that_are_not_http_leave_the_server_serving` | Moved; it also reads what came back: nothing, or a 400 of `hyper` | M1, M5 |
+| Unit case 83, `a_connection_is_used_again_after_a_refused_request_with_a_body` | Removed: a connection is not used again. Replaced by case 73, and Q3 by `server::the_body_of_a_refused_request_is_read_before_the_answer` | N1 |
+| `every_command_of_the_table_reaches_the_dispatch` | Moved, unchanged | |
+| Unit cases 58, 59 and 60 (the client and `pero run`) | Not changed but for `start(…).await` | |
+| Crate `pero`, unit case 72, `every_command_but_run_start_is_answered_unavailable` | Removed, replaced by case 74: seventeen commands and not eighteen, with a valid request of each, through `Commands`; `[]` is `bad_request` for all nineteen | K2, which replaces 020, E1 |
+| Crate `pero`, unit cases 71 and 82 and `a_shutdown_that_is_complete_already_…` | Not changed | Case 76 |
+
+### Design review findings
+
+- Finding 11: the table above.
+- Finding 14: case 63, as listed; the check is in the accept loop, before the task of the connection exists, so it is made for every accepted connection before a byte is read.
+- Finding 3, closed in a few lines: just before the removal of step 3, `bind` looks at the path once more and removes it only when it is still a socket with the device and inode numbers that were probed. A path that names nothing by then is fine; a path that names something else is left, and step 4 then answers `InUse`.
+- Finding 5: the message of `Probe` is fixed by section 5.1 and was not changed; only the doc comment of the variant says that it also stands for a first look that failed. `socket::a_path_below_a_regular_file_is_a_probe_error` shows the case.
+- Finding 1: holds as I2 says: a connection whose credentials cannot be read is served with either access and never dispatched.
+- The other P3 findings (2, 4, 6 to 9, 12, 13) were not touched.
+
+### Departures from the specification
+
+None in behaviour. Where the specification says nothing, the simplest choice was taken; none of these is covered by a file that this step may touch in `docs/open-questions.md`, so they are recorded here for the reviewer and the main session:
+
+- F1, step 6: when the system does not give the device and inode numbers of the new socket file, the listener keeps none, and Z5 then leaves the path alone and logs the record “left the path … alone”. The specification has no failure for step 6.
+- F1, step 3 with finding 3: a failure of the second look other than “not found” is `BindError::Stale`.
+- Z5: a failure of the look at the path other than “not found” is logged with the record “cannot remove the socket file …”.
+- Test case 61 asks for a `CommandInfo` “of a request type of the test”. The test builds the entry from an entry of the table with the name `nope`, because a request type of its own would need `serde` and `schemars` as dependencies of the tests of `pero-api`. `Commands` looks only at the name.
+- Test case 77 reads the answer to `HEAD` to the end of the connection, not byte by byte: the connection ends behind the head, so the bytes are the same.
+- The source of the unit cases 65 and 66 counts the calls of `accept`. The server asks anew at every pass of its loop, so the tests compare the count while the server may not accept and do not expect one call per connection.
+
+### Acceptance test defects
+
+None found. All 48 cases pass against the real binary and the real server, unchanged.
+
+### What was run
+
+On this Mac (Darwin, Rust 1.101.0), each with a time limit and its output in a file under `target/dev-150/final/`. Nothing ran on Linux.
+
+| Command | Result |
+| --- | --- |
+| `cargo test -p pero-api` | 44 passed |
+| `cargo test -p pero` | 20 passed |
+| `cargo test -p pero-acceptance --test api_server`, three times | 48 passed, each time; in a fourth run before them as well |
+| `cargo test -p pero-acceptance --test skeleton`, twice | 43 passed, each time |
+| `scripts/check.sh` | Green: 1012 tests passed in the workspace, none failed |
+| `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | Clean |
+| `cargo build --workspace --locked` | Built |
+| `git diff --exit-code b9445eaa8c2fe119a0073bfcee8b9554406dce01 HEAD -- tests/acceptance/` | No difference |
+| `git diff 657cad7 HEAD -- Cargo.lock` | The one line of the acceptance crate, `"pero-api",` |
+
+After every acceptance run, and at the end, `pgrep -fl "pero daemon"` and `pgrep -fl "api_server-|pero_api-"` showed nothing.
+
+One run to say plainly: the first run of the unit tests of `pero-api` had one test of mine that never ended (it waited for an exact count of `accept` calls, which the server does not keep to). The run had `timeout 300`; when the limit came, `cargo` and the test binary ended with it, and `pgrep` showed nothing afterwards. Nothing was signalled by me. The test was corrected; the server was not changed for it.
+
+### What may behave differently on Linux
+
+Nothing of this task has run on Linux. What to look at first when the check on GitHub is red:
+
+- Peer credentials: Linux keeps them for a peer that has closed, macOS does not. No test depends on it.
+- A close with unread bytes ends the read of the client with “connection reset” on Linux. The unit helpers `rest` and `exchange` take an error as the end of the connection, as `raw.rest()` of the acceptance tests does.
+- The listen queue: a connection beyond the limit waits on both systems as long as the queue has room; the queue of Tokio is 1024 on Linux and at most 128 here. The probe of F1, step 3 gets “would block” on Linux when the queue is full, which is `Probe`; no test fills a queue.
+- Socket modes and the mode mask: the mode is set by an explicit change, so the tests of the modes should hold. The three unit tests that take a permission away are skipped for the user id 0, so a job that runs as root tests less.
+- A connect to a socket file that nobody listens on is “connection refused” on both; a connect to a regular file is “connection refused” on Linux too, which is why step 2 looks first; `socket::a_path_that_names_no_socket_…` and the acceptance cases 6 to 8 would show a regression there.
+- Socket buffers are larger on Linux. `server::the_body_of_a_refused_request_is_read_before_the_answer` writes 1 MiB before it reads; with a server that does not read the body it would end at the time limit of the job and not with an assertion.
+- The longest socket path is 108 bytes on Linux; the tests use short paths in temporary folders and a name of 200 bytes for the refusal.
+
+### Leftovers
+
+- `target/dev-150/` in this worktree: the outputs of the runs, the script `run-all.sh` that ran them, and three copies of source files made while working. `cargo clean` removes it with the rest of `target/`.
+- Nothing in the scratchpad, no socket file outside temporary folders of tests, no process.
