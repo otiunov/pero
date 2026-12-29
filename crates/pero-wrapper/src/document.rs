@@ -1,6 +1,7 @@
 //! What passes between the two ends of the wrapper: one attempt of one command.
 
 use std::collections::BTreeMap;
+use std::fmt;
 
 use pero_contracts::state::StepKey;
 use pero_contracts::workflow::DEFAULT_GRACE;
@@ -8,7 +9,10 @@ use pero_contracts::{Duration, RunId};
 use serde::{Deserialize, Serialize};
 
 /// The document that `Launcher::start` writes and `run_wrapper` reads: one JSON object.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+///
+/// It holds the values of the environment and the values to mask, so its `Debug` text is
+/// written by hand and shows neither.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Document {
     /// The run of the attempt.
@@ -32,6 +36,33 @@ pub(crate) struct Document {
     /// an executable of the form before this member wrote, means the default.
     #[serde(default = "default_grace")]
     pub(crate) grace: Duration,
+    /// The absolute path of the log file of the attempt. Absent: the step has no log, and
+    /// the output of its command goes to `/dev/null`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) log_file: Option<String>,
+    /// The values that must not reach the log. Written only when it is not empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) mask: Vec<String>,
+}
+
+impl fmt::Debug for Document {
+    /// Shows the names of the variables and the number of values to mask: never a value of
+    /// the environment, never a value to mask, and not the command.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Document")
+            .field("run_id", &self.run_id)
+            .field("step", &self.step)
+            .field("attempt", &self.attempt)
+            .field("workdir", &self.workdir)
+            .field("result_file", &self.result_file)
+            .field("env_names", &self.env.keys().collect::<Vec<_>>())
+            .field("timeout", &self.timeout)
+            .field("grace", &self.grace)
+            .field("log_file", &self.log_file)
+            .field("mask_values", &self.mask.len())
+            .finish_non_exhaustive()
+    }
 }
 
 /// The grace of a document that names none.
@@ -40,6 +71,9 @@ fn default_grace() -> Duration {
 }
 
 /// One attempt of one command of a run, as the wrapper needs it.
+///
+/// Its `Debug` text shows the names of the environment variables and the number of values to
+/// mask, and never a value.
 #[derive(Debug, Clone)]
 pub struct StepStart {
     pub(crate) document: Document,
@@ -68,6 +102,8 @@ impl StepStart {
                 env: BTreeMap::new(),
                 timeout: None,
                 grace: DEFAULT_GRACE,
+                log_file: None,
+                mask: Vec::new(),
             },
         }
     }
@@ -89,6 +125,25 @@ impl StepStart {
     /// group. Without this call it is `pero_contracts::workflow::DEFAULT_GRACE`, 60 seconds.
     pub fn grace(mut self, grace: Duration) -> StepStart {
         self.document.grace = grace;
+        self
+    }
+
+    /// The log file of the attempt: an absolute path whose folder exists. The wrapper
+    /// creates the file and writes the output of the command to it. Without this call the
+    /// output of the command goes to `/dev/null`.
+    pub fn log_file(mut self, log_file: impl Into<String>) -> StepStart {
+        self.document.log_file = Some(log_file.into());
+        self
+    }
+
+    /// The values that must not reach the log: every place where the output of the command
+    /// holds one of them is written as `MASK_TEXT`. An empty value is ignored.
+    pub fn mask<I, S>(mut self, values: I) -> StepStart
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.document.mask = values.into_iter().map(Into::into).collect();
         self
     }
 }
