@@ -363,3 +363,18 @@ Not run: nothing on Linux; the release build and the size were not repeated, bec
 ### Left behind
 
 `target/dev2-102/`, ignored by git: the outputs, `seed.sh`, and `tzdir-one/Europe/Kyiv`, one copied zone file for the run of finding 3. `pgrep -fl 'workflow_cron|/out/pero_workflow-'` shows no process.
+
+## Publish
+
+Attempt 1. No product code and no test changed.
+
+- `git merge origin/main` (main at c9908ff, which added 112 in `pero-state` and 133 in `pero-config`): clean, merge commit 04bbe12.
+- `scripts/check.sh` on the merge commit: green, “all checks passed”: 2,602 passed, 0 failed, 0 ignored, in 59 test results; `workflow_cron` 195 passed. That is main’s 2,383 plus the 195 of `workflow_cron` plus 24 unit tests. Two lines say “did not run”, both from `pero-config` on macOS, where the file system refuses a name that is not UTF-8 (case 26 of `config_sources`, part a, and one unit test of the scan); neither belongs to this task.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit 0.
+- `cargo build --workspace --locked`: exit 0.
+- Freeze: the diff against 6f3bca4 for `tests/acceptance/tests/workflow_cron` is empty; against main the branch adds exactly the 15 files under `tests/acceptance/tests/workflow_cron/` and changes nothing else under `tests/acceptance/`.
+- Against main, `Cargo.lock` gains the packages `croner` and `chrono` and the two dependency lines of `pero-workflow` (22 lines), `crates/pero-workflow/Cargo.toml` gains `croner` and `jiff`, and the root `Cargo.toml` is unchanged.
+
+Not run before the push: anything on Linux, Ubuntu’s zone database and `timezone: localtime` there included.
+
+Left behind: `target/publish-102/`, ignored by git, with the outputs of this step.
