@@ -8,6 +8,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use toml::Spanned;
 
+use crate::access::RawAdministrators;
 use crate::error::ConfigError;
 use crate::settings::MAX_FILE_BYTES;
 use crate::tables::{RawNotify, RawPools, RawVars, TableOnly};
@@ -32,6 +33,7 @@ pub(crate) struct FileSettings {
     pub(crate) vars: Option<RawVars>,
     pub(crate) pools: Option<RawPools>,
     pub(crate) notify: Option<TableOnly<RawNotify>>,
+    pub(crate) administrators: Option<TableOnly<RawAdministrators>>,
 }
 
 /// Reads the text of the main file or of a space file.

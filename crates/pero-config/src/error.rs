@@ -384,6 +384,23 @@ pub enum ValueError {
         /// The name of the parent of the parent.
         parent: String,
     },
+    /// The level of an entry of `access` is no level that a space gives.
+    #[error("{value:?} is not an access level of a space: expected reader or member")]
+    NotAnAccessLevel {
+        /// The text of the value.
+        value: String,
+    },
+    /// An entry of `access` gives the level `administrator`.
+    #[error(
+        "a space does not give the level administrator: the administrators are named in the main file, under the key administrators"
+    )]
+    AdministratorLevel,
+    /// A name stands twice in one list of `administrators`.
+    #[error("{value:?} is named twice")]
+    NamedTwice {
+        /// The name.
+        value: String,
+    },
 }
 
 /// Why a secret provider cannot answer.
