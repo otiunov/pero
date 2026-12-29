@@ -1,7 +1,7 @@
 //! Validation of a workflow that was read: every fault, in a fixed order.
 //!
-//! The faults about no single command come first: the variables, the parameters, the default
-//! timeout, the number of steps, the shared ids, the cycles and the lists that are too long.
+//! The faults about no single command come first: the variables, the parameters, the schedule,
+//! the default timeout, the number of steps, the shared ids, the cycles and the lists that are too long.
 //! The faults of the commands follow, command by command. No function here calls itself: the
 //! cycle search is a loop over lists of positions, so the depth of the dependency graph costs
 //! no stack.
@@ -11,11 +11,14 @@ use std::hash::Hash;
 
 use pero_contracts::state::{CommandList, StepKey};
 use pero_contracts::workflow::{
-    Hook, ParamDef, ParamName, ParamType, ParamValue, ParamValueError, SecretName, Step, Workflow,
+    Hook, ParamDef, ParamName, ParamType, ParamValue, ParamValueError, Schedule, SecretName, Step,
+    Workflow,
 };
 use pero_contracts::{Duration, StepId};
 
+use crate::cron::CronExpr;
 use crate::fault::{TextField, ValidationError};
+use crate::zone::Zone;
 
 /// The most steps a workflow may have.
 pub const MAX_STEPS: usize = 1_000;
@@ -38,8 +41,9 @@ pub fn validate(workflow: &Workflow) -> Vec<ValidationError> {
     for (param, def) in &workflow.params {
         judge_param(param, def, &mut general);
     }
-    // The faults of `schedule` stand here, between the parameters and the default timeout,
-    // once task 102 adds them.
+    if let Some(schedule) = &workflow.schedule {
+        judge_schedule(schedule, &mut general);
+    }
     let shared = workflow
         .defaults
         .as_ref()
@@ -174,6 +178,21 @@ fn judge_vars(workflow: &Workflow, out: &mut Faults) {
         if seen.entry(name) == Entry::Second {
             out.push(ValidationError::DuplicateVar { name: name.clone() });
         }
+    }
+}
+
+/// The faults of `schedule`: its expression, whether the schedule is on or not, and its zone
+/// when it names one. The zone of a workflow that names none is the zone of its space, which
+/// is not known here. The time zone database of the system is read only for a zone that is
+/// written and is not `UTC`.
+fn judge_schedule(schedule: &Schedule, out: &mut Faults) {
+    if let Err(error) = CronExpr::parse(&schedule.cron) {
+        out.push(ValidationError::InvalidCron { error });
+    }
+    if let Some(zone) = &schedule.timezone
+        && let Err(error) = Zone::named(zone)
+    {
+        out.push(ValidationError::InvalidTimeZone { error });
     }
 }
 
@@ -538,10 +557,12 @@ fn is_blank(text: &str) -> bool {
 mod tests {
     use std::collections::BTreeMap;
 
-    use pero_contracts::workflow::{Notify, Schedule, WORKFLOW_FORMAT};
+    use pero_contracts::workflow::{Notify, WORKFLOW_FORMAT};
 
     use super::*;
+    use crate::cron::CronError;
     use crate::parse;
+    use crate::zone::ZoneError;
 
     /// `F(top, extra)` of the specification, section 6.1.
     fn f(top: &str, extra: &str) -> String {
@@ -781,19 +802,53 @@ notify:
         );
     }
 
-    /// Case 163, with the values of design review 1, finding 3: `FULL` is the `EXAMPLE` of 011
-    /// without its `schedule` block, and the block of 011 (not the one of the concept, whose
-    /// `catchup` the reader refuses) is put back here. Task 102 replaces this test.
+    /// Case 196 of 102, which replaces case 163 of 101: a `schedule` built by hand.
     #[test]
-    fn a_schedule_gives_no_fault_yet() {
+    fn a_schedule_built_by_hand_is_judged_without_a_panic() {
+        // (a) A text that no file holds: longer than a file may be, and an empty zone.
+        let mut built = workflow(vec![step("a", Vec::new())]);
+        let cron = "x".repeat(300_000);
+        built.schedule = Some(Schedule {
+            cron: cron.clone(),
+            timezone: Some(String::new()),
+            enabled: None,
+        });
         assert_eq!(
-            texts(&f(
-                "schedule: {cron: not a cron, timezone: Nowhere/None}\n",
-                ""
-            )),
-            Vec::<String>::new()
+            validate(&built),
+            vec![
+                ValidationError::InvalidCron {
+                    error: CronError::FieldCount { cron, found: 1 }
+                },
+                ValidationError::InvalidTimeZone {
+                    error: ZoneError::Unknown {
+                        zone: String::new()
+                    }
+                },
+            ]
         );
+        for fault in validate(&built) {
+            assert_eq!(fault.step(), None);
+            assert!(fault.to_string().chars().count() <= 348);
+            assert!(std::error::Error::source(&fault).is_none());
+        }
 
+        // (b) No zone is written: none is looked up.
+        built.schedule = Some(Schedule {
+            cron: "0 3 * * *".to_owned(),
+            timezone: None,
+            enabled: None,
+        });
+        assert_eq!(validate(&built), Vec::new());
+
+        // (c) No schedule.
+        built.schedule = None;
+        assert_eq!(validate(&built), Vec::new());
+    }
+
+    /// 102, V1 to V3: `FULL` has no schedule and no fault, and with the `schedule` block of
+    /// the `EXAMPLE` of 011 put back it has none either.
+    #[test]
+    fn the_example_with_its_schedule_has_no_fault() {
         assert_eq!(texts(FULL), Vec::<String>::new());
         let block =
             "schedule:\n  cron: \"0 3 * * *\"\n  timezone: Europe/Warsaw\n  enabled: true\n\n";
@@ -802,15 +857,81 @@ notify:
         let read = parse(&example).unwrap();
         assert!(read.schedule.is_some());
         assert_eq!(validate(&read), Vec::new());
+    }
 
-        // A schedule that no file holds: validation does not look at it.
-        let mut built = workflow(vec![step("a", Vec::new())]);
-        built.schedule = Some(Schedule {
-            cron: "\0".to_owned(),
-            timezone: Some(String::new()),
-            enabled: None,
-        });
-        assert_eq!(validate(&built), Vec::new());
+    /// 102, V2 to V6: both faults of a schedule are reported, the expression first, between
+    /// the parameters and the default timeout, also when the schedule is off.
+    #[test]
+    fn the_faults_of_a_schedule_stand_between_the_parameters_and_the_default_timeout() {
+        assert_eq!(
+            texts(&f(
+                "params:\n  p: {type: choice, default: x}\nschedule: {cron: not a cron, timezone: Nowhere/None}\ndefaults: {timeout: 0s}\n",
+                ""
+            )),
+            vec![
+                "the parameter p has the type choice and no choices",
+                "schedule.cron is not valid: the cron expression \"not a cron\" must have 5 fields (minute, hour, day of month, month, day of week) and has 3",
+                "schedule.timezone is not valid: the time zone \"Nowhere/None\" is not in the time zone database of the system",
+                "defaults.timeout is 0s, and a timeout is at least 1s",
+            ]
+        );
+    }
+
+    /// Gap of the acceptance tests of 102, V6: `enabled` plays no part for the zone either.
+    #[test]
+    fn the_zone_of_a_schedule_that_is_off_is_judged() {
+        let zone_fault = "schedule.timezone is not valid: the time zone \"Mars/Olympus\" is not in the time zone database of the system";
+        let cron_fault = "schedule.cron is not valid: the cron expression \"61 * * * *\" has \"61\" in the minute field, which takes 0 to 59";
+        for enabled in ["", ", enabled: true", ", enabled: false"] {
+            assert_eq!(
+                texts(&f(
+                    &format!(
+                        "schedule: {{cron: \"0 3 * * *\", timezone: Mars/Olympus{enabled}}}\n"
+                    ),
+                    ""
+                )),
+                vec![zone_fault],
+                "{enabled:?}"
+            );
+            assert_eq!(
+                texts(&f(
+                    &format!(
+                        "schedule: {{cron: \"61 * * * *\", timezone: Mars/Olympus{enabled}}}\n"
+                    ),
+                    ""
+                )),
+                vec![cron_fault, zone_fault],
+                "{enabled:?}"
+            );
+            assert_eq!(
+                texts(&f(
+                    &format!("schedule: {{cron: \"0 3 * * *\", timezone: UTC{enabled}}}\n"),
+                    ""
+                )),
+                Vec::<String>::new(),
+                "{enabled:?}"
+            );
+        }
+    }
+
+    /// Case 197 of 102, the backlog of 101 (code review 1, finding 1): a list that is too
+    /// long is still reported once the group of the commands is full.
+    #[test]
+    fn a_list_that_is_too_long_is_reported_when_the_commands_are_full() {
+        let mut file = String::from("format: 1\nname: w\ndefaults: {timeout: 1m}\nsteps:\n");
+        for index in 0..=100 {
+            file.push_str(&format!("  - {{id: u{index}, run: echo, needs: [nope]}}\n"));
+        }
+        file.push_str("on_success:\n  - {run: x}\non_failure:\n");
+        file.push_str(&"  - {run: x}\n".repeat(101));
+        let mut expected = vec![too_many_commands("on_failure"), TOO_MANY_FAULTS.to_owned()];
+        for index in 0..=98 {
+            expected.push(format!(
+                "u{index}: needs names nope, and the workflow has no step with that id"
+            ));
+        }
+        assert_eq!(expected.len(), 101);
+        assert_eq!(texts(&file), expected);
     }
 
     /// Gap 1 of the acceptance tests: the place of `TooManyCommands` in O1, after the
