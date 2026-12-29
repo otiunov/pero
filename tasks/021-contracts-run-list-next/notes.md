@@ -181,3 +181,66 @@ Everything is under `target/design2-021/` (108 MB), which git ignores. Nothing w
 - `compare.py`, `compare.out`, `spec-added.txt`: the comparison with iteration 1.
 
 The temporary folders of the probe were removed by the probe itself, as a test does with its own. `cargo clean` in the worktree removes `target/` with all of it.
+
+## Acceptance step
+
+Step 2a, after design review 2 (approved at 992a235). **This task has no acceptance test, by the ruling of design review 2** (“For the acceptance test author”; `test-cases.md`: no case of kind A and none of kind U). The step wrote no test and changed no file under `tests/acceptance/`; it repeated the seven searches that prove that nothing frozen holds an old text or the old meaning. This section is the one change of the step.
+
+### The tree that was searched
+
+The branch held main d602b7c. It was first updated with main 5fd30e1 (`git fetch origin`, `git merge origin/main`): the merge commit is 1215159, without a conflict. The searches ran on that commit, in the task worktree, so they also cover the tests that 133 and 102 added to main. The commit that adds this section changes `notes.md` alone, and no search reads `tasks/`.
+
+### Acceptance tests
+
+- Tests added: none. Tests changed: none.
+- Files added or changed under `tests/acceptance/`: none. The list for the freeze check is empty.
+- No manifest, no `Cargo.lock`, no specification and no source file was changed.
+
+### The seven searches
+
+The commands are those of `design-review-2.md`, “For the acceptance test author”, character for character: the five of “The searches of section 8” above and the two that design review 1 added. Each ran under `timeout 120` with its output written to `target/acc-021/search-N.out`; none was ended by the limit. Every search gave the expected output.
+
+1. **The old comment texts.**
+   - Command: the loop of search 1 above, `grep -rl -F --exclude-dir=node_modules --exclude-dir=target -e "$t" tests crates scripts docs .github` for each of the six texts.
+   - Expected: one file under each heading, `crates/pero-contracts/src/api/requests.rs` for “The last run of this answer”, “Only the runs that follow this one” and “when more runs follow”, `crates/pero-contracts/src/api/log.rs` for the other three; no file under `tests/`.
+   - Found: exactly that, six headings with one file each. As expected.
+2. **Where a test takes a description out of a schema.**
+   - Command: `grep -rn -E 'get\("description"\)|\["description"\]' tests/acceptance --include='*.rs'`
+   - Expected: ten lines; seven ask that a description is a text, one takes it and asks that it is not empty, two ask that a workflow member has none; none compares a description with a text.
+   - Found: ten lines. `is_a_text` in `contracts_api/schemas.rs` (69, 80) and `contracts_api_workflows_daemon/schemas.rs` (78, 87); `is_text` in `contracts_workflow/schema.rs` (186, 201, 207); `contracts_workflow/params.rs` 342, followed by `assert!(!description.trim().is_empty())`; `is_none()` in `contracts_api_workflows_daemon/views.rs` (331, 379). As expected.
+3. **Every use of `next` and `more` in the frozen tests of 013 and 016.**
+   - Command: `grep -rn -E '\bnext\b|\bmore\b' --include='*.rs' tests/acceptance/tests/contracts_api tests/acceptance/tests/contracts_api_workflows_daemon`
+   - Expected: 36 lines, 27 in `contracts_api` (`support.rs` 10, `views.rs` 7, `log.rs` 4, `backend.rs` 2, `decode.rs` 2, `commands.rs` 1, `schemas.rs` 1) and 9 in `contracts_api_workflows_daemon` (`requests.rs` 3, `backend.rs` 2, `forms.rs` 2, `schemas.rs` 2); forms only.
+   - Found: 36 lines with that count per file. Every line was read: member lists, the texts and values of the examples, `next: None` of test backends and the checks that it is `None`, the strict reading of a `null`, the one answer with `more: true` and `pos(u64::MAX)` that measures a size (`contracts_api/log.rs`, 224 and 225), and lines in which “more” or “next” is a plain word (a message “more than the 1048576”, `chars().next()`). None says that a short page is the last, that `next` is the last run, or that `more` true means an entry at `next`. As expected.
+4. **The run list and the run log in the tests of the server, the stub and the skeleton.**
+   - Command: `grep -rn -E 'RunList|RunLog|run_list|run_log' tests/acceptance/tests/api_stub tests/acceptance/tests/api_server tests/acceptance/tests/skeleton tests/acceptance/src`
+   - Expected: no output.
+   - Found: no output, exit code 1. As expected.
+5. **Schema files in the repository.**
+   - Command: `git ls-files | grep -i schema`
+   - Expected: six paths, `crates/pero-contracts/src/workflow/schema.rs` and five test files; no stored schema.
+   - Found: those six: the source file and `schemas.rs` of `contracts_api`, `contracts_api_workflows_daemon`, `contracts_state` and `contracts_step_log`, and `contracts_workflow/schema.rs`. As expected.
+6. **A walk that ends at a short page.**
+   - Command: `grep -rn -E 'runs\.len\(\) *(<|!=|==)|\.runs\.length|has_more|hasMore|last_page' crates tests --include='*.rs' --include='*.ts' --include='*.tsx' --exclude-dir=node_modules --exclude-dir=target`
+   - Expected: four lines, two in `crates/pero-state/src/file/history.rs` (352 and 358) and two names of frozen cases that only hold the words (case 10 of `state_history`, case 29 of `contracts_api`).
+   - Found: those four lines: `history.rs` 352 and 358, `state_history/paging.rs` 20 and `contracts_api/decode.rs` 247. As expected.
+7. **Who generates the schema of a command.**
+   - Command: `grep -rn -E 'request_schema|response_schema' crates --include='*.rs'`
+   - Expected: eight lines in three files, `crates/pero-contracts/src/api/command.rs` (4), `tests.rs` (2) and `workflow_daemon_tests.rs` (2) beside it.
+   - Found: those eight lines, with that count per file. As expected.
+
+Beside the reading: the 70 output lines of the seven searches, sorted, are the same as the 70 of the reviewer’s `target/dr2-021/searches.out`, which were taken at b94ba15 (`diff`, exit code 0, `target/acc-021/compare-with-dr2.out` is empty). So the merge of main changed no line that a search finds, and no line number.
+
+### The freeze check of this task
+
+One command, as design review 2 rules (“For the main session: the freeze”); it is also case 29. The command with a commit and a file list is not run for this task, because its list is empty.
+
+```sh
+git diff --exit-code main...HEAD -- tests/acceptance
+```
+
+Result now, at 1215159 with main at 5fd30e1: no output, exit code 0 (`target/acc-021/freeze.out` is empty). The same with `origin/main...HEAD`, and `git diff --name-status origin/main...HEAD -- tests/acceptance/` prints nothing.
+
+### Left under `target/`, from the acceptance step
+
+`target/acc-021/`, ignored by git, a few kilobytes: `head.txt`, `search-1.out` to `search-7.out`, `all-sorted.txt`, `acc-sorted.txt`, `dr2-sorted.txt`, `compare-with-dr2.out` and `freeze.out`. Nothing was built, no command of `cargo` ran, nothing was deleted, and nothing under `target/design1-021/`, `target/design2-021/`, `target/dr1-021/` or `target/dr2-021/` was changed. `cargo clean` in the worktree removes all of it.
