@@ -377,3 +377,11 @@ Nothing of this task ran on Linux; the code was only linted for that target.
 
 - `target/dev-111/`, the outputs named above, under the ignored `target/`; they go with the next `cargo clean`.
 - Nothing is running, and nothing was written outside `crates/pero-state/src`, this file and `target/`.
+
+## Integration tests, iteration 1
+
+Verdict approved, in `integration-1.md`. `origin/main` (3c43189) was merged first, cleanly, as `88ed261`; the freeze checks hold on the merged tree, and `git diff origin/main -- Cargo.lock tests/acceptance/Cargo.toml tests/acceptance/src` is now empty (case 60). `scripts/check.sh` passed with 1 198 tests; the repeated runs of `state_workflows` (5 x 95), `state_runs` (3 x 76), `pero-state` (3 x 30, and once in release) and `skeleton` (43) all passed; the lint for Linux really compiled `pero-state`. A scratch probe outside the workspace drove the run store and the workflow store together on one data root, with a removal and two restarts: the run folder and the active marker stayed byte for byte, and the new stores read what the specification says. No finding.
+
+### Leftovers
+
+- `target/it1-111/` of this worktree (logs and the probe crate with its build output) and two probe data roots in the system temp folder, `/private/var/folders/mz/nygtq4y91z9c06h2r53k5rkr0000gp/T/it1-111-probe.WC3PfjpApA` and `/private/var/folders/mz/nygtq4y91z9c06h2r53k5rkr0000gp/T/it1-111-probe.A4lzq8oI9X`. Nothing is running.
