@@ -233,3 +233,161 @@ Nothing in the source tree. Under the worktree, ignored by git:
 `cargo clean` in the worktree removes both.
 
 In the system temp directory there are now 21 folders `/var/folders/mz/nygtq4y91z9c06h2r53k5rkr0000gp/T/proto-017-chain-<process id>/`: 13 from iteration 1, 3 from the runs of the design reviewer and 5 from this iteration. Each holds a small `chain.sh`, and the five new ones a `paused.sh` too. They can only be deleted with `rm` and stay in place for the person.
+
+## Acceptance tests (step 2a, 2026-12-29)
+
+Written from `spec.md` and `test-cases.md` of design iteration 2 and from the two design reviews, on top of the merge of main 2ffd336 into the task branch (commit 699dde7). No implementation code of this task was read: none exists. Of the merged `crates/pero-platform` only `src/lib.rs`, the head of `src/process.rs` (`Pid`) and `src/os.rs` (`Platform`) were read, and the crate was searched once for the texts of case 14.
+
+### Files
+
+All new, all under `tests/acceptance/tests/platform_group_members/`. No other file under `tests/acceptance/` changed: no manifest, no harness file, no file of another target. Cargo finds the target by its folder.
+
+| File | Holds |
+| --- | --- |
+| `main.rs` | The rules of the target and the list of the modules |
+| `support.rs` | The conventions of `test-cases.md`: `HUGE`, `pid`, `start` and `output` with the one lock (Y5), `script`, `waiter`, `let_go`, `ended`, `look`, `empty`, `lines`, `next_line`, `over`, `report`, `workspace_root`; and four small wrappers: `must_start` (a `start` that must succeed), `collect` (`Child::wait`), `expect_look` (one `look` and its expected answer), `pid_of` and `group_number` |
+| `interface.rs` | Cases 1 and 2 |
+| `groups.rs` | Cases 3, 4, 5, 6, 8, 9, 12 and 13 |
+| `leaver.rs` | Case 7 and its helper |
+| `chain.rs` | Case 10 |
+| `threads.rs` | Case 11 |
+| `source.rs` | Case 14 |
+
+### Tests
+
+15 tests: one for each of the 14 cases of kind A, and the helper of case 7.
+
+| Test | Case |
+| --- | --- |
+| `interface::case_01_the_function_and_its_error_are_reached_from_the_crate_root` | 1 |
+| `interface::case_02_the_texts_and_the_sources_of_the_five_errors` | 2 |
+| `groups::case_03_an_id_that_no_group_has_gives_no` | 3 |
+| `groups::case_04_a_leader_that_runs_then_has_ended_and_is_held_then_is_collected` | 4 |
+| `groups::case_05_the_ended_held_leader_with_a_member_that_runs_gives_yes` | 5 |
+| `groups::case_06_a_running_process_whose_id_names_no_group_gives_no` | 6 |
+| `leaver::case_07_a_process_that_left_the_group_is_no_member` | 7 |
+| `leaver::helper_of_case_07_starts_a_process_in_a_group_of_its_own` | No case: the leader that case 7 starts from the test executable. It does nothing unless `PERO_017_LEAVE` is set |
+| `groups::case_08_the_test_process_is_a_member_of_its_own_group` | 8 |
+| `groups::case_09_a_group_of_seventy_in_which_all_but_one_have_ended_and_are_held` | 9 |
+| `chain::case_10_no_look_misses_a_member_of_a_chain_of_short_processes` | 10 |
+| `threads::case_11_a_program_whose_first_thread_has_ended_is_a_member` | 11 |
+| `groups::case_12_a_process_that_joins_the_group_of_an_ended_held_leader_counts` | 12 |
+| `groups::case_13_looks_from_four_threads_at_once_agree` | 13 |
+| `source::case_14_the_source_of_the_crate_names_one_call_that_signals` | 14 |
+
+### The state of the branch
+
+The target does not build until `pero_platform::process_group_has_members` and `ProcessGroupError` exist, so `scripts/check.sh` is red on the branch until development ends. That is expected. Checked:
+
+- `cargo build --workspace --locked`: exit 0.
+- `cargo fmt --all -- --check`: exit 0.
+- `cargo build -p pero-acceptance --test platform_group_members --locked`: exit 101 with one kind of error and no other, three times `E0432`, unresolved imports `pero_platform::ProcessGroupError` and `pero_platform::process_group_has_members` (in `chain.rs`, `interface.rs` and `support.rs`). So the manifest of the acceptance crate finds the target as it is.
+
+### How the tests were checked
+
+Against a stand-in, written from the specification alone, in a scratch workspace under `target/acc-017/ws/`: a copy of the sources of `crates/pero-platform` with the stand-in added (`src/group.rs`, `src/sys/group_list.rs`, `src/sys/group_proc.rs`, `src/sys/standin_macos.rs`, and lines appended to `src/lib.rs` and `src/sys/mod.rs`), and a scratch package `pero-acceptance` whose library is the real `tests/acceptance/src/wait.rs` and whose test target is the real `tests/acceptance/tests/platform_group_members/main.rs`, both by path. Its target folders are `target/acc-017/target/` and `target/acc-017/target-fake/`. Nothing of it is in `crates/`, and nothing of it is committed. The macOS calls of the stand-in are the three of section 9 of the specification, with the declarations of `libc` and the buffer rules of MA1 and MA3; they only read.
+
+Machine: macOS 27.3.1, arm64, Rust 1.101.0, under load from other sessions. Every run was the built test binary under an alarm, as the main session asked, with its output in a file:
+
+```
+(cd target/acc-017/ws && CARGO_TARGET_DIR=../target perl -e 'alarm shift; exec @ARGV' 540 cargo test --offline -p pero-acceptance --test platform_group_members --no-run > ../out/build-<n>.txt 2>&1)
+perl -e 'alarm shift; exec @ARGV' 300 target/acc-017/target/debug/build/pero-acceptance/<hash>/out/platform_group_members-<hash> > target/acc-017/out/run-<label>.txt 2>&1
+```
+
+`target/acc-017/run.sh <label> [fault] [folder of programs]` does the second line and the looks for leftovers.
+
+| What | Result |
+| --- | --- |
+| The faithful stand-in, 17 runs (`run-1.txt`, `run-faithful-*.txt`, `run-ten-*.txt`, `run-final-*.txt`) | 15 passed each time, in 1.5 to 1.8 seconds. No line “did not run” |
+| The same with `/bin/dash` as `sh` (a folder that holds only `sh` → `/bin/dash`, `ps` and `python3` in the place of `PATH`), 2 runs | 15 passed, in 0.7 to 0.8 seconds |
+| Case 10, alone with `--nocapture` | 27 600 to 30 800 times `Ok(true)`, never `Unsettled`, then 101 times `Ok(false)`; with dash 14 600 times `Ok(true)` |
+| The lint of the target: `cargo clippy --offline -p pero-acceptance --all-targets -- -D warnings` in the scratch workspace, with the `clippy.toml` of the workspace, for macOS and with `--target x86_64-unknown-linux-gnu` | Exit 0 both times. So the test code, the Linux witness of case 11 included, type-checks and lints for Linux |
+
+Paths that a passing run does not take, each tried once by replacing `PATH` with a scratch folder of programs:
+
+| Run | Result |
+| --- | --- |
+| No `python3` (macOS) | 15 passed, and standard error holds `platform_group_members: case 11 did not run: python3 cannot be started: No such file or directory (os error 2)` |
+| A `python3` that writes to its standard error and ends with 3 (macOS) | 15 passed, and `platform_group_members: case 11 did not run: python3 ended without the line ready` |
+| A `python3` that prints `ready` and ends at once | Case 11 fails: `case 11: the helper ended as a whole when its first thread ended; the helper has ended: exit status: 0; the standard error of the helper: "…"` |
+| No `ps` | Case 8 fails: `case 8 needs the program ps, which could not be started: No such file or directory (os error 2)`. Case 11 fails: `case 11 needs the program ps: …` |
+| The Linux branch of case 11 on the Mac: a second scratch build in which `Platform::current()` of the stand-in answers Linux | Without `python3`: `case 11 needs python3 with ctypes on Linux: python3 could not be started: …`. With the `python3` that ends with 3: `case 11 needs python3 with ctypes on Linux: the helper ended without the line ready; the helper has ended: exit status: 3; the standard error of the helper: "pero-017 scratch: no module named ctypes\n"`. With the real `python3`: `case 11: /proc/<G>/stat cannot be read: No such file or directory (os error 2); …`, which is right on a Mac |
+
+### Seeded faults
+
+Twelve faults of behaviour, each switched on in the stand-in by an environment variable, one run each (`target/acc-017/out/faults-summary.txt`):
+
+| Fault | Caught by |
+| --- | --- |
+| An ended process that is not collected counts as a member (`ESRCH` is a member) | Cases 4, 5, 7, 9, 10, 11, 12, 13 |
+| Only the process with the id of the group is looked at, which is “wait for the shell alone” | Cases 5, 9, 12 |
+| The first answer for a group is remembered (against G4) | Cases 4, 5, 7, 9, 10, 11, 12, 13 |
+| An empty answer of the list call is taken for a failure | Cases 3, 4, 5, 6, 7, 9, 10, 13 |
+| Only a child of the caller counts | Cases 5, 7 |
+| A look takes one list and never a second (against B4) | **Not caught** |
+| An id that was found gone is not examined again (the rule of design iteration 1) | **Not caught** |
+| An error is answered with `Ok(false)` (against A3) | **Not caught** |
+| A process that was listed for the group and is described with another group counts (MA3, third row) | **Not caught** |
+| A full list buffer is taken for the whole list (against MA1) | **Not caught** |
+| The size of the list buffer is passed in entries and not in bytes | **Not caught** |
+| The calling process does not count (against M6) | **Not caught** |
+
+One fault of text, by a feature of the scratch crate: the message of `Os` repeats its source. Caught by case 2.
+
+Six faults of the source text, each written into the scratch copy and taken out again: one of the six forbidden names in a file that no module names; a second `libc::kill` in a comment; `unsafe_code` in `src/group.rs`; `target_os` in `src/group.rs`; `unsafe_code` in `src/sys/group_list.rs`; `src/sys/group_list.rs` missing. Case 14 caught all six.
+
+So 12 of 19 seeded faults are caught. The seven that are not, with what covers each:
+
+1. **One list.** On macOS a look with one list missed no member of the chain of case 10 without a pause, as the design measured (D5). The acceptance tests cannot pause the product. Covered by unit cases 19 and 20.
+2. **No second examination of an id that was gone.** Only a race shows it (K4, K8). Covered by unit case 48.
+3. **An error answered with “no”.** No acceptance case can make the system fail, and macOS never answered `Unsettled` here. Covered by unit cases 21, 22, 24, 28 (f) and (g), 29 (f) to (j) and 30 for the parts that decide. What no unit case reaches is the glue in `src/sys/macos.rs` and `src/sys/linux.rs`, which “only calls and converts” (R5): that an `Os` error of a real call arrives as `Err` is review case 39.
+4. **A process listed for G and described with another group.** Needs a process that leaves the group between the list and its description. Covered by unit case 29 (c). The fault that the main session named, “a process that left the group is counted”, could not be seeded in a form that bites on macOS: the list of the system holds only processes of G, the process of case 7 is started directly into its own group, and its parent is the first process of the system once the leader has ended, so no reading that uses the calls of the specification can count it. What case 7 does catch is in the table: a stale answer, an ended leader that counts, and a reading that counts only children of the caller. On Linux the same case would catch a reading of the wrong field of `stat` (the parent or the session in the place of the group); that could not be run here, and unit case 23 (e) covers it.
+5. **A cut list, and 6. the buffer size in entries.** No black-box test can see either on this system. Measured with the stand-in in case 9 (b): of the 70 entries the one running member is the first, before the 69 ended ones, for both choices that were tried, the member started first and the member started last (`target/acc-017/out/case9-list.txt`, `case9-list-2.txt`); in (a), with 70 running, the leader is the last entry. So macOS lists the processes that run before the ended ones, and a list cut at 64 or at 16 entries still holds every member that could change the answer. This agrees with my memory of the source of the system, which walks the list of all processes and then the list of the ended ones; that was not read again. Case 9 still checks that a group above 64 gives no error and the right answers. The growth itself is unit case 31; that the size passed to the real call is in bytes is review case 38 only. **For the developer:** no unit test can reach the real call (Y6), so this stays with the reviewer.
+7. **The caller left out.** Case 8 looks at the group of the test process, which under `cargo test` and under a shell also holds `cargo` or the shell, so the answer is `Ok(true)` without the caller. **A concrete unit case for the developer**, in `src/sys/group_proc.rs`: the folder of unit case 28 (a), `self` linked to `7` and `7/stat` of the group 7, and the whole Linux look for the group `pid(7)` with `own` = `pid(7)` gives `Ok(true)`. On macOS nothing in the reading knows the id of the caller, so the fault has no place there. Closing the gap at the level of acceptance would need a change of `test-cases.md` (a copy of the test executable, started in a group of its own, that looks at its own group and prints the answer); it is not proposed here, because the unit case is enough.
+
+### Written in another form than `test-cases.md`
+
+Nothing that a case asserts was left out or weakened. The differences:
+
+- **Case 11, on the word of design review 2, F16.** The standard error of the helper goes to the file `helper-stderr.txt` in the temporary folder of the case and not to `/dev/null`. Every failure before the look appends the content of that file to its message, and the exit status of the helper where `try_wait` gives one. While the Linux witness waits, its probe prints the content of `/proc/<G>/stat` with `println!` whenever it changes; the macOS witness prints the output of `ps -M` whenever the number of threads changes. A guard prints the file also when the test fails where no message of the case can carry it, on the watchdog of a wait. The message of assertion (a) begins with `the look of case 11 (a)` and not with `case 11`. On the macOS path that reports “ended without the line ready”, the content of the file is also printed with `println!`, which a passing run hides.
+- **Case 11.** `try_wait()` that gives `Err` is a failure too (`case 11: the helper cannot be asked whether it has ended: …`); the case names only `Ok(None)` and `Ok(Some(status))`.
+- **Case 10, on the word of design review 1, F8.** The comment at the assertion names N5 and N6 and says how to read a failure on each system. The test also prints the three counts with `println!`, which shows only for a failing test or with `--nocapture`. It does not assert that `Ok(true)` was seen during the chain: the case does not ask for it.
+- **Case 2.** In addition it asserts that the source of `Read` and of `Os` is the cause that was given (its text is `cause`), which follows from `#[source]` in section 3.
+- **Case 8.** A number from `ps` that is no `Pid` (0, or above 2 147 483 647) fails with the same message as an output that is no number. The output is shown in the debug form, in quotes.
+- **Case 9.** “Keep one member aside”: the member that was started last.
+- **Case 13.** The threads give back the first wrong answer as text, and the test asserts after it has joined all four; the assertions are those of the case.
+- **`report`.** A line that cannot be written to standard error fails the test: a case must not pass unseen.
+- **`look`, `ended`, `empty`.** As in the conventions. `expect_look(group, expected, what)` is a `look` whose answer must be `Ok(expected)`; its message begins with `what`.
+- **The helper of case 7** carries `#[allow(clippy::zombie_processes)]` with a written reason: it is the case that this process ends without collecting the one it started.
+
+### What did not run on this Mac
+
+- **Everything of Linux**, as for every session of this task: the real `/proc` behind cases 3 to 13, and the Linux witness of case 11 (the read of `/proc/<G>/stat`, the state `Z`). The code of that witness was compiled and linted for Linux, and its failure path was seen once through the scratch build that answers Linux. Its first real run is the pull request check.
+- **No case reported “did not run”** in any run with the programs of this machine: `python3` (3.12.9) is there, and the join of case 12 was accepted every time. Where a case does not run, it says so only in the two ways of section 7 of the specification: case 12 on both systems and case 11 on macOS write `platform_group_members: case <n> did not run: <reason>` to standard error with `write_all`, and pass; every other case, and case 11 on Linux, fails with a message that names what is missing.
+- **The refusal of the join in case 12** was not seen: this system accepts the join.
+
+### Looking for leftovers
+
+The patterns, for every session that runs this target (Y11):
+
+```
+pgrep -fl pero-017
+pgrep -fl platform_group_members
+pgrep -fl "/out/pero_platform-"
+```
+
+The first finds every process that a test starts: `sh -c … pero-017-leader`, `pero-017-member`, `pero-017-plain`, `pero-017-leaver`, the links of the chain (`sh <folder>/chain.sh <n> sh pero-017-chain`) and the helper of case 11 (`python3 -c … pero-017-threads`). The second finds the test binary, `target/debug/build/pero-acceptance/<hash>/out/platform_group_members-<hash>`, and the copy of it that case 7 starts with `--exact leaver::helper_of_case_07_…`. The third finds the unit test binary of the crate. Other sessions build on the same machine: a line counts as one's own when it holds the path of this worktree or a `pero-017-` name, which no other task uses.
+
+In this session the first two looks ran after every run, and all three at the end: each printed nothing. No process was left, also after the two runs in which eight tests failed, cases 10 and 11 among them on the watchdog of 60 seconds.
+
+### No signal
+
+Nothing that this session ran sent a signal by any means: no test, no helper, the stand-in, no command. The stand-in calls `proc_listpgrppids`, `proc_pidinfo` and `__error` and nothing else of the system; the copy of the crate keeps the one call of 014 that signals, which no test of this target reaches. The ids that reached the stand-in were those of Y3: groups of children that a test started, the group of the test process, the id that the helper of case 7 printed, and 2 147 483 647. The modes `measure`, `timing` and `join` of the prototype of the design were not run; nothing of the prototype was run at all. `kill`, `pkill` and `killall` were not used in the shell. The alarm of `perl -e 'alarm shift; exec @ARGV'` never fired: every run ended by itself.
+
+### Left behind
+
+Nothing in the source tree. Under the worktree, ignored by git, 646 MB:
+
+- `target/acc-017/`: `ws/` (the scratch workspace with the stand-in), `target/` and `target-fake/` (its build output), `out/` (the outputs named above), `run.sh`, and five folders `bin-*` with links to `sh`, `dash`, `ps` and `python3` and two small scripts that stand for a `python3` that fails.
+
+`cargo clean` in the worktree removes it. No file was left in the system temp directory: every test works in a `tempfile::tempdir()`, and no run was ended from outside.
