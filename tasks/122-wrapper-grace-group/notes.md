@@ -301,3 +301,59 @@ None.
 ### What is left under `target/`
 
 `target/dev1-122/` (output files of the runs above), the build output of the worktree, and the folders of the earlier steps, untouched. Nothing was deleted. `cargo clean` in the worktree removes all of it.
+
+## Development 2
+
+Development, iteration 2, after `code-review-1.md`. Only unit tests changed. **No line of product code changed**: `git diff --stat 42e2069 HEAD` names `src/tests/mod.rs`, `src/tests/sequence.rs`, the new `src/tests/trace.rs` and the task folder, and nothing else.
+
+### F1 (P2): closed with unit tests
+
+What was missing: nothing observed the log lines of the sequence or its reads of the clock.
+
+**How the tests observe them.** A new test module, `src/tests/trace.rs`, keeps one trace of events for the thread of a test, in the order in which they happened:
+
+- the scripted shell notes each look at the shell (`shell?`), each look at the group (`group?`), each try of the collection (`collect`) and each signal it is asked to send (`send Kill to Group`);
+- the sequence under test gets a `NotingClock`, a `ManualClock` behind a wrapper that notes each read (`now`) and each sleep with its deadline; the test and the scripted shell read the `ManualClock` itself, so only the reads of the sequence are noted;
+- the log lines are noted by one logger of the test binary, installed once, which passes each line of `pero_wrapper` to the trace of the thread that wrote it.
+
+**Why this way.** The sequence receives nothing through which its lines could be seen: it writes to the `log` facade, and a seam for it would be a change of product code, which the review does not ask for. The facade has one logger for the process, and the unit tests run in parallel in one process. So the logger keeps nothing itself: the trace is a `thread_local`, each test runs on a thread of its own, and with `#[tokio::test(flavor = "local")]` the sequence runs on that same thread. A test sees only its own lines, whatever runs next to it and in whatever order; a thread whose test did not call `trace::start()` keeps nothing. The unit tests of `pero-api` capture their log in the same way. Nothing else in the crate installs a logger.
+
+**The new tests**, all in `src/tests/sequence.rs`, over the scripted shell, the recorder and the id 2147483647, with no process and no signal:
+
+| Test | What it holds |
+| --- | --- |
+| `at_a_look_the_clock_is_read_after_the_shell_and_its_group` | GW1, GW2, GW4: the stop begins with the read of the clock and `T→G`; every look after it is exactly “shell, group, clock, sleep” for an ended shell with a member, “shell, clock, sleep” for a running shell and for one that cannot be described |
+| `an_empty_group_ends_the_wait_before_the_clock_is_read` | GW3 (order), GW8, GE4: a look that finds the group empty is followed by the last kill and the collection with no read of the clock and no line between them, also when the clock stands at the end of the grace (the shell ends at T0 + 63 s, at T0 + 70 s, and a member that is gone at a poll that falls on the end of the grace) |
+| `the_line_of_the_grace_follows_the_signals_and_is_written_once` | GE4 with ruling F1, GW6, GW8: on the branch with an ended shell the exact order “shell, group, clock, `K→G`, the line, collect”; on the branch with a running shell “shell, clock, `K→G`, `K→P`, the line, shell, `K→G`, collect”; the line once on each, and no line before the grace has passed |
+| `a_group_that_cannot_be_told_is_logged_once_in_a_stop` | GW12, GE4: ten and more failing looks at the group write one line, with the step key, the text of the error and of its source; a second run with an error without a source |
+| `a_shell_that_cannot_be_described_is_logged_once_in_a_stop` | GW12, GE4: twelve and more failing looks at the shell, before and after the kill, write one line |
+| `a_stop_that_finds_its_group_empty_writes_no_line` | GE4: no line in a stop that ends with an empty group within the grace |
+
+**The four faults, seeded one at a time** with the reviewer’s own diffs (`target/cr1-122/faults/*/fault.diff`, applied with `git apply`), each built into a folder of its own (`target/dev2-122/mut`) and run only as the unit test binary without `real::`, under an alarm of 120 seconds; after each the file was put back with `git checkout -- crates/pero-wrapper/src/sequence.rs`. No acceptance target ran on a tree with a fault. Before: each left all tests green. Now, of 107 tests:
+
+| Fault | Tests that fail |
+| --- | --- |
+| 1, the clock read before the looks | `at_a_look_the_clock_is_read_after_the_shell_and_its_group`, `an_empty_group_ends_the_wait_before_the_clock_is_read`, `the_line_of_the_grace_follows_the_signals_and_is_written_once` |
+| 12, the grace tried before the empty group | `an_empty_group_ends_the_wait_before_the_clock_is_read` |
+| 10, the line of the grace before the signals | `the_line_of_the_grace_follows_the_signals_and_is_written_once` |
+| 17, every error of a look logged | `a_group_that_cannot_be_told_is_logged_once_in_a_stop`, `a_shell_that_cannot_be_described_is_logged_once_in_a_stop` |
+
+The outputs are `target/dev2-122/f01-…/unit.txt` and the like.
+
+### F3 (P3): taken
+
+The scripted shell has a bound, `MAX_LOOKS` (10 000), on its looks at the shell, its looks at the group and its tries of the collection; the call beyond it panics with “the sequence spins”. No script comes near it. With the reviewer’s fault 13 (`now > grace_end`), run in the same way under an alarm of 120 seconds: the binary ended by itself in 1.3 seconds with 24 failed tests and 83 passed, where it ran without an end and grew to 1.5 GB before (`target/dev2-122/f13-grace-end-not-enough/unit.txt`).
+
+### Not taken
+
+F2 is the designer’s (the text of GE4). F4 is as specified and left.
+
+### What was run, on macOS
+
+After the commit, on the committed source (output under `target/dev2-122/`): the numbers are in the final report of the session, because they are measured after this file is committed. The order was: the unit tests without `real::` (107 passed), then all unit tests, then `scripts/check.sh`, the lint for the Linux target, the target `wrapper_grace_group` three times, `wrapper_run` and `wrapper_logs`. The scratch build folder `target/dev2-122/mut` was built again from the committed source, so no binary of a fault is left.
+
+No signal was sent by this session. Nothing was deleted.
+
+### What is left under `target/`
+
+`target/dev2-122/` (outputs, the five fault folders with their outputs, and `mut/`, a build folder), next to what the earlier steps left. `cargo clean` in the worktree removes all of it.

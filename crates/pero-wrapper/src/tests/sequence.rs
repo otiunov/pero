@@ -30,6 +30,7 @@ use super::support::{
     Answer, KILL_GROUP, KILL_PROCESS, Notify, P, Recorder, TERMINATE_GROUP, after, key,
     manual_clock, run_id, secs, settle, t0,
 };
+use super::trace;
 
 pub(super) fn exited(code: i32) -> ExitStatus {
     ExitStatus::from_raw(code << 8)
@@ -83,6 +84,21 @@ pub(super) enum Group {
     CannotTellBefore(Timestamp),
 }
 
+/// The bound of a scripted shell: no script of a test comes near this many looks at the
+/// shell, looks at the group or tries of the collection. A sequence that looks again
+/// without waiting for anything passes it within a moment, and the look beyond it panics,
+/// so such a fault fails its test and does not run, and grow, without an end.
+const MAX_LOOKS: usize = 10_000;
+
+/// The events that a scripted shell notes in the trace of its test.
+const SHELL_LOOK: &str = "shell?";
+const GROUP_LOOK: &str = "group?";
+const COLLECT: &str = "collect";
+
+fn sent(to: To, signal: Signal) -> String {
+    format!("send {signal:?} to {to:?}")
+}
+
 fn unsettled(group: Pid) -> ProcessGroupError {
     ProcessGroupError::Unsettled { group, lists: 16 }
 }
@@ -95,6 +111,8 @@ pub(super) struct State {
     group: Group,
     /// How often the shell was asked whether it has ended, without collecting.
     looks: usize,
+    /// How often the collection was tried.
+    collections: usize,
     /// What the recorder held at each look at the group.
     group_looks: Vec<Vec<String>>,
     /// How often the shell or its group was looked at after the collection.
@@ -147,8 +165,13 @@ pub(super) struct ScriptedShell {
 
 impl Shell for ScriptedShell {
     fn has_ended(&mut self) -> Result<bool, LookError> {
+        trace::note(SHELL_LOOK);
         let mut state = self.state.borrow_mut();
         state.looks += 1;
+        assert!(
+            state.looks <= MAX_LOOKS,
+            "the sequence spins: it looked at the shell more than {MAX_LOOKS} times"
+        );
         if state.collected {
             state.looked_after_collection += 1;
         }
@@ -171,7 +194,12 @@ impl Shell for ScriptedShell {
     }
 
     fn group_has_member(&mut self) -> Result<bool, GroupLookError> {
+        trace::note(GROUP_LOOK);
         let mut state = self.state.borrow_mut();
+        assert!(
+            state.group_looks.len() < MAX_LOOKS,
+            "the sequence spins: it looked at the group more than {MAX_LOOKS} times"
+        );
         state.group_looks.push(self.recorder.records());
         if state.collected {
             state.looked_after_collection += 1;
@@ -191,7 +219,13 @@ impl Shell for ScriptedShell {
     }
 
     fn try_collect(&mut self) -> std::io::Result<Option<ExitStatus>> {
+        trace::note(COLLECT);
         let mut state = self.state.borrow_mut();
+        state.collections += 1;
+        assert!(
+            state.collections <= MAX_LOOKS,
+            "the sequence spins: it tried to collect the shell more than {MAX_LOOKS} times"
+        );
         if state.collect_fails {
             state.collected = true;
             self.gate.mark_collected();
@@ -212,6 +246,7 @@ impl Shell for ScriptedShell {
     }
 
     fn signal(&mut self, to: To, signal: Signal) -> Result<(), NotSent> {
+        trace::note(sent(to, signal));
         let sent = self.gate.send(to, signal);
         let mut state = self.state.borrow_mut();
         if state.collected {
@@ -300,6 +335,7 @@ impl Script {
             look: self.look,
             group: self.group,
             looks: 0,
+            collections: 0,
             group_looks: Vec::new(),
             looked_after_collection: 0,
             not_ready: self.not_ready,
@@ -349,7 +385,7 @@ impl Script {
             terminate,
             recorder,
         } = self.parts(clock);
-        let task_clock = clock.clone();
+        let task_clock = trace::NotingClock(clock.clone());
         let started_at = clock.now();
         let entered = Rc::new(Cell::new(false));
         let task_entered = Rc::clone(&entered);
@@ -1602,4 +1638,362 @@ async fn a_shell_that_can_be_described_again_and_runs_is_waited_for_until_the_gr
     assert_eq!(scene.records(), [TERMINATE_GROUP]);
     assert_eq!(scene.group_looks(), 0);
     scene.state.borrow().assert_discipline();
+}
+
+// Design review 1 and code review 1 of 122, finding F1: the order of the reads of the
+// clock, the looks, the signals and the log lines of the sequence (GW2, GW3, GW8, GW12,
+// GE4), read from the trace of the test.
+
+const GRACE_LINE: &str =
+    "log WARN: the grace of the step hello has passed: its process group is killed";
+
+/// The trace of the stop from its beginning: the read of the clock of GW1, the termination
+/// signal, and what follows them. What the wait before the stop noted is dropped.
+fn from_the_stop(trace: Vec<String>) -> Vec<String> {
+    let terminate = sent(To::Group, Signal::Terminate);
+    let at = trace
+        .iter()
+        .position(|event| *event == terminate)
+        .expect("the termination signal was not sent");
+    assert!(at > 0, "nothing was read before the termination signal");
+    trace[at - 1..].to_vec()
+}
+
+/// The stop begins as GW1 says, and everything after it is one look or more, each exactly
+/// `look`: nothing is asserted about how many looks the moment took.
+fn assert_looks(trace: &[String], look: &[String]) {
+    let begin = [trace::NOW.to_owned(), sent(To::Group, Signal::Terminate)];
+    assert_eq!(trace[..2], begin, "the beginning of the stop: {trace:?}");
+    let looks = &trace[2..];
+    assert!(!looks.is_empty(), "no look followed the termination signal");
+    for one in looks.chunks(look.len()) {
+        assert_eq!(one, look, "a look of the wait: {trace:?}");
+    }
+}
+
+fn lines(trace: &[String]) -> Vec<&str> {
+    trace
+        .iter()
+        .filter(|event| event.starts_with("log "))
+        .map(String::as_str)
+        .collect()
+}
+
+/// GW1, GW2, GW4: at a look the shell is asked first, then, only for an ended shell, its
+/// group, and the clock is read last; then the wrapper sleeps.
+#[tokio::test(flavor = "local")]
+async fn at_a_look_the_clock_is_read_after_the_shell_and_its_group() {
+    // A shell that has ended, with a member in its group.
+    trace::start();
+    let clock = manual_clock();
+    let scene = Script {
+        ends_on: EndsOn::Terminate,
+        group: Group::Member,
+        ..Script::with_limits()
+    }
+    .start(&clock);
+    clock.set(after(60));
+    scene.sleeps_until(&clock, after(61)).await;
+    assert_looks(
+        &from_the_stop(trace::take()),
+        &[
+            SHELL_LOOK.to_owned(),
+            GROUP_LOOK.to_owned(),
+            trace::NOW.to_owned(),
+            trace::sleep(after(61)),
+        ],
+    );
+    // The poll, when its time has come, is one more such look.
+    clock.set(after(61));
+    scene.sleeps_until(&clock, after(62)).await;
+    assert_eq!(
+        trace::take(),
+        [
+            SHELL_LOOK.to_owned(),
+            GROUP_LOOK.to_owned(),
+            trace::NOW.to_owned(),
+            trace::sleep(after(62)),
+        ]
+    );
+    drop(scene);
+
+    // A shell that runs: its group is not asked.
+    trace::start();
+    let clock = manual_clock();
+    let scene = Script {
+        group: Group::Member,
+        ..Script::with_limits()
+    }
+    .start(&clock);
+    clock.set(after(60));
+    scene.sleeps_until(&clock, after(70)).await;
+    assert_looks(
+        &from_the_stop(trace::take()),
+        &[
+            SHELL_LOOK.to_owned(),
+            trace::NOW.to_owned(),
+            trace::sleep(after(70)),
+        ],
+    );
+
+    // A shell that cannot be described: its group is not asked either.
+    trace::start();
+    let clock = manual_clock();
+    let scene = Script {
+        look: Look::Fails,
+        group: Group::Member,
+        ..Script::with_limits()
+    }
+    .start(&clock);
+    clock.set(after(60));
+    scene.sleeps_until(&clock, after(61)).await;
+    let trace: Vec<String> = from_the_stop(trace::take())
+        .into_iter()
+        .filter(|event| !event.starts_with("log "))
+        .collect();
+    assert_looks(
+        &trace,
+        &[
+            SHELL_LOOK.to_owned(),
+            trace::NOW.to_owned(),
+            trace::sleep(after(61)),
+        ],
+    );
+}
+
+/// GW3 (order), GW8, GE4: a look that finds the group empty ends the wait before the clock
+/// is read, also when the grace has passed at that look. Nothing stands between that look,
+/// the last kill and the collection, and the line of the grace is not written.
+#[tokio::test(flavor = "local")]
+async fn an_empty_group_ends_the_wait_before_the_clock_is_read() {
+    // The shell ends within the grace, and at the very end of the grace.
+    for second in [63, 70] {
+        trace::start();
+        let clock = manual_clock();
+        let mut scene = Script::with_limits().start(&clock);
+        clock.set(after(60));
+        scene.sleeps_until(&clock, after(70)).await;
+        trace::take();
+
+        clock.set(after(second));
+        scene.end(exited(0));
+        let result = scene.result().await;
+        assert_eq!(
+            trace::take(),
+            [
+                SHELL_LOOK.to_owned(),
+                GROUP_LOOK.to_owned(),
+                sent(To::Group, Signal::Kill),
+                COLLECT.to_owned(),
+                // The end of the step, read after the collection.
+                trace::NOW.to_owned(),
+            ]
+        );
+        assert_eq!(result.ended_at, after(second));
+    }
+
+    // A member that has gone when its poll comes, at the end of the grace.
+    trace::start();
+    let clock = manual_clock();
+    let mut scene = Script {
+        grace: secs(1),
+        ends_on: EndsOn::Terminate,
+        group: Group::MemberBefore(after(61)),
+        ..Script::with_limits()
+    }
+    .start(&clock);
+    clock.set(after(60));
+    scene.sleeps_until(&clock, after(61)).await;
+    trace::take();
+    clock.set(after(61));
+    scene.result().await;
+    assert_eq!(
+        trace::take(),
+        [
+            SHELL_LOOK.to_owned(),
+            GROUP_LOOK.to_owned(),
+            sent(To::Group, Signal::Kill),
+            COLLECT.to_owned(),
+            trace::NOW.to_owned(),
+        ]
+    );
+}
+
+/// GE4 with the ruling of design review 1, F1, and GW6, GW8: when the grace has passed the
+/// signals are sent first and the line is written after them, once, on both branches.
+#[tokio::test(flavor = "local")]
+async fn the_line_of_the_grace_follows_the_signals_and_is_written_once() {
+    // The shell has ended and a member is left: the last kill, then the line.
+    trace::start();
+    let clock = manual_clock();
+    let mut scene = Script {
+        ends_on: EndsOn::Terminate,
+        group: Group::Member,
+        ..Script::with_limits()
+    }
+    .start(&clock);
+    clock.set(after(60));
+    scene.sleeps_until(&clock, after(61)).await;
+    assert_eq!(lines(&trace::take()), [""; 0]);
+
+    clock.set(after(70));
+    scene.result().await;
+    assert_eq!(
+        trace::take(),
+        [
+            SHELL_LOOK.to_owned(),
+            GROUP_LOOK.to_owned(),
+            trace::NOW.to_owned(),
+            sent(To::Group, Signal::Kill),
+            GRACE_LINE.to_owned(),
+            COLLECT.to_owned(),
+            trace::NOW.to_owned(),
+        ]
+    );
+
+    // The shell runs: the two kills, then the line, and no second line at the last kill.
+    trace::start();
+    let clock = manual_clock();
+    let mut scene = Script {
+        ends_on: EndsOn::KillProcess,
+        ..Script::with_limits()
+    }
+    .start(&clock);
+    clock.set(after(60));
+    scene.sleeps_until(&clock, after(70)).await;
+    assert_eq!(lines(&trace::take()), [""; 0]);
+
+    clock.set(after(70));
+    scene.result().await;
+    assert_eq!(
+        trace::take(),
+        [
+            SHELL_LOOK.to_owned(),
+            trace::NOW.to_owned(),
+            sent(To::Group, Signal::Kill),
+            sent(To::Process, Signal::Kill),
+            GRACE_LINE.to_owned(),
+            // After the kill: no clock, and no look at the group.
+            SHELL_LOOK.to_owned(),
+            sent(To::Group, Signal::Kill),
+            COLLECT.to_owned(),
+            trace::NOW.to_owned(),
+        ]
+    );
+}
+
+/// GW12, GE4: the first error of the look at the group is logged, with the text of the
+/// error and of its source, and later errors of the same stop are not.
+#[tokio::test(flavor = "local")]
+async fn a_group_that_cannot_be_told_is_logged_once_in_a_stop() {
+    trace::start();
+    let clock = manual_clock();
+    let mut scene = Script {
+        ends_on: EndsOn::Terminate,
+        group: Group::CannotTell(|group| ProcessGroupError::Read {
+            group,
+            path: "/proc".into(),
+            source: std::io::Error::other("scripted"),
+        }),
+        ..Script::with_limits()
+    }
+    .start(&clock);
+
+    clock.set(after(60));
+    scene.sleeps_until(&clock, after(61)).await;
+    for second in 61..=69 {
+        clock.set(after(second));
+        scene.sleeps_until(&clock, after(second + 1)).await;
+    }
+    clock.set(after(70));
+    scene.result().await;
+    // Ten looks at least, each with an error.
+    assert!(scene.group_looks() >= 10);
+    assert_eq!(
+        lines(&trace::take()),
+        [
+            "log WARN: cannot see whether the process group of the step hello has a member: \
+             cannot read /proc to look at process group 2147483647: scripted",
+            GRACE_LINE,
+        ]
+    );
+
+    // An error without a source.
+    trace::start();
+    let clock = manual_clock();
+    let mut scene = Script {
+        ends_on: EndsOn::Terminate,
+        group: Group::CannotTell(unsettled),
+        ..Script::with_limits()
+    }
+    .start(&clock);
+    clock.set(after(60));
+    scene.sleeps_until(&clock, after(61)).await;
+    clock.set(after(70));
+    scene.result().await;
+    assert_eq!(
+        lines(&trace::take()),
+        [
+            "log WARN: cannot see whether the process group of the step hello has a member: \
+             cannot tell whether process group 2147483647 has members: the processes kept \
+             changing during 16 lists",
+            GRACE_LINE,
+        ]
+    );
+}
+
+/// GW12, GE4: the first error of the look at the shell is logged, and later errors of the
+/// same stop are not, before the kill and after it.
+#[tokio::test(flavor = "local")]
+async fn a_shell_that_cannot_be_described_is_logged_once_in_a_stop() {
+    trace::start();
+    let clock = manual_clock();
+    let mut scene = Script {
+        look: Look::Fails,
+        ..Script::with_limits()
+    }
+    .start(&clock);
+
+    clock.set(after(60));
+    scene.sleeps_until(&clock, after(61)).await;
+    for second in 61..=69 {
+        clock.set(after(second));
+        scene.sleeps_until(&clock, after(second + 1)).await;
+    }
+    clock.set(after(70));
+    scene.waits_without_the_clock(&clock).await;
+    // A notification that finds nothing new: one more look that fails.
+    scene.child.fire();
+    scene.waits_without_the_clock(&clock).await;
+    scene.end(signaled(9));
+    scene.result().await;
+    assert!(scene.looks() >= 12);
+    assert_eq!(
+        lines(&trace::take()),
+        [
+            "log WARN: cannot see whether the shell of the step hello has ended: \
+             not permitted to look at process 2147483647",
+            GRACE_LINE,
+        ]
+    );
+}
+
+/// GE4: a stop that ends with an empty group within the grace writes no line.
+#[tokio::test(flavor = "local")]
+async fn a_stop_that_finds_its_group_empty_writes_no_line() {
+    trace::start();
+    let clock = manual_clock();
+    let mut scene = Script {
+        ends_on: EndsOn::Terminate,
+        group: Group::MemberBefore(after(62)),
+        ..Script::with_limits()
+    }
+    .start(&clock);
+    clock.set(after(60));
+    scene.sleeps_until(&clock, after(61)).await;
+    clock.set(after(61));
+    scene.sleeps_until(&clock, after(62)).await;
+    clock.set(after(62));
+    scene.result().await;
+    assert_eq!(lines(&trace::take()), [""; 0]);
 }
