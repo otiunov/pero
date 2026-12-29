@@ -231,3 +231,121 @@ Scratch of this step. None is tracked, and nothing of it is in the source tree:
 - `target/acc-154/` in this worktree, 710 MB: the scratch workspace `ws/` with the stand-in, its build output `ws-target/`, the generator of `values.rs`, the script and the logs of the fault runs, and the logs of the builds. `cargo clean --manifest-path target/acc-154/ws/Cargo.toml --target-dir target/acc-154/ws-target` removes the build output, and `cargo clean` of the worktree removes all of it with the rest of `target/`.
 
 Nothing was left in the system temp directory: every `Sandbox` of the cases 56 to 59 removed its own folder. `rm` was not run, no file was deleted in any other way, no process was signalled, and no `pero` was started.
+
+## Development, iteration 1
+
+Started from b4a1b5e, after a clean merge of main b0d8281 (114-state-history) into the branch: b21486f. Everything ran on this Mac (Darwin 27.3.0, the pinned toolchain), offline. Nothing ran on Linux, and nothing ran as the user id 0.
+
+### What was built, and where
+
+- `crates/pero-api/src/stub.rs` (new, 830 lines): the module `pero_api::stub` of `spec.md`, section 5. The three constants; `Seed` with its sixteen recording functions and three readers; `SeedError` with the seven variants and the texts of 5.3; `Stub` with `new`, `snapshot`, a `Debug` that prints `Stub { .. }`, and `Handle<C>` for the nineteen request types. The eight served commands each call `pero_access::admit` (the stub is the `Authenticator` over the users of the seed, the `AccessMap` is built in the check) before the lock is taken; the eleven others are one macro list, `not_served!`, from which a later task takes its request type. The seeded files are read once, in `Stub::new`, with `pero_workflow::parse`. The state is the seed itself plus the read definitions, behind a `std::sync::Mutex`; a pause or a resume inserts one `PausedState` into the seed, and `snapshot()` is a clone of that seed. The module holds none of the three messages of 140, no `spawn`, no thread, no process, no file, no environment variable, and reads the time only as `clock.now()` in the pause.
+- `crates/pero-api/src/lib.rs`: the line `pub mod stub;` with no `cfg`, and two lines of the doc comment of the crate.
+- `crates/pero-api/src/tests/stub.rs` (new, 469 lines): ten unit tests of the stub, listed below. None uses a runtime: a command is polled once with `Waker::noop()` and must be complete (T5, G5).
+- `crates/pero-api/src/tests.rs`, `tests/limits.rs`, `tests/server.rs`: section 8 of the specification, below.
+- `docs/open-questions.md`: four entries, A15 to A18, added at the end of the section `154-api-stub`, which is the last section of the file.
+
+Nothing else was touched: no file of `crates/pero`, `pero-contracts`, `pero-access`, `pero-workflow`, of `server/`, `client.rs` or `cli.rs`, of `tests/acceptance/`, and not the root `Cargo.toml`. No public item of 150 changed.
+
+### The manifest and the lock, line by line
+
+`crates/pero-api/Cargo.toml`, two lines under `[dependencies]`, each in its place in the alphabet:
+
+```text
++pero-access = { workspace = true }
++pero-workflow = { workspace = true }
+```
+
+`Cargo.lock`, two lines, both in the list of `pero-api`; no package was added:
+
+```text
++ "pero-access",
++ "pero-workflow",
+```
+
+No `[features]` table. `cargo build --workspace --locked` passes, so the lock is the one that the manifests ask for.
+
+### Where the specification was read one way among several
+
+Each is also an assumption in `docs/open-questions.md`, section `154-api-stub`.
+
+- **A15, S4 against S6, step 1 (design review 1, finding 4).** A space that a function names as its first argument is part of the value of the seed from then on: `Seed::new().schedules_on(ghost, true)` differs from `Seed::new()` and is refused with `NoSpace`, and `schedules_on(space, true)` changes nothing for a space that the seed already names. A space that is named only as the second argument of `parent`, by a record or by a paused state leaves nothing but that value, which case 2 needs (`parent(team, x).parent(team, y)` equals `parent(team, y)`). The unit test `a_space_that_is_only_named_is_part_of_the_seed` holds this reading.
+- **A16, the reach of T1 (finding 7).** See “Finding 7” below.
+- **A17, G7.** The clock is read only when a paused state is recorded, once, under the lock. A pause that records nothing does not read it.
+- **A18, a poisoned lock.** The stub goes on with the state as it is (`PoisonError::into_inner`): every change is one insertion, so no holder leaves the state half changed.
+- **Not an assumption, a detail of the code.** `daemon_status`, `secret_names` and `space_vars` have a branch for a space that the scope of `admit` names and the seed does not hold; it gives no entry, or the empty set or map. It cannot be reached: the `AccessMap` is built from the spaces of the seed, and no command changes them.
+
+### The unit tests of the stub
+
+| Test in `tests/stub.rs` | Holds |
+| --- | --- |
+| `a_command_that_is_not_served_is_unavailable_for_every_caller` | Case 60 |
+| `a_command_that_is_not_served_still_reads_its_request_first` | Case 61 |
+| `the_table_of_commands_is_the_served_and_the_unserved_commands` | Case 62; it compares the two lists of names, in the order of `COMMANDS`, and the numbers 8 and 11 |
+| `the_messages_of_a_refused_seed` | Case 63: the seven texts and which variants have a source |
+| `a_refused_seed_names_what_is_wrong` | The same texts and sources as `Stub::new` gives them for three seeds |
+| `of_two_spaces_that_are_their_own_parent_the_least_is_named` | Gap 1 of the acceptance test author |
+| `the_workflows_of_a_seed_are_checked_by_their_space_and_then_by_their_name` | Gap 2 |
+| `a_space_that_is_only_named_is_part_of_the_seed` | A15 |
+| `a_new_seed_has_the_defaults_and_a_printed_stub_shows_no_state` | S1 and 5.4 |
+| `a_resume_is_recorded_once_and_a_refusal_never` | W7 and G3 in one walk |
+
+The two gaps, each derived from S6 before the test was written:
+
+1. **S6, step 2.** `Seed::new().space(a, Folder).space(b, Folder).parent(b, b).parent(a, a)`: both spaces are their own parent, the least in the order of `SpaceName` is `a`, so the result is `OwnParent { space: a }`. A stub that names the greatest gives `b` and fails the test.
+2. **S6, step 5.** Spaces `a` and `b`. In `a` the record of `portal-export` has the hash of another text than its file (the file reads); in `b` the file of `adhoc-report` does not read. The workflows are checked by space first, so `(a, portal-export)` comes before `(b, adhoc-report)` although `adhoc-report` is the earlier name: its text reads, its hash differs, and the result is `Hash` for `a` and `portal-export`, with the hash of the record as `recorded` and the hash of the text as `found`. A stub that goes by the name first gives `Workflow` for `b`. The test has a second part for the order inside one space: in `a`, `adhoc-report` (does not read) comes before `portal-export` (wrong hash), so the result is `Workflow`.
+
+### Section 8: the bounds (T1 to T3)
+
+- `MAX_PASSES` is one constant of `tests.rs`, 100 000. `bounded(what, wait)` is the helper of the specification, word for word. `until(what, condition)` counts its own passes and gives up with the same text.
+- Bounded: `until`, `send`, `rest`, `exchange` (the connect and the writing; the reading after it is `rest`, with its own bound), `Served::stop` and every other wait for the end of the test server (the new helper `ended`, used at four more places of `tests/server.rs`).
+- All 24 calls of `until` give a text that says what is waited for at that place.
+- Case 64 is four tests in `tests.rs`, each with `#[should_panic(expected = "gave up after 100000 passes waiting for …")]`: `until_gives_up_after_its_passes`, `rest_gives_up_after_its_passes` (a socket pair whose other end stays open and silent), `send_gives_up_after_its_passes` (4 MiB into a socket pair that nobody reads) and `exchange_gives_up_after_its_passes` (4 MiB to a listener that never accepts). A fifth, `a_wait_that_ends_is_not_cut_short`, shows that a condition that holds at the last pass is not cut short.
+- **T3, measured.** With a counter that was in the helpers only for the measurement (the file was put back from a copy afterwards, and `git diff` shows no trace of it): the largest number of passes of one wait in a passing run of the unit tests is **255** (`send`, “the peer to take the bytes of a connection”); the next is 6. The same in three runs on one thread and in one run in parallel; 106 waits a run. 100 000 is 392 times 255, above the 20 times that T3 asks for, so the constant stays. The number is of macOS; on Linux the buffers of a socket differ, and the margin is what covers that.
+
+### Finding 7 of design review 1: what is bounded and what is not
+
+Bounded beyond the list of T1: `Conn::open` (“a connection to the test server”), `Conn::request` (“the answer to a request on a connection of the test”), and the one direct wait on a task that is no server (`waiting` in `tests/server.rs`, “the answer of the command that was released”).
+
+Not bounded, and left so: the tests that await `Client::post`, `Client::call` or `cli::run` in their own body (`tests.rs` and `tests/server.rs`), and the direct `UnixStream::connect`, `accept` and `readable` of a socket that the test itself owns. They are calls of the product or of Tokio in the body of a test and not helpers; T1 names five helpers, and wrapping every such call would change 150’s tests beyond “the helpers of section 8 with their call sites” (section 10). A server that never answers a well-formed request of the client would still hang those tests. Assumption A16; a P3 for the backlog if the reviewer wants them wrapped.
+
+### Finding 8 of design review 1, and T4: what a green check does and does not say
+
+`with_owner_a_peer_that_is_not_the_user_of_the_daemon_is_closed_unread` now returns first of all for the user id 0, before it opens a connection or starts a server, with a line on standard error that names the test and says why. The test harness of Rust has no skip at run time, so the test is counted as `ok` in that case, like the three of `tests/socket.rs` that 150 skips the same way.
+
+So a reader of a green check can tell: for a run as any user but 0, that the test ran in full. A reader cannot tell from the count alone whether the run was as the user id 0; in such a run four unit tests of `pero-api` pass without asserting anything, and only `--nocapture` shows their four lines. The runs of this session were as a user that is not 0, so all of them ran in full here. The check on GitHub runs as a user that is not root either (1001, by design review 1); that was not run by me.
+
+### Runs
+
+Logs are in `target/dev1-154/`.
+
+| Run | Result |
+| --- | --- |
+| `cargo test -p pero-acceptance --test api_stub --locked --no-run` | exit 0, no warning |
+| The built `api_stub` binary under `perl -e 'alarm shift; exec @ARGV' 300`, three times | 59 passed, 0 failed each time, the same list of tests; 0.02 s to 0.04 s |
+| The built unit test binary of `pero-api` under an alarm of 400 s | 59 passed, 0 failed, 1.4 s (44 before this task, 5 for the bounds, 10 for the stub) |
+| `scripts/check.sh`, whole | exit 0, “all checks passed”; 1 921 tests in 50 results, 0 failed, 0 ignored (main alone: 1 847; plus 59 of `api_stub` and 15 unit tests). In it: `api_server` 48, `api_stub` 59, `skeleton` 43, the unit tests of `pero-api` 59 |
+| `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | exit 0 |
+| `cargo build --workspace --locked` | exit 0 |
+| `git diff --exit-code b4a1b5e HEAD -- tests/acceptance/tests/api_stub` | empty |
+| `git diff --name-status origin/main...HEAD -- tests/acceptance/` | the 10 files of `api_stub`, nothing else |
+
+No frozen test failed against the real stub at any point: the first run of the 59 was green, so no test was held against the specification as a suspect.
+
+Checks by command, for the reviewer (cases 68 to 70, findings 1 to 3):
+
+- `grep -rn "stub::" crates/pero/src crates/pero-api/src/server crates/pero-api/src/client.rs crates/pero-api/src/cli.rs`: nothing. `grep -rn "pero_access" …` over the same paths: nothing. `pero_workflow` is found in `crates/pero/src/backend.rs` and `crates/pero/src/tests.rs` only, which is the skeleton backend of 020, and not in `server/`, `client.rs` or `cli.rs`.
+- `grep -rn "is visible to the caller\|needs the level\|no user has the user id" crates/pero-api/src/stub.rs`: nothing.
+- `nm target/debug/pero` after the build, for the real binary (finding 2): 0 symbols with `8pero_api4stub`, 816 with `pero_api6server`, 0 with an item of `pero_access` (`11pero_access` followed by a path). 19 symbols carry the bare text `pero_access`: generic functions of `core` and `alloc` (`drop_glue`, `Argument::new_display`) that were compiled in that crate, as the review foresaw. The release build was not looked at.
+- The texts `unsafe_code` and `target_os` are nowhere under `crates/pero-api/src`.
+
+### Not run
+
+- Linux, other than the linter for the Linux target. The check on GitHub runs at the publish.
+- A run as the user id 0.
+- `nm` on a release build of `pero`.
+- The 96 seeded faults of the acceptance test author: their stand-in under `target/acc-154/` is gone (the build output was cleared before this session).
+
+### Left behind
+
+- `target/dev1-154/` in this worktree, 324 KB: the logs of the builds and the runs, and `tests.rs.keep`, the copy from which `tests.rs` was put back after the measurement. `cargo clean` removes it with the rest of `target/`.
+- No process: `pgrep -fl 'pero_api-|api_stub-'` shows none with the path of this worktree. `rm` was not run, nothing was deleted in any other way, no process was signalled, and no `pero daemon` was started outside a test’s own temporary folder.

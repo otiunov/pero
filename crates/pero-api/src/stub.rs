@@ -1,0 +1,830 @@
+//! The stub engine of task 154-api-stub: a [`Backend`](pero_contracts::api::Backend) in
+//! memory, for the tests of the clients.
+//!
+//! A test builds a [`Seed`] through its functions, gives it to [`Stub::new`], serves the stub
+//! with `Commands::new(stub)` and reads back with [`Stub::snapshot`] what a command changed.
+//! The stub is no part of the daemon: nothing outside this module and outside test code names
+//! it, so the binary holds none of it.
+//!
+//! It starts no task, no thread and no process, reads and writes no file, reads no environment
+//! variable, and takes the time only from the clock that `Stub::new` was given. A caller
+//! passes `pero_access::admit`, with the users, the administrators and the grants of the seed.
+//!
+//! Eight commands are served: `workflow_list`, `workflow_show`, `workflow_schema`,
+//! `workflow_pause`, `workflow_resume`, `daemon_status`, `secret_names` and `space_vars`. The
+//! other eleven are answered `unavailable` until the tasks 151, 155 and 156 serve them.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use pero_access::{
+    AccessMap, AccessMapError, Admitted, AuthenticationError, Authenticator, Grants, Identity,
+    Subject, admit,
+};
+use pero_contracts::api::{
+    AccessLevel, ApiError, Caller, Command, DaemonReloadRequest, DaemonStatus, DaemonStatusRequest,
+    ErrorCode, Handle, ManagedBy, RunCancelRequest, RunListRequest, RunLogRequest, RunRerunRequest,
+    RunResumeRequest, RunShowRequest, RunStartRequest, SecretNamesRequest, SecretNamesResponse,
+    SpaceStatus, SpaceVarsRequest, SpaceVarsResponse, StepLoad, WorkflowApplyRequest,
+    WorkflowCheckRequest, WorkflowDeleteRequest, WorkflowDetail, WorkflowListRequest,
+    WorkflowListResponse, WorkflowPauseRequest, WorkflowResumeRequest, WorkflowSchemaRequest,
+    WorkflowSchemaResponse, WorkflowShowRequest, WorkflowSummary,
+};
+use pero_contracts::state::{AcceptedWorkflow, PausedState};
+use pero_contracts::workflow::{PoolName, SecretName, VarName, Workflow};
+use pero_contracts::{ContentHash, FormatVersion, SharedClock, SpaceName, WorkflowName};
+
+use crate::server::workflow_schema_response;
+
+/// The version text of a seed that sets none: the version of this build of `pero-api`.
+pub const DEFAULT_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// The global load of a seed that sets none.
+pub const DEFAULT_STEPS: StepLoad = StepLoad {
+    limit: 8,
+    running: 0,
+    waiting: 0,
+};
+
+/// The time zone of a space that has none and inherits none.
+pub const DEFAULT_TIMEZONE: &str = "UTC";
+
+/// The key of a workflow: its space, then its name, which is the order of a list.
+type WorkflowKey = (SpaceName, WorkflowName);
+
+/// What a seed holds for one space that it names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct SpaceSeed {
+    /// The management mode, once `space` has defined the space.
+    managed_by: Option<ManagedBy>,
+    parent: Option<SpaceName>,
+    timezone: Option<String>,
+    schedules_on: bool,
+    /// The level of the user of a name.
+    grants: BTreeMap<String, AccessLevel>,
+    vars: BTreeMap<VarName, String>,
+    /// Names only: a seed has no value of a secret.
+    secrets: BTreeSet<SecretName>,
+    pools: BTreeMap<PoolName, StepLoad>,
+}
+
+impl Default for SpaceSeed {
+    fn default() -> SpaceSeed {
+        SpaceSeed {
+            managed_by: None,
+            parent: None,
+            timezone: None,
+            schedules_on: true,
+            grants: BTreeMap::new(),
+            vars: BTreeMap::new(),
+            secrets: BTreeSet::new(),
+            pools: BTreeMap::new(),
+        }
+    }
+}
+
+/// A workflow of a seed: the record and the text of the accepted copy.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct WorkflowSeed {
+    record: AcceptedWorkflow,
+    yaml: String,
+}
+
+/// What a test gives to a stub, and what it reads back from it.
+///
+/// A seed is built through its functions and never as a literal. A function only records: a
+/// later call with the same key takes the place of the earlier one, the order of the calls
+/// does not matter, and [`Stub::new`] checks the whole.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Seed {
+    version: String,
+    steps: StepLoad,
+    daemon_vars: BTreeMap<VarName, String>,
+    daemon_pools: BTreeMap<PoolName, StepLoad>,
+    users: BTreeMap<u32, String>,
+    administrators: BTreeSet<String>,
+    /// Every space that a function named as its first argument. A space that only `parent`
+    /// named as a parent, or only a record or a paused state named, has no entry.
+    spaces: BTreeMap<SpaceName, SpaceSeed>,
+    workflows: BTreeMap<WorkflowKey, WorkflowSeed>,
+    paused: BTreeMap<WorkflowKey, PausedState>,
+}
+
+impl Default for Seed {
+    fn default() -> Seed {
+        Seed::new()
+    }
+}
+
+impl Seed {
+    /// The seed with the version `DEFAULT_VERSION`, the global load `DEFAULT_STEPS` and
+    /// nothing else.
+    pub fn new() -> Seed {
+        Seed {
+            version: DEFAULT_VERSION.to_owned(),
+            steps: DEFAULT_STEPS,
+            daemon_vars: BTreeMap::new(),
+            daemon_pools: BTreeMap::new(),
+            users: BTreeMap::new(),
+            administrators: BTreeSet::new(),
+            spaces: BTreeMap::new(),
+            workflows: BTreeMap::new(),
+            paused: BTreeMap::new(),
+        }
+    }
+
+    /// The values of a space, made when a function names the space for the first time.
+    fn in_space(&mut self, space: &SpaceName) -> &mut SpaceSeed {
+        self.spaces.entry(space.clone()).or_default()
+    }
+
+    /// The text that `daemon_status` gives as `version`.
+    #[must_use]
+    pub fn version(mut self, version: impl Into<String>) -> Seed {
+        self.version = version.into();
+        self
+    }
+
+    /// The global load that `daemon_status` gives as `steps`.
+    #[must_use]
+    pub fn steps(mut self, load: StepLoad) -> Seed {
+        self.steps = load;
+        self
+    }
+
+    /// A variable set for all spaces.
+    #[must_use]
+    pub fn daemon_var(mut self, name: VarName, value: impl Into<String>) -> Seed {
+        self.daemon_vars.insert(name, value.into());
+        self
+    }
+
+    /// A pool of the daemon, with its load: the pool of that name for every space that has no
+    /// nearer one.
+    #[must_use]
+    pub fn daemon_pool(mut self, name: PoolName, load: StepLoad) -> Seed {
+        self.daemon_pools.insert(name, load);
+        self
+    }
+
+    /// The name of the user with this user id.
+    #[must_use]
+    pub fn user(mut self, uid: u32, name: impl Into<String>) -> Seed {
+        self.users.insert(uid, name.into());
+        self
+    }
+
+    /// The user of this name is an administrator.
+    #[must_use]
+    pub fn administrator(mut self, name: impl Into<String>) -> Seed {
+        self.administrators.insert(name.into());
+        self
+    }
+
+    /// The space exists, with this management mode. Its other values stay.
+    #[must_use]
+    pub fn space(mut self, space: &SpaceName, managed_by: ManagedBy) -> Seed {
+        self.in_space(space).managed_by = Some(managed_by);
+        self
+    }
+
+    /// The parent of the space.
+    #[must_use]
+    pub fn parent(mut self, space: &SpaceName, parent: &SpaceName) -> Seed {
+        self.in_space(space).parent = Some(parent.clone());
+        self
+    }
+
+    /// The own time zone of the space. The text is not checked.
+    #[must_use]
+    pub fn timezone(mut self, space: &SpaceName, zone: impl Into<String>) -> Seed {
+        self.in_space(space).timezone = Some(zone.into());
+        self
+    }
+
+    /// The default for schedules of the space; `true` when never set.
+    #[must_use]
+    pub fn schedules_on(mut self, space: &SpaceName, on: bool) -> Seed {
+        self.in_space(space).schedules_on = on;
+        self
+    }
+
+    /// The level of the user of this name in the space.
+    #[must_use]
+    pub fn grant(mut self, space: &SpaceName, name: impl Into<String>, level: AccessLevel) -> Seed {
+        self.in_space(space).grants.insert(name.into(), level);
+        self
+    }
+
+    /// An own variable of the space.
+    #[must_use]
+    pub fn var(mut self, space: &SpaceName, name: VarName, value: impl Into<String>) -> Seed {
+        self.in_space(space).vars.insert(name, value.into());
+        self
+    }
+
+    /// The space has an own secret of this name. A seed holds no value of a secret.
+    #[must_use]
+    pub fn secret(mut self, space: &SpaceName, name: SecretName) -> Seed {
+        self.in_space(space).secrets.insert(name);
+        self
+    }
+
+    /// An own pool of the space, with its load.
+    #[must_use]
+    pub fn pool(mut self, space: &SpaceName, name: PoolName, load: StepLoad) -> Seed {
+        self.in_space(space).pools.insert(name, load);
+        self
+    }
+
+    /// The record of an accepted workflow and the text of its accepted copy.
+    #[must_use]
+    pub fn workflow(mut self, record: AcceptedWorkflow, yaml: impl Into<String>) -> Seed {
+        let key = (record.space.clone(), record.workflow.clone());
+        let yaml = yaml.into();
+        self.workflows.insert(key, WorkflowSeed { record, yaml });
+        self
+    }
+
+    /// The paused state of a workflow.
+    #[must_use]
+    pub fn paused(mut self, state: PausedState) -> Seed {
+        let key = (state.space.clone(), state.workflow.clone());
+        self.paused.insert(key, state);
+        self
+    }
+
+    /// The record that `workflow` set for this workflow of this space.
+    pub fn accepted_workflow(
+        &self,
+        space: &SpaceName,
+        workflow: &WorkflowName,
+    ) -> Option<&AcceptedWorkflow> {
+        self.workflows
+            .get(&(space.clone(), workflow.clone()))
+            .map(|seeded| &seeded.record)
+    }
+
+    /// The text that `workflow` set for this workflow of this space.
+    pub fn workflow_yaml(&self, space: &SpaceName, workflow: &WorkflowName) -> Option<&str> {
+        self.workflows
+            .get(&(space.clone(), workflow.clone()))
+            .map(|seeded| seeded.yaml.as_str())
+    }
+
+    /// The paused state of this workflow of this space, also when it has no record.
+    pub fn paused_state(&self, space: &SpaceName, workflow: &WorkflowName) -> Option<&PausedState> {
+        self.paused.get(&(space.clone(), workflow.clone()))
+    }
+
+    /// True when `space` has defined the space.
+    fn defines(&self, space: &SpaceName) -> bool {
+        self.spaces
+            .get(space)
+            .is_some_and(|seeded| seeded.managed_by.is_some())
+    }
+
+    /// The parent of a space, when it has one.
+    fn parent_of(&self, space: &SpaceName) -> Option<&SpaceName> {
+        self.spaces.get(space)?.parent.as_ref()
+    }
+
+    /// The values of the parent of a space, when it has one.
+    fn parent_seed(&self, space: &SpaceSeed) -> Option<&SpaceSeed> {
+        self.spaces.get(space.parent.as_ref()?)
+    }
+
+    /// The checks of a seed, in their order, and what they yield: the mapping of the levels
+    /// and the definition of every workflow.
+    fn check(&self) -> Result<(AccessMap, BTreeMap<WorkflowKey, Workflow>), SeedError> {
+        // 1. Every space that the seed names is defined.
+        let named: BTreeSet<&SpaceName> = self
+            .spaces
+            .keys()
+            .chain(self.spaces.values().filter_map(|s| s.parent.as_ref()))
+            .chain(self.workflows.keys().map(|(space, _)| space))
+            .chain(self.paused.keys().map(|(space, _)| space))
+            .collect();
+        if let Some(space) = named.into_iter().find(|space| !self.defines(space)) {
+            return Err(SeedError::NoSpace {
+                space: space.clone(),
+            });
+        }
+
+        // 2. No space is its own parent.
+        for (space, seeded) in &self.spaces {
+            if seeded.parent.as_ref() == Some(space) {
+                return Err(SeedError::OwnParent {
+                    space: space.clone(),
+                });
+            }
+        }
+
+        // 3. No parent has a parent.
+        for (space, seeded) in &self.spaces {
+            if let Some(parent) = &seeded.parent
+                && self.parent_of(parent).is_some()
+            {
+                return Err(SeedError::ParentHasParent {
+                    space: space.clone(),
+                    parent: parent.clone(),
+                });
+            }
+        }
+
+        // 4. The mapping accepts the administrators and the grants.
+        let administrators = self.administrators.iter().map(Subject::user).collect();
+        let spaces = self
+            .spaces
+            .iter()
+            .map(|(space, seeded)| {
+                let grants: Grants = seeded
+                    .grants
+                    .iter()
+                    .map(|(name, level)| (Subject::user(name), *level))
+                    .collect();
+                (space.clone(), grants)
+            })
+            .collect();
+        let map = AccessMap::new(administrators, spaces)
+            .map_err(|source| SeedError::Access { source })?;
+
+        // 5. Every file reads and fits its record; the map goes by the space, then the name.
+        let mut definitions = BTreeMap::new();
+        for (key, seeded) in &self.workflows {
+            let (space, workflow) = key;
+            let definition =
+                pero_workflow::parse(&seeded.yaml).map_err(|source| SeedError::Workflow {
+                    space: space.clone(),
+                    workflow: workflow.clone(),
+                    source,
+                })?;
+            let found = ContentHash::of(seeded.yaml.as_bytes());
+            if found != seeded.record.hash {
+                return Err(SeedError::Hash {
+                    space: space.clone(),
+                    workflow: workflow.clone(),
+                    recorded: seeded.record.hash,
+                    found,
+                });
+            }
+            if definition.name != *workflow {
+                return Err(SeedError::Name {
+                    space: space.clone(),
+                    workflow: workflow.clone(),
+                    found: definition.name,
+                });
+            }
+            definitions.insert(key.clone(), definition);
+        }
+        Ok((map, definitions))
+    }
+}
+
+/// Why a seed is refused.
+#[derive(Debug, thiserror::Error)]
+pub enum SeedError {
+    /// A function names a space that `space` does not define.
+    #[error("the seed names the space {space} and does not define it")]
+    NoSpace {
+        /// The least such space.
+        space: SpaceName,
+    },
+
+    /// A space is its own parent.
+    #[error("the space {space} is seeded as its own parent")]
+    OwnParent {
+        /// The least such space.
+        space: SpaceName,
+    },
+
+    /// A parent has a parent: the stub models one level of inheritance.
+    #[error("the parent {parent} of the space {space} has a parent itself")]
+    ParentHasParent {
+        /// The least space whose parent has a parent.
+        space: SpaceName,
+        /// That parent.
+        parent: SpaceName,
+    },
+
+    /// The mapping of the levels refuses the administrators or the grants.
+    #[error("the administrators and the grants of the seed are refused")]
+    Access {
+        /// The refusal of the mapping.
+        #[source]
+        source: AccessMapError,
+    },
+
+    /// The text of a workflow is no workflow file.
+    #[error("the file seeded for the workflow {workflow} of the space {space} does not read")]
+    Workflow {
+        /// The space of the record.
+        space: SpaceName,
+        /// The workflow of the record.
+        workflow: WorkflowName,
+        /// Why the text does not read.
+        #[source]
+        source: pero_workflow::ParseError,
+    },
+
+    /// The hash of a record is not the hash of its text.
+    #[error(
+        "the record seeded for the workflow {workflow} of the space {space} has the hash {recorded}, and its file has the hash {found}"
+    )]
+    Hash {
+        /// The space of the record.
+        space: SpaceName,
+        /// The workflow of the record.
+        workflow: WorkflowName,
+        /// The hash that the record holds.
+        recorded: ContentHash,
+        /// The hash of the text.
+        found: ContentHash,
+    },
+
+    /// The text of a workflow names another workflow than its record.
+    #[error(
+        "the record seeded for the workflow {workflow} of the space {space} has a file that names the workflow {found}"
+    )]
+    Name {
+        /// The space of the record.
+        space: SpaceName,
+        /// The workflow of the record.
+        workflow: WorkflowName,
+        /// The name in the file.
+        found: WorkflowName,
+    },
+}
+
+/// Who may call, fixed when the stub is created: the users of the seed and the mapping of
+/// their levels. It stays outside the lock, so no guard lives while a caller is admitted.
+struct Access {
+    users: BTreeMap<u32, String>,
+    map: AccessMap,
+}
+
+impl Authenticator for Access {
+    /// The user that the seed has for the user id: the name, no group, never an owner.
+    async fn authenticate(&self, caller: &Caller) -> Result<Identity, AuthenticationError> {
+        let Caller::Local { uid } = caller;
+        match self.users.get(uid) {
+            Some(name) => Ok(Identity::new(name.as_str(), std::iter::empty::<String>())),
+            None => Err(AuthenticationError::UnknownUser { uid: *uid }),
+        }
+    }
+}
+
+/// What the commands read and change, behind the lock.
+struct State {
+    /// The seed that was given, with what the commands have changed since.
+    seed: Seed,
+    /// What `pero_workflow::parse` read from the text of every workflow of the seed.
+    definitions: BTreeMap<WorkflowKey, Workflow>,
+}
+
+impl State {
+    /// The summary of a workflow that exists in a space, or `None`.
+    fn summary(&self, key: &WorkflowKey) -> Option<WorkflowSummary> {
+        let seeded = self.seed.workflows.get(key)?;
+        let definition = self.definitions.get(key)?;
+        Some(WorkflowSummary::new(
+            &seeded.record,
+            definition,
+            self.seed.paused.get(key),
+            self.schedules_on(&key.0),
+        ))
+    }
+
+    /// The default for schedules of a space: its own, never the one of its parent.
+    fn schedules_on(&self, space: &SpaceName) -> bool {
+        self.seed
+            .spaces
+            .get(space)
+            .is_none_or(|seeded| seeded.schedules_on)
+    }
+
+    /// The pools of a space: those of the daemon, then the own ones of its parent, then its
+    /// own, where a later one takes the place of an earlier one of the same name.
+    fn pools(&self, space: &SpaceSeed) -> BTreeMap<PoolName, StepLoad> {
+        let mut pools = self.seed.daemon_pools.clone();
+        if let Some(parent) = self.seed.parent_seed(space) {
+            pools.extend(parent.pools.clone());
+        }
+        pools.extend(space.pools.clone());
+        pools
+    }
+
+    /// The variables of a space, in the order of the pools.
+    fn vars(&self, space: &SpaceSeed) -> BTreeMap<VarName, String> {
+        let mut vars = self.seed.daemon_vars.clone();
+        if let Some(parent) = self.seed.parent_seed(space) {
+            vars.extend(parent.vars.clone());
+        }
+        vars.extend(space.vars.clone());
+        vars
+    }
+
+    /// The names of the secrets of a space: the own ones of its parent and its own.
+    fn secrets(&self, space: &SpaceSeed) -> BTreeSet<SecretName> {
+        let mut secrets = space.secrets.clone();
+        if let Some(parent) = self.seed.parent_seed(space) {
+            secrets.extend(parent.secrets.iter().cloned());
+        }
+        secrets
+    }
+}
+
+struct Inner {
+    access: Access,
+    clock: SharedClock,
+    state: Mutex<State>,
+}
+
+/// The stub engine: a `Backend` whose state is a seed. Its clones share one state.
+#[derive(Clone)]
+pub struct Stub {
+    inner: Arc<Inner>,
+}
+
+impl fmt::Debug for Stub {
+    /// The name of the type and nothing of the state.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Stub").finish_non_exhaustive()
+    }
+}
+
+impl Stub {
+    /// Checks the seed and gives a stub whose state is the seed.
+    pub fn new(seed: Seed, clock: SharedClock) -> Result<Stub, SeedError> {
+        let (map, definitions) = seed.check()?;
+        let access = Access {
+            users: seed.users.clone(),
+            map,
+        };
+        Ok(Stub {
+            inner: Arc::new(Inner {
+                access,
+                clock,
+                state: Mutex::new(State { seed, definitions }),
+            }),
+        })
+    }
+
+    /// The state now, as a seed: what was given to `new`, with what the commands have changed
+    /// since.
+    pub fn snapshot(&self) -> Seed {
+        self.state().seed.clone()
+    }
+
+    /// The state. A command takes it once, after the caller is admitted, and holds it across
+    /// no `await`. A panic of another holder cannot leave it half changed: every change is
+    /// one insertion.
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.inner
+            .state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The caller of a served command, through both interfaces of the access crate.
+    async fn admit<C: Command>(&self, caller: &Caller, request: &C) -> Result<Admitted, ApiError> {
+        let access = &self.inner.access;
+        admit(access, &access.map, caller, request)
+            .await
+            .map_err(ApiError::from)
+    }
+
+    /// A pause (`paused` true) or a resume of one workflow, and its summary after it.
+    fn set_paused(
+        &self,
+        admitted: &Admitted,
+        space: SpaceName,
+        workflow: WorkflowName,
+        paused: bool,
+    ) -> Result<WorkflowSummary, ApiError> {
+        let key = (space, workflow);
+        let mut state = self.state();
+        if !state.seed.workflows.contains_key(&key) {
+            return Err(no_workflow(&key));
+        }
+        let recorded = state.seed.paused.get(&key).map(|found| found.paused);
+        if recorded != Some(paused) {
+            let record = PausedState {
+                format: FormatVersion::V1,
+                space: key.0.clone(),
+                workflow: key.1.clone(),
+                paused,
+                changed_at: self.inner.clock.now(),
+                changed_by: admitted.identity.actor(),
+            };
+            state.seed.paused.insert(key.clone(), record);
+        }
+        state.summary(&key).ok_or_else(|| no_workflow(&key))
+    }
+}
+
+/// The answer for a workflow that does not exist in the space of the request.
+fn no_workflow((space, workflow): &WorkflowKey) -> ApiError {
+    ApiError::new(
+        ErrorCode::NotFound,
+        format!("the workflow {workflow} has no accepted version in the space {space}"),
+    )
+}
+
+/// The answer of a command that the stub does not serve.
+fn not_served<C: Command>() -> ApiError {
+    ApiError::new(
+        ErrorCode::Unavailable,
+        format!("the stub engine does not serve the command {}", C::NAME),
+    )
+}
+
+/// The commands that the stub does not serve yet: the same answer to every caller. The task
+/// that serves a command takes its type out of this list.
+macro_rules! not_served {
+    ($($request:ty),+ $(,)?) => {
+        $(impl Handle<$request> for Stub {
+            async fn handle(
+                &self,
+                _caller: &Caller,
+                _request: $request,
+            ) -> Result<<$request as Command>::Response, ApiError> {
+                Err(not_served::<$request>())
+            }
+        })+
+    };
+}
+
+not_served!(
+    RunStartRequest,
+    RunRerunRequest,
+    RunResumeRequest,
+    RunCancelRequest,
+    RunListRequest,
+    RunShowRequest,
+    RunLogRequest,
+    WorkflowCheckRequest,
+    WorkflowApplyRequest,
+    WorkflowDeleteRequest,
+    DaemonReloadRequest,
+);
+
+impl Handle<WorkflowListRequest> for Stub {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        request: WorkflowListRequest,
+    ) -> Result<WorkflowListResponse, ApiError> {
+        // The scope is the space of the request, or every space of the caller.
+        let admitted = self.admit(caller, &request).await?;
+        let state = self.state();
+        let summaries = state
+            .seed
+            .workflows
+            .keys()
+            .filter(|(space, _)| admitted.scope.level(space).is_some())
+            .filter_map(|key| state.summary(key))
+            .collect();
+        Ok(WorkflowListResponse::new(summaries))
+    }
+}
+
+impl Handle<WorkflowShowRequest> for Stub {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        request: WorkflowShowRequest,
+    ) -> Result<WorkflowDetail, ApiError> {
+        self.admit(caller, &request).await?;
+        let key = (request.space, request.workflow);
+        let state = self.state();
+        let (Some(seeded), Some(definition)) =
+            (state.seed.workflows.get(&key), state.definitions.get(&key))
+        else {
+            return Err(no_workflow(&key));
+        };
+        Ok(WorkflowDetail::new(
+            &seeded.record,
+            definition,
+            seeded.yaml.as_str(),
+            state.seed.paused.get(&key),
+            state.schedules_on(&key.0),
+        ))
+    }
+}
+
+impl Handle<WorkflowSchemaRequest> for Stub {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        request: WorkflowSchemaRequest,
+    ) -> Result<WorkflowSchemaResponse, ApiError> {
+        self.admit(caller, &request).await?;
+        Ok(workflow_schema_response())
+    }
+}
+
+impl Handle<WorkflowPauseRequest> for Stub {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        request: WorkflowPauseRequest,
+    ) -> Result<WorkflowSummary, ApiError> {
+        let admitted = self.admit(caller, &request).await?;
+        self.set_paused(&admitted, request.space, request.workflow, true)
+    }
+}
+
+impl Handle<WorkflowResumeRequest> for Stub {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        request: WorkflowResumeRequest,
+    ) -> Result<WorkflowSummary, ApiError> {
+        let admitted = self.admit(caller, &request).await?;
+        self.set_paused(&admitted, request.space, request.workflow, false)
+    }
+}
+
+impl Handle<DaemonStatusRequest> for Stub {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        request: DaemonStatusRequest,
+    ) -> Result<DaemonStatus, ApiError> {
+        let admitted = self.admit(caller, &request).await?;
+        let state = self.state();
+        let seed = &state.seed;
+        let spaces = admitted
+            .scope
+            .levels()
+            .iter()
+            .filter_map(|(space, level)| {
+                let seeded = seed.spaces.get(space)?;
+                let parent = seed.parent_seed(seeded);
+                let timezone = seeded
+                    .timezone
+                    .as_deref()
+                    .or_else(|| parent.and_then(|parent| parent.timezone.as_deref()))
+                    .unwrap_or(DEFAULT_TIMEZONE);
+                Some(SpaceStatus {
+                    space: space.clone(),
+                    level: *level,
+                    managed_by: seeded.managed_by?,
+                    // The parent is named only to a caller that has a level in it too.
+                    parent: seeded
+                        .parent
+                        .clone()
+                        .filter(|parent| admitted.scope.level(parent).is_some()),
+                    timezone: timezone.to_owned(),
+                    schedules_on: seeded.schedules_on,
+                    pools: state.pools(seeded),
+                })
+            })
+            .collect();
+        Ok(DaemonStatus::new(seed.version.as_str(), seed.steps, spaces))
+    }
+}
+
+impl Handle<SecretNamesRequest> for Stub {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        request: SecretNamesRequest,
+    ) -> Result<SecretNamesResponse, ApiError> {
+        self.admit(caller, &request).await?;
+        let state = self.state();
+        let secrets = state
+            .seed
+            .spaces
+            .get(&request.space)
+            .map(|seeded| state.secrets(seeded))
+            .unwrap_or_default();
+        Ok(SecretNamesResponse {
+            space: request.space,
+            secrets,
+        })
+    }
+}
+
+impl Handle<SpaceVarsRequest> for Stub {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        request: SpaceVarsRequest,
+    ) -> Result<SpaceVarsResponse, ApiError> {
+        self.admit(caller, &request).await?;
+        let state = self.state();
+        let vars = state
+            .seed
+            .spaces
+            .get(&request.space)
+            .map(|seeded| state.vars(seeded))
+            .unwrap_or_default();
+        Ok(SpaceVarsResponse {
+            space: request.space,
+            vars,
+        })
+    }
+}
