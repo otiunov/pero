@@ -87,6 +87,12 @@ pub trait SecretProvider {
 /// file is read strictly: the first refused line fails the whole file. Only its owner may
 /// have a permission on it, as with the mode `0600`.
 ///
+/// The kind and the mode are those that the path had when it was looked at, and the file is
+/// opened by the same path afterwards. So the refusal of a file that is no regular file or
+/// that others may reach holds only while the path does not come to name something else in
+/// between: the folder of a secrets file must be writable only by the user of the daemon or
+/// an administrator.
+///
 /// The provider holds, for every space, the name, the path of its secrets file and its
 /// parent, as the [`Spaces`] had them when it was built, and nothing of any file. Every call
 /// reads the files that it needs anew, so a secret is rotated by replacing the file, without
@@ -209,6 +215,10 @@ impl SecretProvider for EnvFileSecrets {
 /// open itself would wait on a named pipe that nobody writes to. Then the file is opened and
 /// read once, with a bound. What was read is dropped when the function returns, except the
 /// definitions that it gives back.
+///
+/// "Refused without being opened" holds only while the path does not change between the look
+/// and the open: what the path names at the open is not looked at again. So the folder of the
+/// file must be writable only by the user of the daemon or an administrator.
 fn read(space: &SpaceName, file: &str) -> Result<Definitions, SecretsError> {
     let space = || space.clone();
     let file_name = || file.to_owned();
@@ -353,8 +363,23 @@ mod tests {
             self.mode(x, 0o600);
         }
 
+        /// Sets the mode of the secrets file of `x` and reads it back: on a volume that
+        /// ignores modes the test fails here and says why.
         fn mode(&self, x: &str, mode: u32) {
-            fs::set_permissions(self.file(x), Permissions::from_mode(mode)).unwrap();
+            assert!(
+                self.keeps_mode(x, mode),
+                "the mode {mode:o} was set on {} and is not there when read back: \
+                 the volume of the temporary folder does not keep modes",
+                self.file(x)
+            );
+        }
+
+        /// Sets the mode of the secrets file of `x` and says whether the system kept all of
+        /// its twelve bits. A system may refuse or drop one of the three bits above `0o777`.
+        fn keeps_mode(&self, x: &str, mode: u32) -> bool {
+            let file = self.file(x);
+            fs::set_permissions(&file, Permissions::from_mode(mode)).is_ok()
+                && fs::metadata(&file).unwrap().permissions().mode() & PERMISSION_BITS == mode
         }
 
         fn provider(&self) -> EnvFileSecrets {
@@ -466,6 +491,54 @@ mod tests {
                 other => panic!("unexpected result: {other:?}"),
             }
         }
+    }
+
+    // D6 and P3 of the specification: `names` needs the file of the parent too.
+    #[test]
+    fn names_of_a_child_fail_when_the_file_of_the_parent_is_not_there() {
+        let family = Family::new();
+        // Renamed inside the temporary folder of the test.
+        fs::rename(family.file("prod"), family.file("away")).unwrap();
+        match family.names("dev") {
+            Err(SecretsError::Read {
+                space,
+                file,
+                source,
+            }) => {
+                assert_eq!(space.as_str(), "prod");
+                assert_eq!(file, family.file("prod"));
+                assert_eq!(source.kind(), ErrorKind::NotFound);
+            }
+            other => panic!("unexpected result: {other:?}"),
+        }
+        // The own file alone still answers for the names that it defines.
+        assert_eq!(
+            family.fetch("dev", &["OWN"]).unwrap(),
+            pairs(&[("OWN", "made-up-own")])
+        );
+    }
+
+    // F2, step 3: a file is refused for a bit of `0o077` only, and the error holds all twelve
+    // permission bits. A row whose mode the system does not keep is left out.
+    #[test]
+    fn the_three_bits_above_the_nine_are_reported_and_refuse_nothing() {
+        let family = Family::new();
+        if family.keeps_mode("prod", 0o4640) {
+            assert!(matches!(
+                family.names("prod"),
+                Err(SecretsError::OpenToOthers { mode: 0o4640, .. })
+            ));
+        }
+        for mode in [0o4600, 0o2600, 0o1600] {
+            if family.keeps_mode("prod", mode) {
+                assert_eq!(
+                    family.names("prod").unwrap(),
+                    ["SHARED", "TOKEN"],
+                    "mode {mode:o}"
+                );
+            }
+        }
+        family.mode("prod", 0o600);
     }
 
     #[test]

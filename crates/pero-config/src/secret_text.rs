@@ -343,6 +343,11 @@ mod tests {
             ("A= 'x' \t", "x"),
             ("A='\"'", "\""),
             ("export A='x'", "x"),
+            // A backslash in single quotes stands for itself (E8): it escapes neither the
+            // closing quote nor another backslash.
+            ("A='\\'", "\\"),
+            ("A='made-up\\'", "made-up\\"),
+            ("A='a\\\\b'", "a\\\\b"),
             // Double quotes (case 38).
             ("A=\"made up 1\"", "made up 1"),
             ("A=\" made up \"", " made up "),
@@ -354,6 +359,7 @@ mod tests {
             // Export (case 39).
             ("export A=made-up-1", "made-up-1"),
             ("export \t  A=made-up-1", "made-up-1"),
+            ("export\tA=made-up-1", "made-up-1"),
             ("  export A=made-up-1", "made-up-1"),
         ] {
             line_gives(line, "A", value);
@@ -451,6 +457,8 @@ mod tests {
                     "A=\"made-up-1\" # a comment",
                     "A=\"made\"up\"",
                     "A='made''up'",
+                    // The backslash does not escape the quote, which so ends the value (E8).
+                    "A='made\\'up'",
                     "A=''x",
                     "A=\"\"\"",
                 ],

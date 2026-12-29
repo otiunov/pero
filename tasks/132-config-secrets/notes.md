@@ -277,3 +277,50 @@ Nothing ran on Linux, as the user id 0, or on a volume that ignores modes. What 
 ### Left behind
 
 Nothing was removed with `rm`. Scratch, all ignored by git and removed by `cargo clean`: `/Users/otiun/Projects/20k_experiment/pero/.worktrees/132-config-secrets/target/dev-132/` with `acc-build.log`, `acc-frozen.log`, `acc-secrets-1.log`, `acc-secrets-2.log`, `acc-secrets-3.log`, `build.log`, `check.log`, `clippy-crate.log`, `clippy-linux.log`, `tree.log`, `unit.log`. The scratch folders that the earlier notes list under `target/` were no longer there when this step began (the build output had been cleared).
+
+## Development, iteration 2
+
+Code review 1 found no P0 and no P1 and two P2 findings, both on tests. This iteration adds unit tests and documentation in `crates/pero-config/src/secret_text.rs` and `crates/pero-config/src/secrets.rs`. No product behaviour is changed: outside the test modules the diff holds documentation comments only. The manifest, `Cargo.lock` and everything under `tests/acceptance/` are unchanged.
+
+### How the findings were closed
+
+Each mutant was written by hand as an equivalent of the reviewer's (`target/dev2-132/mutate.py`), applied alone, built with `cargo test -p pero-config --locked --no-run`, and the built unit test binary was started under `perl -e 'alarm shift; exec @ARGV' 300`. After the pass the two files were copied back from the saved good copies and compared with `cmp`; `git diff --stat` before the commit shows only the two files with the intended changes (8 and 75 lines).
+
+| Finding | What was added | Mutant | Result with the mutant on (50 tests) |
+| --- | --- | --- | --- |
+| 1 (P2) | In `case_65_the_three_forms_of_a_value_and_the_names`: `A='\'` gives `\`, `A='made-up\'` gives `made-up\`, `A='a\\b'` gives `a\\b` with both backslashes. In `case_65_every_fault_of_a_value_has_its_variant`: `A='made\'up'` is `AfterQuote` | T81: `\'` in single quotes stands for a quote | 2 failed: `…three_forms…` (a row is refused as `Unclosed`) and `…every_fault…` (“a text that should be refused is read”) |
+| 1 (P2) | The row `A='a\\b'` above | T82: `\\` in single quotes stands for one backslash | 1 failed: `…three_forms…`, the value was `a\b` |
+| 2 (P2) | `names_of_a_child_fail_when_the_file_of_the_parent_is_not_there`: after the file of `prod` was renamed to another name inside the temporary folder of the test, `names(dev)` is `Read` with the space `prod`, the path of the file of `prod` and the kind `NotFound` | S64: `names` passes over a file of the parent that does not exist | 1 failed: that test |
+| 5 (P3) | The row `export<TAB>A=made-up-1` in `…three_forms…` | T21: `export` is passed over only before a space | 1 failed: `…three_forms…` |
+| 5 (P3) | `the_three_bits_above_the_nine_are_reported_and_refuse_nothing`: a file of the mode `0o4640` is `OpenToOthers` with the mode `0o4640` | S29: the reported mode has nine bits | 1 failed: that test |
+| 5 (P3) | The same test: a file of the mode `0o4600`, `0o2600` or `0o1600` is read | S66: a bit above `0o777` refuses the file | 1 failed: that test |
+
+Without a mutant all 50 pass. No run reached its alarm.
+
+- **Finding 3 (P3), documentation only.** The documentation of `EnvFileSecrets` and of the private `read` now says that the refusal “without being opened” holds only while the path does not come to name something else between the look and the open, and that the folder of a secrets file must be writable only by the user of the daemon or an administrator. How the file is looked at and opened is unchanged; that is task 135.
+- **Finding 5 (P3).** The three rows above. The test of the three upper bits sets each mode and reads it back, and leaves a row out when the system did not keep the mode, so it cannot fail on a system that drops one of these bits for an ordinary user. On this machine (macOS, an ordinary user) all four modes were kept, so all four rows ran; the mutants S29 and S66 failing show it. On Linux I expect the same, but it did not run there; a row that is left out there is left out without a word.
+- **Finding 7 (P3).** `Family::mode` in the unit tests of `secrets.rs` reads the mode back and fails with “the volume of the temporary folder does not keep modes”.
+- **Findings 4 and 6** are not the developer's and were not touched.
+
+### Runs
+
+All on macOS, as an ordinary user, each under a time limit, logs in `target/dev2-132/`.
+
+| Command | Result |
+| --- | --- |
+| `cargo test -p pero-config --locked` | 50 passed, 0 failed (48 before) |
+| `cargo test -p pero-acceptance --locked --test config_secrets` | 64 passed |
+| `cargo test -p pero-acceptance --locked --test config_main` | 62 passed |
+| `cargo test -p pero-acceptance --locked --test config_spaces` | 72 passed |
+| `scripts/check.sh` | exit 0, `all checks passed`; 1572 tests passed, 0 failed, 0 ignored, in 45 result lines |
+| `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | exit 0, no warning; it printed `Checking pero-config` |
+| `git diff --exit-code 6f42783c2f435fd8e1bd6fc1ce37656f28c8f5c6 HEAD -- tests/acceptance/ Cargo.lock` | nothing, exit 0 |
+| Search of `crates/pero-config/src` for `unsafe_code` and `target_os` | no hit |
+
+Nothing ran on Linux.
+
+### Left behind
+
+- No process: `pgrep -fl 'pero_config-|config_secrets-'` showed nothing of this worktree after the mutant pass and after the last run. No signal was sent.
+- No `rm` and no other deletion. The new test renames one file inside its own temporary folder, which `tempfile` removes.
+- Scratch, ignored by git, removed by `cargo clean`: `/Users/otiun/Projects/20k_experiment/pero/.worktrees/132-config-secrets/target/dev2-132/` with `mutate.py`, `run.sh`, the folder `good/` (copies of the two source files), for each of `T81`, `T82`, `S64`, `T21`, `S29`, `S66` the files `<id>.diffstat`, `<id>.build.json`, `<id>.build.log`, `<id>.unit.log`, and the logs `unit-1.log`, `build-base.log`, `unit.log`, `acc-secrets.log`, `acc-main.log`, `acc-spaces.log`, `check.log`, `clippy-linux.log`.
