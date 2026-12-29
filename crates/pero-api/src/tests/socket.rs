@@ -2,7 +2,8 @@
 //! 67, 68 and 78 of 150-api-server.
 //!
 //! Every path is in a temporary folder of its test. The tests of what `bind` refuses come
-//! first: a path that is refused is left exactly as it was.
+//! first: a path that is refused is left exactly as it was. The one thing that `bind` ever
+//! removes is a socket file that no process listens on.
 
 use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
 use std::path::Path;
@@ -284,6 +285,87 @@ async fn a_path_below_a_regular_file_is_a_probe_error() {
         "expected Probe, found {error:?}"
     );
     assert_eq!(std::fs::read(&file).unwrap(), b"keep");
+}
+
+/// F1, step 3: a socket file that no process listens on is what a daemon left that has
+/// ended. It is removed, and the socket is bound anew.
+#[tokio::test(flavor = "local")]
+async fn a_socket_file_that_nobody_listens_on_is_taken_over() {
+    captured::start();
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("s.sock");
+    leave_socket_file(&path);
+    // Other files of the folder are not touched.
+    let neighbour = temp.path().join("s.sock.keep");
+    std::fs::write(&neighbour, b"keep").unwrap();
+    let other = temp.path().join("other.sock");
+    leave_socket_file(&other);
+    let other_inode = inode_of(&other);
+
+    let listener = Listener::bind(&path, SocketAccess::Owner).await.unwrap();
+    assert!(is_socket(&path));
+    assert_eq!(mode_of(&path), 0o600);
+    assert_eq!(
+        captured::at(Level::Info),
+        [format!(
+            "removed the socket file {}, which no process was listening on",
+            path.display()
+        )]
+    );
+    assert_eq!(std::fs::read(&neighbour).unwrap(), b"keep");
+    assert_eq!(inode_of(&other), other_inode);
+
+    // The new socket listens: a second bind finds a process on it and leaves it.
+    let inode = inode_of(&path);
+    let error = Listener::bind(&path, SocketAccess::Owner)
+        .await
+        .unwrap_err();
+    assert!(matches!(error, BindError::InUse { .. }), "{error:?}");
+    assert_eq!(inode_of(&path), inode);
+    assert_eq!(captured::at(Level::Info).len(), 1);
+    drop(listener);
+}
+
+/// Case 67 (F1 step 3, F4): a socket file that nobody listens on and that cannot be removed
+/// is `Stale`, and the file is still there.
+#[tokio::test(flavor = "local")]
+async fn a_socket_file_that_cannot_be_removed_is_a_stale_error_and_is_left() {
+    if skipped_for_root("a_socket_file_that_cannot_be_removed_is_a_stale_error_and_is_left") {
+        return;
+    }
+    captured::start();
+    let temp = tempfile::tempdir().unwrap();
+    let folder = temp.path().join("d");
+    std::fs::create_dir(&folder).unwrap();
+    let path = folder.join("s.sock");
+    leave_socket_file(&path);
+    let inode = inode_of(&path);
+
+    set_mode(&folder, 0o555);
+    let result = Listener::bind(&path, SocketAccess::Owner).await;
+    let still_there = is_socket(&path) && inode_of(&path) == inode;
+    // The folder is given back its mode before anything is asserted, so that the temporary
+    // folder can be removed whatever the test finds.
+    set_mode(&folder, 0o755);
+
+    let error = result.unwrap_err();
+    assert!(
+        chain(&error).starts_with(&format!(
+            "cannot listen on the socket {}: cannot remove the socket file that no process is listening on: ",
+            path.display()
+        )),
+        "{}",
+        chain(&error)
+    );
+    match error {
+        BindError::Stale { socket, source } => {
+            assert_eq!(socket, path);
+            assert_eq!(source.kind(), std::io::ErrorKind::PermissionDenied);
+        }
+        other => panic!("expected Stale, found {other:?}"),
+    }
+    assert!(still_there);
+    assert!(captured::at(Level::Info).is_empty());
 }
 
 /// Case 68 (F6, F7).

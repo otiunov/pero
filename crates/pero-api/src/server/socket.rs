@@ -78,15 +78,16 @@ impl Listener {
             }
             // Step 3: the path names a socket. One connection, which does not wait for room in
             // the queue of the socket, shows whether a process listens on it.
-            Ok(_) => match UnixStream::connect(&socket).await {
+            Ok(found) => match UnixStream::connect(&socket).await {
                 Ok(stream) => {
                     // A process is listening. The connection is closed at once, without a byte.
                     drop(stream);
                     return Err(BindError::InUse { socket });
                 }
-                // No process is listening. The takeover of such a file follows with its tests;
-                // until then step 4 refuses the path.
-                Err(error) if error.kind() == ErrorKind::ConnectionRefused => {}
+                // No process is listening: a daemon that has ended left the file.
+                Err(error) if error.kind() == ErrorKind::ConnectionRefused => {
+                    remove_unused_socket(&socket, FileId::of(&found))?;
+                }
                 Err(error) if error.kind() == ErrorKind::NotFound => {}
                 Err(source) => return Err(BindError::Probe { socket, source }),
             },
@@ -137,6 +138,38 @@ impl Listener {
     /// The socket and what the server knows of its file.
     pub(crate) fn into_parts(self) -> (UnixListener, Door) {
         (self.inner, self.door)
+    }
+}
+
+/// Step 3 of `bind`, for a path that named a socket which refused a connection: no process
+/// listens on it.
+///
+/// The path is looked at once more just before the removal, and the file is removed only
+/// when it is still the socket file that was probed. A path that names nothing by now is
+/// fine. A path that names something else by now is left alone: step 4 then finds it.
+fn remove_unused_socket(socket: &Path, probed: FileId) -> Result<(), BindError> {
+    let stale = |source| BindError::Stale {
+        socket: socket.to_path_buf(),
+        source,
+    };
+    match std::fs::symlink_metadata(socket) {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(source) => return Err(stale(source)),
+        Ok(found) if !found.file_type().is_socket() || FileId::of(&found) != probed => {
+            return Ok(());
+        }
+        Ok(_) => {}
+    }
+    match std::fs::remove_file(socket) {
+        Ok(()) => {
+            log::info!(
+                "removed the socket file {}, which no process was listening on",
+                socket.display()
+            );
+            Ok(())
+        }
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+        Err(source) => Err(stale(source)),
     }
 }
 
