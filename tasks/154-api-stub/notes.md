@@ -79,3 +79,155 @@ Scratch files of this design. None is tracked, and nothing of them is in the sou
 - `target/design-154/` in this worktree: the prototype `proto/`, its build output `proto-target/` (881 MB), the logs of the builds and the test runs, a copy of the board, a copy of the specification of 101 read from its branch, and the drafts from which `test-cases.md` and the two blocks of `docs/open-questions.md` were put together. `cargo clean` removes all of it with the rest of `target/`.
 
 Nothing was left in the system temp directory. One thing to say plainly: the two socket tests of the prototype made their folders with `tempfile` under `/tmp`, and `tempfile` removed each folder when its test ended, as the tests of the workspace do with theirs; `Served::stop` removed its own socket file before that. No other file was deleted in this session, `rm` was not run, and no process was signalled.
+
+## Acceptance tests
+
+Step 2a, written from `spec.md` and `test-cases.md` at design review 1 (approved), on top of the merge of main 030dc41 into the branch (31ba5b4). No implementation code of this task was read: none exists. One new test target, `api_stub`, in `tests/acceptance/tests/api_stub/`; Cargo finds it by its folder. No manifest, no file of the harness and no file of another target changed.
+
+59 tests, one for every case of kind A. The number in a test name is the number of its case.
+
+### Files
+
+All under `tests/acceptance/tests/api_stub/`, all new:
+
+| File | Holds |
+| --- | --- |
+| `main.rs` | The rules of the target and the list of its modules |
+| `support.rs` | The conventions of `test-cases.md`: the names, `t`, `load`, the seeds `BASE`, `MORE`, `INHERIT`, `PLAIN`, `start`, `call`, the expected errors, the comparisons |
+| `values.rs` | The 26 texts of the section “Values” of `test-cases.md`, one constant each. A script copied them from that file (`target/acc-154/gen_values.py`); none was typed by hand |
+| `seed.rs` | Cases 1 to 12 |
+| `value.rs` | Cases 13 and 14 |
+| `callers.rs` | Cases 15 to 21 |
+| `workflows.rs` | Cases 22 to 33 |
+| `pause.rs` | Cases 34 to 42 |
+| `daemon.rs` | Cases 43 to 55 |
+| `socket.rs` | Cases 56 to 59 |
+
+### Tests
+
+| Test | Case |
+| --- | --- |
+| `seed::case_01_a_new_seed_is_the_default_and_has_no_user_no_space_and_the_default_load` | 1 |
+| `seed::case_02_a_later_call_with_the_same_key_takes_the_place_of_the_earlier_one` | 2 |
+| `seed::case_03_the_order_of_the_calls_does_not_matter` | 3 |
+| `seed::case_04_two_seeds_are_equal_exactly_when_they_hold_the_same_values` | 4 |
+| `seed::case_05_the_readers_return_what_workflow_and_paused_set` | 5 |
+| `seed::case_06_a_seed_that_names_a_space_without_defining_it_is_refused` | 6 |
+| `seed::case_07_a_space_that_is_its_own_parent_and_a_parent_with_a_parent_are_refused` | 7 |
+| `seed::case_08_administrators_and_grants_that_the_access_map_refuses_are_refused` | 8 |
+| `seed::case_09_a_workflow_whose_file_does_not_read_or_does_not_fit_its_record_is_refused` | 9 |
+| `seed::case_10_the_checks_of_a_seed_come_in_their_order` | 10 |
+| `seed::case_11_a_seed_with_what_this_task_does_not_check_is_accepted` | 11 |
+| `seed::case_12_a_paused_state_without_a_record_is_kept_and_is_no_workflow` | 12 |
+| `value::case_13_the_stub_is_a_shared_value_whose_snapshot_is_its_state` | 13 |
+| `value::case_14_every_served_command_is_complete_at_the_first_poll` | 14 |
+| `callers::case_15_a_user_id_that_the_seed_does_not_have_is_nobody` | 15 |
+| `callers::case_16_the_request_is_read_before_the_caller_is_looked_at` | 16 |
+| `callers::case_17_a_space_without_a_level_and_a_space_that_does_not_exist_answer_alike` | 17 |
+| `callers::case_18_a_reader_may_not_pause_and_may_not_resume` | 18 |
+| `callers::case_19_the_first_failing_check_answers` | 19 |
+| `callers::case_20_an_administrator_has_every_space_without_a_grant` | 20 |
+| `callers::case_21_a_caller_with_a_level_in_no_space_gets_what_a_daemon_without_spaces_gives` | 21 |
+| `workflows::case_22_workflow_list_without_a_space_lists_every_space_of_the_caller` | 22 |
+| `workflows::case_23_workflow_list_without_a_space_holds_nothing_of_another_space` | 23 |
+| `workflows::case_24_workflow_list_with_a_space_lists_that_space` | 24 |
+| `workflows::case_25_a_space_without_workflows_is_an_empty_list_and_never_not_found` | 25 |
+| `workflows::case_26_the_list_is_ordered_by_space_and_then_by_name` | 26 |
+| `workflows::case_27_workflow_list_is_a_success_or_a_hidden_space_for_every_caller` | 27 |
+| `workflows::case_28_workflow_show_answers_the_record_the_definition_and_the_text` | 28 |
+| `workflows::case_29_workflow_show_of_an_applied_and_of_a_built_in_workflow` | 29 |
+| `workflows::case_30_the_text_is_kept_byte_for_byte_and_the_workflow_is_the_one_of_the_space` | 30 |
+| `workflows::case_31_workflow_show_of_a_workflow_that_the_space_does_not_have_is_not_found` | 31 |
+| `workflows::case_32_workflow_show_answers_alike_for_every_state_of_a_workflow` | 32 |
+| `workflows::case_33_workflow_schema_is_the_same_answer_for_every_caller_and_every_seed` | 33 |
+| `pause::case_34_a_resume_records_the_time_of_the_clock_and_the_name_of_the_caller` | 34 |
+| `pause::case_35_a_pause_of_a_paused_workflow_succeeds_and_records_nothing` | 35 |
+| `pause::case_36_a_pause_records_a_state_also_when_the_default_of_the_space_already_pauses` | 36 |
+| `pause::case_37_a_resume_records_a_state_also_when_the_default_of_the_space_already_runs` | 37 |
+| `pause::case_38_a_pause_of_a_workflow_that_runs_on_its_schedule_switches_it_off` | 38 |
+| `pause::case_39_a_command_that_asks_for_what_the_last_one_set_keeps_its_time_and_its_name` | 39 |
+| `pause::case_40_a_workflow_without_a_schedule_to_pause_is_paused_and_resumed_all_the_same` | 40 |
+| `pause::case_41_a_pause_and_a_resume_of_a_workflow_that_the_space_does_not_have_are_not_found` | 41 |
+| `pause::case_42_a_resume_changes_nothing_but_the_paused_state_of_the_one_workflow` | 42 |
+| `daemon::case_43_daemon_status_shows_the_spaces_of_the_caller_with_what_they_inherit` | 43 |
+| `daemon::case_44_daemon_status_has_the_level_of_the_caller_and_hides_a_parent_without_one` | 44 |
+| `daemon::case_45_a_space_takes_its_zone_and_its_pools_from_the_nearest_that_has_them` | 45 |
+| `daemon::case_46_a_space_with_nothing_set_has_the_defaults` | 46 |
+| `daemon::case_47_the_version_and_the_global_load_are_the_same_for_every_caller` | 47 |
+| `daemon::case_48_daemon_status_is_a_success_with_exactly_the_spaces_of_the_caller` | 48 |
+| `daemon::case_49_secret_names_answers_the_names_of_the_parent_and_of_the_space` | 49 |
+| `daemon::case_50_secret_names_of_a_parent_of_its_children_and_of_a_space_alone` | 50 |
+| `daemon::case_51_secret_names_is_a_success_or_a_hidden_space_for_every_caller` | 51 |
+| `daemon::case_52_space_vars_answers_the_variables_where_the_nearer_one_wins` | 52 |
+| `daemon::case_53_space_vars_of_the_daemon_of_a_parent_and_of_a_space` | 53 |
+| `daemon::case_54_space_vars_is_a_success_or_a_hidden_space_for_every_caller` | 54 |
+| `daemon::case_55_the_read_commands_of_the_daemon_change_nothing` | 55 |
+| `socket::case_56_the_stub_is_served_by_the_real_server` | 56 |
+| `socket::case_57_a_resume_on_the_socket_is_read_back_while_the_server_runs` | 57 |
+| `socket::case_58_the_peer_of_a_connection_is_nobody_for_a_seed_without_users` | 58 |
+| `socket::case_59_the_peer_of_a_connection_has_the_level_that_the_seed_gives_its_name` | 59 |
+
+### Where a test is not word for word the case
+
+No case was put into another form because a later task would break it: none of the 59 walks `COMMANDS`, counts commands, compares a list of command names or calls one of the eleven commands that this task leaves unserved. “The eight commands” of the cases 14 to 16 are the eight names of `support::SERVED`. Every difference below adds an assertion that the specification states, and none takes one away.
+
+- **Case 17, one more pair.** `carol` and `nowhere`, with `no_space("nowhere")` for each of the six commands: design review 1, finding 5, on the word of the review; X2 and X3 state it. Seeded fault 31 below is caught by this pair alone.
+- **Cases 1 to 55, the call.** `call` polls the future of `Commands::dispatch` once, with `Waker::noop()`, and fails when it is pending. That is G5 and the sentence “Cases 1 to 55 wait for nothing” of `test-cases.md`. So these tests have no runtime and none can hang; case 14 makes the same poll in the open, as the case says.
+- **Case 13.** The text of `format!("{stub:?}")` holds `Stub` and none of four seeded texts (`portal-export`, `alice`, `PORTAL_TOKEN`, `Europe/Warsaw`): section 5.4, “prints the name of the type and nothing of the state”. The case asks only that it compiles. The snapshot of the copy is compared too (V3).
+- **Case 14.** The eight names are in the order of `COMMANDS`, checked by their places in the table, which compares no count and no list.
+- **Cases 9 and 10.** Where the case names only the variant, the fields that S6 fixes are compared too: `recorded` and `found` of the second `Hash`, the source of `Access`, the workflow of `Workflow`.
+- **Case 21.** The answer of `workflow_schema` is compared with `EXPECTED` of case 33 and not only with the status 200 (W6).
+- **Case 32.** Before the pause, `summary.schedule.paused` of `tidy` is false, and every detail names the space that was asked for.
+- **Case 39.** After each of the five rows the whole state is compared, not only the one paused state (W9).
+- **Case 42.** The list before the resume is the list of case 26.
+- **Case 48.** The spaces are compared in the order of their names (Q1), and for `BASE` each with the level of the caller (Q2).
+- **Case 57.** It ends with the state: the seed with the recorded paused state (W9).
+- **Design review 1, finding 4.** No change, as the review says: case 6 is written as it stands, and no test compares a seed that names an undefined space with one that does not.
+
+### How they were checked
+
+The target cannot build on the branch until `pero_api::stub` exists. So the tests ran against a stand-in, in a scratch workspace under `target/acc-154/ws/`, built into `target/acc-154/ws-target/`: a package `pero-api` whose `lib.rs` takes `cli.rs`, `client.rs` and `server/` of the real crate by path and adds a module `stub` (the throwaway stub of the designer’s prototype, read against sections 5 and 6 of the specification, with fault switches added), and a package `pero-acceptance` whose library is the real harness and whose one test target is `tests/acceptance/tests/api_stub/main.rs`, both by path. So the files that ran are the committed files, byte for byte. Nothing of the stand-in is tracked. Everything ran on this Mac (Darwin 27.3.0, Rust 1.101.0), offline.
+
+- `cargo test --offline -p pero-acceptance --test api_stub --no-run` in the scratch workspace: exit 0, no warning.
+- The built test binary, under `perl -e 'alarm shift; exec @ARGV' 300`: 59 passed, 0 failed, in 0.03 s. Three runs in a row and one with `--test-threads=1`: 59 passed each time, with the same list of tests.
+- `cargo clippy --offline -p pero-acceptance --all-targets -- -D warnings` in the scratch workspace, with `CLIPPY_CONF_DIR` at the root of the worktree so that `clippy.toml` holds: exit 0.
+- In the worktree itself: `cargo fmt --all -- --check` exit 0; `cargo build --workspace --locked` exit 0; `cargo test -p pero-acceptance --test api_stub --no-run --locked` exit 101, as expected, with five errors, all `unresolved import pero_api::stub`, one for each file that names the module, and no other error. `scripts/check.sh` is red on the branch until development ends, for this reason alone; it was not run.
+- `pgrep -fl 'api_stub-|pero_api-'` after the runs: no process with the path of this worktree.
+
+### Seeded faults
+
+The stand-in has 96 faults, one at a time, switched on by an environment variable that only the stand-in reads (`target/acc-154/ws/pero-api/src/stub.rs`; the runs are in `target/acc-154/faults/`, the summary in `target/acc-154/faults-final.log`). Without a fault all 59 tests pass. **94 of 96 are caught**; the two that are not are the gaps below.
+
+What the caught faults are, by group, with the cases that fail:
+
+- **The seed as a value (10).** A later `user` or `workflow` does not replace the earlier one; `space` resets the other values; a `schedules_on` that was set differs from one that was not; a second `secret` changes the seed; the order of the calls matters; `paused_state` is `None` without a record; `workflow_yaml` trims; `Seed::new()` has another load; `Seed::default()` is not `Seed::new()`. Cases 1 to 5, 12, 42, 45, 46, 55.
+- **The check of a seed (16).** The greatest name in `NoSpace`; the second argument of `parent`, the space of a paused state, and `schedules_on(space, true)` not counted as naming a space; the workflows before the spaces; the access map before the parents; no check of `OwnParent`; the fields of `ParentHasParent` swapped; no hash check; no name check; the hash before the parse; the name before the hash; and four checks that S7 forbids (a time zone, a grant without a user, a paused state without a record, two user ids with one name). Cases 6, 7, 9 to 12.
+- **The stub as a value (4).** The clones do not share a state; `snapshot()` is the seed of the start; `Debug` prints the state; a command is pending at its first poll. Cases 13 and 14, every case of a pause or a resume that records, and for the pending command every case of the cases 1 to 55 that calls it.
+- **Callers and levels (13).** The user id 0, or the user that runs the test, is special; every caller is an owner; a level in a parent gives one in the child, and in a child one in the parent; an administrator gets past the map for a space that does not exist (case 17, the added pair, alone); a reader may pause; the workflow is looked for before the level; the space before the caller; `workflow_schema` without authentication; a hidden space is `forbidden`; a space that does not exist has a message of its own; `workflow_list` without a space is `not_found` for a caller without a level. Cases 1, 15, 17 to 19, 21, 23, 27, 43 to 45, 48, 51, 54, 55, 58, 59.
+- **`workflow_list` and `workflow_show` (10).** Every space of the seed in a list; the space of the request ignored; the list reversed; a space without workflows is `not_found`; the list drops a paused state without a record; the text trimmed; a workflow of another space shown; the paused state or the default of the space not looked at; the default of the parent used. Cases 1, 12, 20 to 32, 42, 56.
+- **`workflow_pause` and `workflow_resume` (16).** Nothing is recorded; a second pause records again, or answers with a new time; nothing is recorded when the default already gives what was asked; the time of the start of the stub; the time cut to the minute; the daemon as the actor; the other paused states cleared; the version of the record raised; a state recorded for a workflow that does not exist; `conflict` in a folder-managed space, for a pause and for a resume; `invalid` without a schedule; the summary before the command as the answer; `not_found` with the code `invalid`, and with another text. Cases 12 to 14, 31 to 42, 57.
+- **The daemon commands (25).** Every space of the seed in the status; the parent named without a level in it; the time zone of the parent only with a level in it, or before the own one; another default zone; `schedules_on` of the parent; the pools of the parent missing, shown with zeros, or winning over the own pool; a pool of the daemon winning over a nearer one; the version and the load not those of the seed; the level always `reader`; the management mode swapped; the spaces reversed; the status or `space_vars` changing the state; the secrets of the parent missing, shown only with a level in the parent, or those of a child shown in the parent; a variable of the daemon winning, or missing; an empty value left out; the own variable losing to the parent’s; a secret shown among the variables with a made-up value. Cases 1, 11, 14, 20, 21, 43 to 55, 59.
+
+### Gaps
+
+Two faults pass all 59 tests. Closing either needs one more seed in a case of `test-cases.md`, which is not mine to add: each is a unit test for the developer.
+
+1. **S6, step 2, “the least such space”.** Case 7 has one space that is its own parent, so a stub that reports the greatest one passes (fault 93). A unit test: `Seed::new().space(a, Folder).space(b, Folder).parent(b, b).parent(a, a)` gives `OwnParent { space: a }`.
+2. **S6, step 5, “in the order of its space and then its name”.** In case 10 the workflow of the first space also has the first name, so a stub that goes by the name and then the space passes (fault 17). A unit test: with `s = Seed::new().space(a, Folder).space(b, Folder)`, `X` equal to `AW` with the space `a`, and `Y` equal to `AA` with the space `b`, `s.workflow(Y, BROKEN).workflow(X, YM2)` gives `Hash` for the space `a` and the workflow `portal-export`, not `Workflow` for `b` and `adhoc-report`: `a` comes before `b`, although `adhoc-report` comes before `portal-export`.
+
+What no acceptance test can show, and which stays with the cases of kind U and C: N1 and N2 (cases 60 to 62), the messages of `SeedError` (case 63), G6 and M3 (case 71), X5 (case 70), M1 and M2 (cases 68 and 69).
+
+### Not run
+
+- `scripts/check.sh`: red on the branch until `pero_api::stub` exists.
+- The tests against the real stub, which does not exist yet.
+- Linux, and a run as the user id 0. The cases 56 to 59 seed the user id of the test, whatever it is; that was read, not run.
+- No case is skipped for any user id: none of the 59 needs a user id other than 0.
+
+### Leftovers
+
+Scratch of this step. None is tracked, and nothing of it is in the source tree:
+
+- `target/acc-154/` in this worktree, 710 MB: the scratch workspace `ws/` with the stand-in, its build output `ws-target/`, the generator of `values.rs`, the script and the logs of the fault runs, and the logs of the builds. `cargo clean --manifest-path target/acc-154/ws/Cargo.toml --target-dir target/acc-154/ws-target` removes the build output, and `cargo clean` of the worktree removes all of it with the rest of `target/`.
+
+Nothing was left in the system temp directory: every `Sandbox` of the cases 56 to 59 removed its own folder. `rm` was not run, no file was deleted in any other way, no process was signalled, and no `pero` was started.
