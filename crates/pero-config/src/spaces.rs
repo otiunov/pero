@@ -9,11 +9,12 @@ use std::io::ErrorKind;
 use std::path::Path;
 
 use pero_contracts::SpaceName;
-use pero_contracts::api::ManagedBy;
+use pero_contracts::api::{AccessLevel, ManagedBy};
 use pero_contracts::workflow::{Hook, PoolName, VarName};
 use serde::Deserialize;
 use toml::Spanned;
 
+use crate::access::{self, AccessSubject, RawAccess};
 use crate::error::{ConfigError, ValueError, ValueOrigin, one_line};
 use crate::file;
 use crate::load::{Config, overlap};
@@ -160,6 +161,7 @@ pub struct Space {
     notify_failed: Vec<Hook>,
     notify_recovered: Vec<Hook>,
     secrets_file: Option<String>,
+    access: BTreeMap<AccessSubject, AccessLevel>,
 }
 
 impl Space {
@@ -230,6 +232,14 @@ impl Space {
     /// looked at when the spaces are read, so it need not exist.
     pub fn secrets_file(&self) -> Option<&str> {
         self.secrets_file.as_deref()
+    }
+
+    /// The setting `access`: the level that the space's own file gives each subject, which
+    /// is `Reader` or `Member` and never `Administrator`. Empty without the key and for a
+    /// space without a space file. It is the own value of the space: nothing comes from
+    /// its parent or from the main file.
+    pub fn access(&self) -> &BTreeMap<AccessSubject, AccessLevel> {
+        &self.access
     }
 }
 
@@ -324,6 +334,7 @@ struct SpaceFileSettings {
     pools: Option<RawPools>,
     notify: Option<TableOnly<RawNotify>>,
     secrets_file: Option<Spanned<String>>,
+    access: Option<TableOnly<RawAccess>>,
 }
 
 /// The parent that a space file names, with the place of the value in the file.
@@ -345,6 +356,7 @@ struct Own {
     schedules_on: Option<bool>,
     tables: Tables,
     secrets_file: Option<String>,
+    access: BTreeMap<AccessSubject, AccessLevel>,
 }
 
 /// A space before the parents are checked and the values are put together.
@@ -436,8 +448,9 @@ fn space_files(folder: &str) -> Result<Vec<SpaceFileEntry>, ConfigError> {
 
 /// The own values of the space `name` from the text of its space file, checked in the order
 /// of the specification: the mode, the parent, the folder, the apps root, the time zone, the
-/// three tables, then the paths against the mode, the data root and the socket, and last the
-/// secrets file. Only the text of that path is checked: nothing is asked about the file.
+/// three tables, then the paths against the mode, the data root and the socket, then the
+/// secrets file, and last the access. Only the text of the path of the secrets file is
+/// checked: nothing is asked about the file. Nothing is asked about a name of the access.
 fn own_values(
     name: &SpaceName,
     file: &str,
@@ -517,6 +530,7 @@ fn own_values(
         let folder = raw.folder.as_ref().map(|folder| folder.get_ref().as_str());
         secrets_file(value, folder, config)
     })?;
+    let access = access::access(source, raw.access.as_ref())?;
 
     Ok(Own {
         managed_by,
@@ -527,6 +541,7 @@ fn own_values(
         schedules_on: raw.schedules_on,
         tables,
         secrets_file,
+        access,
     })
 }
 
@@ -749,6 +764,8 @@ fn space(draft: &Draft, drafts: &BTreeMap<String, Draft>, root: &str, config: &C
             None => config.notify_recovered().to_vec(),
         },
         secrets_file: own.secrets_file.clone(),
+        // The own value alone: access is not inherited, so `above` is not looked at.
+        access: own.access.clone(),
     }
 }
 
@@ -929,5 +946,82 @@ mod tests {
         assert_eq!(prod.folder(), Some(format!("{t}/spaces/prod").as_str()));
         assert_eq!(prod.apps_roots(), ["/x/apps"]);
         assert_eq!(spaces.get(&SpaceName::new("pro").unwrap()), None);
+    }
+
+    // S8: the access of a space is its own value. A subject that the space and its parent
+    // both name keeps, in each of the two, the level that the file of that space gives it:
+    // the higher of the two levels reaches neither the child nor the parent, and a subject
+    // that only one of them names stays with that one.
+    #[test]
+    fn a_subject_that_a_space_and_its_parent_name_keeps_the_level_of_each_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let t = folder.path().to_str().unwrap();
+        fs::create_dir_all(format!("{t}/spaces.d")).unwrap();
+        fs::create_dir_all(format!("{t}/spaces/only-folder")).unwrap();
+        fs::write(
+            format!("{t}/pero.toml"),
+            "[administrators]\nusers = [\"alice\"]\ngroups = [\"eng\"]\n",
+        )
+        .unwrap();
+        fs::write(
+            format!("{t}/spaces.d/team.toml"),
+            "[access.users]\nalice = \"member\"\nbob = \"reader\"\n[access.groups]\neng = \"reader\"\nleads = \"member\"\n",
+        )
+        .unwrap();
+        fs::write(
+            format!("{t}/spaces.d/low.toml"),
+            "parent = \"team\"\n[access.users]\nalice = \"reader\"\n[access.groups]\neng = \"member\"\n",
+        )
+        .unwrap();
+        fs::write(
+            format!("{t}/spaces.d/high.toml"),
+            "parent = \"team\"\n[access.users]\nbob = \"member\"\ndana = \"member\"\n",
+        )
+        .unwrap();
+        fs::write(format!("{t}/spaces.d/bare.toml"), "parent = \"team\"\n").unwrap();
+        let env = Environment::new([
+            ("PERO_DAEMON_SPACES_ROOT", format!("{t}/spaces").as_str()),
+            ("PERO_DAEMON_APPS_ROOT", "/x/apps"),
+            ("PERO_DAEMON_DATA_ROOT", "/x/data"),
+        ]);
+        let main_file = format!("{t}/pero.toml");
+        let config = Config::load(Some(Path::new(&main_file)), &env).unwrap();
+        let spaces = Spaces::load(&config).unwrap();
+
+        let user = |name: &str| AccessSubject::User(name.to_owned());
+        let group = |name: &str| AccessSubject::Group(name.to_owned());
+        let access = |name: &str| {
+            spaces
+                .get(&SpaceName::new(name).unwrap())
+                .unwrap()
+                .access()
+                .clone()
+        };
+        assert_eq!(
+            access("team"),
+            BTreeMap::from([
+                (user("alice"), AccessLevel::Member),
+                (user("bob"), AccessLevel::Reader),
+                (group("eng"), AccessLevel::Reader),
+                (group("leads"), AccessLevel::Member),
+            ])
+        );
+        assert_eq!(
+            access("low"),
+            BTreeMap::from([
+                (user("alice"), AccessLevel::Reader),
+                (group("eng"), AccessLevel::Member),
+            ])
+        );
+        assert_eq!(
+            access("high"),
+            BTreeMap::from([
+                (user("bob"), AccessLevel::Member),
+                (user("dana"), AccessLevel::Member),
+            ])
+        );
+        // Nothing comes from the parent, from the main file or from a folder.
+        assert_eq!(access("bare"), BTreeMap::new());
+        assert_eq!(access("only-folder"), BTreeMap::new());
     }
 }
