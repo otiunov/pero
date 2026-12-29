@@ -475,3 +475,11 @@ The design review measured 92 ms at worst in a release build for `validate` alon
 ### Left behind
 
 Under `target/dev1-101/` of the worktree, which git ignores: `unit-1.log`, `acc-workflow_validate-1.log` to `-3.log`, `acc-workflow_parse-1.log`, `acc-skeleton-1.log`, `time-case_*.log` (nine), `time-u-*.log` (four), `check-1.log`, `check-2.log`, `clippy-linux.log`, `build.log`. They cannot be removed without `rm`; they go away with `cargo clean` or with the worktree. No process is left: `pgrep -fl 'pero_workflow-|workflow_validate-'` shows no line with the path of this worktree. No run hit its time limit.
+
+## Publish
+
+- Main was merged locally before the push: `origin/main` at b0d8281 (114-state-history), merge commit 95fe055, no conflict.
+- Checked head: 95fe055. `scripts/check.sh` passed whole on macOS: 2,032 tests passed, 0 failed, 0 ignored, of them 161 in the target `workflow_validate`. `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` and `cargo build --workspace --locked` passed.
+- Freeze: `git diff --exit-code 33727723fd81ce36544ef4dc7f65db981dbcf13d HEAD -- tests/acceptance/tests/workflow_validate` is empty; against main the branch adds only the 16 files of `tests/acceptance/tests/workflow_validate/` under `tests/acceptance/`; no `Cargo.toml` and no `Cargo.lock` in the diff.
+- Not run before the push: nothing on Linux beyond the linter for the Linux target. The check of the pull request in GitHub Actions is the first run of this code on Linux.
+- Left behind under `target/publish-101/` of the worktree, which git ignores: `check.log`, `clippy-linux.log`, `build.log`, and the log of the GitHub Actions run. They go away with `cargo clean` or with the worktree.
