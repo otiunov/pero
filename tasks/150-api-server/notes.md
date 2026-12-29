@@ -429,3 +429,23 @@ Not tracked, outside the source tree, to be removed by hand (or with `cargo clea
 - `/tmp/it150.mbqFjV`, `/tmp/it150.V7G8H7`, `/tmp/it150.nmjEnr`: the folders of the runs by hand, with leaked sandbox folders.
 - `/tmp/a.diff`, `/tmp/b.diff`: scratch diffs.
 - No process. Nothing was signalled and nothing deleted.
+
+## Publish
+
+Step publish, attempt 1. No code and no test was changed.
+
+- Merge: `origin/main` (`3c43189`, with task 131-config-spaces) merged cleanly into the branch as `4cc6239`.
+- Local runs on the merged tree, on this Mac, output under `target/publish-150/`:
+  - `scripts/check.sh`: exit 0, "all checks passed"; 42 test result lines, 1165 tests passed, 0 failed, 0 ignored.
+  - `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit 0.
+  - `cargo build --workspace --locked`: exit 0.
+  - `git status --porcelain` empty afterwards: the lock file did not change.
+- Freeze:
+  - `git diff --exit-code b9445eaa8c2fe119a0073bfcee8b9554406dce01 HEAD -- tests/acceptance/tests/api_server tests/acceptance/src/served.rs`: no difference, exit 0.
+  - `git diff --name-status origin/main...HEAD -- tests/acceptance/`: `Cargo.toml` (M), `src/lib.rs` (M), `src/served.rs` (A) and the eight files of `tests/api_server/` (A), nothing else.
+  - Against `origin/main`: `Cargo.lock` one added line (`"pero-api",`); `tests/acceptance/Cargo.toml` two added lines (`pero-api` and `tokio` under `[dependencies]`); `tests/acceptance/src/lib.rs` two added lines (`mod served;` and `pub use served::Served;`). No removed line in any of the three.
+
+### Leftovers
+
+- `/Users/otiun/Projects/20k_experiment/pero/.worktrees/150-api-server/target/publish-150/`: the logs and exit codes of the runs. `cargo clean` removes it with the rest of `target/`.
+- No process of this session. Nothing was signalled and nothing deleted. Processes of another session (task 100) were running and were left alone.
