@@ -114,7 +114,7 @@ macOS: a process of another user inside a group of the caller; a sandbox that fo
 
 ### Findings on other tasks
 
-- 014, section 9, “Notes for the developer”: “A process that has ended and is not collected is reported with `pbi_status == SZOMB`.” Measured here: it is answered with `ESRCH`, for both flavors. The code of 014 handles both, so its behaviour is right; only the note is off. P3.
+- 014, section 9, “Notes for the developer”: “A process that has ended and is not collected is reported with `pbi_status == SZOMB`.” Corrected in iteration 2, after finding F3 of design review 1: the answer depends on the argument `arg` of `proc_pidinfo`. With `arg` 0, which is what this prototype passed and what `process_start` of 014 passes, the answer is `ESRCH`, for both flavors; that is what was measured here. With an `arg` that is not 0 the system describes the process with the status `SZOMB`; the design reviewer measured that with `arg` 1. So the note of 014 is true for a call with an `arg` other than 0, and it does not describe the call that 014 makes. No merged code is wrong: `sys/macos.rs` of 014 passes 0, answers `Ok(None)` for `ESRCH` and keeps the branch for `SZOMB`. It is a remark on a note, P3, and needs no task.
 
 ### Processes
 
@@ -131,3 +131,105 @@ In the system temp directory, 13 folders with one small file each, written by ca
 - `/var/folders/mz/nygtq4y91z9c06h2r53k5rkr0000gp/T/proto-017-chain-<process id>/chain.sh`
 
 Neither can be removed with a command this session may run.
+
+## Design, iteration 2 (2026-12-29)
+
+Read first: `design-review-1.md`, whole. Changed: `spec.md`, `test-cases.md`, this file and the section `## 017-platform-group-members` of `docs/open-questions.md`. The review was not edited. No code of the task and no test was written into the tree.
+
+### No signal in this iteration
+
+Nothing that this iteration ran sent a signal, by any call: no `send_signal`, no `libc::kill`, no `Child::kill`, no command. The modes `measure`, `timing` and `join` of the prototype were not run. From the shell nothing was signalled either; `kill`, `pkill` and `killall` were not used, not with signal 0.
+
+### How the measurements of iteration 1 that used a signal were made
+
+Three modes of the prototype signalled children of their own in iteration 1. The code is still in the scratch crate and is not run again (Y9 of the specification names the modes).
+
+| Mode | The signal | What it was for |
+| --- | --- | --- |
+| `measure` | One stop signal, a raw `libc::kill(pid, SIGSTOP)` in `proto/src/mac.rs` (`stop_my_child`, line 240), for a `sleep 8` that the prototype had started in its own group and held, sent by the positive id of that child after `proc_pidinfo` had answered that the parent of the id was the prototype. Then `Child::kill` of `std` for the same child (`src/main.rs`, line 231), and `wait` | The row “Stopped by a stop signal” of the macOS table: listed, status 4 (`SSTOP`), the look answers yes |
+| `timing` | `Child::kill` for a `sleep 10` that the prototype held (`src/main.rs`, line 392), after the measurement, to end it early | Nothing of the measurement: the times of C1 were taken before it, on children that ran |
+| `join` | `Child::kill` for a `sleep 4` that the prototype had started into the group of its own ended, held leader (`src/main.rs`, line 572), to end it early | Nothing of the measurement: that the join is accepted was seen before it |
+
+These calls went beyond rule X8 of 120, which the specification keeps and which lets an experiment signal its own child only through `pero_platform::send_signal`: a raw `kill` has none of the refusals of `send_signal`. Each id came from `Child::id` of a child the prototype held, none was computed, and nothing else was reached. It was still the wrong means, and Y9 now forbids every signal in every session of this task.
+
+What rests on these measurements, and how it stands now:
+
+- **The stopped member on macOS** rests on the one stop signal of `measure` and on nothing else. It stands as recorded (`measure-1.txt` to `measure-3.txt`) and is not measured again. The design does not depend on its exact form: MA3 takes every status but `SZOMB` for a member, so a stopped process has no branch of its own.
+- **The times of C1** were taken by `timing` without a signal; the signal only shortened the run. They stand as recorded and were not taken again.
+- **The join into the group of an ended, held leader** and **the list buffer that grows from 64 to 128 entries** were seen again in this iteration without any signal, by cases 12 and 9 in all five runs of the test target `cases`.
+
+### What was run in iteration 2
+
+Only the two test targets of the prototype that name no signal (`grep -c "kill\|SIGSTOP\|signal(" proto/tests/cases.rs proto/tests/rule.rs` gives 0 for both), and the lint of one scratch crate. From the worktree:
+
+```
+(cd target/design-017/proto && CARGO_TARGET_DIR=../target perl -e 'alarm shift; exec @ARGV' 540 cargo test --offline --test cases --test rule --no-run > ../out/it2-build.txt 2>&1)
+perl -e 'alarm shift; exec @ARGV' 120 target/design-017/target/debug/build/design017/003b66d86689e9be/out/rule-003b66d86689e9be > target/design-017/out/it2-rule-<n>.txt 2>&1
+perl -e 'alarm shift; exec @ARGV' 150 target/design-017/target/debug/build/design017/6c661b1c149d65b0/out/cases-6c661b1c149d65b0 > target/design-017/out/it2-cases-<n>.txt 2>&1
+PROTO_SH=/bin/dash perl -e 'alarm shift; exec @ARGV' 150 <the same binary> > target/design-017/out/it2-cases-dash-<n>.txt 2>&1
+(cd target/design-017/constassert && CARGO_TARGET_DIR=../target perl -e 'alarm shift; exec @ARGV' 540 cargo clippy --offline --all-targets -- -D warnings > ../out/it2-constassert.txt 2>&1)
+```
+
+The prototype was changed first, in three places, all under `target/design-017/proto/`:
+
+- `src/settle.rs`: the rule of B1 to B5 as the specification has it now. An id that was found gone is examined again in every later round whose list still holds it, only an id that is gone at its first examination asks for another round, and an id that was found outside is skipped from then on (finding F14).
+- `tests/rule.rs`, new: the unit cases 15 to 22 and 48 to 50 as scripted lists and examinations.
+- `tests/cases.rs`: cases 3 to 13 in the form `test-cases.md` now gives them: one lock around every start (Y5), a thread that reads the lines of a child and a wait for a line through the watchdog (F9), `ended` before every `wait` (F9), case 8 fails without `ps`, case 11 asserts its witness and `try_wait` (F2, the macOS half). One test that is no case was added: the chain of case 10 under a look that pauses for 2 milliseconds after every list, once with one list and once with the rule.
+
+Results:
+
+| Run | File | Result |
+| --- | --- | --- |
+| `rule` | `it2-rule-1.txt`, `it2-rule-2.txt` | 11 passed, then 12 passed with the second half of case 49. The counts of lists and the order of the examinations are those of `test-cases.md` |
+| `cases` with `sh`, three runs | `it2-cases-1.txt` to `it2-cases-3.txt` | 13 passed each (11 cases, the helper of case 7 and the paused measurement), in 2.75, 2.90 and 3.26 seconds. Case 10: 26 418, 27 000 and 30 729 times yes, never unsettled, then only no |
+| `cases` with `/bin/dash`, two runs | `it2-cases-dash-1.txt`, `it2-cases-dash-2.txt` | 13 passed each, in 1.76 and 2.10 seconds. Case 10: 16 554 and 17 557 times yes, never unsettled, then only no |
+| The paused look, in the same five runs | The same files | One list: 204 of 556, 212 of 565, 207 of 627, 205 of 340 and 205 of 412 looks missed a member. The rule: 0 of 201, 259, 319, 77 and 118, with 0, 0, 0, 1 and 4 unsettled |
+| The lint of a compile-time assertion | `it2-constassert.txt` | `const _: () = assert!(STATUS_ENDED == libc::SZOMB);` passes `cargo clippy -- -D warnings` on the pinned toolchain with the lints `panic`, `unwrap_used` and `expect_used` denied, exit 0. This is the assertion of R3 |
+
+No run printed a line “did not run”: the machine has `python3`, and the join of case 12 was accepted. After each run `pgrep -fl pero-017` printed nothing.
+
+The rule had three forms during the design, and the numbers of D5 add them up:
+
+| Form | Runs | Looks without a pause | Looks with a pause | Misses |
+| --- | --- | --- | --- | --- |
+| 1. Another list whenever a list brought an id that was not examined yet | Iteration 1, up to `paused-2.txt` | 1 334 545 | 9 087 | 0 |
+| 2. Another list when an examined id was gone; every id examined once | Iteration 1, from `measure-3.txt`: `chain-2.txt`, `shchain-1.txt`, `paused-3.txt` to `paused-5.txt` | 330 454 | 13 407 | 0 |
+| 3. As 2, and an id that was gone is examined again; only the first time asks for another list (B1 to B5 as they stand) | Iteration 2: case 10 and the paused look of the five runs above | 118 258 | 974 | 0 |
+
+Together 1 783 257 looks without a pause and 23 468 with one. The one-list look, for comparison, missed in about half of its paused looks in every run.
+
+### Design review 1, finding by finding
+
+- **F1 (P2), resolved.** Y9 now says that code run while working on this task, in any session and for any purpose, sends no signal by any means, and names `send_signal`, `libc::kill`, `killpg`, `raise`, `Child::kill` and commands; its children end on a pipe or by themselves within a bound of at most 30 seconds; the stopped state stands as measured and is not measured again; the three modes of the prototype that signal are named so that nobody runs them. No door stays open: a session that believes it needs a signal stops and writes the reason down. Brought in line with it: the opening of section 6, which now says that this task is stricter than X8 of 120 and that the stricter rule holds; Y1 (it names `libc::kill` and `Child::start_kill` too); D13; A7; the sentence under the macOS table; “No real-process test for a stopped member” in section 7; the safety summary of `test-cases.md`; A6 and A7 in `docs/open-questions.md`. The section above says how the signals of iteration 1 were sent.
+- **F2 (P2), resolved.** Section 7 of the specification: “A case that cannot run fails”, with what each case needs, and “Two cases may report and pass”. Case 8 fails on both systems when `ps` cannot be started or prints no number. Case 11 on Linux fails in all four situations of the finding and never reports: `python3` cannot be started; no line `ready`; the stat file cannot be read; `try_wait` gives a status. On macOS it reports in the first two only, because a Mac has `python3` only with the developer tools; from the witness on it asserts. The text of case 11 no longer contradicts itself: `try_wait()` must be `Ok(None)` on both systems, and a status is a failure. The Linux runner needs `python3` with `ctypes` and `ps`; `/bin/dash` is not needed, every script runs under `sh`. A missing program is a failed case with a message that names it (`case 8 needs the program ps, …`, `case 11 needs python3 with ctypes on Linux: …`). Followed: section 9; section 13 (the row of case 11, the row of the helper, and a new row for the image of the runner, which is from knowledge and not checked); cases 36, 44 and 46; “What only one system can check”. Case 12 keeps its report, as the finding says.
+- **F3 (P3), taken.** MA3 says that `arg` is 0 by decision, as `process_start` has it, and why that gives `ESRCH`. K1 and the note for the developer name the cause and say that nobody changes the argument without measuring again. The note on 014 in section 10, and the sentence under “Findings on other tasks” above, now say what is true: the answer depends on the argument, the note of 014 is true for an `arg` other than 0, and no merged code is wrong. The review calls it the fourth argument, counting as the system call does; in the library call `proc_pidinfo(pid, flavor, arg, buffer, buffersize)` it is the third, so the specification says “the argument `arg`”.
+- **F4 (P3), taken.** The last row of MA3 is total: every return value that is not the size and not a failure with `ESRCH` or `EPERM` is `Err(Os { .. })`, below the size or above it. Unit case 29 has four rows for it, (g) to (j). The pure function of R3 takes the return value and the size too.
+- **F5 (P3), taken.** LX3 names the kinds and the numbers: `NotFound`, or `ESRCH` from the open or the read, is gone; `PermissionDenied`, which covers `EPERM` of `hidepid=1` and `EACCES` of a file mode, is outside. Case 25 (d) says what it does as root, in the words of 014 (“Not root”: the part is left out when `current_uid()` is 0), and that it can only produce `EACCES`. Case 39 has `EPERM` and the open by name.
+- **F6 (P3), taken.** N6 says that the timing is what makes the case narrow, names the second condition (the member has to be collected within the window, so it is not the held leader but an orphan or a child whose parent waits at once; the double fork is the shape) and says where a lower id is ordinary and where it is rare. The reasoning of section 10 (b) is written for any order of the read, and only its last step uses the ascending order. Section 13 says that only the words “a lower id” rest on the order. A8 in `docs/open-questions.md` has the same description.
+- **F7 (P3), taken.** A8 is no entry for the person any more: the section of `docs/open-questions.md` says so in its first lines and hands the entry to the design of 122, and A8 of section 12 says that it is no assumption of this task. The proposal moved from section 5 to the notes for 122 in section 10, with the reason why it is safe against a reused id (120 D2; N9) and with the sentence for macOS as a second part: look again after the kill at the end of the grace and repeat the kill while the look says yes, a bounded number of times; a kill after `Ok(false)` does nothing on macOS.
+- **F8 (P3), taken into the test case.** Case 10 asks for a comment at the assertion that names N6 and says how to read a failure on each system. The assertion stays.
+- **F9 (P3), taken into the test cases,** so that the test author need not read the review. (a) The conventions define `lines`, `next_line` and `over`: a thread reads the lines of a child, and the test waits for a line with `wait_for`. Cases 5, 7, 10 and 11 use them, and no test makes a blocking read. (b) `child.wait()` only after `ended`: the conventions say it, case 6 has `ended(p)`, case 10 has `ended(G)`, and case 11 has `empty(G)` and `ended(G)`. Y7 states both. Tried in the five runs above.
+- **F10 (P3), taken, with the second way of the finding and the first for the rest.** The code of this task that decides anything gets files of its own: `src/sys/group_proc.rs` for the Linux reading and `src/sys/group_list.rs` for the two macOS helpers, next to `src/group.rs` (section 8, R5). `src/sys/procfs.rs` of 014 is not touched. Y8 says that a mutation run is given these three files as files and the new functions of `src/sys/mod.rs`, `src/sys/macos.rs` and `src/sys/linux.rs` by name, and never one of those three files, `src/sys/` or the crate as a whole. Acceptance case 14 checks that the two new files exist and hold neither `unsafe_code` nor `libc::kill`. The Linux reading did not go into `procfs.rs`, although that file holds no signal: it holds `read_process_start`, on which the liveness check of 120 rests before it signals, so that file is no place for a mutation run either.
+- **F11 (P3), taken.** Case 43 writes the times down as information; the 20 seconds are gone.
+- **F12 (P3), taken.** N1 says which errors pass by themselves (`Unsettled`) and which come back at every call (`Read`, `Malformed`, `Foreign`, `Os`), and what a wrapper would do with each. N8 says that every wrapper that is stopping a step pays the cost, so that the cost of a second is the number of such steps times the number of processes. Section 10 points 122 to both.
+- **F13 (P3), taken.** W2 says that L2 of 014 is widened for the one block of `__error`, and the row of the table in section 9 and case 38 say the same. R3 asks for an assertion at compile time in `src/sys/macos.rs` that the number for an ended process in `group_list.rs` equals `libc::SZOMB`; that such an assertion passes the lint was tried (above).
+- **F14 (P3, optional), adopted.** B1, B3, B4, B5 and B8 changed: an id that was found gone is examined again in every later round whose list still holds it; a member ends the call whenever it is found; only an id that is gone at its first examination asks for another round; an id that was gone and is outside later is outside from then on; an id that was found outside is still examined once. The price is one read per ended, held process per round. Unit cases 18 to 21 have the new counts, and cases 48 to 50 are new. K4 is rewritten, and K8 names the third case of the finding, the program that one of its later threads replaces, as from the reviewer’s memory and not run. The reasoning of section 10 (b) was gone through again with the new rule; what it leaves out is named at its end.
+
+### Not measured, as before
+
+Nothing ran on Linux. New in this iteration and unverified: that the image of the Linux runner has `python3` with `ctypes` and `ps` (from knowledge of the image), and K8 (from the reviewer’s memory of the kernel source). The first Linux run of case 11 is the pull request check, where it now fails instead of reporting when its helper does not behave as on macOS.
+
+### Processes
+
+At the end of the iteration each of these printed nothing and exited with 1: `pgrep -fl design017`, `pgrep -fl pero-017`, `pgrep -fl "cases-"`, `pgrep -fl "rule-"`, `pgrep -fl "chain.sh"`, `pgrep -fl "paused.sh"`, `pgrep -fl constassert017`, `pgrep -fl "python3 -c import ctypes"`, `pgrep -fl platform_group_members`. No process of this iteration is left, and nothing was signalled at any time.
+
+### Left behind
+
+Nothing in the source tree. Under the worktree, ignored by git:
+
+- `target/design-017/`, now 79 MB: as before, with the changed prototype, the new outputs `out/it2-*.txt` and the scratch crate `constassert/`.
+- `target/dr1-017/`, the scratch of the design reviewer.
+
+`cargo clean` in the worktree removes both.
+
+In the system temp directory there are now 21 folders `/var/folders/mz/nygtq4y91z9c06h2r53k5rkr0000gp/T/proto-017-chain-<process id>/`: 13 from iteration 1, 3 from the runs of the design reviewer and 5 from this iteration. Each holds a small `chain.sh`, and the five new ones a `paused.sh` too. They can only be deleted with `rm` and stay in place for the person.
