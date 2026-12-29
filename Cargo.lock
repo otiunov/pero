@@ -804,6 +804,7 @@ dependencies = [
  "pero-platform",
  "tempfile",
  "thiserror",
+ "tokio",
 ]
 
 [[package]]

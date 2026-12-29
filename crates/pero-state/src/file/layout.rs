@@ -17,7 +17,7 @@ const AUDIT: &str = "audit";
 const MARKER_SUFFIX: &str = ".json";
 
 /// The places below one data root.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct Layout {
     /// The data root without the slashes that ended it; `/` for the root of the file system.
     root: String,
@@ -54,6 +54,21 @@ impl Layout {
     /// `<root>/active/<space>.<workflow>.<run id>.json`.
     pub(crate) fn marker(&self, run: &RunRef) -> String {
         self.below(&format!("{ACTIVE}/{}", marker_name(run)))
+    }
+
+    /// `<root>/runs`.
+    pub(crate) fn runs_dir(&self) -> String {
+        self.below(RUNS)
+    }
+
+    /// `<root>/runs/<space>`: one folder per workflow of the space that has runs.
+    pub(crate) fn runs_space_dir(&self, space: &SpaceName) -> String {
+        self.below(&format!("{RUNS}/{space}"))
+    }
+
+    /// `<root>/runs/<space>/<workflow>`, from the two names.
+    pub(crate) fn runs_workflow_dir(&self, space: &SpaceName, workflow: &WorkflowName) -> String {
+        self.below(&format!("{RUNS}/{space}/{workflow}"))
     }
 
     /// `<root>/runs/<space>/<workflow>`.
@@ -233,6 +248,22 @@ pub(crate) fn run_of_marker_name(name: &str) -> Option<RunRef> {
     })
 }
 
+/// The run id that the name of a run folder is the text of, or `None` for any other name.
+pub(crate) fn run_of_folder_name(name: &str) -> Option<RunId> {
+    name.parse::<RunId>().ok()
+}
+
+/// The path of the entry `name` of the folder `dir`. It is a text for a report: the name is
+/// whatever a listing of the folder gave, and nothing is opened through it.
+pub(crate) fn entry_of(dir: &str, name: &str) -> String {
+    format!("{dir}/{name}")
+}
+
+/// Whether a listing passes the entry over because of its name: it starts with a dot.
+pub(crate) fn is_hidden(name: &str) -> bool {
+    name.starts_with('.')
+}
+
 /// The step key that the name of a step folder is the text of, or `None` for any other name.
 pub(crate) fn step_of_folder_name(name: &str) -> Option<StepKey> {
     name.parse::<StepKey>().ok()
@@ -301,6 +332,33 @@ mod tests {
             top.run_state(&r1),
             "/runs/team/portal-export/2026-12-10T03-00-02Z_k7f2/run.json"
         );
+    }
+
+    #[test]
+    fn the_folders_of_the_runs_and_the_names_in_them() {
+        let r1 = run("team", "portal-export", R1_ID);
+        for (root, start) in [("/d", "/d/"), ("/d//", "/d/"), ("/", "/")] {
+            let layout = Layout::new(root);
+            assert_eq!(layout.runs_dir(), format!("{start}runs"));
+            assert_eq!(
+                layout.runs_space_dir(&r1.space),
+                format!("{start}runs/team")
+            );
+            assert_eq!(
+                layout.runs_workflow_dir(&r1.space, &r1.workflow),
+                layout.workflow_dir(&r1)
+            );
+        }
+        assert_eq!(run_of_folder_name(R1_ID), Some(r1.run_id));
+        for foreign in ["2026-13-40T25-61-61Z_k7f2", "not-a-run-id", ".hidden", ""] {
+            assert_eq!(run_of_folder_name(foreign), None, "{foreign:?}");
+        }
+        assert_eq!(
+            entry_of("/d/runs/team", "notes.txt"),
+            "/d/runs/team/notes.txt"
+        );
+        assert!(is_hidden(".DS_Store"));
+        assert!(!is_hidden("a.b"));
     }
 
     #[test]
