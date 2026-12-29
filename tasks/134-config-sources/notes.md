@@ -164,3 +164,82 @@ No `rm` was run and nothing was deleted in another way, except by the tests insi
 - `/Users/otiun/Projects/20k_experiment/pero/.worktrees/134-config-sources/target/acc-134/ws/`: the scratch workspace (`Cargo.toml`, `Cargo.lock`, `clippy.toml`, `rust-toolchain.toml`, `pero-config/` with the copy of the sources, `standin.rs` and `proto.rs`, `acceptance/` with its manifest, `src/lib.rs` and the link `tests/config_sources`).
 - `/Users/otiun/Projects/20k_experiment/pero/.worktrees/134-config-sources/target/acc-134/logs/`: the logs named above, and `faults/` with the output of every seeded fault.
 - `/Users/otiun/Projects/20k_experiment/pero/.worktrees/134-config-sources/target/debug/` and `target/tmp/`: the build output of `cargo build --workspace --locked` and of the build of the target that failed.
+
+## Development, iteration 1
+
+The branch was first updated with main ba6a6c4 (merge commit 5c1d5d3, clean).
+
+### What was built
+
+- `crates/pero-config/src/sources.rs` (new): `WORKFLOWS_FOLDER`, `MAX_SCAN_ENTRIES`, `scan_space`, `SpaceScan` (`sources`, `files`, `faults`, `hides`, `same_as`), `WorkflowFile` (`path`, `source_root`, `stamp`, `read`), `FileStamp` (`size`), and the enums `ScanError`, `ScanEntryError` (with `path`) and `WorkflowFileError`, with 17 unit tests.
+- `crates/pero-config/src/workdir.rs` (new): `resolve_workdir` and `WorkdirError`, with 5 unit tests.
+- `crates/pero-config/src/lib.rs`: the two `mod` lines, the export lines, and the documentation of the crate, which now says what this task built.
+- `docs/open-questions.md`: four assumptions of development at the end of `## 134-config-sources`.
+
+No manifest and no lock file changed. The product code uses `std` and `thiserror` only: `std::fs::metadata` and `std::fs::read_dir` in the scan and the lookup, and one `File::open` in `read`. No `symlink_metadata`, no `canonicalize`, no `static`, no thread, nothing of the process. The messages reuse `one_line` of `error.rs` (130) for a path without quotes.
+
+How the code is shaped, for the reviewer:
+
+- `scan_space` is `scan_within(folder, MAX_SCAN_ENTRIES)`; the limit is a value only so that a unit test reaches it with three files.
+- The count of N1 (`Counter::one_more`) is taken for every entry right after the listing returned it, before its name is looked at.
+- The name of an entry of a workflows folder is judged by `candidate` on the bytes of the name, before any question; the name of a source by `source_root`, after the two questions, as S6 orders it. Both are pure and are what case 61 tests.
+- A question about an entry of the space folder is asked with the real name of the entry (an `OsString`), so a folder whose name is not valid UTF-8 is still asked about, as S6, steps 1 to 3, wants before step 4. The text with U+FFFD is used only in the path of a fault.
+- The files and faults of one workflows folder are collected apart and added only when its listing ended, so a listing that fails at an entry gives the one fault of F3 and nothing else.
+- `SpaceScan::new` sorts the three lists; every `SpaceScan` is made by it.
+- `read` computes the bound as a `u64`, `max_bytes + 1` with saturation, and reads through `Read::take`; nothing is allocated from the size that the file claims.
+
+### Where the specification was read one way among several
+
+1. **Faults with one path (design review 1, finding 11).** R1 names the path as the order and nothing for a tie. A second key contradicts no statement, so the faults with one path stand in the order of the variants of section 5.3. Two faults with one path and one variant are equal for R3, so the list no longer depends on the order of a listing. Unit test `faults_with_one_path_do_not_depend_on_the_order_of_the_listing`, and with real names on a system that takes them `real_names_that_are_not_utf8_are_faults_in_a_fixed_order`. Recorded as an assumption.
+2. **The `pero` link that leads nowhere (finding 2).** The code follows the numbered statements. For a subfolder `d` whose `pero` is such a link, the question about `d/pero` answers "nothing is there", and `d` is passed over (S6, step 3): no fault, `hides` is false below it. For the space folder whose own `pero` is such a link, S2 lists the space folder and S6, step 1, gives the fault `Read` at `<S>/pero`. So D9 and A5 are true for the second and not for the first. Unit test `a_pero_link_that_leads_nowhere` holds both, so that a change of either is seen. Recorded as an assumption.
+3. **The limit inside a workflows folder.** N1 (the error of the scan) and F3 (a fault of the source for a listing that fails) could both be read to apply; the code returns `TooManyEntries`, because F3 speaks of a failure of the listing. An entry at which a listing fails is not counted. Recorded as an assumption.
+4. **The listing of the space folder** is asked with the text as given, as the question of C2 is; S4 names that text for its error.
+5. **A root of the lookup** is checked only for its first character (L4). The empty root is "not absolute". A root with a control character is not refused by a rule of its own: the system answers, and a NUL gives `Read` with the cause of the system.
+6. **A space folder whose text holds a NUL** gives `ScanError::Read` (C2, "fails in any other way").
+
+### The eight gaps of the acceptance tests
+
+| Gap | What the specification says | Unit test |
+| --- | --- | --- |
+| 1. A read after the file shrank | B3: the read does not use the stamp | `a_file_that_shrank_since_the_scan_is_read_by_its_size_now` |
+| 2. The text as given in an error | C3, N1, S4 | `the_errors_keep_the_text_of_the_folder_as_given` (`TooManyEntries` and `Missing` with `/` at the end), `a_space_folder_that_cannot_be_listed_keeps_its_text_as_given` (`Read`, mode `0o300`; says so on standard error and passes when permissions do not stop the user) |
+| 3. A link that leads nowhere and is no candidate | F1: no question about it | `an_entry_that_is_passed_over_by_its_name_gives_no_fault` |
+| 4. A dot entry that leads nowhere | S5, F1 | the same test: `.gone` in the space folder, `.hidden.yaml` and `.b.yml` in a workflows folder |
+| 5. A stamp without the device and the file number | T1, T3 | `every_part_of_a_stamp_decides_its_equality` (a stamp built in the test, each of the seven numbers changed alone), `a_stamp_holds_what_the_system_says_about_the_file` (compared with the answer of the system) |
+| 6. A stamp without the change date | T1 | the same two tests |
+| 7. A stamp with the access date | T1 | `the_access_date_is_not_in_a_stamp`: sets the access date alone and expects equal stamps where the change date did not move (macOS). Where it moved (Linux, by design review 1, finding 7; not run) the test says so on standard error. **The specification does not decide** whether such a change keeps the stamp: T1 keeps the access date out, T2 counts "its dates" among what moves a stamp. Nothing is frozen for that system beyond the size of a stamp, 56 bytes, which is section 8 |
+| 8. Dates cut to whole seconds | T1, T3 | `a_millisecond_of_the_modification_date_is_another_stamp` (says so and passes on a volume that keeps no milliseconds), and the first test of gap 5 for the fraction of each date |
+
+### Design review 1
+
+- **Finding 2**: above, point 2.
+- **Finding 7**: the documentation of `FileStamp` names the five things, what is promised (T2, T3) and, as not promised in either direction, the unseen changes (a write in place, a date put back on a volume with no or a coarse change date, a network cache) and the moves without other bytes (mode, owner, a second name, a rename, an extended attribute, an access date set by a tool, a remount). `same_as` says that it promises what a stamp promises and no more.
+- **Finding 8**: the documentation of `read` names both ways in which the call can wait without an end. D19 is built as the specification has it: question, open, question to the opened file, bounded read. Nothing of 135 is built.
+- **Finding 11**: above, point 1.
+
+### Names that are not UTF-8
+
+Case 61 is `a_name_that_is_not_utf8_is_a_fault_with_the_replacement_character`, pure, and runs everywhere. `real_names_that_are_not_utf8_are_faults_in_a_fixed_order` makes real names; `pero-platform` is no dev-dependency of the crate, so it decides by the result of creating the name: when the file system refuses it, the test writes one line directly to `std::io::stderr()` and passes. It did not run on this Mac; its first run is the Linux check of the pull request, as for the frozen case 26. Case 62 is `the_paths_of_the_folder_that_is_the_root_of_the_file_system` and `the_candidates_of_roots_that_are_nothing_but_slashes`.
+
+### Runs
+
+macOS, APFS, the user id 502. Output under `target/dev1-134/`.
+
+| Command | Result |
+| --- | --- |
+| `cargo test -p pero-config --locked` | 72 passed (50 before, 22 new) |
+| the built binary of `config_sources`, three times, each under an alarm of 400 s | 60 passed, 60 passed, 60 passed, about 1.3 s each; no test failed in any run |
+| `scripts/check.sh` | exit 0, 2 114 tests passed, none failed: `config_main` 62, `config_spaces` 72, `config_secrets` 64, `config_sources` 60, `skeleton` 43 among them |
+| `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | exit 0 |
+| `cargo build --workspace --locked` | exit 0 |
+| `cargo tree -p pero-config -e normal --locked` | none of `tokio`, `pero-platform`, `pero-workflow`, `log`, `clap` |
+
+Two lines on standard error of a run: the one of the frozen case 26, and `pero-config: a unit test of the scan did not run with a real name: …`.
+
+No frozen test contradicts the specification: all 60 passed at their first run against this code, and no test under `tests/acceptance/` was touched.
+
+Not run: anything on Linux (the tests; the linter did run for the Linux target), so both tests with real names that are not UTF-8, the Linux branch of the access date test, a volume that keeps case, the user id 0, a volume without milliseconds, a listing that fails at an entry.
+
+### Leftovers
+
+No `rm` and no other deletion, except by the tests inside their own temporary folders. No run hit its limit, and `pgrep -fl 'pero_config-|config_sources-'` showed no process of this worktree. Left under `target/`, which git ignores: `/Users/otiun/Projects/20k_experiment/pero/.worktrees/134-config-sources/target/dev1-134/` with the logs, and the build output in `target/debug/` and `target/x86_64-unknown-linux-gnu/`. `cargo clean` removes all of it.
