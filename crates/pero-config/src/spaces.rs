@@ -31,6 +31,8 @@ const FOLDER: &str = "folder";
 const APPS_ROOT: &str = "apps_root";
 /// The key `timezone` of a space file.
 const TIMEZONE: &str = "timezone";
+/// The key `secrets_file` of a space file.
+const SECRETS_FILE: &str = "secrets_file";
 
 /// The spaces of the daemon, each with its values.
 ///
@@ -157,6 +159,7 @@ pub struct Space {
     pools: BTreeMap<PoolName, Pool>,
     notify_failed: Vec<Hook>,
     notify_recovered: Vec<Hook>,
+    secrets_file: Option<String>,
 }
 
 impl Space {
@@ -220,6 +223,13 @@ impl Space {
     /// The default notification commands for a recovery, in their order.
     pub fn notify_recovered(&self) -> &[Hook] {
         &self.notify_recovered
+    }
+
+    /// The secrets file that the space file names, as it is written; `None` without one.
+    /// It is the own value: a child does not get the path of its parent. The file is not
+    /// looked at when the spaces are read, so it need not exist.
+    pub fn secrets_file(&self) -> Option<&str> {
+        self.secrets_file.as_deref()
     }
 }
 
@@ -313,6 +323,7 @@ struct SpaceFileSettings {
     vars: Option<RawVars>,
     pools: Option<RawPools>,
     notify: Option<TableOnly<RawNotify>>,
+    secrets_file: Option<Spanned<String>>,
 }
 
 /// The parent that a space file names, with the place of the value in the file.
@@ -333,6 +344,7 @@ struct Own {
     timezone: Option<String>,
     schedules_on: Option<bool>,
     tables: Tables,
+    secrets_file: Option<String>,
 }
 
 /// A space before the parents are checked and the values are put together.
@@ -424,7 +436,8 @@ fn space_files(folder: &str) -> Result<Vec<SpaceFileEntry>, ConfigError> {
 
 /// The own values of the space `name` from the text of its space file, checked in the order
 /// of the specification: the mode, the parent, the folder, the apps root, the time zone, the
-/// three tables, and then the paths against the mode, the data root and the socket.
+/// three tables, then the paths against the mode, the data root and the socket, and last the
+/// secrets file. Only the text of that path is checked: nothing is asked about the file.
 fn own_values(
     name: &SpaceName,
     file: &str,
@@ -500,6 +513,11 @@ fn own_values(
         })?;
     }
 
+    let secrets_file = source.optional(SECRETS_FILE, &raw.secrets_file, |value| {
+        let folder = raw.folder.as_ref().map(|folder| folder.get_ref().as_str());
+        secrets_file(value, folder, config)
+    })?;
+
     Ok(Own {
         managed_by,
         parent,
@@ -508,7 +526,39 @@ fn own_values(
         timezone,
         schedules_on: raw.schedules_on,
         tables,
+        secrets_file,
     })
+}
+
+/// The value of `secrets_file`, checked as a text: a path, which overlaps neither the data
+/// root, the socket, the spaces root nor the folder that the same space file names.
+fn secrets_file(value: &str, folder: Option<&str>, config: &Config) -> Result<String, ValueError> {
+    value::check_path(value)?;
+    if overlap(value, config.data_root()) {
+        return Err(ValueError::OverlapsDataRoot {
+            value: value.to_owned(),
+            data_root: config.data_root().to_owned(),
+        });
+    }
+    if overlap(value, config.socket()) {
+        return Err(ValueError::SecretsFileOverlapsSocket {
+            value: value.to_owned(),
+            socket: config.socket().to_owned(),
+        });
+    }
+    if overlap(value, config.spaces_root()) {
+        return Err(ValueError::SecretsFileInSpacesRoot {
+            value: value.to_owned(),
+            spaces_root: config.spaces_root().to_owned(),
+        });
+    }
+    match folder {
+        Some(folder) if overlap(value, folder) => Err(ValueError::SecretsFileInFolder {
+            value: value.to_owned(),
+            folder: folder.to_owned(),
+        }),
+        _ => Ok(value.to_owned()),
+    }
 }
 
 /// A mode: exactly the text `folder` or the text `api`.
@@ -698,6 +748,7 @@ fn space(draft: &Draft, drafts: &BTreeMap<String, Draft>, root: &str, config: &C
             Some(commands) => commands.clone(),
             None => config.notify_recovered().to_vec(),
         },
+        secrets_file: own.secrets_file.clone(),
     }
 }
 

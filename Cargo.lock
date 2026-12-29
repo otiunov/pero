@@ -694,6 +694,8 @@ version = "0.1.0"
 dependencies = [
  "jiff",
  "jsonschema",
+ "log",
+ "pero-access",
  "pero-api",
  "pero-config",
  "pero-contracts",
@@ -713,6 +715,12 @@ dependencies = [
 [[package]]
 name = "pero-access"
 version = "0.1.0"
+dependencies = [
+ "pero-contracts",
+ "pero-platform",
+ "thiserror",
+ "tokio",
+]
 
 [[package]]
 name = "pero-api"
