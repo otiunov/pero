@@ -856,6 +856,12 @@ notify:
         let example = FULL.replace("concurrency:\n", &format!("{block}concurrency:\n"));
         let read = parse(&example).unwrap();
         assert!(read.schedule.is_some());
+        // The example names a zone, so this test needs the database of the system.
+        if let Err(error) = Zone::named("Europe/Warsaw") {
+            panic!(
+                "{error}: the tests need the IANA time zone database of the system, 2022b or newer (the package tzdata on Linux)"
+            );
+        }
         assert_eq!(validate(&read), Vec::new());
     }
 

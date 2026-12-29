@@ -574,6 +574,63 @@ mod tests {
         );
     }
 
+    /// Code review 1, finding 1 (F1, F3, T1, T2): a change of offset whose moment is itself
+    /// no fire time. At the change the clock already shows the new local time, so the
+    /// stretch of that moment starts there, and a local time that only the old offset would
+    /// put at or after the change does not fire.
+    #[test]
+    fn a_change_that_is_no_fire_time_bounds_the_search_on_both_sides() {
+        // Lord Howe, 2024-10-05 15:30 UTC: local 02:00 becomes 02:30. Before it the offset
+        // is 10:30, so 01:00 is 14:30 UTC; after it 11:00, so 03:00 is 16:00 UTC. 02:00 does
+        // not exist, and 15:00 UTC, which the new offset would call 02:00, was 01:30.
+        let hourly = tt("0 * * * *", "Australia/Lord_Howe");
+        let change = ts("2024-10-05T15:30:00.000Z");
+        let before = ts("2024-10-05T14:30:00.000Z");
+        let after = ts("2024-10-05T16:00:00.000Z");
+        for at in [
+            change,
+            ts("2024-10-05T15:30:00.999Z"),
+            ts("2024-10-05T15:45:00.000Z"),
+            ts("2024-10-05T15:59:59.999Z"),
+        ] {
+            assert_eq!(hourly.last_at_or_before(at), Some(before), "at {at}");
+            assert_eq!(hourly.next_after(at), Some(after), "after {at}");
+            let interval = hourly.last_interval(at).unwrap();
+            assert_eq!(
+                (interval.start(), interval.end()),
+                (ts("2024-10-05T13:30:00.000Z"), before),
+                "at {at}"
+            );
+        }
+        // From the old stretch: 15:30 UTC would be 02:00 by the old offset, and is 02:30.
+        for at in [
+            before,
+            ts("2024-10-05T15:00:00.000Z"),
+            ts("2024-10-05T15:29:59.999Z"),
+        ] {
+            assert_eq!(hourly.next_after(at), Some(after), "after {at}");
+            assert_eq!(hourly.last_at_or_before(at), Some(before), "at {at}");
+        }
+
+        // Sao Paulo, 2018-11-04 03:00 UTC: local midnight becomes 01:00, so 00:30 of the 4th
+        // does not exist, and 02:30 UTC, which the new offset would call 00:30 of the 4th,
+        // was 23:30 of the 3rd. The first fire time of that 4th is 01:30, 03:30 UTC; the
+        // last one before it is 23:30 of 4 November 2017, in summer time: 01:30 UTC.
+        let fourth = tt("30 * 4 11 *", "America/Sao_Paulo");
+        let change = ts("2018-11-04T03:00:00.000Z");
+        let last_year = ts("2017-11-05T01:30:00.000Z");
+        let first = ts("2018-11-04T03:30:00.000Z");
+        for at in [change, ts("2018-11-04T03:29:59.999Z")] {
+            assert_eq!(fourth.last_at_or_before(at), Some(last_year), "at {at}");
+            assert_eq!(fourth.next_after(at), Some(first), "after {at}");
+        }
+        assert_eq!(
+            fourth.next_after(ts("2018-11-04T02:45:00.000Z")),
+            Some(first)
+        );
+        assert_eq!(fourth.last_at_or_before(first), Some(first));
+    }
+
     #[test]
     fn no_moment_makes_a_search_fail_or_leave_the_range() {
         let moments = [

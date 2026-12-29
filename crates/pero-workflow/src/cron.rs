@@ -712,6 +712,22 @@ mod tests {
                 },
             );
         }
+        // Code review 1, finding 2 (E1, 2.2 before 2.3): the range of the second number is
+        // judged before the order of the two.
+        for (text, field, value) in [
+            ("* * 5-0 * *", CronField::DayOfMonth, "0"),
+            ("* * * 12-0 *", CronField::Month, "0"),
+            ("* * 31-00/2 * *", CronField::DayOfMonth, "00"),
+        ] {
+            assert_eq!(
+                error_of(text),
+                CronError::OutOfRange {
+                    cron: text.to_owned(),
+                    field,
+                    value: value.to_owned(),
+                },
+            );
+        }
         // And the first entry with a fault decides, whatever stands after it.
         assert_eq!(
             error_of("70,x * * * *"),
