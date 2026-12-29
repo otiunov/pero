@@ -1,5 +1,7 @@
 //! The file implementation of the state store.
 
+mod blocking;
+mod history;
 mod io;
 mod layout;
 #[cfg(test)]

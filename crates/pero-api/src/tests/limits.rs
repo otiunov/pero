@@ -100,7 +100,10 @@ async fn an_error_of_accept_pauses_the_server_for_a_second_and_does_not_end_it()
     let server = flaky(&[true, true], Limits::default()).await;
 
     // The first failure: one sleep, a second after the failure, and no further `accept`.
-    until(|| server.asked.get() == 1).await;
+    until("the listener to be asked for its first connection", || {
+        server.asked.get() == 1
+    })
+    .await;
     settle().await;
     assert_eq!(server.asked.get(), 1);
     assert_eq!(server.clock.pending_sleeps(), 1);
@@ -109,7 +112,10 @@ async fn an_error_of_accept_pauses_the_server_for_a_second_and_does_not_end_it()
 
     // The second failure, a second later: the same again, counted from that failure.
     server.clock.advance(ACCEPT_PAUSE);
-    until(|| server.asked.get() == 2).await;
+    until("the listener to be asked again after the pause", || {
+        server.asked.get() == 2
+    })
+    .await;
     settle().await;
     assert_eq!(server.asked.get(), 2);
     assert_eq!(server.clock.pending_sleeps(), 1);
@@ -136,13 +142,20 @@ async fn an_error_of_accept_pauses_the_server_for_a_second_and_does_not_end_it()
 async fn a_pause_after_an_error_of_accept_ends_when_a_connection_is_no_longer_open() {
     captured::start();
     let server = flaky(&[true, false, true], Limits::default()).await;
-    until(|| server.asked.get() == 1).await;
+    until("the listener to be asked for its first connection", || {
+        server.asked.get() == 1
+    })
+    .await;
     server.clock.advance(ACCEPT_PAUSE);
 
     // The second call gives a connection, whose command waits; the third fails.
     let held = UnixStream::connect(&server.socket).await.unwrap();
     send(&held, &waiting()).await;
-    until(|| server.dispatch.started() == 1 && server.asked.get() >= 3).await;
+    until(
+        "the command of the one connection to start and the listener to be asked a third time",
+        || server.dispatch.started() == 1 && server.asked.get() >= 3,
+    )
+    .await;
     let asked = server.asked.get();
     settle().await;
     assert_eq!(server.asked.get(), asked);
@@ -153,9 +166,15 @@ async fn a_pause_after_an_error_of_accept_ends_when_a_connection_is_no_longer_op
     // The command returns and its connection ends: `accept` is called again at once.
     server.dispatch.release.open();
     assert_eq!(one_answer(&rest(&held).await), (418, b"xyz".to_vec()));
-    until(|| server.asked.get() >= 4).await;
+    until("the listener to be asked a fourth time", || {
+        server.asked.get() >= 4
+    })
+    .await;
     assert_eq!(server.clock.now(), after(1));
-    until(|| server.clock.pending_sleeps() == 0).await;
+    until("the sleep of the pause to end", || {
+        server.clock.pending_sleeps() == 0
+    })
+    .await;
     let answer = one_answer(&exchange(&server.socket, &plain()).await);
     assert_eq!(answer, (418, b"xyz".to_vec()));
 }
@@ -175,7 +194,7 @@ async fn the_source_is_not_asked_for_a_connection_beyond_the_limit() {
     send(&first, &waiting()).await;
     let second = UnixStream::connect(&server.socket).await.unwrap();
     send(&second, &waiting()).await;
-    until(|| server.dispatch.started() == 2).await;
+    until("two commands to start", || server.dispatch.started() == 2).await;
     let limit = "the limit of 2 open connections is reached, further connections wait";
     assert_eq!(captured::at(Level::Warn), [limit]);
 
@@ -213,7 +232,10 @@ async fn a_limit_of_no_connection_is_a_limit_of_one() {
 
     let first = UnixStream::connect(&server.socket).await.unwrap();
     send(&first, &waiting()).await;
-    until(|| server.dispatch.started() == 1).await;
+    until("the command of the first connection to start", || {
+        server.dispatch.started() == 1
+    })
+    .await;
     let asked = server.asked.get();
     let second = UnixStream::connect(&server.socket).await.unwrap();
     send(&second, &plain()).await;
@@ -250,23 +272,38 @@ async fn reaching_the_limit_is_logged_again_only_after_half_of_it_was_free() {
     for _ in 0..4 {
         open.push(connect().await.unwrap());
     }
-    until(|| clock.pending_sleeps() == 4).await;
+    until("four connections to hold a sleep", || {
+        clock.pending_sleeps() == 4
+    })
+    .await;
     assert_eq!(warnings(), 1);
 
     // Three are open, then four again: three is more than half of four.
     open.pop();
-    until(|| clock.pending_sleeps() == 3).await;
+    until("three connections to hold a sleep", || {
+        clock.pending_sleeps() == 3
+    })
+    .await;
     open.push(connect().await.unwrap());
-    until(|| clock.pending_sleeps() == 4).await;
+    until("four connections to hold a sleep again", || {
+        clock.pending_sleeps() == 4
+    })
+    .await;
     assert_eq!(warnings(), 1);
 
     // Two are open, which is half the limit, then four again.
     open.pop();
     open.pop();
-    until(|| clock.pending_sleeps() == 2).await;
+    until("two connections to hold a sleep", || {
+        clock.pending_sleeps() == 2
+    })
+    .await;
     open.push(connect().await.unwrap());
     open.push(connect().await.unwrap());
-    until(|| clock.pending_sleeps() == 4).await;
+    until("four connections to hold a sleep a third time", || {
+        clock.pending_sleeps() == 4
+    })
+    .await;
     assert_eq!(warnings(), 2);
     assert_eq!(
         captured::at(Level::Warn)[1],

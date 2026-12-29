@@ -4,11 +4,13 @@
 //! connection, the identity of the peer, the limits, the stop, and the dispatch of every
 //! command to a backend. [`client`] and [`cli`] are the smallest seams that the end-to-end
 //! path of task 020-skeleton needs; task 152 owns them, tasks 153 and 160 use the client
-//! too, and each grows by addition.
+//! too, and each grows by addition. [`stub`] is the stub engine of task 154-api-stub: a backend in
+//! memory for the tests of the clients, which nothing of the daemon names.
 
 pub mod cli;
 pub mod client;
 pub mod server;
+pub mod stub;
 
 #[cfg(test)]
 mod tests;

@@ -1,18 +1,21 @@
 //! Unit tests of `pero-api`. This file holds what the tests share and the tests of the client
 //! and of the command `pero run` (cases 58 to 60 of 020-skeleton); the tests of the server
-//! are in `tests/server.rs`, `tests/socket.rs` and `tests/limits.rs`.
+//! are in `tests/server.rs`, `tests/socket.rs` and `tests/limits.rs`, and the tests of the stub
+//! engine in `tests/stub.rs`.
 //!
 //! No test waits for time: each waits for a future of its own process, and time is a
-//! `ManualClock`. No request body has more than `MAX_REQUEST_BYTES + 1` bytes. Every socket
-//! is in a temporary folder of its test.
+//! `ManualClock`. A wait of a helper is bounded by a count of passes, `MAX_PASSES`, and reads
+//! no time (154, T1). No request body has more than `MAX_REQUEST_BYTES + 1` bytes. Every
+//! socket is in a temporary folder of its test.
 
 mod limits;
 mod server;
 mod socket;
+mod stub;
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
-use std::future::poll_fn;
+use std::future::{Future, poll_fn};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -201,16 +204,49 @@ impl Served {
     /// Completes the `shutdown` and waits until `serve` has returned.
     async fn stop(self) {
         self.shutdown.open();
-        self.task.await.unwrap();
+        ended(self.task).await;
+    }
+}
+
+/// The number of passes after which a wait of a helper gives up (154, T1 and T3). A pass is
+/// one `tokio::task::yield_now().await`; no bound reads a time.
+const MAX_PASSES: usize = 100_000;
+
+/// The wait, or a panic that names what was waited for when the wait is not over after
+/// `MAX_PASSES` passes. The wait is polled first in every pass, so one that is ready never
+/// loses to the count.
+async fn bounded<T>(what: &str, wait: impl Future<Output = T>) -> T {
+    let passes = async {
+        for _ in 0..MAX_PASSES {
+            tokio::task::yield_now().await;
+        }
+    };
+    tokio::select! {
+        biased;
+        value = wait => value,
+        () = passes => panic!("gave up after {MAX_PASSES} passes waiting for {what}"),
     }
 }
 
 /// Lets the other tasks of the runtime run until the condition holds. It waits for no time:
 /// every pass hands the thread to the tasks that are ready and to the events of the system.
-async fn until(mut condition: impl FnMut() -> bool) {
-    while !condition() {
+/// `what` names what the test waits for at that place.
+async fn until(what: &str, mut condition: impl FnMut() -> bool) {
+    for _ in 0..MAX_PASSES {
+        if condition() {
+            return;
+        }
         tokio::task::yield_now().await;
     }
+    assert!(
+        condition(),
+        "gave up after {MAX_PASSES} passes waiting for {what}"
+    );
+}
+
+/// Waits for the end of the test server, which is a task of the test.
+async fn ended(task: JoinHandle<()>) {
+    bounded("the end of the test server", task).await.unwrap();
 }
 
 /// Lets every task that is ready run, a fixed number of passes. Used only before an
@@ -223,31 +259,37 @@ async fn settle() {
 
 /// Writes all the bytes on a connection of the test.
 async fn send(stream: &UnixStream, mut bytes: &[u8]) {
-    while !bytes.is_empty() {
-        stream.writable().await.unwrap();
-        match stream.try_write(bytes) {
-            Ok(count) => bytes = &bytes[count..],
-            Err(error) if error.kind() == ErrorKind::WouldBlock => {}
-            Err(error) => panic!("cannot write to the connection: {error}"),
+    bounded("the peer to take the bytes of a connection", async {
+        while !bytes.is_empty() {
+            stream.writable().await.unwrap();
+            match stream.try_write(bytes) {
+                Ok(count) => bytes = &bytes[count..],
+                Err(error) if error.kind() == ErrorKind::WouldBlock => {}
+                Err(error) => panic!("cannot write to the connection: {error}"),
+            }
         }
-    }
+    })
+    .await;
 }
 
 /// Reads a connection of the test until it ends, by its end or by an error of the system.
 async fn rest(stream: &UnixStream) -> Vec<u8> {
-    let mut bytes = Vec::new();
-    let mut chunk = vec![0_u8; 65_536];
-    loop {
-        if stream.readable().await.is_err() {
-            return bytes;
+    bounded("the end of a connection", async {
+        let mut bytes = Vec::new();
+        let mut chunk = vec![0_u8; 65_536];
+        loop {
+            if stream.readable().await.is_err() {
+                return bytes;
+            }
+            match stream.try_read(&mut chunk) {
+                Ok(0) => return bytes,
+                Ok(count) => bytes.extend_from_slice(&chunk[..count]),
+                Err(error) if error.kind() == ErrorKind::WouldBlock => {}
+                Err(_) => return bytes,
+            }
         }
-        match stream.try_read(&mut chunk) {
-            Ok(0) => return bytes,
-            Ok(count) => bytes.extend_from_slice(&chunk[..count]),
-            Err(error) if error.kind() == ErrorKind::WouldBlock => {}
-            Err(_) => return bytes,
-        }
-    }
+    })
+    .await
 }
 
 /// A whole request with this method, this target and this body.
@@ -284,18 +326,22 @@ fn one_answer(bytes: &[u8]) -> (u16, Vec<u8>) {
 /// closes the connection before it has taken the request ends the writing, and what came
 /// back is read all the same.
 async fn exchange(socket: &Path, request: &[u8]) -> Vec<u8> {
-    let stream = UnixStream::connect(socket).await.unwrap();
-    let mut bytes = request;
-    while !bytes.is_empty() {
-        if stream.writable().await.is_err() {
-            break;
+    let stream = bounded("the server to take a request", async {
+        let stream = UnixStream::connect(socket).await.unwrap();
+        let mut bytes = request;
+        while !bytes.is_empty() {
+            if stream.writable().await.is_err() {
+                break;
+            }
+            match stream.try_write(bytes) {
+                Ok(count) => bytes = &bytes[count..],
+                Err(error) if error.kind() == ErrorKind::WouldBlock => {}
+                Err(_) => break,
+            }
         }
-        match stream.try_write(bytes) {
-            Ok(count) => bytes = &bytes[count..],
-            Err(error) if error.kind() == ErrorKind::WouldBlock => {}
-            Err(_) => break,
-        }
-    }
+        stream
+    })
+    .await;
     rest(&stream).await
 }
 
@@ -395,10 +441,13 @@ impl Answer {
 
 impl Conn {
     async fn open(socket: &Path) -> Conn {
-        let stream = UnixStream::connect(socket).await.unwrap();
-        let (sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
-            .await
-            .unwrap();
+        let (sender, connection) = bounded("a connection to the test server", async {
+            let stream = UnixStream::connect(socket).await.unwrap();
+            hyper::client::conn::http1::handshake(TokioIo::new(stream))
+                .await
+                .unwrap()
+        })
+        .await;
         tokio::task::spawn_local(async move {
             let _ = connection.await;
         });
@@ -412,16 +461,22 @@ impl Conn {
             .header("host", "pero")
             .body(Full::new(Bytes::copy_from_slice(body)))
             .unwrap();
-        self.sender.ready().await.unwrap();
-        let response = self.sender.send_request(request).await.unwrap();
-        let status = response.status().as_u16();
-        let headers = response.headers().clone();
-        let body = response.into_body().collect().await.unwrap().to_bytes();
-        Answer {
-            status,
-            headers,
-            body: body.to_vec(),
-        }
+        bounded(
+            "the answer to a request on a connection of the test",
+            async {
+                self.sender.ready().await.unwrap();
+                let response = self.sender.send_request(request).await.unwrap();
+                let status = response.status().as_u16();
+                let headers = response.headers().clone();
+                let body = response.into_body().collect().await.unwrap().to_bytes();
+                Answer {
+                    status,
+                    headers,
+                    body: body.to_vec(),
+                }
+            },
+        )
+        .await
     }
 }
 
@@ -666,4 +721,56 @@ async fn run_prints_the_run_id_alone_and_does_not_hide_a_failure() {
     assert!(matches!(error, CliError::Client(_)));
     assert_eq!(error.to_string(), "the workflow hello is paused");
     assert!(out.is_empty());
+}
+
+/// 154, case 64 (T1, T2): a condition that never holds ends the wait with a panic that names
+/// what was waited for.
+#[tokio::test(flavor = "local")]
+#[should_panic(expected = "gave up after 100000 passes waiting for a condition that never holds")]
+async fn until_gives_up_after_its_passes() {
+    until("a condition that never holds", || false).await;
+}
+
+/// 154, case 64 (T1): a peer that stays open and silent.
+#[tokio::test(flavor = "local")]
+#[should_panic(expected = "gave up after 100000 passes waiting for the end of a connection")]
+async fn rest_gives_up_after_its_passes() {
+    let (ours, _silent) = UnixStream::pair().unwrap();
+    rest(&ours).await;
+}
+
+/// More bytes than the buffers of a socket hold, for a peer that never reads.
+const MORE_THAN_THE_BUFFERS: usize = 4 * 1_048_576;
+
+/// 154, case 64 (T1): a peer that never reads.
+#[tokio::test(flavor = "local")]
+#[should_panic(
+    expected = "gave up after 100000 passes waiting for the peer to take the bytes of a connection"
+)]
+async fn send_gives_up_after_its_passes() {
+    let (ours, _deaf) = UnixStream::pair().unwrap();
+    send(&ours, &vec![0_u8; MORE_THAN_THE_BUFFERS]).await;
+}
+
+/// 154, case 64 (T1): a listener that never accepts, so that nothing reads the request.
+#[tokio::test(flavor = "local")]
+#[should_panic(expected = "gave up after 100000 passes waiting for the server to take a request")]
+async fn exchange_gives_up_after_its_passes() {
+    let (_temp, socket) = socket_in_temp();
+    let _deaf = UnixListener::bind(&socket).unwrap();
+    exchange(&socket, &vec![0_u8; MORE_THAN_THE_BUFFERS]).await;
+}
+
+/// 154, T1: a wait that is over is never cut short, also at the last pass, and the bound
+/// reads no time.
+#[tokio::test(flavor = "local")]
+async fn a_wait_that_ends_is_not_cut_short() {
+    assert_eq!(bounded("a ready value", async { 7 }).await, 7);
+    let mut passes = 0;
+    until("the last pass", || {
+        passes += 1;
+        passes > MAX_PASSES
+    })
+    .await;
+    assert_eq!(passes, MAX_PASSES + 1);
 }

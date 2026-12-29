@@ -732,8 +732,10 @@ dependencies = [
  "hyper",
  "hyper-util",
  "log",
+ "pero-access",
  "pero-contracts",
  "pero-platform",
+ "pero-workflow",
  "serde_json",
  "tempfile",
  "thiserror",
@@ -804,6 +806,7 @@ dependencies = [
  "pero-platform",
  "tempfile",
  "thiserror",
+ "tokio",
 ]
 
 [[package]]
