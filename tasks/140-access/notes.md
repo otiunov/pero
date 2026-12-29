@@ -327,3 +327,80 @@ No `rm` was run and no script deleted anything. No signal was sent. Under `/User
 - The outputs: `merge.log`, `metadata.err` (empty), `build-1.log`, `build-2.log`, `run-1.log`, `run-final.log`, `repeat.log`, `exe.txt`, `fmt.log`, `fmt-check.log`, `clippy-1.log`, `clippy-2.log`, `clippy-3.log`, `clippy-linux.log`, `clippy-linux-2.log`, `clippy-linux-3.log`, `real-check-access.log`, `real-check-config-main.log`, `cargo-clean.log`, `cargo-clean-2.log`, `run-56.log`, `run-final-56.log`, `repeat-56.log`.
 
 `target/debug/` of the worktree holds the output of the two `cargo check` runs named above. `cargo clean` at the root of the worktree removes all of it with the rest of `target/`. No process is left: `pgrep` found no test binary after the runs, also after the one fault whose run took 120 s.
+
+## Development, iteration 1
+
+The crate `pero-access` is built as `spec.md`, sections 5 and 6, have it. Nothing outside `crates/pero-access/`, `Cargo.lock` and this file changed; nothing under `tests/acceptance/` was touched, and nothing is wired into the binary.
+
+### What was built, file by file
+
+- `crates/pero-access/Cargo.toml`: the dependencies of section 11, as written there: `pero-contracts`, `pero-platform`, `thiserror`, `tokio` with `rt`; for tests `tokio` with `macros` and `rt`.
+- `crates/pero-access/src/lib.rs`: the crate documentation, the six private modules and the public items at the crate root (G1).
+- `src/identity.rs`: `Identity` (5.1; I1 to I3).
+- `src/authentication.rs`: `Authenticator` and `AuthenticationError` (5.2).
+- `src/local.rs`: `IDENTITY_TTL`, `ROOT_UID`, `UserLookup`, `SystemUsers`, `LocalUsers` and its `Authenticator` (5.3; N1 to N16). The lookup goes through `tokio::runtime::Handle::try_current()` and `Handle::spawn_blocking`; the kept answers are a `RefCell<BTreeMap<u32, Kept>>` that is never borrowed across the wait. Four unit tests and one more of N7.
+- `src/map.rs`: `Subject`, `Grants`, `AccessMap`, `AccessMapError`, and `Authorizer for AccessMap` (5.4; M1 to M6, Z1 to Z5). One unit test.
+- `src/authorization.rs`: `Scope`, `AuthorizationError`, `Authorizer` (5.5; Z6).
+- `src/command.rs`: `Admitted`, `AccessError` with `code()`, `From<AccessError> for ApiError`, `admit` (5.6; D1 to D5, E1 to E4).
+- `Cargo.lock`: the entry of `pero-access` got its list, `"pero-contracts"`, `"pero-platform"`, `"thiserror"`, `"tokio"`, written by Cargo; `git diff 8af5a85 HEAD -- Cargo.lock` shows these six lines (the list with its brackets) and no other. No package is new.
+
+1 034 lines in `src`, of which about 330 are unit tests.
+
+### Unit tests, and the cases of kind U and C
+
+Unit tests, six, all in the crate:
+
+| Test | What it holds |
+| --- | --- |
+| `local::tests::case_56_the_number_of_kept_answers` | Case 56 (N12), as `test-cases.md` has it: 10, then 11, still 11 before the last call, then 2; and the two that are left are used without a lookup |
+| `local::tests::case_56_an_answer_that_is_old_when_it_is_kept_is_kept_and_not_used` | The second half of N12: a lookup that is held for `IDENTITY_TTL` of the clock; its answer is kept, the next call asks again, and one answer stays |
+| `local::tests::a_call_waits_for_its_lookup_without_a_limit_and_without_a_sleep_of_the_clock` | Design review 2, F17 (D11, N2, N13): while a lookup is held, `pending_sleeps()` is 0 and `next_deadline()` is `None`; the clock moves by an hour; the call is still pending and the clock still holds nothing; let through, the call returns its answer, and nothing is left on the clock. 141 may rewrite it |
+| `local::tests::an_owner_waits_for_its_lookup_too` | The same for the user of the daemon (section 12, consequence 1) |
+| `local::tests::outside_a_runtime_a_call_is_ready_at_once` | N7 without a runtime: ready at the first poll, `LookupStopped` with no source, nothing kept |
+| `map::tests::a_level_is_not_inherited_through_the_name_of_a_space` | The test owed from step 2a (M6, D16): `team` and `team-dev`, a grant for `alice` in one only, in both directions and for a group grant; `NotVisible` in the other space at every level, and the scope without a space holds the one space alone |
+
+The cases of kind C are commands and stay commands: case 61 forbids the words a test would need to read the sources or to start a command from inside the crate. Each was run here, on macOS; the outputs are under `target/dev-140/`.
+
+| Case | Command | Result |
+| --- | --- | --- |
+| 57 | `scripts/check.sh` | Exit code 0; 1 551 Rust tests passed, none failed, none ignored (`check.log`) |
+| 58 | `cargo tree -p pero-access --edges normal --depth 1` | The four lines `pero-contracts`, `pero-platform`, `thiserror`, `tokio` (`tree.log`) |
+| 59 | `grep -l 'pero-access' crates/*/Cargo.toml tests/acceptance/Cargo.toml` | The two files `crates/pero-access/Cargo.toml` and `tests/acceptance/Cargo.toml` |
+| 60 | The diff of `Cargo.lock` | Against the frozen commit: only the list of `pero-access`. Against main it also has the line of `pero-acceptance` from step 2a. The branch was not updated with main in this step |
+| 61 | The search for the words in `crates/pero-access/src` | No line, also with `target_os` added to the words |
+| 62 | `cargo clippy -p pero-access --all-targets --target x86_64-unknown-linux-gnu -- -D warnings` | Exit code 0 (`case-62.log`) |
+| 66 | `cargo clippy -p pero-acceptance --test access --target x86_64-unknown-linux-gnu -- -D warnings` | Exit code 0 (`case-66.log`) |
+| 63 | The test binary of the target `access`, twenty times in a row, each under an alarm of 300 s | 20 of 20 runs with 56 passed (`repeat-20.log`) |
+
+### The other runs
+
+- `cargo test -p pero-access`: 6 passed (`unit-final.log`).
+- `cargo test -p pero-acceptance --test access`: 56 passed, and five times in a row through Cargo, 5 of 5 (`access-1.log`, `access-5x.log`). Each run takes about 0.02 s; no wait of the test support reached its watchdog.
+- `cargo test -p pero-acceptance --test skeleton`: 43 passed. `--test contracts_foundation`: 92 passed, case 81 among them.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit code 0 (`clippy-linux.log`). `cargo build --workspace --locked`: exit code 0.
+- The freeze: `git diff --exit-code 8af5a85e9bec2097890a5268380aac86bffb815c -- tests/acceptance/` shows nothing.
+- No run reached a time limit. No process of a test was left.
+
+### Departures and choices
+
+No departure from the specification. No acceptance test defect was found. Choices where the specification leaves the code open; none is an assumption about behaviour, so `docs/open-questions.md` is unchanged:
+
+- **One reading of the clock per call before the lookup.** The time `now` of N9 and the time `t` of the lookup that follows are the same reading. `keep` reads the clock once more (N12). So a call that makes a lookup reads the clock twice, and one that uses a kept answer once.
+- **`LocalUsers` is not `Sync`.** The kept answers are in a `RefCell`; section 5.3 promises neither `Send` nor `Sync`. The lookup itself is held in an `Arc`, which is what goes to the blocking thread.
+- **Which fault `AccessMap::new` reports** (M1 leaves it open): an empty administrator first; then the spaces in the order of their names, and within a space the grants in the order of `Subject`, the first fault found.
+- **The age of an answer** is compared in milliseconds as an unsigned number: a negative age (the clock was set back behind the start of the lookup) is not usable, as N9 has it.
+- **The watchdog of the unit tests.** Three unit tests hold a lookup on its thread. They wait for its start with `recv_timeout` of the standard channel, 60 seconds, and panic with a message that names the lookup; that is a watchdog that only ends a failing test, as the harness has one, and no result depends on it. The harness itself cannot be used here: the crate must not depend on the acceptance crate. The held lookup waits on a channel whose sending end is a local of the test body, so a test that fails lets its lookup through when it unwinds. The tests poll the call by hand with a waker that does nothing and then await it; no test sleeps or reads the time.
+
+### What is unverified
+
+- **Linux.** Nothing ran on Linux; the linter passes for the Linux target. The cases 24 to 26 and `pero_platform::user_by_uid` were read once more for the user `runner` of GitHub Actions:
+  - `absent` takes only a user id for which the system answers `Ok(None)`. On Linux `getpwuid_r` answers “not found” as 0 with no entry, or as `ENOENT` or `ESRCH`, and the platform module reads all three as `Ok(None)`. Another error code of a name service module (`EIO`, `EBADF`, `EPERM` and others, which some modules return for an id they do not know or when their service is down) is `Err`; `absent` skips such an id, and the cases 25 and 26 fail with the message of `absent` only if all sixteen ids answer so. With the plain files of a runner image this is not expected.
+  - `runner` and `root` have entries in the image, so case 26 gets `Ok` for both. In a container whose user id has no entry, the cases 24 and 25 hold by their own branches, and case 26 holds because `Ok(None)` is `Ok`.
+  - If the check runs as the user id 0: in case 24 the two calls are for one user id, and the second is answered from the kept answer; in case 25 the user of the test is an owner through `ROOT_UID`, which the test expects.
+  - The groups: every expected value and every value of the crate comes from two lookups a moment apart, so they differ only when the user database changes between them. The group list on Linux comes from `getgrouplist`, which asks every configured source; a group id without a name is left out by the platform module on both sides alike.
+- **The runtime that shuts down while a lookup is queued** (N7, the `source` that is no panic): no test, as `test-cases.md` says; the code passes the join error on whatever it is.
+- **A user database that is slow in the real system**: the gate of the tests stands for it.
+
+### Leftovers of this step
+
+No `rm` was run, no script deleted anything, no signal was sent, nothing was pushed. Under `/Users/otiun/Projects/20k_experiment/pero/.worktrees/140-access/target/dev-140/`, which git ignores, the outputs of the runs: `unit-1.log`, `unit-final.log`, `access-1.log`, `access-5x.log`, `repeat-20.log`, `skeleton.log`, `contracts_foundation.log`, `check.log`, `clippy-linux.log`, `build.log`, `tree.log`, `case-62.log`, `case-66.log`. `target/` also holds the build output of these runs, for the host and for `x86_64-unknown-linux-gnu`; `cargo clean` removes it.
