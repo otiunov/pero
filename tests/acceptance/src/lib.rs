@@ -28,6 +28,7 @@ mod sandbox;
 mod served;
 mod state;
 mod wait;
+mod wrapper;
 
 pub use clock::{TestClock, t0};
 pub use daemon::Daemon;
@@ -37,3 +38,4 @@ pub use sandbox::{CANARY_ENV, Output, STEP_PATH, Sandbox};
 pub use served::Served;
 pub use state::{StateDocs, tree};
 pub use wait::{POLL_PAUSE, WATCHDOG, wait_for};
+pub use wrapper::{launcher, wait_wrapper};

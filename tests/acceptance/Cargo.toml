@@ -12,6 +12,7 @@ publish.workspace = true
 pero-api = { workspace = true }
 pero-contracts = { workspace = true }
 pero-platform = { workspace = true }
+pero-wrapper = { workspace = true }
 serde_json = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["rt", "net"] }

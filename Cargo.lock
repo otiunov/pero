@@ -699,6 +699,7 @@ dependencies = [
  "pero-contracts",
  "pero-platform",
  "pero-state",
+ "pero-wrapper",
  "schemars",
  "serde",
  "serde-saphyr",
@@ -809,6 +810,7 @@ name = "pero-wrapper"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "log",
  "pero-contracts",
  "pero-platform",
  "serde",
