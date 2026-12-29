@@ -391,3 +391,105 @@ Nothing in the source tree. Under the worktree, ignored by git, 646 MB:
 - `target/acc-017/`: `ws/` (the scratch workspace with the stand-in), `target/` and `target-fake/` (its build output), `out/` (the outputs named above), `run.sh`, and five folders `bin-*` with links to `sh`, `dash`, `ps` and `python3` and two small scripts that stand for a `python3` that fails.
 
 `cargo clean` in the worktree removes it. No file was left in the system temp directory: every test works in a `tempfile::tempdir()`, and no run was ended from outside.
+
+## Development, iteration 1 (2026-12-29)
+
+Read first: `spec.md` and `test-cases.md` whole, both design reviews, this file, section 6 of `tasks/120-wrapper-run/spec.md`, the rules L1 to L6 and W5 of `tasks/014-platform/spec.md`, the merged code of `crates/pero-platform`, and the frozen `source.rs` of the new target for the texts of case 14. Main 76ec104 was merged into the branch first (commit 6f554e2, clean).
+
+### What was built
+
+| File | Holds |
+| --- | --- |
+| `src/group.rs`, new | `ProcessGroupError`; `process_group_has_members`; the three classes `Membership`; the constant 16; `look`, the rule of B1 to B7 over a list and an examination that it is given; `look_at_group`, which maps “not settled” to `Unsettled` and tells the list whether it is the first of the look. 20 unit tests: cases 15 to 22 and 48 to 50, and five more |
+| `src/sys/group_list.rs`, new | The macOS helpers over plain values: `STATUS_ENDED` (5), `list_buffer_bytes`, `ListBuffer`, `ListCall`, `after_list` (MA1), `list_ids` (the growth of the buffer and MA2), `class_of` (MA3). 8 unit tests: cases 29 to 31 and five more |
+| `src/sys/group_proc.rs`, new | The Linux reading over a folder and an own id: `list_round`, `check_own_view` (LX1), `list_processes` (LX2), `examine_process` (LX3), `class_of_stat` (LX4, LX5). 11 unit tests: cases 23 to 28 and four more |
+| `src/lib.rs` | `mod group`, the re-export of the two names, one clause in the crate documentation |
+| `src/sys/mod.rs` | One `use`, the two module declarations with their conditions, and the two safe functions `list_group` and `examine_group_process`, which call the module of the system. No existing line changed; `kill` and `kill_argument` are untouched |
+| `src/sys/macos.rs` | `list_group`, `list_call`, `examine_group_process`, and `const _: () = assert!(group_list::STATUS_ENDED == libc::SZOMB);` |
+| `src/sys/linux.rs` | `list_group` and `examine_group_process` over `Path::new("/proc")` and `Pid::current()` |
+| `docs/open-questions.md` | Three assumptions of this iteration (D1 to D3) at the end of the section of this task, and the empty line before the next heading |
+
+Not touched: `src/signal.rs`, `src/process.rs`, `src/sys/procfs.rs`, every manifest, `Cargo.lock`, every other crate, everything under `tests/acceptance/`.
+
+### The `unsafe` blocks
+
+Four new blocks, all in `src/sys/macos.rs`, each directly under `#[allow(unsafe_code)]` with a `// SAFETY:` comment. The three new files hold none.
+
+| Block | Reason in one line |
+| --- | --- |
+| `*libc::__error() = 0` in `list_call` | The call returns the address of the `errno` of the calling thread; one `c_int`, 0, is written through it at once and the pointer is not kept. The one block that W2 widens L2 for |
+| `libc::proc_listpgrppids(group, pointer, bytes)` in `list_call` | The pointer and the size describe the one zeroed buffer of 32-bit entries of the `ListBuffer`, which outlives the call; the size is its length in bytes |
+| `libc::proc_pidinfo(raw, PROC_PIDT_SHORTBSDINFO, 0, …, size)` in `examine_group_process` | The pointer and the size describe one zeroed local `proc_bsdshortinfo` that outlives the call; `arg` is 0 |
+| `info.assume_init()` in `examine_group_process` | Reached only when the return value equals the size of the structure; the memory was zeroed and every bit pattern is valid |
+
+Every foreign item comes from `libc` 0.2.192; nothing is declared by hand. `errno` is read after each call with `std::io::Error::last_os_error()`, on the same thread; between the clearing, the list call and that read there is no other statement: the buffer, its pointer and its length in bytes are taken before the clearing.
+
+The buffer size. The unit is fixed at one place, `list_buffer_bytes(entries)` in `group_list.rs` (entries times `size_of::<i32>()`, checked, as the `i32` that the call takes). `ListBuffer` is made only by `ListBuffer::zeroed` in that file, which stores that number next to the entries; its fields are private, and `entries_mut` gives a slice, which cannot change the length. `macos.rs` passes `buffer.bytes()` and computes no size itself. `after_list` gives `Done(n)` only for an n below the number of entries, and `list_ids` reads with `.iter().take(n)`.
+
+### Where the specification was read one way among several
+
+1. **“Once in a call” for `/proc/self` (LX1), with two stateless functions of the system (section 8).** The list is told whether it is the first of the look: `look_at_group` passes the flag, `group_proc::list_round` checks the own view when it is set, the macOS list ignores it. So `src/sys/mod.rs` still gains exactly two functions, and the decision “first or not” is in `group_proc.rs`, under a unit test. The sketch of section 8, which is not binding, has `check_own_view` as a third function for the module; here it is private to `group_proc.rs`. Assumption D1 in `docs/open-questions.md`.
+2. **A name with leading zeros (LX2)** is an id, as the statement reads. Assumption D2.
+3. **A failure with `errno` 0 (MA1, MA3)** is `Err(Os)` with the error built from the number 0. Assumption D3.
+4. **“The whole Linux look” of case 28** is `look_at_group` of `group.rs` with the two functions of `group_proc.rs` over the folder, which is exactly what `linux.rs` wires with `/proc` and `Pid::current()`.
+5. **`AfterList::Larger` carries the next number of entries**, and `TooLarge` is decided by `after_list` from the number of entries it is given, so the whole of MA1 is one pure function.
+6. **`class_of` and `list_ids` return `io::Result`**, the source of the later `Os`; `macos.rs` only wraps it with the group. The sketch has `Option<i32>` for the error.
+7. **`errno` is read after every description**, also when the structure was written; `class_of` looks at it only when the return value is 0 or less (unit case 29 has a stale `errno` with a written description).
+8. **`Membership::Outside` carries `#[allow(dead_code, reason = …)]` in `src/group.rs`**: on macOS outside tests nothing builds the variant, because the list holds only processes of the group (K4). The file may not hold a `cfg` by system (L1), so the `allow` holds on both systems. It is not the text that case 14 forbids there.
+9. **An id that one list holds twice** is examined twice in that round and asks for another round once (a unit test says so). The specification does not name the case; neither system gives such a list.
+10. **Case 25 (d) as root** writes `pero-platform: unit case 25 (d) did not run: the tests run as root` to `std::io::stderr()` with `write_all` and goes on with the other parts.
+
+### The seven gaps of the acceptance tests
+
+Each was tried as a fault written by hand into one of the three new files (Y8: only those files, `git diff --stat` empty for `src/signal.rs` and `src/sys/mod.rs` before the run, the tree restored with `git checkout` after each; only the unit tests whose name holds `group` were run on a changed tree, and none of them signals). The script is `target/dev1-017/mutants.py`, its output `target/dev1-017/mutants-1.txt`: 21 faults, 21 caught.
+
+| Gap | Fault | Unit tests that fail |
+| --- | --- | --- |
+| 1. One list | A gone process asks for no other round | 14, among them cases 18, 19, 20, 21 |
+| 2. No second examination of a gone id | An id found gone is skipped | 10, among them cases 18, 19, 20, 48 |
+| 3. An error answered “no” | Six forms: `Unsettled`, a failed list, a failed examination, a malformed stat file, an error of the description, a failed list call taken for an empty list | Cases 21; 22 and 28; 22 and 28; 24 and 28; 29; 30 and 31 |
+| 4. Listed for G, described with another group, counts | `class_of` answers member | Case 29 (c) |
+| 5. A cut list | A full buffer is taken for the whole list | Cases 30 (e), 31 (b), and `a_full_buffer_is_never_taken_for_the_whole_list` |
+| 6. The buffer size in entries | `list_buffer_bytes` gives the number of entries | 6 tests: `the_length_of_the_list_buffer_is_counted_in_bytes`, `a_list_buffer_is_zeroed_and_knows_its_length_in_bytes`, and every scripted fill, which checks that the bytes are four for an entry |
+| 7. The caller left out | The Linux list drops the own id | `the_calling_process_is_a_member_of_its_own_group`: the folder of case 28 (a), the look for the group `pid(7)` with `own` = `pid(7)` gives `Ok(true)`, derived from M6 and LX2 (nothing leaves the own id out) |
+
+What stays with the reviewer for gaps 5 and 6 (case 38): that `macos.rs` passes `buffer.bytes()` and the pointer of the same `ListBuffer` to the real call. No unit test reaches the call (Y6). Further faults that were tried and caught: an ended process as a member on macOS, `Z` with one thread as a member, the group -1 as outside, the own view checked at every list or never, `EPERM` as gone, a denied permission as gone, 15 lists, an outside id examined again.
+
+### Runs
+
+Machine: macOS 27.3, arm64, the pinned toolchain. Every test binary was started under `perl -e 'alarm shift; exec @ARGV' <seconds>`; the alarm never fired. Outputs are under `target/dev1-017/`.
+
+| Run | Result |
+| --- | --- |
+| Unit tests of `pero-platform`, the whole binary, on the committed tree (`unit-all-2.txt`) | 70 passed: the 31 of 014 and 39 new |
+| `platform_group_members`, first run against the real code (`acc-run-1.txt`) | 15 passed, 1.48 s. No frozen test had to be questioned |
+| The same, five times (`acc-five-1.txt` to `-5.txt`) | 15 passed each, 1.46 to 1.55 s; no line “did not run”; nothing left after any run |
+| The same with `/bin/dash` as `sh` (`PATH` = a folder with `sh` → `/bin/dash`, `ps`, `python3`; `acc-dash-2.txt`) | 15 passed, 0.76 s, no line “did not run”. A first try linked the `python3` shim of pyenv, a script that needs the full `PATH`; case 11 then reported `did not run: python3 ended without the line ready` and passed, as section 7 lets it on macOS (`acc-dash.err`) |
+| Case 10 alone with `--nocapture` | `Ok(true)` 23 000 times, `Unsettled` 0 times, then `Ok(false)` 101 times |
+| The frozen target of 014, `--test platform` (`acc-platform.txt`) | 64 passed |
+| `--test skeleton` (`acc-skeleton.txt`) | 43 passed |
+| Case 42: `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | Exit 0, twice: before the commit of the code and after `scripts/check.sh` (`clippy-linux-1.txt`, `clippy-linux-2.txt`) |
+| `scripts/check.sh` (`check-1.txt`) | Exit 0, “all checks passed”: 2 242 tests passed, 0 failed, which is the 2 188 of main with the 39 unit tests and the 15 acceptance tests of this task. Its two lines “did not run” are of 134-config-sources (a file name that is not UTF-8 on macOS), none of this task |
+| `cargo build --workspace --locked` | Exit 0 (`build.txt`) |
+
+`wrapper_run` was not started on its own; it ran inside `scripts/check.sh`, on the committed tree.
+
+The looks of Y11 after every run of a target that starts children, as one command, `pgrep -fl 'pero-017|platform_group_members|/out/pero_platform-'`: nothing each time, and nothing at the end.
+
+### What did not run on this Mac
+
+- Everything of Linux against a real `/proc`: `linux.rs` (two functions of one line each) and the Linux witness of acceptance case 11. The Linux branch was compiled and linted for `x86_64-unknown-linux-gnu`; the first real run is the pull request check.
+- No unit case is for one system only: all 39 ran here, and they run on Linux by the same code. The one part that can be left out is case 25 (d), as root, and it says so on standard error (reading 10 above). It ran here.
+- No acceptance case reported “did not run” with the programs of this machine.
+
+### Frozen tests
+
+No frozen test contradicts the specification as far as these runs show: all 15 passed at the first run. `git diff --exit-code a8573764d837d6c3902ba03e297b67e5891f3949 HEAD -- tests/acceptance/tests/platform_group_members` is empty, and `git diff --name-status origin/main...HEAD -- tests/acceptance/` lists only the 8 files of the target.
+
+### No signal
+
+Nothing that this session wrote or ran for this task sends a signal: the product code only reads, the unit tests start no process, and no command in the shell signalled (`kill`, `pkill`, `killall` were not used; processes were looked at with `pgrep -fl`). The prototype of the design was not built or run. Two things that the main session asked for run code of earlier tasks that signals children of its own, on the committed tree with `src/signal.rs`, `kill` and `kill_argument` unchanged: the frozen acceptance target `platform` of 014, and `scripts/check.sh`, which runs it and the wrapper targets of 120.
+
+### Left behind
+
+Nothing in the source tree. Under the worktree, ignored by git, removable with `cargo clean`: `target/dev1-017/` with the outputs named above, `mutants.py`, and the folder `bin-dash/` with three symbolic links. Nothing in the system temp directory.
