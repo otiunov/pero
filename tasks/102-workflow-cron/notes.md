@@ -82,3 +82,124 @@ Everything is under `target/design-102/` in the worktree, which git ignores: 162
 - `build-*.txt`, `out-*.txt`, `out-*.md`, `*.err`, `lock-*-names.txt`, `board.txt`, `main-open-questions.txt`: the output of builds and runs, and two files printed from git for comparison.
 - `empty-tzdir/`, `tzdir-one/Europe/Kyiv`: the folders of the `TZDIR` runs; the second holds one copied zone file.
 - `size_a.stripped`, `size_b.stripped`: the stripped copies of the two programs of the size comparison.
+
+## Acceptance tests
+
+Step 2a, written from `spec.md` and `test-cases.md` as approved in design review 1, before development and without the code of the task. The branch was first updated with main 9e0a27d (merge commit 42712bc, clean).
+
+### Files and tests
+
+One new target of the acceptance crate, `workflow_cron`, in `tests/acceptance/tests/workflow_cron/`: 15 new files, 195 tests, one per case of kind A (1 to 195). The number in a test name is the number of the case. No case is left out, and none is bent. No other file under `tests/acceptance/` is changed; `tests/acceptance/Cargo.toml` and `Cargo.lock` are unchanged, because Cargo discovers the target as it does those of the merged tasks, and the tests need only `pero-workflow` and `pero-contracts`, which the crate already names.
+
+| File | Tests | Cases |
+| --- | --- | --- |
+| `main.rs` | none: the rules of the cases and the list of modules | |
+| `support.rs` | none: `zone`, `cron`, `tt`, the check of an error (`check_cron_error`, `check_zone_error`, `check_schedule_error`, `check_fault`), the recipe of a window (`check_window`, `check_window_case`), a single call (`check_point_case`), `F` (`f`), the check of both functions (`faults_of`, `assert_faults`) | |
+| `table_6_1.rs` to `table_6_6.rs` | none: the tables of sections 6.1 to 6.6, row for row | |
+| `dialect.rs` | 7 | `case_001_…` to `case_007_…`: 1 (table 6.1), 2, 3 and 4 (table 6.2), 5, 6, 7 |
+| `zones.rs` | 5 | `case_008_…` to `case_012_…`: 8, 9 and 10 (tables 6.3), 11, 12 |
+| `timetables.rs` | 8 | `case_013_…` to `case_020_…`: 13 to 20 |
+| `windows.rs` | 79 | `case_021_window_utc_1` to `case_099_window_end_2`: 21 to 99, one per window of section 6.4, the name ends with the label |
+| `points.rs` | 75 | `case_100_point_pt1` to `case_174_point_pt75`: 100 to 174, one per row of section 6.5 |
+| `intervals.rs` | 2 | `case_175_…`, `case_176_…` |
+| `validation.rs` | 19 | `case_177_doc_1_…` to `case_189_doc_13_…` (177 to 189, DOC-1 to DOC-13), `case_190_order_s_…`, `case_191_cut_a_…`, `case_192_cut_b_…`, `case_193_doc_6_…`, `case_194_…`, `case_195_…` |
+
+A table test (cases 1, 3, 4, 9, 10) names the case, the number of the row and its text in every failure. A window test names the case, the label, the step of the recipe and the row.
+
+Four things go beyond the letter of a case; each holds only statements and literals of the specification:
+
+- Case 2 also compares every two rows of section 6.1 with `==`: equal exactly when the table gives the same five lists (C7, D4).
+- Case 7 also uses `CronField::ALL`, `as_str()`, `min()` and `max()` in `const` items, because section 4 writes them as `const`.
+- Case 8 also asks `Zone::utc()` and `Zone::named("UTC")` for the first row of UTC-1 (Z1).
+- The column “after the row before” of section 6.4 is held (`Row::At(n, moment, distance)`) and checked against the moments, and the count and the expression of every window in `test-cases.md` are checked against section 6.4.
+
+### The points of design review 1, “For the acceptance test author”
+
+| Point | What was done |
+| --- | --- |
+| Take every table as printed | The tables are copies; nothing was recomputed into them |
+| No test from the general sentences of F10 and R7 | None. Case 175 checks what its row says: an interval starts where the one before ends, and the four lengths of WAW-1 and WAW-2 |
+| Z6 has no test | None, and none for Android |
+| NUL, tab, line break, U+00A0, U+2028 | Written as the Rust literals of the tables (`\0`, `\t`, `\n`, `\u{a0}`, `\u{2028}`); the second row of 6.2 is `"   "`. The comparison script reads the same escapes back |
+| END-1 and END-2 | Their window ends at `9998-12-31T23:59:59.999Z`; step 2 of the recipe expects `None` after the last row for every window, and there the range ends before the window does |
+| No name from the last paragraph of 6.3 | None is held, neither as found nor as refused |
+| Case 16 (e) | The default `Mars/Olympus` is passed as it is, and the call must be `Ok` with the zone `Europe/Warsaw` |
+| The helper `zone` | Its panic names the zone, the error of the product, the nine zones the tests need and “on Linux install the package tzdata, which fills /usr/share/zoneinfo”. Where a case expects an error or a fault and meets `ZoneError::NoDatabase` instead (cases 10, 11, 17 and the files of 177 to 193), `support::database_is_there` fails with the same text. The cases DOC-1 and DOC-4 make their zone with `zone` first, so that a missing zone is named and not shown as an unexpected fault |
+
+### How the tables were compared with the specification
+
+Two scripts under `target/accept-102/gen/`, in two directions:
+
+- `gen.py` printed the rows of the Rust tables from the Markdown tables of section 6, and `gen2.py` the lines of `windows.rs` and `points.rs` from the cases 21 to 174. Nothing was typed.
+- `check_tables.py <worktree>` reads the committed `.rs` files, builds the Markdown lines of the specification from them again and compares them with `spec.md` and `test-cases.md` line by line. Last run on the committed files: 6.1 29 lines, 6.2 82, 6.3 16 and 29, 6.4 374 lines (79 windows, 1,118 fire times), 6.5 75, 6.6 13 documents, the file and the six faults of `ORDER-S`, `SCHED`, the texts of `CUT-A` and `CUT-B`, the cases 21 to 99 (79 lines) and 100 to 174 (75 lines): all equal, `problems: 0`.
+
+### The stand-in and the seeded faults
+
+The target cannot compile against the crate before development. It was checked against a stand-in under `target/accept-102/ws/`, which is not committed and on which the committed tree does not depend: a scratch workspace with a crate `pero-workflow-standin` (library name `pero_workflow`) that passes the merged `pero-workflow` on through its public interface and adds the interface of section 4, written from section 5 on `jiff` 1.1.1 without `croner`, and a crate whose test target is the committed `tests/acceptance/tests/workflow_cron/main.rs`. Everything was built with `--offline`. The reference is written from the specification, not from the programs under `target/design-102/` and `target/dr1-102/`: of those I read only the manifest of the prototype, for the features of `jiff`.
+
+- All 195 tests pass against the stand-in.
+- 108 faults were seeded, one at a time (`ACCEPT102_FAULT=<n>`, list in `target/accept-102/gen/faults.txt`, results in `out/faults-summary-5.txt`): 99 are caught, 9 pass unnoticed. No run hit its limit.
+
+The nine that pass. Closing one needs an expected value that is no literal of the specification, so I did not add a test; each is a possible case for a specification review:
+
+| Fault | Statement | Covered by a case of kind U or R |
+| --- | --- | --- |
+| Q cuts the escaped form at 64 characters also inside an escape | M1, Q of 100 | R 211 (Q is the function of 100, used and not copied), and the tests of 100 |
+| Round the clock only when both day fields are open too | C10 | None: no row of 6.1 and no window has all 24 hours with a restricted day |
+| `schedule.timezone` is not judged when `enabled` is false | V6 | None: DOC-7 has `enabled: false` with a broken expression only |
+| A number is read with arithmetic that wraps at 256 (`256` read as 0) | C5 | None: no out-of-range number of 6.2 or of case 5 falls into the range of its field when it is taken modulo 256 |
+| `value` of `OutOfRange` loses its leading zeros | E2 | None: no out-of-range number of 6.2 or of case 5 is written with leading zeros |
+| A carriage return separates fields | C1 | None: 6.2 has a tab, a line break, U+00A0 and U+2028, no carriage return |
+| A fire time of a schedule round the clock is cut to a whole minute | F7 | None: `Africa/Monrovia`, the zone with seconds in its offset, has only MON-1, a time of day; case 200 (U) walks 2024, where no zone has such an offset |
+| Inside one entry the range of the first number is judged before the form of the rest (`70-x`) | E1 | None |
+| A range with a step equal to its distance is refused (`0-10/10`) | C5 | None |
+
+### Runs
+
+Machine: macOS 27.3.1 on arm64, rustc 1.101.0, zone database 2026f. Every command ran under a limit; test binaries were started under `perl -e 'alarm shift; exec @ARGV' <seconds>`; output is under `target/accept-102/out/`.
+
+| Run | Arrangement | Result |
+| --- | --- | --- |
+| `workflow_cron` | stand-in | 195 passed, 0 failed, 0 ignored; the binary takes 0.05 to 0.12 s, with `--test-threads=1` 0.28 s |
+| The same with `TZ=Pacific/Apia` and with `TZ=America/New_York` | stand-in | 195 passed, each (cases 201 of the integration tester will repeat it on the product) |
+| The same with `TZDIR` set to an empty folder | stand-in | 195 passed: `jiff` falls back to `/usr/share/zoneinfo` (case 202) |
+| The same with `TZDIR` set to a folder with only `Europe/Kyiv` | stand-in | 117 passed, 78 failed, and each of the 78 texts names its zone and `tzdata` |
+| The same with a stand-in that answers `NoDatabase` for every name but `UTC` | stand-in | 70 passed, 125 failed, each text names `tzdata`. The 70 need no zone but UTC |
+| 108 seeded faults | stand-in | 99 caught, 9 unnoticed, as above |
+| `cargo clippy --offline -p accept102 --all-targets -- -D warnings` with `CLIPPY_CONF_DIR` set to the worktree | stand-in | exit 0, no warning for the test files (the stand-in itself allows `clippy::all`). The scratch crate has the lint table of `tests/acceptance/Cargo.toml` (`unsafe_code = "forbid"`), which does not take the table of the workspace; the files hold no `todo!`, `unimplemented!`, `unreachable!`, `dbg!` or print |
+| `cargo fmt --all -- --check` | real tree | exit 0. The tables of 6.1 and 6.2 carry `#[rustfmt::skip]`, so that a row stays on one line |
+| `cargo test --workspace --exclude pero-acceptance` | real tree | exit 0, 27 results, all ok |
+| `cargo test -p pero-acceptance --lib --test <each of the 24 other targets>` | real tree | exit 0: the library and 24 targets, all ok (`workflow_parse` 196, `workflow_validate` 161) |
+| `cargo test --offline -p pero-acceptance --test workflow_cron --no-run` | real tree | Does not compile, as expected before development: 20 errors, all E0432 (the names `CronError`, `CronExpr`, `CronField`, `ScheduleError`, `Timetable`, `Zone`, `ZoneError` are not in `pero_workflow`) and E0599 (no variants `InvalidCron` and `InvalidTimeZone`, and methods on the unresolved types) |
+
+Not run:
+
+- Nothing on Linux. A red run there for a missing zone is explained by the text of `zone`.
+- A machine that really has no zone database: on this Mac `jiff` always finds `/usr/share/zoneinfo`. `NoDatabase` out of a real lookup is case 199 (U).
+- `scripts/check.sh`: until development it is red for the acceptance crate, because `workflow_cron` cannot compile; the rest of the workspace is as on main.
+- `cargo clippy --workspace --all-targets` on the real tree with the new target: it cannot pass before the target compiles. The developer's first `scripts/check.sh` is the first run of it.
+
+### Moments after 2026
+
+Every expected moment in a zone other than UTC lies in 2025 or earlier. Moments after 2026 stand only with `UTC`, which no release of the database changes: UTC-9 (to 2032), UTC-10 (2096 to 2108), PT13 to PT15, END-1, END-2 and PT67 to PT75 (3996 to 4000 and 9998). UTC-1, UTC-2 and PT1 to PT12 are in December 2026.
+
+### The open questions of the person, and planned tasks
+
+The tests freeze the design as approved. Which cases an answer would change:
+
+- **A5, the border between the two kinds of schedule.** If every schedule followed the rule of times of day (the concept's two sentences, taken for every expression): the 13 windows KYIV-8, KYIV-10, KYIV-11, KYIV-12, KYIV-18, LON-5, NY-6, NY-8, NY-9, NY-10, LHI-3, LHI-5 and LHI-8 (cases 49, 51, 52, 53, 59, 65, 71, 73, 74, 75, 79, 81, 84), PT33 and PT35 to PT39 (cases 132, 134 to 138), case 19 (b), case 175 (NY-9, LHI-5) and the last column of case 1. If the border moved to “the hour field is written `*`”: case 1 (the row `0 0-23 * * *`), case 19 (b) and KYIV-18 (case 59). The border of `croner` (exactly one minute and one hour) would also move KYIV-13 to KYIV-17, NY-3 and NY-4 (cases 54 to 58, 68, 69) and case 176 to elapsed time.
+- **A14, `croner`.** As designed, or without `croner` behind the same behaviour: no window changes. If `croner` applied the zone too: APIA-2 and APIA-5 (cases 93, 96) and PT47 to PT49 (cases 146 to 148). If the variant `CronError::Unsupported` went with the library: case 6 (a) and its part of (b), and the cases 198 (U), 203, 204 (C) and 209 (R), which are not mine.
+- **A1, the dialect.** A wider dialect (names, `7` for Sunday, `?`) takes rows out of section 6.2, so cases 3 and 4 change by those rows; `7` also changes DOC-7 (case 183) and case 17 (d). Case 1 would gain rows. No window changes.
+- **A8, `localtime`.** No test holds the name. Refusing it would add a row to case 10 and change none.
+- A4 (two restricted day fields: either names the date) is also for the person: UTC-4 to UTC-7 and UTC-15 (cases 24 to 27, 35) turn on it. A13 is 210's to decide and changes no case here.
+
+Planned tasks: 022 may reword the decision “Time” of `CLAUDE.md`; it changes no behaviour and no test, unless it removes `CronError::Unsupported` (see A14). 210 uses the timetable and changes no test of this target.
+
+### Left behind by this step
+
+Everything is under `target/accept-102/` in the worktree, which git ignores (378 MB, of which 375 MB are the build folder `ws/target`); `cargo clean` in the worktree or the removal of the worktree takes it away. Nothing is in the source tree, in the system temp directory or in a session folder, and no process is left (`pgrep -fl 'workflow_cron|accept-102'` shows none).
+
+- `gen/`: `gen.py`, `gen2.py`, `check_tables.py`, `faults.txt`, `run_faults.sh`.
+- `ws/`: the scratch workspace (`Cargo.toml`, a copy of the root `Cargo.lock`, `standin/`, `accept/`, `target/`).
+- `out/`: the output of the builds, runs and sweeps.
+- `empty-tzdir/` (empty) and `tzdir-one/Europe/Kyiv` (one copied zone file).
