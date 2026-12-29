@@ -203,3 +203,113 @@ Everything is under `target/accept-102/` in the worktree, which git ignores (378
 - `ws/`: the scratch workspace (`Cargo.toml`, a copy of the root `Cargo.lock`, `standin/`, `accept/`, `target/`).
 - `out/`: the output of the builds, runs and sweeps.
 - `empty-tzdir/` (empty) and `tzdir-one/Europe/Kyiv` (one copied zone file).
+
+## Development, iteration 1
+
+### What was built
+
+All of it is in `crates/pero-workflow/`, exported from the root of `pero_workflow` as section 4 of the specification writes it.
+
+| File | What |
+| --- | --- |
+| `src/cron.rs` (new) | `CronField`, `CronExpr` (`parse`, `values`, `is_round_the_clock`), `CronError` with the texts of M1. The reader of the dialect is Pero's own: the text is cut at spaces and tabs, each field is read into a set of bits, and the faults come in the order of E1 (the form of the whole entry, its first number, its second, their order, the step). A number of any length is read by a function that stops counting above 1,000, so nothing overflows or wraps. `NoDate` is judged from the sets (C9). The canonical text of the five sets (`*` for a full set, the ascending list otherwise) is given to `croner`, built with seconds and years disallowed; a refusal is `Unsupported` |
+| `src/zone.rs` (new) | `Zone` (`utc`, `named`, `name`), `ZoneError`. `UTC` is answered without a lookup; every other text goes to a private `lookup(&TimeZoneDatabase, name)`, which `Zone::named` calls with `jiff::tz::db()` and unit case 199 with `TimeZoneDatabase::none()` |
+| `src/timetable.rs` (new) | `Timetable` (`end`, `new`, `of`, `cron`, `zone`, `next_after`, `last_at_or_before`, `last_interval`), `ScheduleError`. The construction of section 9 |
+| `src/fault.rs` | `ValidationError::InvalidCron { error }` and `InvalidTimeZone { error }`, after `DefaultNotAChoice` and before `ZeroDefaultTimeout`; their arms in `step()`, which still has no `_` arm. The field `error` carries no `#[source]` and no `#[from]` |
+| `src/validate.rs` | `judge_schedule`, called between the loop over the parameters and the default timeout. The unit test `a_schedule_gives_no_fault_yet` is replaced (see “Unit tests”) |
+| `src/lib.rs` | The two modules' exports and the crate text: it describes the check of `schedule`, the two kinds of schedule and the interval, no longer says that validation does not judge `schedule`, and links the function as ``[`validate()`]`` |
+| `Cargo.toml` | `croner = { workspace = true }` and `jiff = { workspace = true }`, no feature of its own |
+
+`error.rs`, `read.rs` and `check.rs` are unchanged; Q is `error::quoted`, used and not copied. No signature of 101 changed. No public signature holds a type of `jiff` or of `croner`. No function takes a clock, and none reads the system time, the zone of the machine or the environment.
+
+### How the code keeps away from the zoned search of `croner` and from its panics
+
+- `croner` is called in three places only: `CronParser::builder().seconds(Seconds::Disallowed).year(Year::Disallowed).build().parse(..)` in `CronExpr::parse` (and once more in unit case 198), and `Cron::find_next_occurrence` and `Cron::find_previous_occurrence` in `Timetable::calendar_next` and `Timetable::calendar_previous`. The argument of both searches is a `jiff::civil::DateTime`. No `jiff::Zoned` value exists anywhere in the crate, so the search on zoned date-times cannot be reached.
+- On `jiff::civil::DateTime` the `resolve_civil` of `croner` always answers `Resolution::Single` (`time/jiff_impl.rs`), so the arms `Ambiguous` and `Gap` of its `walk`, the function `gap_edge` with its `unreachable!`, and `other_fold_edge` are never entered. The `debug_assert_eq!` in the arm `Single` compares a date-time with itself converted there and back. The unit tests and the 195 acceptance tests run in a debug build, with debug assertions on.
+- Every `Result` of the library becomes `CronError::Unsupported` (the parser) or `None` (a search). No text of `croner` or of `jiff` is kept.
+- The zone arithmetic is in `timetable.rs`, on `jiff::tz::TimeZone`: `to_datetime`, `to_offset`, `to_ambiguous_timestamp` (only its `offset()`), `following`, `preceding`, and `Offset::to_datetime` and `Offset::to_timestamp`.
+- The loops: `next_time_of_day` over the named times of a repeated stretch; `last_time_of_day` over the fire times between its first candidate and the argument; `moment` over the changes of offset after a gap; the two searches by elapsed time over the changes of offset. None steps through minutes, hours or days, and no function calls itself.
+- Design review 1, finding 8: the start of the stretch of a moment t in the search backwards is `preceding(t + 1 s).next()`, because `preceding(t)` leaves out a change at t itself and a change is a whole second. A unit test stands at the moments of three changes.
+
+### Where the specification was read one way among several
+
+1. **Z7, a zone file that cannot be read.** `lookup` gives `Unknown` for every lookup without a named zone when the database is not empty, also when the library failed for another reason than a missing name. Recorded as A17 in `docs/open-questions.md`.
+2. **F4, a gap without a change after it.** `moment` walks `following` from the earlier of the two readings of the local time and takes the first change whose local time is at or after it; when the rules hold none, the search returns `None`. The walk has no cap of its own. Recorded as A18.
+3. **C7, equality.** `CronExpr` compares its five sets; the value of the cron library inside is made from the sets alone and is not compared.
+4. **C5, numbers.** A number above 1,000 is “too large”, whatever its digits: out of range as an end of a range, and a `Step` fault as a step. No field and no step that can be kept comes near 1,000.
+5. **T3 at the start of the range.** `last_interval` looks for the start with the search backwards from one second before the end, without the range, and applies the range to both ends afterwards; so a fire time before 1970 is no start (PT59, PT63).
+6. **Section 9, “take the earlier moment”.** For a time that happens twice and for a time in a gap the code takes the smaller of the two moments that the two offsets give, and does not rely on which of `before` and `after` is which.
+7. **X10.** The sound half of the dropped unit test (the `FULL` example with its `schedule` block has no fault) is kept as a test of its own, `the_example_with_its_schedule_has_no_fault`.
+8. **Case 200.** The walk starts one day before each window, so that it knows the local times already shown; UTC is walked as a tenth zone; every zone also gets a window without a change (2024-06-15). Where the walk holds no fire time at or before a probed minute, the test asserts that `last_at_or_before` is `None` or not later than the start of the walk. The test asserts the number of changes of 2024 that each zone must have (2 for Warsaw, Kyiv, London, New York and Lord Howe, 0 for the others), 23 windows in all, and more than 8,832 fire times, so that it cannot pass empty-handed.
+
+### The eight gaps of the acceptance tests
+
+Each is decided by a statement of section 5; none needed an assumption. Each fault was seeded by hand, one at a time, the unit tests were run under an alarm of 300 seconds, the named test failed, and the file was restored with `git checkout --`.
+
+| Gap | Statement that decides | Unit test | Seeded fault, and what failed |
+| --- | --- | --- | --- |
+| C10 with a restricted day field | C10: “The minute and the day fields play no part”; with F3 for the fire times | `cron::tests::round_the_clock_is_judged_by_the_hour_field_alone`, `timetable::tests::a_restricted_day_field_does_not_change_the_kind_of_a_schedule` (`30 * 3 11 *` in New York fires at both 01:30 of 2024-11-03; `30 0-22 3 11 *` once) | `is_round_the_clock` also asks for both day fields open: both tests failed |
+| V6 for `timezone` with `enabled: false` | V6: “the two are reported also for `enabled: false`” | `validate::tests::the_zone_of_a_schedule_that_is_off_is_judged` | The zone is skipped when `enabled` is `Some(false)`: it failed |
+| C5, a number that wraps at 256 | C5: “A number of any length is read without overflow: one that is too large for its place is out of range (for a or b) or too large a step” | `cron::tests::a_number_does_not_wrap` (256, 259, 65,536, 65,539, 2^32, 2^64 and their kin as a value, as an end and as a step) | The value is taken modulo 256: it failed |
+| E2, leading zeros in `value` | E2: “`value` keeps leading zeros” | `cron::tests::the_value_of_an_out_of_range_number_keeps_its_leading_zeros` (`060`, `0024`, `000`) | `value` without its leading zeros: it failed |
+| C1, a carriage return | C1: “Every other character belongs to a field” | `cron::tests::a_carriage_return_is_part_of_a_field` (`"0 3 * * *\r"` is `Entry` with `"*\r"`; `"0\r3 * * *"` has 4 fields; also U+000B, U+000C, U+3000) | A carriage return separates fields: it failed |
+| F7, round the clock where the offset has seconds | F3 with F2 (the second of the local time is 0) and F7 (“a whole second”, not always a whole minute) | `timetable::tests::round_the_clock_fires_on_the_local_minute_where_the_offset_has_seconds` (`0 * * * *` in `Africa/Monrovia`, 1971: `00:44:30Z`, `01:44:30Z`) | The fire time of a schedule round the clock is cut to a whole minute of UTC: it failed |
+| E1, `70-x` | E1, 2.1 before 2.2: the form of the entry is judged first | `cron::tests::the_form_of_an_entry_is_judged_before_its_numbers` (`70-x`, `70-`, `70/2`, `70-80/x` and others are `Entry`; `70,x` is `OutOfRange`, the first entry decides) | The range of the first number is judged before the form of the rest: it failed |
+| C5, a step equal to the distance | C5: “at least 1 and at most b − a” | `cron::tests::a_step_equal_to_the_distance_names_both_ends` (`0-10/10` is 0 and 10; `0-10/11` is refused) | A step equal to the distance is refused: it failed |
+
+### Unit tests
+
+63 unit tests in the crate (40 on main: one replaced, 23 added). The five cases of kind U:
+
+| Case | Test |
+| --- | --- |
+| 196 | `validate::tests::a_schedule_built_by_hand_is_judged_without_a_panic`, in place of `a_schedule_gives_no_fault_yet` |
+| 197 | `validate::tests::a_list_that_is_too_long_is_reported_when_the_commands_are_full` |
+| 198 | `cron::tests::the_cron_library_takes_the_canonical_form_of_every_accepted_text` (the 29 texts of section 6.1) |
+| 199 | `zone::tests::without_a_database_only_utc_is_known` |
+| 200 | `timetable::tests::the_fire_times_are_those_of_the_walk_over_every_minute`. Its matcher of a named local time is written from the five sets and the day rule C8, without the cron library |
+
+Others: the place of the two faults among those of 101, the bounds of the texts of the errors, `Timetable::end()` against `jiff`, the search backwards at the moment of a change, every search at the edges of the range in ten zones, `Timetable::of`, `NoDate`, the canonical text.
+
+No unit case can run on one system only. A test that needs a zone fails with a text that names `tzdata` when the zone is missing.
+
+### The backlog of 101
+
+- Finding 1: the unit test of case 197, above. The merged code gives the 101 entries of the review; no code changed for it.
+- Finding 2: the crate text links ``[`validate()`]``; `cargo doc -p pero-workflow --no-deps --document-private-items` with `RUSTDOCFLAGS=-D warnings` is clean (see “Runs”).
+- Findings 3 and 4 were closed by the designer. Nothing under `tasks/101-workflow-validate/` was touched in this step.
+
+### The lock file and the size
+
+- `Cargo.lock`, changed once by the first build after the manifest and built with `--locked` since: two new packages, `croner` 5.1.2 (its entry names `chrono`, `jiff` and `serde`) and `chrono` 0.4.46 (its entry names `num-traits`), and the two lines `croner` and `jiff` in the entry of `pero-workflow`. 22 lines added, none removed, no other package entered or changed.
+- `chrono` is not built: `cargo tree -i chrono` and `cargo tree --workspace -i chrono` print “nothing to print”. `cargo tree -p pero-workflow --depth 1` names `croner`, `jiff`, `pero-contracts`, `serde-saphyr` and `thiserror`.
+- The features: `croner` with `std` and `jiff`; `jiff` with `std` and `tzdb-zoneinfo` (and `alloc` through them). No bundled database (`tzdb-bundle-*`) and no `tzdb-concatenated` is on (`cargo tree -p pero-workflow -e features`).
+- The release binary `target/release/pero` (macOS, arm64, `cargo build --workspace --locked --release`): 5,801,056 bytes on the task branch before the change, 5,802,192 after: +1,136 bytes. The designer's +97 KB does not show yet, because the binary of today reaches `pero-workflow` only through `parse`: nothing in it calls `validate`, `check_bytes` or a timetable, so the linker drops `croner` and the new code. It will show when the first caller is linked (220 or 210).
+
+### Runs
+
+Machine: macOS on arm64, the pinned toolchain, the zone database of the system. Everything ran with `--locked --offline` after the one change of the lock file; nothing wanted the network. Output is under `target/dev1-102/`.
+
+| Run | Result |
+| --- | --- |
+| `cargo test -p pero-workflow` | 63 passed, 0 failed |
+| `cargo test -p pero-acceptance --test workflow_cron`, the first run against the product | 195 passed, 0 failed, at the first run; no frozen test contradicts the specification |
+| The built `workflow_cron` binary under `perl -e 'alarm shift; exec @ARGV' 300`, five times | 195 passed each time, 0.05 to 0.09 s |
+| The same with `TZ=Pacific/Apia`, with `TZ=America/New_York`, and with `--test-threads=1` | 195 passed each |
+| `--test workflow_parse`, `--test workflow_validate`, `--test api_stub`, `--test skeleton` | 196, 161, 59 and 43 passed |
+| The eight seeded faults, one at a time, the unit test binary under an alarm of 300 s | Each made its unit test fail (table above); no run hit its limit; the file was restored each time |
+| `scripts/check.sh`, whole | Green, “all checks passed”: 54 test results, 2,460 passed, 0 failed, 0 ignored (main has 2,242; 195 and 23 are new) |
+| `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | exit 0 |
+| `cargo build --workspace --locked` and `cargo build --workspace --locked --release` | exit 0 |
+| `RUSTDOCFLAGS="-D warnings" cargo doc -p pero-workflow --no-deps --document-private-items` | exit 0, no warning |
+| `git diff --exit-code 6f3bca4465cf2236ed41baabd5a12da15edb6632 HEAD -- tests/acceptance/tests/workflow_cron` | empty |
+| `git diff --name-status origin/main...HEAD -- tests/acceptance/` | the 15 files of `workflow_cron`, all added, nothing else |
+
+Not run:
+
+- Nothing on Linux. The first run against the zone database of Ubuntu is the check of the pull request. The Linux-target lint above compiles the code for Linux and runs nothing.
+- `TZDIR` set to an empty folder (case 202) and a machine without a zone database: the integration tester's, and case 199 for `NoDatabase`.
+
+### Left behind
+
+`target/dev1-102/` in the worktree, ignored by git: the output of the builds and runs, `seed.sh` (the script that seeded one fault, ran the unit tests and restored the file with `git checkout --`), and `pero-base`, a copy of the release binary before the change. `cargo clean` in the worktree or the removal of the worktree takes it away. Nothing is in the source tree, in the system temp directory or in a session folder. `pgrep -fl 'workflow_cron|/out/pero_workflow-'` shows no process.
