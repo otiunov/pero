@@ -35,6 +35,11 @@ impl Log for Lines {
 }
 
 /// Starts the trace of this thread, empty. Called first in a test that reads it.
+///
+/// The logger installed here must stay the only one of this test binary: a second
+/// installation anywhere in the unit tests of the crate would make this one fail, or that
+/// one, by the order in which the tests happen to run. A test module that needs the lines
+/// of the wrapper reads them from this trace.
 pub(super) fn start() {
     static INSTALL: Once = Once::new();
     INSTALL.call_once(|| {

@@ -1997,3 +1997,99 @@ async fn a_stop_that_finds_its_group_empty_writes_no_line() {
     scene.result().await;
     assert_eq!(lines(&trace::take()), [""; 0]);
 }
+
+// Code review 2 of 122, finding F5: the wait after the kill of GW6, read from the trace.
+
+const SHELL_LINE: &str = "log WARN: cannot see whether the shell of the step hello has ended: \
+                          not permitted to look at process 2147483647";
+
+/// GW7, GW8, GW10 list 2: after the kill the wrapper waits for the end of a shell that the
+/// system can describe without a limit. It reads no clock, however much time has passed,
+/// and the last kill follows only a look that has seen the shell as ended.
+#[tokio::test(flavor = "local")]
+async fn after_the_kill_a_shell_that_runs_is_waited_for_without_the_clock() {
+    trace::start();
+    let clock = manual_clock();
+    let mut scene = Script::with_limits().start(&clock);
+    clock.set(after(60));
+    scene.sleeps_until(&clock, after(70)).await;
+    clock.set(after(70));
+    scene.waits_without_the_clock(&clock).await;
+    assert_eq!(scene.records(), THREE);
+    trace::take();
+
+    // Far past another grace, a notification that finds the shell still running.
+    clock.set(after(3_600));
+    scene.child.fire();
+    scene.waits_without_the_clock(&clock).await;
+    assert_eq!(scene.records(), THREE);
+    assert_eq!(trace::take(), [SHELL_LOOK.to_owned()]);
+
+    scene.end(signaled(9));
+    let result = scene.result().await;
+    assert_eq!(
+        trace::take(),
+        [
+            SHELL_LOOK.to_owned(),
+            sent(To::Group, Signal::Kill),
+            COLLECT.to_owned(),
+            // The end of the step, read after the collection.
+            trace::NOW.to_owned(),
+        ]
+    );
+    assert_eq!(scene.records(), FOUR);
+    assert_eq!(result.exit, Exit::Signaled { signal: 9 });
+    assert_eq!(scene.group_looks(), 0);
+}
+
+/// GW7, GW12, GE4, GW10 list 3: a shell that the system cannot describe only after the
+/// kill. The first error of the look is logged then, once; at each look the collection
+/// stands in, no clock is read, and no last kill is sent.
+#[tokio::test(flavor = "local")]
+async fn a_shell_that_cannot_be_described_only_after_the_kill_is_logged_then_and_once() {
+    trace::start();
+    let clock = manual_clock();
+    let mut scene = Script {
+        look: Look::FailsFrom(after(71)),
+        ..Script::with_limits()
+    }
+    .start(&clock);
+    clock.set(after(60));
+    scene.sleeps_until(&clock, after(70)).await;
+    // The look at the end of the grace still tells: the two kills and the line follow.
+    clock.set(after(70));
+    scene.waits_without_the_clock(&clock).await;
+    assert_eq!(scene.records(), THREE);
+    assert_eq!(lines(&trace::take()), [GRACE_LINE]);
+
+    clock.set(after(71));
+    scene.child.fire();
+    scene.waits_without_the_clock(&clock).await;
+    assert_eq!(
+        trace::take(),
+        [
+            SHELL_LOOK.to_owned(),
+            SHELL_LINE.to_owned(),
+            COLLECT.to_owned(),
+        ]
+    );
+
+    // One more notification that finds nothing new: no second line.
+    scene.child.fire();
+    scene.waits_without_the_clock(&clock).await;
+    assert_eq!(trace::take(), [SHELL_LOOK.to_owned(), COLLECT.to_owned()]);
+
+    scene.end(signaled(9));
+    let result = scene.result().await;
+    assert_eq!(
+        trace::take(),
+        [
+            SHELL_LOOK.to_owned(),
+            COLLECT.to_owned(),
+            trace::NOW.to_owned(),
+        ]
+    );
+    assert_eq!(scene.records(), THREE);
+    assert_eq!(result.exit, Exit::Signaled { signal: 9 });
+    assert_eq!(scene.group_looks(), 0);
+}

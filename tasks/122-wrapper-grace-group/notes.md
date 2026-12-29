@@ -357,3 +357,43 @@ No signal was sent by this session. Nothing was deleted.
 ### What is left under `target/`
 
 `target/dev2-122/` (outputs, the five fault folders with their outputs, and `mut/`, a build folder), next to what the earlier steps left. `cargo clean` in the worktree removes all of it.
+
+## Development 3
+
+Development, iteration 3, after `code-review-2.md`. Only unit tests changed. **No line of product code changed**: `git diff --name-status 42e2069 HEAD -- crates/` names only files under `crates/pero-wrapper/src/tests/`.
+
+### F5 (P2): closed with the two unit tests of the review
+
+Both are in `src/tests/sequence.rs`, over the scripted shell, the recorder and the id 2147483647, with the trace of development 2. The expected traces are those of the review (its reference model) and of GW7, GW8, GW10, GW12 and GE4; the code gave exactly them at the first run, so nothing was adapted.
+
+| Test | Scene and what it holds |
+| --- | --- |
+| `after_the_kill_a_shell_that_runs_is_waited_for_without_the_clock` | `Script::with_limits()`; T0 + 60 s, T0 + 70 s: the three signals. Then the clock at T0 + 1 h and a notification: the sequence still waits without the clock, the records are still the three, the trace is exactly `[shell?]`. The shell ends with the signal 9: the trace is exactly `[shell?, send Kill to Group, collect, now]`, the records are the four |
+| `a_shell_that_cannot_be_described_only_after_the_kill_is_logged_then_and_once` | `Look::FailsFrom(T0 + 71 s)`; at T0 + 70 s the look tells: the three signals, and the only line so far is the line of the grace. T0 + 71 s and a notification: exactly `[shell?, the line “cannot see whether the shell …”, collect]`. One more notification: `[shell?, collect]`. The shell ends: `[shell?, collect, now]`, the records are the three |
+
+**The four faults, seeded one at a time** with the reviewer’s diffs (`target/cr2-122/faults/n…/fault.diff`, `git apply`), built into `target/dev2-122/mut`, run only as the unit test binary without `real::` under an alarm of 120 seconds, and the file put back with `git checkout -- crates/pero-wrapper/src/sequence.rs` after each. Each fails exactly one of 109 tests:
+
+| Fault | Test that fails |
+| --- | --- |
+| n05, a read of the clock after the kill while the shell runs | `after_the_kill_a_shell_that_runs_is_waited_for_without_the_clock` |
+| n20, the wait after the kill given up by the clock | `after_the_kill_a_shell_that_runs_is_waited_for_without_the_clock` |
+| n06, a read of the clock after the kill when the shell cannot be described | `a_shell_that_cannot_be_described_only_after_the_kill_is_logged_then_and_once` |
+| n22, the first error of the look at the shell after the kill not logged | `a_shell_that_cannot_be_described_only_after_the_kill_is_logged_then_and_once` |
+
+The outputs are under `target/dev3-122/n…/`.
+
+### F7 (P3): taken as a comment
+
+`trace::start` now says that its logger must stay the only one of the test binary. No code changed there.
+
+### Not taken
+
+F6 (two lines inherited from 120) is not against this branch. F2 and F4 of review 1 stay.
+
+### What was run
+
+On the committed source, on macOS, in this order: the unit tests without `real::` (109 passed), `scripts/check.sh`, the lint for the Linux target, `wrapper_grace_group` three times, `wrapper_run`, `wrapper_logs`; the numbers are in the final report of the session. `target/dev2-122/mut` was built again from the committed source, so no binary of a fault is left. No signal was sent by this session and nothing was deleted.
+
+### What is left under `target/`
+
+`target/dev3-122/` (outputs and four fault folders), next to what the earlier steps left. `cargo clean` in the worktree removes all of it.
