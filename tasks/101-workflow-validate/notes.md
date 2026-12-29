@@ -378,3 +378,100 @@ Everything is under `target/at-101/` of the worktree, about 20 MB, which git ign
 - `notes-section.md`, `notes-section-2.md`, `test-list.md`: drafts of this section.
 - The build output of the scratch workspace, `target/at-101/build/`, was removed with `cargo clean` there (`logs/cargo-clean.log`). To build it again: `CARGO_TARGET_DIR="$PWD/../build" cargo test --offline --test workflow_validate --no-run` in `target/at-101/ws/`, then start the binary that Cargo names.
 - `cargo check` of the acceptance crate wrote its usual output into `target/debug/` of the worktree; it is the build folder that development uses anyway.
+
+## Development, iteration 1
+
+### The branch
+
+- `git fetch -q origin` and `git merge origin/main` at 030dc41 (121-wrapper-logs): clean, merge commit 043d400.
+- The code and this section are the commit after it.
+
+### What was built
+
+All of it in `crates/pero-workflow/src/`; `Cargo.toml` and `Cargo.lock` are unchanged and no other crate is touched. `crates/pero` keeps calling `parse`.
+
+- `validate.rs` (new): `MAX_STEPS`, `MAX_LIST_COMMANDS`, `MAX_FAULTS` and `validate`. Two groups of faults are collected, those about no single command (O1) and those of the commands (O2), and `cut` joins them by O3 and O4. The rules: `judge_vars` (V1), `judge_param` (P1 to P6), Z1 in `validate`, `judge_steps` (S1 to S4, the edges, the cycles, the steps), `each_need` (N1 to N4 and Y1 in one place, used for the edges and for the faults), `find_cycles` and `release` (Y2 to Y4), `judge_step` (K1), `judge_command` (K2: what a step and an entry of a list share), the five lists in `validate` (H1).
+- `fault.rs` (new): `ValidationError` with the 24 variants of the specification, `TextField`, `step()`, `message()`, `finding()`, and the functions V, H, C and L of M1. Q is `crate::error::quoted` of 100, used and not copied.
+- `check.rs` (new): `check_bytes`, `FileCheck`, `FileError`, `From<ParseError>`.
+- `lib.rs`: the two paragraphs on validation and the file check, and the exports of the specification, section 4.
+- `docs/open-questions.md`, section of 101: three assumptions of development, A15 to A17.
+
+No recursion (G3, case 11): no function of `validate.rs`, `fault.rs` or `check.rs` calls itself or another function that calls it back, and no closure does. The call graph is `validate` → `judge_vars`, `judge_param`, `judge_steps`, `judge_command`, `cut`; `judge_steps` → `each_need`, `find_cycles`, `judge_step`; `find_cycles` → `release`; `judge_step` → `each_need`, `judge_command`, `judge_nul`. The cycle search is Kahn's release with a list of freed steps, and a walk that is a loop over positions. Free steps stay free, so the first step that is not free and, for every step, its first edge to a step that is not free only move forward: the whole search is linear in the number of edges.
+
+The key and the message are built in one place (case 166): the `#[error]` text of a keyed variant starts with `{step}: `, and `message()` takes the `Display` text of the key and `: ` off the start of the `Display` text of the fault.
+
+### Where the specification was read one way among several
+
+- **Y2, step 3, “after the release there always is one”.** The code may not panic and may not use `unreachable!`, so the branch for “no such edge” exists and ends the search without a further fault. It cannot be reached. Assumption A15 in `docs/open-questions.md`.
+- **O5.** Each group keeps at most 101 faults. The steps and the entries of the lists are no longer judged once the group of the commands holds 101, and the cycle search stops once the group about no single command holds 101. The result is that of O3 and O4: with 101 faults in a group only its first 100 can be in the result, and that there are more than 100 is known. Assumption A16.
+- **Maps.** `std::collections::HashMap` for the lookup of step ids and of repeated entries, as section 9 advises; no order is ever taken from a map (S3 goes over the steps in the order of the file and reads a count stored at the position of the first step). I read “maps are `BTreeMap`” of `CLAUDE.md` as a rule for contract types and files. Assumption A17.
+- **`FileError::Read` has no `#[source]`.** `CLAUDE.md` says that the cause is kept as `#[source]`; G4 and A12 of the specification say that `source()` is `None` for every `FileError`, and frozen case 7 checks it. The specification wins; the `ParseError` is the field and its text is the text of the error (F4).
+- **P6.** `default` of `DefaultNotAChoice` is the `value` of the `ParamValueError::NotAChoice` that `check_value` gave, which is the default.
+- **The index of an entry of a list** is a `u32` in the contract. A list that is judged has at most 100 entries, so the conversion from the position cannot fail; the code writes `u32::MAX` in the branch that cannot be reached and does not panic.
+- **K1, `run`:** `BlankRun` is looked at before the NUL of `run`. The two never stand together (C3: a text with a NUL is not blank), as the acceptance test author found for the seeded fault `k_nul_before_blank`.
+- **A step that shares its id with an earlier step** is a step of the graph with its own edges, and no edge leads to it (S4, Y1). An entry of its `needs` that is its own id is `SelfNeed` and no edge, although the id names another step (case 24).
+
+Nothing else was open: every statement of section 5 has one reading that the frozen tests agree with.
+
+### Design review 1, findings 2, 3 and 10
+
+- **Finding 2.** The unit test `the_longest_text_of_a_file_has_349_characters` (`validate.rs`) reads a ring of 1,000 steps with ids of 64 characters, which fits the size limit, and asserts 349 characters and the whole text. Difference from the specification, M4, second sentence, and from `test-cases.md`: 349, not 346. The bound of 400 holds. Case 151 gives 244 characters for the hand-built `NulInDefault`, as the review measured.
+- **Finding 3.** Unit case 163 is `a_schedule_gives_no_fault_yet` (`validate.rs`). Difference from `test-cases.md`: the second half does not use “the `schedule` block of the concept”, whose `catchup` the reader refuses, but the block of `EXAMPLE` of 011 (`cron: "0 3 * * *"`, `timezone: Europe/Warsaw`, `enabled: true`) put back into `FULL` before `concurrency:`, which gives the `EXAMPLE` of 011. The test also asserts that the workflow read has a `schedule`, and adds a hand-built schedule with a NUL as its cron. `FULL` in the unit tests is a copy of the text of the specification, section 6.1.
+- **Finding 10** is a question for the person; the code does what the specification says: three ids in a cycle message and no hint for `number`.
+
+### The three gaps of the acceptance test author
+
+Each expected list was derived from the specification before the test was run; all three agree with the lists in the section “Gaps that the seeded faults showed”, and all three passed on the first run. They are unit tests in `validate.rs`:
+
+1. `too_many_commands_stand_last_among_the_faults_about_no_command`: the proposed file. P5 gives the parameter fault, Z1 the zero default, S3 `b` twice, Y2 the cycle `a -> b -> a` (the id `b` names the second step), then O1 gives the five `TooManyCommands` in the order `on_success`, `on_failure`, `always`, `notify.failed`, `notify.recovered`, although the file has them in the opposite order. No step has a fault of its own: the timeout is the zero default (T3). Nine faults.
+2. `repeats_are_reported_in_the_order_of_their_second_entries`: the proposed file, `[A, B, B, A]` in `vars`, `choices` and `secrets`. The second entries are `B` at position 2 and `A` at position 3, so `B` is reported first in all three. I added the same for `needs` (N4), `G(a, b, c: a b b a)`.
+3. `only_the_cycle_of_a_walk_is_set_free`: `G(t: a u, a: b, b: a, u: t)`. Nothing is released. The walk from `t` goes `t`, `a`, `b`, `a`: the cycle is `a`, `b`, and `t` stays not free. After the release `t` still has its edge to `u`, the walk `t`, `u`, `t` gives the second cycle.
+
+### The other unit tests
+
+40 unit tests in the crate, 24 of them new. Kind U of `test-cases.md`: case 10 (`a_million_steps_built_by_hand_give_one_fault`), case 55 (`a_thousand_steps_that_all_need_each_other_are_cut_at_a_hundred_cycles`; it compares all 100 cycles, `s{2i} -> s{2i+1}`), case 80 (`a_null_timeout_is_no_timeout`; the reader reads `timeout: ~` as absent today, and the test asserts that first), case 151 (`a_text_is_bounded_for_a_value_that_no_file_holds`, in `fault.rs`), case 162 (`an_empty_list_of_faults_has_a_text_and_no_finding`, in `check.rs`), case 163 (above). Beside them: a hand-built workflow above the step limit whose lists are still judged, a list of 1,000,000 hand-built commands, the cut, blank texts, a shared id in the cycle search, the texts of hand-built values (an entry key with the index `u32::MAX`, a step whose id is `needs`, a count of `usize::MAX`), and `check_bytes` on three files.
+
+### Runs
+
+On macOS, toolchain 1.101.0, debug builds, the output of each in `target/dev1-101/`.
+
+| Run | Result |
+| --- | --- |
+| `cargo test -p pero-workflow --locked` | 40 passed, on the first build of the code (`unit-1.log`) |
+| `cargo test -p pero-acceptance --locked --test workflow_validate` | 161 passed, on its first run against the real code; 1.22 s (`acc-workflow_validate-1.log`) |
+| The same test binary twice more, under an alarm of 300 s | 161 passed each, 1.20 s and 1.21 s (`acc-workflow_validate-2.log`, `-3.log`). No test passed only sometimes |
+| `--test workflow_parse` | 196 passed, unchanged |
+| `--test skeleton` | 43 passed |
+| `scripts/check.sh`, on the final tree | exit 0, “all checks passed”; 1,936 tests passed, 0 failed, 0 ignored: the 1,751 of main, 161 and 24 (`check-2.log`). A first run, `check-1.log`, was also green but a test file was edited while it ran, so it does not count |
+| `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | exit 0 (`clippy-linux.log`) |
+| `cargo build --workspace --locked` | exit 0 (`build.log`) |
+| `grep -rn 'unsafe_code\|target_os' crates/pero-workflow/src` | no line |
+
+No frozen test failed, so there is no frozen test that I believe contradicts the specification.
+
+Times of the largest cases: each is one run of the test binary with the name of one test, measured from outside with `/usr/bin/time -p`, in a debug build, with the start of the process and the helper of the acceptance tests (which reads and validates every file twice and runs `check_bytes` twice) included. They are not limits of a test.
+
+| Case | Wall time |
+| --- | --- |
+| 14, `MANY(1000)`, a workflow at `MAX_STEPS` | 0.09 s |
+| 18, every limit at once | 0.10 s |
+| 17, `MANY(9000)` | 0.63 s |
+| 34, 87,355 `needs` entries | 0.93 s |
+| 52, the ring of 1,000 steps, the largest cycle | 0.13 s |
+| 53, the chain of 1,000 steps written backwards, the longest chain | 0.13 s |
+| 9, every start of four documents | 1.16 s |
+| Unit: the ring of 1,000 steps with ids of 64 characters | 0.06 s |
+| Unit, case 55: the complete graph of 1,000 steps (999,000 `needs` entries), with building the value | 1.40 s |
+| Unit, case 10: 1,000,000 steps, with building the value | 0.60 s |
+
+The design review measured 92 ms at worst in a release build for `validate` alone; the figures here are debug builds with reading and with the checks of the tests around them, so the two are not comparable one to one. No release build was measured.
+
+### Not run
+
+- Nothing on Linux beyond the linter for the Linux target; GitHub Actions runs at publishing.
+- No release build and no measurement of `validate` alone.
+- The 160 seeded faults of the acceptance test author were not run against this code; they live in the stand-in.
+
+### Left behind
+
+Under `target/dev1-101/` of the worktree, which git ignores: `unit-1.log`, `acc-workflow_validate-1.log` to `-3.log`, `acc-workflow_parse-1.log`, `acc-skeleton-1.log`, `time-case_*.log` (nine), `time-u-*.log` (four), `check-1.log`, `check-2.log`, `clippy-linux.log`, `build.log`. They cannot be removed without `rm`; they go away with `cargo clean` or with the worktree. No process is left: `pgrep -fl 'pero_workflow-|workflow_validate-'` shows no line with the path of this worktree. No run hit its time limit.
