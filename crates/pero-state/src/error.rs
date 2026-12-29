@@ -2,7 +2,8 @@
 
 use pero_contracts::api::RunRef;
 use pero_contracts::state::{ReadError, RunStatus, StepKey, WriteError};
-use pero_contracts::{ContentHash, RunId, SpaceName, WorkflowName};
+use pero_contracts::step_log::LogPosition;
+use pero_contracts::{ContentHash, FormatVersionError, RunId, SpaceName, WorkflowName};
 
 /// The storage refused an operation.
 #[derive(Debug, thiserror::Error)]
@@ -461,4 +462,99 @@ pub enum ListRunsError {
     /// The storage refused a look or a listing of a folder.
     #[error(transparent)]
     Storage(#[from] StorageError),
+}
+
+/// Why a step log was not read.
+#[derive(Debug, thiserror::Error)]
+pub enum ReadLogError {
+    /// The command has no state in the run: the run does not exist, or it has no such
+    /// command. `path` is where the step state would be.
+    #[error("the step has no state: nothing is at {path}")]
+    NoStepState {
+        /// Where the step state would be.
+        path: String,
+    },
+    /// The command has no attempt with the number asked for. `attempt` is the number of
+    /// the request, and `None` when the request names none and the command has no attempt.
+    #[error("the step {step} of the run {} has {}", .run.run_id, missing_attempt(.attempt))]
+    NoAttempt {
+        /// The run of the request.
+        run: RunRef,
+        /// The command of the request.
+        step: StepKey,
+        /// The number of the request.
+        attempt: Option<u32>,
+    },
+    /// The attempt has ended, and nothing is where its log would be.
+    #[error("the log {path} of an attempt that has ended is missing")]
+    NoLog {
+        /// Where the log would be.
+        path: String,
+    },
+    /// `after` is not a position of the log.
+    #[error("{after} is not a position of the log {path}")]
+    NotAPosition {
+        /// The log.
+        path: String,
+        /// The position of the request.
+        after: LogPosition,
+    },
+    /// Something that is no regular file is where the log should be.
+    #[error("the entry {path} is not a regular file")]
+    NotAFile {
+        /// The entry.
+        path: String,
+    },
+    /// The file does not begin with the header of a step log.
+    #[error("the file {path} does not begin with the header of a step log")]
+    NotALog {
+        /// The file.
+        path: String,
+    },
+    /// The log was written by a newer Pero.
+    #[error("the step log {path} has a format that this version of Pero does not read")]
+    Unsupported {
+        /// The file.
+        path: String,
+        /// The format version that was found, and the newest one that is read.
+        #[source]
+        source: FormatVersionError,
+    },
+    /// The header names a note, and no note is at that place.
+    #[error("the step log {path} has no note at the position {at} that its header names")]
+    NoNote {
+        /// The file.
+        path: String,
+        /// The position that the header names.
+        at: LogPosition,
+    },
+    /// The bytes that one call may read hold no line feed, and they are not the whole of
+    /// what was to be read.
+    #[error("the step log {path} has 67108864 bytes without a line feed")]
+    NoLineEnd {
+        /// The file.
+        path: String,
+    },
+    /// The step state could not be read: the error that `RunStore::step_state` gives for
+    /// the same run and command.
+    #[error(transparent)]
+    State(#[from] ReadStateError),
+    /// The reading did not finish on its thread.
+    #[error("the reading of the step log did not finish")]
+    Worker {
+        /// What the runtime says of the task.
+        #[source]
+        source: tokio::task::JoinError,
+    },
+    /// The storage refused the look at the log, its open or a read of it.
+    #[error(transparent)]
+    Storage(#[from] StorageError),
+}
+
+/// The end of the message of a missing attempt: which attempt the command does not have.
+fn missing_attempt(attempt: &Option<u32>) -> String {
+    match attempt {
+        Some(number) => format!("no attempt {number}"),
+        None => "no attempt".to_owned(),
+    }
 }
