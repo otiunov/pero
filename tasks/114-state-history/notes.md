@@ -414,3 +414,13 @@ The freeze: `git diff --exit-code e4077e96a12caf85a6f1c62e28bde6ced52785f0 HEAD 
 Nothing was deleted, by `rm` or in any other way. `target/dev1-114/` in the worktree holds the logs of this session (`build1.log`, `accept1.log`, `unit1.log`, `clippy-host.log`, `clippy-linux.log`, `check1.log`, `check2.log`, `final.txt`, `unit2.log`, `history-1.log` to `history-3.log`, `state_runs.log`, `state_workflows.log`, `skeleton.log`, `clippy-linux2.log`, `build2.log`, `case53.log`); it is ignored by git and goes with `cargo clean` or with the worktree. The build output of the worktree in `target/debug/` and `target/x86_64-unknown-linux-gnu/` stays for the next session. What the earlier steps left in `target/design-114/`, `target/dr1-114/`, `target/dr2-114/` and `target/at-114/` was not read and is as it was. No run hit a time limit and no process of this session is left running.
 
 One slip of this session, repaired: a script of mine that added the two entries to `docs/open-questions.md` failed after it had opened the file for writing and left it empty; the file was restored with `git checkout -- docs/open-questions.md` and the entries were added again. Its diff against the branch is the two added lines.
+
+## Publish
+
+Attempt 1, before the push.
+
+- `origin/main` was still `030dc41` after `git fetch`, already merged into the branch, so nothing was merged.
+- The head that was checked is `24418c7`. `scripts/check.sh` passed on macOS: 1 847 tests passed, none failed, none ignored. `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` and `cargo build --workspace --locked` passed too.
+- The freeze holds: `git diff --exit-code e4077e96a12caf85a6f1c62e28bde6ced52785f0 HEAD -- tests/acceptance/tests/state_history` is empty, and against `origin/main` the branch changes nothing under `tests/acceptance/` but the 14 added files of `tests/acceptance/tests/state_history/`.
+- What did not run before the push: nothing ran on Linux. Case 53, the folder name that is not UTF-8, gives no verdict on the Mac and gets its first verdict from the Linux check on GitHub.
+- Left behind: the logs of this session in `target/publish-114/`, ignored by git. Nothing was deleted.
