@@ -8,7 +8,11 @@ use pero_contracts::state::{Exit, StateFile, StepKey, StepResult, StopCause, Wri
 use pero_contracts::{Clock, SharedClock, Timestamp};
 use pero_platform::{AtomicWriteError, write_atomic};
 
+use crate::capture::Capture;
 use crate::document::Document;
+use crate::encoder::LogEncoder;
+use crate::logfile::{LogFile, LogFileError};
+use crate::mask::Mask;
 use crate::sequence::{Events, Limits};
 use crate::shell::{HeldShell, Shell};
 use crate::signals::{Install, ListenFor, Listener, Sender, system_listener};
@@ -23,6 +27,11 @@ pub struct WrapperArgs {}
 /// It enforces the timeout of the step and answers a stop request, which is the signal
 /// SIGTERM for this process: the command then gets the termination signal for its process
 /// group, the grace to end, and the kill of the group.
+///
+/// For a step with a log file it creates that file before it starts the command, writes the
+/// standard output and the standard error of the command to it while the command runs, with
+/// the values to mask replaced, and writes the step result only when the log is complete
+/// and closed.
 ///
 /// It must be called on a Tokio runtime that has the I/O driver, as the one runtime of the
 /// binary has: Tokio needs that driver for the two signal listeners and for the child
@@ -59,6 +68,12 @@ pub(crate) async fn run_with(
         Err(error) => {
             // Nothing more is installed and no command is started.
             let found_at = clock.now();
+            // The log is created whenever the installation was tried, and before any
+            // result is written. The result is the one of the listener, whether or not
+            // the log could be created.
+            if let Some(log_file) = &document.log_file {
+                drop(LogFile::create(Path::new(log_file)));
+            }
             return write_result(
                 &document,
                 found_at,
@@ -69,17 +84,70 @@ pub(crate) async fn run_with(
         }
     };
 
+    // The log of the attempt comes after the listeners, so a wrapper that a stop request
+    // ended before it could listen has created nothing, and before the command, also when
+    // the command will write nothing. Without a log nothing is started.
+    let log = match &document.log_file {
+        None => None,
+        Some(log_file) => match LogFile::create(Path::new(log_file)) {
+            Ok(log) => {
+                // The values to mask are prepared once, for both streams.
+                let encoder = LogEncoder::new(&Mask::new(&document.mask));
+                Some((log, encoder))
+            }
+            Err(error) => {
+                let found_at = clock.now();
+                let (LogFileError::Create { source, .. } | LogFileError::Append { source, .. }) =
+                    &error;
+                let exit = Exit::NotStarted {
+                    error: one_line(&format!("cannot create the log file {log_file}: {source}")),
+                };
+                return write_result(&document, found_at, found_at, exit, None);
+            }
+        },
+    };
+
     let started_at = clock.now();
     let mut shell = match HeldShell::start(&document, sender) {
         Ok(shell) => shell,
         Err(error) => {
+            // The log stays as it was created, the header alone, and is closed before the
+            // result is written.
+            drop(log);
             let exit = Exit::NotStarted {
                 error: one_line(&error.to_string()),
             };
             return write_result(&document, started_at, started_at, exit, None);
         }
     };
-    let result = supervise(&document, started_at, &mut shell, clock, &mut events).await?;
+    let result = match log {
+        // Without a log file both outputs of the command are `/dev/null`: there is
+        // nothing to read.
+        None => supervise(&document, started_at, &mut shell, clock, &mut events).await,
+        Some((log, encoder)) => {
+            let (out, err) = shell.take_outputs();
+            let capture = Capture {
+                out,
+                err,
+                encoder,
+                sink: log,
+                clock,
+                step: &document.step,
+            };
+            // The capture is polled in this one future, together with the wait for the
+            // shell and the stop sequence. `ended_at` of the result is the moment at which
+            // the shell was collected; a wait that failed has none. When this returns, the
+            // capture has ended and the log file is closed.
+            crate::capture::run(
+                capture,
+                supervise(&document, started_at, &mut shell, clock, &mut events),
+                |supervised: &Result<StepResult, WrapperError>| {
+                    supervised.as_ref().ok().map(|result| result.ended_at)
+                },
+            )
+            .await
+        }
+    }?;
     write(&document, &result)
 }
 

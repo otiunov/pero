@@ -11,26 +11,65 @@
 //! stop sequence: the termination signal for the group of the step, the wait, the kill of the
 //! group. The daemon asks for a stop through a [`Stopper`], or through [`request_stop`] for a
 //! step that an earlier daemon started, and [`wrapper_is_alive`] tells whether such a step
-//! still has its wrapper. Task 121 adds the log capture and the masking of secrets.
+//! still has its wrapper.
+//!
+//! # The log of an attempt
+//!
+//! The daemon names the log file of an attempt with [`StepStart::log_file`] and the values
+//! that must not reach it with [`StepStart::mask`]. For such a step the wrapper process
+//! takes the standard output and the standard error of the command through two pipes and
+//! writes them to that file, in the format of `pero_contracts::step_log`, with the time of
+//! the clock and the stream marker on every entry and with [`MASK_TEXT`] in the place of
+//! every value. A step that names no log file keeps `/dev/null` for both outputs. Until
+//! task 123-wrapper-log-cap a log has no size cap.
+//!
+//! The log writer is made of four public types that need no process: [`Mask`] and
+//! [`MaskStream`] (the mask of one stream), [`LogEncoder`] (the bytes of the two streams
+//! in, encoded entries out) and [`LogFile`] (the file). They are public so that they can
+//! be tested from outside the crate. In the first version the wrapper process alone uses
+//! them: the daemon calls none of the four and never writes a log file, because a log has
+//! one writer.
+//!
+//! A stream is read until its pipe ends, and for at most [`LOG_DRAIN`] on the clock after
+//! the shell of the step was collected. The wrapper sends no signal because of a pipe. Where
+//! it stops reading a stream that has not ended, at that bound or after a read that failed,
+//! it drops what the mask held back, so no beginning of a value is written, and it closes
+//! the pipe: a process that still holds the other end finds it closed at its next write.
+//!
+//! What a command gets from the wrapper: `/dev/null` as its standard input, the writing
+//! ends of the two pipes as its standard output and standard error, and nothing else that
+//! the wrapper or the launcher opened. One limit is stated and not promised as behaviour:
+//! a descriptor above 2 that the daemon process itself was started with, and that is not
+//! marked to be closed in a new program, is not the wrapper's to close and reaches the
+//! command. A daemon that runs as a service is started with the three standard descriptors
+//! alone.
 //!
 //! Every signal of this crate goes through one sender, which only `signals.rs` connects to
 //! the system, and reaches only a process that this crate started and holds, or the process
 //! of a step state after it was found alive.
 
 mod adopted;
+mod capture;
 mod command;
 mod document;
+mod encoder;
 mod launcher;
+mod logfile;
+mod mask;
 mod sequence;
 mod shell;
 mod signals;
 
 pub use adopted::{request_stop, wrapper_is_alive};
+pub use capture::LOG_DRAIN;
 pub use command::{WrapperArgs, WrapperError, run_wrapper};
 pub use document::StepStart;
+pub use encoder::LogEncoder;
 pub use launcher::{
     Launcher, ProcessRefError, StartError, StartedStep, StopError, StopRequest, Stopper, WaitError,
 };
+pub use logfile::{LogFile, LogFileError};
+pub use mask::{MASK_TEXT, Mask, MaskStream};
 
 #[cfg(test)]
 mod tests;

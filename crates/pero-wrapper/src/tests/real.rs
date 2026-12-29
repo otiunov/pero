@@ -4,7 +4,9 @@
 //! None of them makes the product send: every command ends at once by itself, and no test
 //! sets a timeout or makes a stop request. They have no watchdog, because code of this crate
 //! may not read real time. The first six are the unit tests of 020-skeleton, its cases 61 to
-//! 66, unchanged in what they assert (case 63 of 120-wrapper-run).
+//! 66, unchanged in what they assert (case 63 of 120-wrapper-run). The last two are cases 96
+//! and 97 of 121-wrapper-logs: their commands end at once and leave nothing behind, because
+//! the clock of these tests never moves and the bound of the capture would never pass.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -244,7 +246,8 @@ async fn the_wrapper_process_leads_its_own_process_group() {
     assert_ne!(pgid, own);
 }
 
-/// Case 65 (C2). Task 121 replaces this test when the outputs become pipes.
+/// Case 65 (C2), and case 98 of 121-wrapper-logs: a step without a log file keeps `/dev/null`
+/// for its two outputs.
 #[tokio::test(flavor = "local")]
 async fn the_three_standard_streams_of_the_command_are_dev_null() {
     let folders = Folders::new();
@@ -275,4 +278,74 @@ async fn a_command_that_writes_into_a_closed_pipe_dies_of_sigpipe() {
         std::fs::read_to_string(folders.work.join("yes.txt")).unwrap(),
         "141\n"
     );
+}
+
+/// The lines of a log file: its header, and then (stream, text) of every entry.
+fn log_lines(path: &Path) -> Vec<(pero_contracts::step_log::LogStream, String)> {
+    let bytes = std::fs::read(path).unwrap();
+    let rest = bytes.strip_prefix(b"pero-log 1\n").expect("the header");
+    super::encoder::lines_of(rest)
+        .into_iter()
+        .map(|(at, stream, continued, text)| {
+            assert_eq!(at, t0());
+            assert!(!continued);
+            (stream, text)
+        })
+        .collect()
+}
+
+/// Case 96 of 121-wrapper-logs (O1, O2, XL4).
+#[tokio::test(flavor = "local")]
+async fn the_two_outputs_of_a_command_are_written_to_its_log() {
+    use pero_contracts::step_log::LogStream;
+
+    let folders = Folders::new();
+    let log = folders.out.join("attempt-1.log");
+    let step = folders
+        .step("echo out; echo \"err $TOKEN\" >&2; if [ /dev/fd/0 -ef /dev/null ]; then echo null > stdin.txt; fi")
+        .env(BTreeMap::from([(
+            "TOKEN".to_owned(),
+            "tok-121-not-real".to_owned(),
+        )]))
+        .log_file(text(&log))
+        .mask(["tok-121-not-real"]);
+    run(&document(&step)).await.unwrap();
+
+    assert_eq!(folders.result().exit, Exit::Exited { code: 0 });
+    assert_eq!(folders.result().ended_at, t0());
+    let mut lines = log_lines(&log);
+    lines.sort_by_key(|line| line.0 == LogStream::Err);
+    assert_eq!(
+        lines,
+        [
+            (LogStream::Out, "out".to_owned()),
+            (LogStream::Err, "err ***".to_owned()),
+        ]
+    );
+    assert_eq!(names(&folders.out), ["attempt-1.log", "result.json"]);
+    assert_eq!(
+        std::fs::read_to_string(folders.work.join("stdin.txt")).unwrap(),
+        "null\n"
+    );
+}
+
+/// Case 97 of 121-wrapper-logs (G8).
+#[tokio::test(flavor = "local")]
+async fn a_command_that_cannot_be_started_leaves_a_log_of_the_header() {
+    let folders = Folders::new();
+    let log = folders.out.join("attempt-1.log");
+    let step = StepStart::new(
+        run_id(),
+        key(),
+        1,
+        "exit 0",
+        text(&folders.work.join("missing")),
+        text(&folders.result_file()),
+    )
+    .log_file(text(&log));
+    run(&document(&step)).await.unwrap();
+
+    assert!(matches!(folders.result().exit, Exit::NotStarted { .. }));
+    assert_eq!(std::fs::read(&log).unwrap(), b"pero-log 1\n");
+    assert_eq!(names(&folders.out), ["attempt-1.log", "result.json"]);
 }

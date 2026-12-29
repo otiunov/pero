@@ -7,10 +7,20 @@
 //! calls a public function which holds the sender of the system; its commands end at once
 //! by themselves, and none sets a timeout or makes a stop request. No test sends a signal
 //! itself.
+//!
+//! The tests of the log (task 121-wrapper-logs, section 7 of its specification): `mask`,
+//! `encoder` and `logfile` start no process and hold no sender. `capture` runs the capture
+//! over pipes in memory and scripted sources, with a `ManualClock`, and gives the stop
+//! sequence the recorder; none of its tests can hang, because every source has a limit of
+//! reads and every wait a bound of turns.
 
 mod adopted;
+mod capture;
 mod document;
+mod encoder;
 mod listeners;
+mod logfile;
+mod mask;
 mod real;
 mod sequence;
 mod stopping;

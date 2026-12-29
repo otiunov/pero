@@ -401,3 +401,129 @@ Nothing was removed, because no session of the loop runs `rm`. All of it is igno
 - `/Users/otiun/Projects/20k_experiment/pero/.worktrees/121-wrapper-logs/target/at-121/run-faults.sh`, `faults/` (one log per fault, `summary.tsv`, and `summary-1.tsv` of the first run), `logs/` (the outputs of the builds, runs, clippy and format checks) and the empty folder `cwd/`.
 
 The tests of `file.rs` and the stand-in work in folders of `tempfile::tempdir()`, which remove themselves; the stand-in removes its own temporary file there when a `create` fails, as G3 asks. No process of this session is left.
+
+## Development, iteration 1
+
+Main ffcec34 was merged into the task branch first, as its own commit 9e9a0bf, without a conflict. No push, no pull request.
+
+### For the main session
+
+- **The specification is implemented whole**: the four public types, the two builder calls, the two constants, the two members of the private document, and the capture in the wrapper process.
+- **All 74 frozen cases pass**, 49 in `wrapper_logs_pure` and 25 in `wrapper_logs`, each target four times in a row. The first run of `wrapper_logs` was green: no frozen test had to be questioned, and none contradicts the specification as far as I can see.
+- **Nothing outside the task’s files changed**: no manifest, no `Cargo.lock`, no other crate, no line under `tests/acceptance/`, and `crates/pero/src/engine.rs` is as it was.
+- **The code that decides which id is signalled is untouched.** `shell.rs` changed in two places only: the two outputs of the shell are pipes when the document names a log file, and a new method hands out their reading ends. `sequence.rs`, `signals.rs`, `launcher.rs` and `adopted.rs` have no changed line. No new call of `send_signal` and no new path to a signal exists.
+- **Nothing blocks the task.** No process is left.
+
+### What was built, and where
+
+All under `crates/pero-wrapper/src/`.
+
+| File | Lines | What |
+| --- | --- | --- |
+| `mask.rs` (new) | 379 | `MASK_TEXT`, `Mask`, `MaskStream`: the automaton of D11 in flat tables, and the masking of one stream with `push`, `finish`, `cut_off`, `held` |
+| `encoder.rs` (new) | 294 | `LogEncoder`: text (V1), mask (V2), cut into lines and entries (V3 to V5), with `push`, `end`, `cut_off` |
+| `logfile.rs` (new) | 103 | `LogFile` and `LogFileError`: creation through `.name.tmp` and one rename, then appends through the same handle |
+| `capture.rs` (new) | 332 | `LOG_DRAIN`, and the capture of Y4: two sources, a sink, the clock, and the future that waits for the shell |
+| `document.rs` | +57 | The members `log_file` and `mask`, `StepStart::log_file`, `StepStart::mask`, and a `Debug` of the document written by hand (Y8) |
+| `shell.rs` | +24 −4 | Pipes for a step with a log file, `/dev/null` as before for one without; `HeldShell::take_outputs` |
+| `command.rs` | +70 | The order of G6, J1, J2, and the capture run in the one future of `run_with`, next to `supervise` |
+| `lib.rs` | +41 | The exports, and the documentation of the crate (Y9, the limit of F15, the wording of F18) |
+
+Unit tests, under `crates/pero-wrapper/src/tests/`: `mask.rs` (new, 8 tests), `encoder.rs` (new, 6), `logfile.rs` (new, 2), `capture.rs` (new, 14), and additions to `document.rs` (4), `types.rs` (1) and `real.rs` (2). `sequence.rs` of 120 changed in visibility only: its script, its scripted shell and two helpers are `pub(super)`, and `Script::start` is divided into `Script::parts`, which builds the scripted shell, its listeners and its step, and the start of the task. No test of 120 was removed or changed in what it asserts.
+
+### How the capture works
+
+- **One future, no thread, no task** (D5, Y1). `capture::run` takes the future that waits for the shell (`supervise`, unchanged) and polls it itself. The work is done in passes. One pass: first the turn of the wait for the shell and of the stop sequence; then at most one read of standard output and at most one read of standard error, each of at most 65 536 bytes; then, only when nothing was read, the sleep for the bound. After a pass that read something the capture gives the runtime one turn with `tokio::task::yield_now` and begins the next pass.
+- So between two reads of one pipe the stop sequence is polled, after a turn of the runtime, which is what shows a listener of the system its signal (O7, F14). There is no inner loop over one pipe and no choice among ready events (Y2).
+- **The bound** (H3): when the wait for the shell returns, its `ended_at` gives the bound, and the capture creates one `clock.sleep_until(bound)`. A read that returns bytes at the bound or later is not written, both streams are cut off, and no read follows. The sleep is polled in a pass that read nothing.
+- **The ends** (check 138): `LogEncoder::end` is called in one place, after a read that returned no bytes. `LogEncoder::cut_off` is called at the bound and after a read that failed. Neither is called when the wait for the shell failed (H8) or after an append failed (J3): nothing is written to the log any more in those two places.
+- **The order in `run_with`** (check 118): input and document; listeners; `LogFile::create`; the mask is prepared; `started_at`; the shell. The result is written after `capture::run` has returned, which drops the pipes and the log file.
+
+### Where I read the specification one way among several
+
+Each is the simplest reading that I found to contradict nothing. The first four are also in `docs/open-questions.md`, section `## 121-wrapper-logs`, as the assumptions D1 to D4 of development.
+
+1. **O7 and F14, what gives the listeners their turn**: `yield_now` after every pass that read something (above). Nothing rests on the budget of Tokio.
+2. **`Debug` of a `StepStart` leaves the command out.** I2 names the environment and the values to mask; I4 says that no log line holds the command. A command line can hold a value, so the text shows neither. It shows the run, the step, the attempt, the working directory, the two paths, the names of the variables, the timeout, the grace and the number of values to mask.
+3. **After a failed append the bytes are dropped before they are encoded** (J3, J4). The clock is still read after every read, because the bound of H3 needs it.
+4. **F15**, below.
+5. **J2**: when a listener cannot be installed, the log is created and a failure of that creation is ignored; the result is the one of 120 R4 in both cases.
+6. **J1, “the path as the document has it”**: the text is built from the string of the document, `: ` and the `Display` text of the error of the system, and goes through the same function that puts the error of a failed start into one line. Both times are the clock read when `LogFile::create` has failed.
+7. **H3, the clock at the bound**: each stream that is cut off reads the clock once more (Y2: “once for every stream that it ends or cuts off”). When the bound is found by a read of standard output, standard error is not read in that pass.
+8. **H1, both streams end while the shell runs**: the log file is closed then, and the result waits for the shell alone.
+9. **A pipe that the shell did not give**: `take_outputs` returns options, and a missing reading end is a stream that is not read. Tokio gives both for a child that was started with two pipes, so this path is not reached.
+10. **The numbers of the mask are `usize`**, not 32 bits: a state has four numbers and every state but the first one edge of a byte and a number, which is 41 bytes for each byte of a value on a 64-bit system. The one table with an entry per byte value belongs to the first state alone, 2 048 bytes, inside the constant of M9. `the_prepared_values_stay_within_their_bound` counts this from the tables for a value of 4 096 bytes, one of 32 768 and a thousand values.
+11. **The log file is opened for writing, not with the append flag of the system.** `std` refuses “append” together with “empty the file”, which G1 needs for a temporary file that was left behind. The one handle stands at the end of its file and is the one writer (G4, G5); there is no seek.
+12. **`Debug` of a `Mask`** shows the number of values and nothing else, not their lengths.
+13. **An entry that could not be encoded would be dropped.** `encode_line` of 015 fails for a text that is too long or holds a line feed; the encoder gives it neither, so the error is not reached. V11 forbids a panic, so the result is not unwrapped.
+
+### The notes of design review 2 and of the acceptance test author
+
+- **F13.** Unit case 89 is written with list 1 of 120 S10: the recorder holds `Terminate→Group`, `Kill→Group`. `test-cases.md` says `Terminate→Group` alone, which is wrong for a scripted shell that ends at the termination signal (the sweep of 120 S6). The 101 reads, `signaled 15` and `timeout` are as the case says. The file `test-cases.md` is not mine to change and still has the old list.
+- **F14.** New unit test beside case 89, `a_pipe_that_is_always_readable_does_not_keep_a_stop_request_waiting`: a scripted source that is ready at every read fires the scripted listener for a stop request inside its read 100. Expected and found: 101 reads, `requested`, `signaled 15`, the same two records. It has no number in `test-cases.md`.
+- **F15.** The question is in `docs/open-questions.md` as D1 of development, for the person, with the note for 232 and 301. The documentation at the head of `lib.rs` states the pass-through as a limit, in the words “One limit is stated and not promised as behaviour”.
+- **F18.** Second point: the head of `capture.rs` names the two places where the reading stops and `cut_off` is not called (the wait for the shell failed; an append failed). Third point: the same text and the head of `lib.rs` say that a pipe which is closed at the bound or after a read that failed is found closed by a process at its next write. The first point was for the acceptance test author.
+- **F17.** Case 58 never left with the code 9. Its times are below.
+- **F16.** No run of `wrapper_logs` took the second round of case 134: three runs with `--show-output` hold no line `case 134 takes its second round`.
+- **M6, from the acceptance test author** (seeded fault 20). I checked the expected text against M6 before using it: after `finish`, “the next `push` begins a new stream: an occurrence never spans either of them”, and M2 gives `***` for each of the two streams. The unit test `finish_ends_the_run_and_the_next_stream_gets_its_own_replacement` has the proposed case (the mask of `ab`; `ab`, `finish`, `ab`, `finish` gives `******`), the same after a run whose replacement was already written (`aa` over `aaa`), and the same after `cut_off`.
+
+### Unit cases of `test-cases.md` and their tests
+
+80, 81, 82: `tests/document.rs`. 83 to 88, 89, 90, 91, 92, 95, 135, 136: `tests/capture.rs`. 93: `tests/mask.rs`. 94: `tests/encoder.rs`. 96, 97: `tests/real.rs`. 98: the test of 120 in `tests/real.rs`, unchanged but for its comment. 99: `tests/types.rs`.
+
+Two expected values differ from the text of a case, both on purpose: the list of case 89 (F13), and in case 84 the clock is set to T0 + 1 s before the shell is reported as collected at that time, so that “move the clock by 1 s” reaches the bound of T0 + 2 s.
+
+No test of the capture can hang: the scripted sources have a limit of reads and panic past it with the text of their case, and every wait is `until`, which gives up after 100 000 turns of the runtime.
+
+### Process safety
+
+- The order of XL2 was kept: `cargo test -p pero-wrapper --lib -- --skip real::` (79 passed) and `wrapper_logs_pure` (49 passed) were green before `real::`, `wrapper_logs`, `wrapper_run`, `skeleton` or `scripts/check.sh` ran for the first time. Then cases 51, 54 and 68, then 66, then the whole target (U1).
+- No `kill`, `pkill` or `killall` was run, with no signal number either. No test calls `send_signal`. The unit tests of the capture give the stop sequence the recorder over the fixed id 2147483647 and start no process. The two new tests of `real` run commands that end at once and leave nothing behind (XL4).
+- No `rm` was run. The product removes one file by the specification, the temporary file of a `LogFile::create` that failed (G3).
+
+### What was run, and the results
+
+Every output is a file under `target/dev1-121/`. Test binaries that could hang were started under `perl -e 'alarm shift; exec @ARGV'`. All on macOS (Darwin 27.3.0); nothing ran on Linux, whose first run is the pull request check (U4).
+
+| Run | Result | Output |
+| --- | --- | --- |
+| `cargo test -p pero-wrapper --lib -- --skip real::`, the first command of XL2 | 79 passed, 11 filtered out | `unit-noreal-2.log` |
+| `cargo test -p pero-acceptance --test wrapper_logs_pure`, four times | 49 passed each time | `pure-1.log` to `pure-4.log` |
+| `cargo test -p pero-wrapper` | 90 passed: the 53 of main and 37 new | `unit-all-3.log` |
+| `wrapper_logs`, cases 51, 54 and 68 alone, then 66 alone | 3 passed; 1 passed | `logs-first.log`, `logs-066.log` |
+| `wrapper_logs` whole, four times, the last three with `--show-output` | 25 passed each time, 2.1 to 2.3 s | `logs-all-1.log` to `logs-all-4.log` |
+| Case 58 alone, three times | passed in 2.24 s, 2.22 s and 2.25 s; never the code 9 | `logs-058-1.log` to `logs-058-3.log` |
+| `cargo test -p pero-acceptance --test wrapper_run` | 22 passed, the frozen tests of 120 unchanged | `acc-wrapper_run.log` |
+| `cargo test -p pero-acceptance --test skeleton` | 43 passed | `acc-skeleton.log` |
+| `scripts/check.sh` | green: 1 683 tests passed, 0 failed. Main ffcec34 has 1 572; 37 unit tests and 74 acceptance tests are new | `check-1.log` |
+| `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | nothing found | `clippy-linux.log` |
+| `cargo build --workspace --locked` | built | `build-final.log` |
+| `grep -rn "unsafe_code\|target_os\|spawn_blocking\|spawn_local\|std::thread\|tokio::spawn" crates/pero-wrapper/src` (case 129) | nothing outside `src/tests/` | |
+| `grep -n "send_signal\|SignalTarget\|Signal\b\|Sender"` in `capture.rs`, `mask.rs`, `encoder.rs`, `logfile.rs` (Y3) | nothing | |
+| `git diff --exit-code f04cfbee9bd0aed6fc164ef0657481178f0cbc0a HEAD -- tests/acceptance/tests/wrapper_logs_pure tests/acceptance/tests/wrapper_logs` | no difference | |
+| `git diff --exit-code ffcec34 -- tests/acceptance/src tests/acceptance/tests/wrapper_run tests/acceptance/Cargo.toml crates/pero Cargo.lock` (case 126) | no difference | |
+
+The ten runs of case 127 belong to the integration tester; this session ran the target four times whole and case 58 three times more.
+
+One failure on the way was mine and not the product’s: the test binary of the crate, started directly and not through `cargo`, fails the test of 120 that asserts `CARGO_PKG_NAME` in its own environment (`unit-all-1.log`). Through `cargo test` it passes. One unit test of my own failed once and was corrected before anything else ran: the encoder test after a `cut_off` expected a line where a generated value holds the line feed back (`unit-noreal-1.log`).
+
+**Looks for processes (XL7)** after every run that started one, and at the end, 25 seconds after the last run: `pgrep -fl "pero wrapper"`, `pgrep -fl "pero daemon"`, `pgrep -fl pero_wrapper-` and `pgrep -fl wrapper_logs-` each found nothing.
+
+**Main has moved.** `origin/main` was ffcec34 when this session fetched and merged it; by the end another session’s fetch shows it at 0e9756e. That commit is not merged here: the publish step updates the branch.
+
+### Not done, and not run
+
+- Nothing on Linux.
+- The ten runs of case 127, and a mutation run.
+- No measurement of the cost of the mask in the product (U5): the bound of M9 is counted from the tables by a unit test, and the time per byte is argued from the algorithm, not measured.
+- `LogFileError::Append` is produced by no test, as check 115 says: the path is `write_all` of `std` on the one handle, with the path and the error of the system in the error.
+
+### For the code reviewer
+
+- The mask (`mask.rs`) and the end of the capture (`capture.rs`, the closure of one pass) are the parts to read with most care.
+- `test-cases.md` still has the list of case 89 that F13 corrects, and has no row for the test of F14.
+- `capture.rs` and `lib.rs` carry the wording of F18 and F15; the specification itself is unchanged.
+
+### Left behind
+
+Nothing in the source tree. Scratch that git ignores, which `cargo clean` removes with the build output: `/Users/otiun/Projects/20k_experiment/pero/.worktrees/121-wrapper-logs/target/dev1-121/` with the logs named above and the build logs `build1.log`, `build-ws.log`, `unit-build.log`, `pure-build.log`, `logs-build.log`, `clippy-1.log`. The scratch of the earlier sessions under `target/` is as their notes list it. No process is left.
