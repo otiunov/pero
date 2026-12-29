@@ -6,9 +6,10 @@ use crate::level::LogLevelError;
 
 /// Why the settings cannot be read.
 ///
-/// In a message, the path of the main file and the name of an unknown variable are written
-/// with every control character replaced by U+FFFD, so the message stays on one line. The
-/// fields keep the texts as they were given.
+/// In a message, the path of a file or of a folder and the name of an unknown variable are
+/// written with every control character replaced by U+FFFD, so the message stays on one
+/// line. The fields keep the texts as they were given. The variants `Read`, `NotAFile`,
+/// `FileTooLarge`, `FileNotUtf8` and `File` name the main file or a space file.
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
     /// The path of the main file is not valid UTF-8. `path` holds it with every invalid
@@ -122,6 +123,54 @@ pub enum ConfigError {
         /// The root.
         path: String,
     },
+    /// The folder of the space files cannot be listed.
+    #[error("cannot read the folder of the space files {}", one_line(.folder))]
+    ReadSpaceFiles {
+        /// The folder of the space files.
+        folder: String,
+        /// The error of the system.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The name of a space file, without `.toml`, is no space name. `file` holds its path with
+    /// every sequence that is not UTF-8 replaced by U+FFFD.
+    #[error(
+        "the name of the space file {} is not the name of a space followed by .toml",
+        one_line(.file)
+    )]
+    SpaceFileName {
+        /// The path of the space file.
+        file: String,
+        /// Why its name is no space name.
+        #[source]
+        source: pero_contracts::NameError,
+    },
+    /// A space file for the built-in space.
+    #[error(
+        "the space file {} is for the space system, which is built in and has no space file",
+        one_line(.file)
+    )]
+    ReservedSpace {
+        /// The path of the space file.
+        file: String,
+    },
+    /// The spaces root cannot be listed.
+    #[error("cannot read the spaces root {}", one_line(.path))]
+    ReadSpacesRoot {
+        /// The spaces root.
+        path: String,
+        /// The error of the system.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The setting `timezone` of the daemon names a zone that does not exist.
+    #[error(
+        "the setting timezone names the time zone {value:?}, which is not in the time zone database of the system"
+    )]
+    UnknownTimeZone {
+        /// The whole value.
+        value: String,
+    },
 }
 
 /// What named the main file.
@@ -145,7 +194,7 @@ impl fmt::Display for PathOrigin {
 /// Where a refused value stands.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ValueOrigin {
-    /// In the main file. Writes `the configuration file {file}, line {line}, column {column}`,
+    /// In the main file or in a space file. Writes `the configuration file {file}, line {line}, column {column}`,
     /// with every control character of the path replaced by U+FFFD.
     File {
         /// The path of the main file, as it was given.
@@ -222,11 +271,91 @@ pub enum ValueError {
     /// The value of a level is not a log level.
     #[error(transparent)]
     LogLevel(#[from] LogLevelError),
+    /// A text that is no pool name or no space name.
+    #[error(transparent)]
+    Name(#[from] pero_contracts::NameError),
+    /// A text that is no variable name or no secret name.
+    #[error(transparent)]
+    EnvName(#[from] pero_contracts::workflow::EnvNameError),
+    /// The value of a switch in a variable is not the text `true` or the text `false`.
+    #[error("{value:?} is not true or false")]
+    NotABoolean {
+        /// The whole value.
+        value: String,
+    },
+    /// The time zone of a space file names a zone that does not exist.
+    #[error("the time zone {value:?} is not in the time zone database of the system")]
+    UnknownTimeZone {
+        /// The whole value.
+        value: String,
+    },
+    /// The value of `managed_by` is not `folder` and not `api`.
+    #[error("{value:?} is not a management mode: expected folder or api")]
+    NotAManagementMode {
+        /// The whole value.
+        value: String,
+    },
+    /// A space file names `folder` next to `managed_by = "api"`.
+    #[error(
+        "a space that is managed through the API has no folder: its workflow files are kept in the data root"
+    )]
+    FolderOfApiSpace,
+    /// The folder or the apps root of a space overlaps the data root.
+    #[error(
+        "{value:?} and the data root {data_root} overlap: neither may be the other or lie inside it"
+    )]
+    OverlapsDataRoot {
+        /// The whole value.
+        value: String,
+        /// The data root.
+        data_root: String,
+    },
+    /// The folder or the apps root of a space overlaps the socket.
+    #[error(
+        "{value:?} and the socket {socket} overlap: the socket may not be this folder, hold it or lie inside it"
+    )]
+    OverlapsSocket {
+        /// The whole value.
+        value: String,
+        /// The socket path.
+        socket: String,
+    },
+    /// The timeout of a default notification is a duration of zero.
+    #[error("the timeout {value:?} is zero")]
+    ZeroTimeout {
+        /// The whole value.
+        value: String,
+    },
+    /// The parent of a space names no space.
+    #[error("there is no space {value:?}")]
+    UnknownSpace {
+        /// The name that the space file gives as the parent.
+        value: String,
+    },
+    /// A space names itself as its parent.
+    #[error("the space {value:?} cannot be its own parent")]
+    OwnParent {
+        /// The name of the space.
+        value: String,
+    },
+    /// A space names the built-in space as its parent.
+    #[error("the built-in space system cannot be the parent of a space")]
+    SystemParent,
+    /// The parent of a space has a parent itself.
+    #[error(
+        "the space {value:?} has a parent itself, {parent:?}, and a parent cannot have a parent"
+    )]
+    ParentHasParent {
+        /// The name of the parent.
+        value: String,
+        /// The name of the parent of the parent.
+        parent: String,
+    },
 }
 
 /// A text for a message that writes it without quotes: every control character is replaced
 /// by U+FFFD, so the message stays on one line.
-fn one_line(text: &str) -> String {
+pub(crate) fn one_line(text: &str) -> String {
     text.chars()
         .map(|c| if c.is_control() { '\u{fffd}' } else { c })
         .collect()
