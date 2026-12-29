@@ -302,3 +302,42 @@ Nothing ran on Linux; for Linux the code was only compiled and linted.
 ### Leftovers
 
 No `rm` was run and no process was signalled. `target/` of the worktree holds the build output and the seven logs `target/dev131-*.log`; `cargo clean` removes them. Nothing was written outside `target/` and the temporary folders of the tests, which the tests remove.
+
+## Code review, iteration 1
+
+`code-review-1.md`: approved at d94361f. Open: 0 P0, 0 P1, 0 P2, 6 P3 for the backlog. Five are gaps in the tests, found by the mutants; one is the wording of a message of the TOML reader.
+
+### What was run
+
+On macOS 27.3.1, toolchain 1.101.0, on the unchanged tree; every test binary was started directly under `perl -e 'alarm shift; exec @ARGV' 300`, none reached the limit, and `pgrep -fl "config_spaces-|config_main-|pero_config-"` showed nothing after each batch.
+
+| Command | Result |
+| --- | --- |
+| `cargo test -p pero-config` | 31 passed |
+| `cargo test -p pero-acceptance --test config_spaces` | 72 passed |
+| `cargo test -p pero-acceptance --test config_main` | 62 passed |
+| `cargo test -p pero-acceptance --test skeleton` | 43 passed |
+| `scripts/check.sh` | exit 0, “all checks passed”, 1016 tests |
+| `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | exit 0, no warning |
+| `git diff --exit-code 32140905e0831bb2e209a85885f0457485da693a HEAD -- tests/acceptance/` | exit 0, empty |
+
+- **Mutants:** 165 faults in a scratch copy of the sources; 152 fail a test, none fails to compile, 13 pass. Ten of the 13 are the findings 1 to 5; three change no result that a test on this machine can see.
+- **Hostile inputs:** a scratch program that depends on the crate by path: pipes, sockets, links, link loops and a device in every place that the load reads, 7 500 entries, files of the limit size, deep nesting, zone texts that try to leave the database. No panic, no wait, no read beyond the bound.
+- **Lightness:** 100 spaces load in 2.8 to 6.0 ms the first time and in 2.2 ms later; about 1 MB of memory; no descriptor and no thread is left.
+
+### For the next roles
+
+- **Nothing ran on Linux.** The first run there is the pull request check. The cases 34, 39, 40, 62, 63 and 70 need the time zone database of the runner, and lines 773 to 786 of `crates/pero-config/src/spaces.rs` (the second test of case 73) run for the first time; by reading they pass.
+- **The findings of the design review:** finding 1 is closed and guarded by a unit test only; the findings 2 to 9 are as the review saw them.
+- **For 134:** a link in the spaces root that leads to the root itself, to `.` or to `/` becomes a space whose folder is that link (N3).
+- **For whoever logs configuration errors:** a message holds the refused value whole, up to the megabyte of a file.
+
+### Leftovers
+
+No `rm` was run and no process was signalled. Nothing in the tree was changed but `code-review-1.md` and this section.
+
+- **Inside the worktree:** `target/cr1/`, 1.4 GB, ignored by git: the outputs of the checks, the scratch workspace `ws/` and the probe program `probe/` with their build output, `mutate.py` with `mutation.log`, and `tmp/` with the case folders of the probe (named pipes, links, link loops, a socket file, 7 500 folders, files of a megabyte). `cargo clean` in the worktree removes all of it.
+- **Outside the worktree, removable only with `rm`:**
+  - `/private/tmp/claude-502/-Users-otiun-Projects-20k-experiment-pero/cd09c99c-bfc4-40bd-acd7-1a98cde6c20c/tasks/bqhfs3o3t.output`
+  - `/private/tmp/claude-502/-Users-otiun-Projects-20k-experiment-pero/cd09c99c-bfc4-40bd-acd7-1a98cde6c20c/tasks/b6z2ggvgj.output`
+  - `/Users/otiun/.claude/projects/-Users-otiun-Projects-20k-experiment-pero/cd09c99c-bfc4-40bd-acd7-1a98cde6c20c/tool-results/b902dowfp.txt`
