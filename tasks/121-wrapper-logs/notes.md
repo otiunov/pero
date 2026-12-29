@@ -88,3 +88,41 @@ Points that deserve a hard look:
 - Run acceptance cases 51, 54 and 68 before the rest (U1, U3), and cases 66 and 20 of 120 (U2).
 - Send the output of test runs to files, and look for leftovers as case 125 says.
 - No manifest changes: Tokio already has `process`, `io-util` and `macros`.
+
+## Design, iteration 2
+
+### Work in progress
+
+**Paused on request of the person, before any edit of the design. Not ready for review.** `spec.md` and `test-cases.md` are exactly as design review 1 read them (commit d04f84f); both still say “Design iteration 1”. Nothing in them is half-edited.
+
+Done so far:
+
+- Main 3423232 is merged into the task branch, as its own commit bc89852, without a conflict.
+- Read: `design-review-1.md` in full; `spec.md`, `test-cases.md` and this file; section 6, the sections 7.1 to 7.4, 10 and 11 of the 120 specification; F4, F6, F7, F8 and the notes for 121 of the 015 specification; sections 6 to 11 of the 132 specification, from `task/132-config-secrets`.
+- Nothing was run but `git` and one look with `pgrep -fl pero`, which found nothing. No prototype, no measurement, no child process.
+
+Findings: **none of F1 to F12 is closed in the two files yet.** What was decided or leaned towards for each, so that the work can go on from here:
+
+- **F1 (P2), decided: the first answer, no exception to the safety rule.** BIG keeps its name and case 58 its number, and the command changes its shape so that no write of it can block:
+  - It writes in 16 rounds, the first 8 to standard error and the last 8 to standard output. A round is 200 lines `e <round> <i> ` or `o <round> <i> ` with 48 dots, at most 11 290 bytes, so more than a pipe holds goes to each stream in all (about 90 KB), and no single block is more than an empty pipe takes.
+  - After every round it waits for a file `go-<round>.txt`, with one budget of 200 rounds of a tenth of a second for all its gates together (23 s as measured in 120), and it leaves with `exit 9` when the file does not come. The test writes that file only after it has seen all lines of the round in the log, which proves that the wrapper has read them and that the pipe is empty.
+  - So with a wrapper that does not read, reads one pipe to its end first, reads the two in turn, or reads only after the end, the test fails on the watchdog of `wait_for` and the command ends by itself. Several rounds in a row on one stream while the other is silent is what finds a wrapper that reads the two pipes in turn; case 54 finds the other orders.
+  - The draft of the command, not run yet: `n=0; r=0; while [ $r -lt 16 ]; do i=0; while [ $i -lt 200 ]; do if [ $r -lt 8 ]; then echo "e $r $i <48 dots>" >&2; else echo "o $r $i <48 dots>"; fi; i=$((i+1)); done; while [ ! -f go-$r.txt ] && [ $n -lt 200 ]; do sleep 0.1; n=$((n+1)); done; [ -f go-$r.txt ] || exit 9; r=$((r+1)); done`.
+  - What the gates take away, the writer that is really slowed down by a full pipe (O8), moves to a new unit case over pipes in memory with a small buffer, with writers that fail and do not hang (F8). Case 58 then checks O3 and O5, not O8.
+  - Still to state in XL3, in the safety point and in the commands table: no command writes more to a stream than an empty pipe takes before the test has seen it in the log. LONG writes 20 001 bytes at once and every other command less than 2 KiB. To state as a limit, not as an exception: where a system gives a pipe smaller than that (Linux above the user’s limit for pipe pages, macOS when the pipe memory of the system is used up), a blocked shell lives as long as the hung wrapper of K-L13. XL7 gets the look `pgrep -P <id of the wrapper>`, and the order for the developer puts case 58 behind the green unit cases.
+  - Still to measure, in the process and without a child: how many bytes an empty pipe of macOS takes, in one write of 20 001 bytes and in small writes, with writes that do not block. For Linux the number is the 65 536 bytes of `pipe(7)`, to be marked as not measured. Still to check: the syntax of the new command with `sh -n` and `dash -n`, and one run with every `go` file already there and the output sent to files.
+- **F2 (P2), decided.** H3 and H7 get the sentence that the bound holds against a pipe that is always readable: the clock is looked at on every pass of the loop, also when a read is ready. One new unit case next to 89 (the shell reported as collected, a source that is always readable, the clock moved by `LOG_DRAIN`: the capture ends and the sink gets nothing more), and checks 111 and 113 name it. New cases get numbers from 130 on.
+- **F4, decided as the main session asked; the interface is open.** At the forced end of H3 the bytes that the mask held back are dropped; at a real end of a stream they are written, as today. To change: M6, H3, A15, LIM3, unit case 85 and the entry in `docs/open-questions.md`, as a decision that the main session took in place of the person. Open: how the encoder is told. The lean is a second way to end a stream beside `LogEncoder::end` and `MaskStream::finish`, which writes the unfinished line up to the first held byte and drops the rest, so that no existing kind A case changes; and whether a character that is not complete is dropped with the held bytes.
+- **F3, decided.** J1 stays. Section 10 proposes `019-contracts-step-log-state`, an optional member of `StepResult` that the wrapper sets when it gave up the log, to be set by 123. A11 and A13 stay for the person.
+- **F5, decided.** One sentence for the documentation note (most programs buffer their output in blocks when it goes to a pipe), and that a flush after a pause on the clock can be added later without touching a frozen case.
+- **F6, decided in outline.** Case 33: half of the rounds in pieces of 1 to 7 bytes, fewer long rounds, a fixed seed written into the case; one new fixed case of a value with characters of several bytes cut inside a character, through `LogEncoder`.
+- **F7, decided.** One new acceptance case with the loop over the descriptors 3 to 9 of the review; the final log is the header alone.
+- **F8, decided.** The fake sources of cases 87 and 89, and of the new case of F2, get a bound on their passes and panic with what was waited for.
+- **F9, F10, F11, F12: open, nothing decided beyond the review’s text.** For F10 the note for 200 and 132 has to agree with section 10 of the 132 specification: `SecretValue` has `expose()` alone, and a value is one line, not empty, at most 32 768 bytes, without a control character. So the points of the review about a secret that ends with a line feed and about one of several lines do not arise for the provider of the first version.
+- The estimate of the acceptance tests in section 11 becomes 1 500 to 2 000 lines.
+
+### Left behind
+
+- `/private/tmp/claude-502/s/192299795534/scratchpad/132-spec.md`: a copy of the 132 specification, written by `git show` for reading. It is outside the repository.
+- Nothing under `target/design2-121/`: that folder was not created.
+- No process: `pgrep -fl pero` found nothing, and this session started none.
