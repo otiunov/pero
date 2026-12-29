@@ -328,3 +328,16 @@ None from the specification. Two remarks on the means:
 ### Left under `target/`, from development 1
 
 `target/dev1-021/` (208 MB), ignored by git: `probe/` (`Cargo.toml`, `Cargo.lock`, `src/main.rs`), `probe-target/` (its build output), `before/` and `after/` (38 schemas and `wire.txt` each), `apply.py`, `verify.py`, `compare.py`, and the output files `apply-dry.out`, `apply-write.out`, `verify.out`, `compare.out`, `schema-diff.txt`, `cases-28-33.out`, `probe-build-1.txt`, `probe-build-2.txt`, `check-1.out`, `clippy-linux.out`, `doc.out`. Beside it, the build output of the check, of the Linux lint and of `cargo doc`: `target/debug/`, `target/tmp/`, `target/x86_64-unknown-linux-gnu/`, `target/doc/`; 3.8 GB in all. Nothing was deleted and nothing was written outside `target/` but the files of this task. `cargo clean` in the worktree removes all of it.
+
+## Publish
+
+Publish, attempt 1, at 133b56f (integration 1 approved). No code, no specification and no test was changed in this step; this section is its one commit, and the push follows it.
+
+- **Merge:** none was needed. After `git fetch origin`, `origin/main` is 5fd30e1, which the branch already holds (merge commit 1215159).
+- **`scripts/check.sh`:** ends with “all checks passed”, exit code 0: 2 602 tests passed in 59 test results, none failed, none ignored. That is the count of main; the task adds and removes no test.
+- **`cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`:** exit code 0, no warning.
+- **`cargo build --workspace --locked`:** exit code 0.
+- **Freeze check:** `git diff --exit-code main...HEAD -- tests/acceptance` prints nothing and ends with 0; the same with `origin/main...HEAD`. `git diff --numstat origin/main...HEAD` names `crates/pero-contracts/src/api/log.rs` (6 added, 2 removed), `crates/pero-contracts/src/api/requests.rs` (7 and 2), `tasks/013-contracts-api/spec.md` (29 and 9), `docs/open-questions.md` (16 and 0) and the files of this task folder; no manifest, no `Cargo.lock`, nothing under `tests/`.
+- **Not run before the pull request:** any test on Linux. The job `check (ubuntu-latest)` of the pull request is the first.
+
+Left under `target/publish-021/`, ignored by git: `check.log`, `clippy-linux.log`, `build.log` and the body of the pull request. Nothing was deleted.
