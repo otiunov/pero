@@ -23,7 +23,7 @@ use super::support::{
     manual_clock, run_id, secs, settle, t0,
 };
 
-fn exited(code: i32) -> ExitStatus {
+pub(super) fn exited(code: i32) -> ExitStatus {
     ExitStatus::from_raw(code << 8)
 }
 
@@ -33,7 +33,7 @@ fn signaled(signal: i32) -> ExitStatus {
 
 /// What ends the scripted shell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum EndsOn {
+pub(super) enum EndsOn {
     /// Only the test.
     Nothing,
     /// The termination signal for its group: it dies of the signal 15.
@@ -43,7 +43,7 @@ enum EndsOn {
 }
 
 #[derive(Debug)]
-struct State {
+pub(super) struct State {
     ended: Option<ExitStatus>,
     ends_on: EndsOn,
     /// The look at the shell returns an error.
@@ -64,7 +64,7 @@ struct State {
 /// The shell of the script: it ends when the script says so and notifies of its end as the
 /// system does. Its signals go through the gate of the product, over the scripted id, to
 /// the recorder.
-struct ScriptedShell {
+pub(super) struct ScriptedShell {
     state: Rc<RefCell<State>>,
     gate: SignalGate,
     child: Notify,
@@ -124,21 +124,40 @@ impl Shell for ScriptedShell {
 }
 
 /// The script of one case.
-struct Script {
-    timeout: Option<Duration>,
-    grace: Duration,
-    ended: Option<ExitStatus>,
-    ends_on: EndsOn,
-    look_fails: bool,
-    not_ready: usize,
-    collect_fails: bool,
+pub(super) struct Script {
+    pub(super) timeout: Option<Duration>,
+    pub(super) grace: Duration,
+    pub(super) ended: Option<ExitStatus>,
+    pub(super) ends_on: EndsOn,
+    pub(super) look_fails: bool,
+    pub(super) not_ready: usize,
+    pub(super) collect_fails: bool,
     /// The id that the start of the shell gave.
-    raw: Option<u32>,
-    recorder: Recorder,
+    pub(super) raw: Option<u32>,
+    pub(super) recorder: Recorder,
+}
+
+/// What a script is made of, before anything runs: the tests of the capture (task
+/// 121-wrapper-logs) run the wait over these parts next to a capture.
+pub(super) struct Parts {
+    pub(super) state: Rc<RefCell<State>>,
+    pub(super) shell: ScriptedShell,
+    pub(super) events: Events,
+    pub(super) step: StepStart,
+    pub(super) child: Notify,
+    pub(super) terminate: Notify,
+    pub(super) recorder: Recorder,
+}
+
+impl Parts {
+    /// Whether the sequence asked for a signal after the collection (S8, K4).
+    pub(super) fn asked_after_collection(&self) -> bool {
+        !self.state.borrow().asked_after_collection.is_empty()
+    }
 }
 
 impl Script {
-    fn new() -> Script {
+    pub(super) fn new() -> Script {
         Script {
             timeout: None,
             grace: secs(60),
@@ -153,7 +172,7 @@ impl Script {
     }
 
     /// Timeout `1m` and grace `10s`, as the examples of the specification have them.
-    fn with_limits() -> Script {
+    pub(super) fn with_limits() -> Script {
         Script {
             timeout: Some(secs(60)),
             grace: secs(10),
@@ -161,10 +180,8 @@ impl Script {
         }
     }
 
-    /// Starts the wrapper's wait over the scripted shell as a task of this thread. The task
-    /// does not run before the test awaits something, so what the test does first is found
-    /// at the first look.
-    fn start(self, clock: &ManualClock) -> Scene {
+    /// The scripted shell, its listeners and its step.
+    pub(super) fn parts(self) -> Parts {
         let state = Rc::new(RefCell::new(State {
             ended: self.ended,
             ends_on: self.ends_on,
@@ -177,12 +194,12 @@ impl Script {
         }));
         let child = Notify::default();
         let terminate = Notify::default();
-        let mut shell = ScriptedShell {
+        let shell = ScriptedShell {
             state: Rc::clone(&state),
             gate: SignalGate::new(self.raw, self.recorder.sender()),
             child: child.clone(),
         };
-        let mut events = Events {
+        let events = Events {
             terminate: Box::new(terminate.clone()),
             child: Box::new(child.clone()),
         };
@@ -191,6 +208,30 @@ impl Script {
         if let Some(timeout) = self.timeout {
             step = step.timeout(timeout);
         }
+        Parts {
+            state,
+            shell,
+            events,
+            step,
+            child,
+            terminate,
+            recorder: self.recorder,
+        }
+    }
+
+    /// Starts the wrapper's wait over the scripted shell as a task of this thread. The task
+    /// does not run before the test awaits something, so what the test does first is found
+    /// at the first look.
+    fn start(self, clock: &ManualClock) -> Scene {
+        let Parts {
+            state,
+            mut shell,
+            mut events,
+            step,
+            child,
+            terminate,
+            recorder,
+        } = self.parts();
         let task_clock = clock.clone();
         let started_at = clock.now();
         let entered = Rc::new(Cell::new(false));
@@ -210,7 +251,7 @@ impl Script {
             state,
             child,
             terminate,
-            recorder: self.recorder,
+            recorder,
             entered,
             task,
         }
