@@ -51,8 +51,21 @@
 //! functions are synchronous too, read no YAML, write nothing and keep nothing between two
 //! calls; the caller chooses the thread on which they block.
 //!
-//! Not built here: the access to a space and the administrators belong to task 133.
+//! Built by task 133-config-access: who may do what, as plain data. One more key of the main
+//! file, `administrators`, names the administrators of the daemon, and one more key of a
+//! space file, `access`, gives users and groups the level `reader` or `member` in that
+//! space; [`Config::administrators`] and [`Space::access`] return them, with an
+//! [`AccessSubject`] for a user or a group of the operating system. A name is the text of
+//! the file, byte for byte: only an empty name and a control character are refused, and no
+//! name is looked up, so a name that nobody has is accepted and gives nobody anything. The
+//! access is the own value of a space: nothing comes from its parent, from a child or from
+//! the main file, and a space that names nobody is reached by the administrators and the
+//! owners of the daemon only. Neither key has an environment variable. Both loads of the
+//! main file check `administrators`. The crate that checks a caller turns this data into
+//! its own mapping; this crate does not depend on it. A change of either key takes effect
+//! at the next start of the daemon.
 
+mod access;
 mod environment;
 mod error;
 mod file;
@@ -67,6 +80,7 @@ mod tables;
 mod value;
 mod workdir;
 
+pub use access::AccessSubject;
 pub use environment::Environment;
 pub use error::{ConfigError, PathOrigin, SecretLineError, SecretsError, ValueError, ValueOrigin};
 pub use level::{LogLevel, LogLevelError};

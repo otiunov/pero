@@ -17,13 +17,17 @@
 //! of a set of spaces, the newest first, with what the listing could not list beside it.
 //! Nothing of the history is kept between two calls.
 //!
-//! The task 112-state-logs adds the reading of a step log next to them. The removal of runs
-//! is a task of its own.
+//! [`LogStore`] is the interface for step logs: the last entries of the log of one attempt,
+//! the entries that hold a text, or the entries from a position on, which is how a log is
+//! followed. It only reads, and nothing of a log is kept between two calls.
 //!
-//! Every method does its work on the thread that calls it, with one exception: a listing of
+//! The removal of runs is a task of its own.
+//!
+//! Every method does its work on the thread that calls it, with two exceptions: a listing of
 //! the runs hands the pass over its folders to a blocking thread when it is called on a Tokio
-//! runtime. That is the only work of the crate that leaves the calling thread; outside a
-//! runtime the pass runs in place too.
+//! runtime, and a log, like a listing of the runs, is read on a blocking thread when the
+//! call is made on a Tokio runtime. That is the only work of the crate that leaves the
+//! calling thread; outside a runtime both run in place too.
 //!
 //! The crate is plain file handling: it has no code that differs between Linux and macOS and
 //! nothing that the compiler cannot check for memory safety, it reads no clock, starts no
@@ -34,17 +38,20 @@
 mod error;
 mod file;
 mod history_store;
+mod log_store;
 mod store;
 mod workflow_store;
 
 pub use error::{
-    ChangeWorkflowError, CreateRunError, DataRootError, ListRunsError, ReadStateError,
-    ReadWorkflowError, StorageError, UnlistedRunError, WriteStateError, WriteWorkflowError,
+    ChangeWorkflowError, CreateRunError, DataRootError, ListRunsError, ReadLogError,
+    ReadStateError, ReadWorkflowError, StorageError, UnlistedRunError, WriteStateError,
+    WriteWorkflowError,
 };
 pub use file::FileStore;
 pub use history_store::{
     ForeignEntries, HistoryStore, RUN_LIST_SLACK, RunPage, RunQuery, RunScope, UnlistedRun,
 };
+pub use log_store::{DamagedLines, LOG_SCAN_LIMIT, LogRead, LogStore};
 pub use store::{AttemptFiles, NewRun, RunFiles, RunStore, StepFiles, Take};
 pub use workflow_store::{
     Acceptance, AcceptedCopy, AuditTrail, NewVersion, Removal, WorkflowStore,
