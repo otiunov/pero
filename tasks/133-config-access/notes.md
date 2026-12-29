@@ -408,3 +408,18 @@ What did not run: anything on Linux. The linter ran for the Linux target; no tes
 ### Left under `target/`
 
 `target/dev1-133/`, ignored by git: the logs named above and `seed.py`. Nothing was deleted with `rm`, and nothing needs it. No file is left outside `target/`.
+
+## Publish
+
+Attempt 1, 2026-12-29. No code and no test was changed.
+
+- The branch stood at 5c9fa68 and held main 9e0a27d. Main d602b7c (112-state-logs) was merged into it locally, without a conflict: merge commit 8501f3a. `docs/open-questions.md` has 27 sections after the merge, the 26 of main and the section of this task, each whole. Thirteen headings of that file have no empty line before them; they are the same thirteen as on main, and the merge added none.
+- `scripts/check.sh` on the merged tree, on macOS: exit 0, “all checks passed”, 2 383 tests passed, none failed, none ignored, in 58 result lines. That is the 2 334 of main, the 42 of the target `config_access` and the 7 unit tests of this task. The target `config_access`: 42 passed.
+- Three lines “did not run” in the local log, none of this task, all because the file system of macOS refuses a name that is not UTF-8: case 26 of `config_sources` (part a), a unit test of the scan in `pero-config` (134), and case 53 of `pero-state`.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit 0. `cargo build --workspace --locked`: exit 0.
+- `git diff --exit-code de72221 HEAD -- tests/acceptance/tests/config_access`: empty. `git diff --name-status origin/main...HEAD -- tests/acceptance/`: the eight files of the target, all added.
+- The head that is pushed is the commit that adds this section. Nothing of the task has run on Linux before the check of the pull request.
+
+### Left under `target/`
+
+`target/publish-133/`, ignored by git: `check.log`, `clippy-linux.log`, `build.log`, and the log of the run on GitHub. Nothing was deleted, and nothing is left outside `target/`.
