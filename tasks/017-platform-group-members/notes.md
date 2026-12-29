@@ -493,3 +493,15 @@ Nothing that this session wrote or ran for this task sends a signal: the product
 ### Left behind
 
 Nothing in the source tree. Under the worktree, ignored by git, removable with `cargo clean`: `target/dev1-017/` with the outputs named above, `mutants.py`, and the folder `bin-dash/` with three symbolic links. Nothing in the system temp directory.
+
+## Publish
+
+Attempt 1, on macOS, after code review 1 and integration 1 were approved.
+
+- The head before this section was 51f6c3e. `origin/main` was 76ec104 after `git fetch`, and the branch already held it, so no merge of main was needed.
+- `scripts/check.sh`: exit 0, “all checks passed”, 2 242 tests passed, 0 failed, 0 ignored. The frozen target `platform_group_members` passed with its 15 tests. The two lines “did not run” are of 134-config-sources (a file name that is not UTF-8 on macOS), none of this task.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit 0.
+- `cargo build --workspace --locked`: exit 0.
+- Freeze: `git diff --exit-code a8573764d837d6c3902ba03e297b67e5891f3949 HEAD -- tests/acceptance/tests/platform_group_members` is empty, and `git diff --name-status origin/main...HEAD -- tests/acceptance/` lists only the 8 files of that folder.
+- This session changed no code and no test and sent no signal. The commit of this section is the one that is pushed.
+- Left behind, ignored by git and removable with `cargo clean`: `target/publish-017/` with the outputs of the commands above and, after the push, the log of the GitHub check.
