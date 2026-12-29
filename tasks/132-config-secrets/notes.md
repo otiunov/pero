@@ -324,3 +324,16 @@ Nothing ran on Linux.
 - No process: `pgrep -fl 'pero_config-|config_secrets-'` showed nothing of this worktree after the mutant pass and after the last run. No signal was sent.
 - No `rm` and no other deletion. The new test renames one file inside its own temporary folder, which `tempfile` removes.
 - Scratch, ignored by git, removed by `cargo clean`: `/Users/otiun/Projects/20k_experiment/pero/.worktrees/132-config-secrets/target/dev2-132/` with `mutate.py`, `run.sh`, the folder `good/` (copies of the two source files), for each of `T81`, `T82`, `S64`, `T21`, `S29`, `S66` the files `<id>.diffstat`, `<id>.build.json`, `<id>.build.log`, `<id>.unit.log`, and the logs `unit-1.log`, `build-base.log`, `unit.log`, `acc-secrets.log`, `acc-main.log`, `acc-spaces.log`, `check.log`, `clippy-linux.log`.
+
+## Publish
+
+Attempt 1, on macOS, as an ordinary user. No code and no test was changed.
+
+- Published head: the commit that adds this section, on top of `6c6fdb6`. `origin/main` was `3423232` after `git fetch` and is an ancestor of the branch, so no merge was needed.
+- `scripts/check.sh`: exit 0, `all checks passed`; 1572 tests passed, 0 failed, 0 ignored, in 45 result lines.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit 0, no warning.
+- `cargo build --workspace --locked`: exit 0.
+- `git diff --exit-code 6f42783c2f435fd8e1bd6fc1ce37656f28c8f5c6 HEAD -- tests/acceptance/ Cargo.lock`: nothing, exit 0.
+- `git diff --name-status origin/main...HEAD -- tests/acceptance/`: `tests/acceptance/Cargo.toml` changed and the 8 files of `tests/acceptance/tests/config_secrets/` added, nothing else.
+- Nothing ran on Linux before the pull request; the check of GitHub Actions is the first Linux run.
+- Left behind: no process of this worktree (`pgrep -fl 'pero_config-|config_secrets-'` showed none). Scratch, ignored by git, removed by `cargo clean`: `target/publish-132/` with `check.log`, `clippy-linux.log`, `build.log`.
