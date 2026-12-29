@@ -243,3 +243,11 @@ Not run: anything on Linux (the tests; the linter did run for the Linux target),
 ### Leftovers
 
 No `rm` and no other deletion, except by the tests inside their own temporary folders. No run hit its limit, and `pgrep -fl 'pero_config-|config_sources-'` showed no process of this worktree. Left under `target/`, which git ignores: `/Users/otiun/Projects/20k_experiment/pero/.worktrees/134-config-sources/target/dev1-134/` with the logs, and the build output in `target/debug/` and `target/x86_64-unknown-linux-gnu/`. `cargo clean` removes all of it.
+
+## Publish
+
+- Main was merged locally, without a conflict: `origin/main` at 2ffd336 (154-api-stub), merge commit 4a07b80. No code and no test was changed.
+- Checked on the head 4a07b80, macOS: `scripts/check.sh` exit 0, 2 188 tests passed, none failed, none ignored; `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` exit 0; `cargo build --workspace --locked` exit 0.
+- Freeze: `git diff --exit-code b16e4e9 HEAD -- tests/acceptance/tests/config_sources` is empty; against main the branch adds only the 12 files of `tests/acceptance/tests/config_sources/` under `tests/acceptance/`; it changes no `Cargo.toml` and no `Cargo.lock`.
+- Not run before the push: nothing on Linux. The frozen case 26 and the unit test with real names that are not UTF-8 cannot run on macOS (the file system refuses such a name, and each test says so on standard error) and get their first verdict from the Linux check of the pull request.
+- Left under `target/`, which git ignores: `target/publish-134/` with the logs of this session.
