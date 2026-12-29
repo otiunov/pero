@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::fs;
 use std::future::Future;
+use std::io::Write as _;
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use std::pin::pin;
@@ -495,8 +496,10 @@ fn a_damaged_document_is_reported_with_its_path_and_the_kind_of_the_document() {
 /// Case 53: a name that is not UTF-8 is foreign unless its first byte is a dot, and what is
 /// not text in it is written as U+FFFD.
 ///
-/// The file system of macOS refuses such a name. The test then says on standard error that
-/// it gave no verdict, and ends: it is no silent pass.
+/// The file system of macOS refuses such a name. The test then writes directly to standard
+/// error, which a passing test does not hide, that it gave no verdict, and ends. On Linux
+/// the file system takes such a name: a refusal there fails the test, so a green check on
+/// Linux is a verdict.
 #[test]
 fn case_53_a_name_that_is_not_utf_8_is_foreign_unless_it_starts_with_a_dot() {
     let tmp = Tmp::new();
@@ -505,11 +508,19 @@ fn case_53_a_name_that_is_not_utf_8_is_foreign_unless_it_starts_with_a_dot() {
     let dotted = Path::new(&tmp.wf()).join(OsStr::from_bytes(b".\xFF"));
     for path in [&plain, &dotted] {
         if let Err(error) = fs::write(path, b"") {
-            eprintln!(
+            let system = pero_platform::Platform::current();
+            if system == pero_platform::Platform::Linux {
+                panic!(
+                    "case 53 cannot run: the file system refuses a name that is not UTF-8 \
+                     on {system:?}, where the case has to give its verdict: {error}"
+                );
+            }
+            writeln!(
+                std::io::stderr(),
                 "case 53 DID NOT RUN and gives no verdict: the file system of this system \
-                 ({:?}) refuses a name that is not UTF-8: {error}",
-                pero_platform::Platform::current()
-            );
+                 ({system:?}) refuses a name that is not UTF-8: {error}"
+            )
+            .unwrap();
             return;
         }
     }
@@ -648,24 +659,30 @@ fn case_63_a_run_of_a_marker_that_is_gone_at_the_examination_is_unlisted() {
 /// history the folder decides then; in the active mode the run is reported.
 #[test]
 fn a_document_that_is_gone_at_the_read_is_taken_as_nothing_there() {
-    // The look sees a file; the read finds nothing: a folder with `context.json` and a
-    // `run.json` that a second process removes in between cannot be staged with the switch,
-    // so the document reader is called on a path at which nothing is, which is the same
-    // answer of the storage for the read.
+    // The look sees a file, and the action of the test removes it directly before the read,
+    // as a second process would: the read is made and finds nothing.
     let tmp = Tmp::new();
-    tmp.finished(0, 0);
+    tmp.finished(0, 1);
     let store = tmp.store();
-    let gone = format!("{}/gone.json", tmp.dir(&r(0)));
-    let read = store.listed_document(&gone, |_: &RunState| true);
+    let gone = tmp.run(&r(1));
+    store.io.before(2, move || fs::remove_file(gone).unwrap());
+    let read = store.listed_document(&tmp.run(&r(1)), |_: &RunState| true);
     assert!(matches!(read, Ok(None)), "{read:?}");
+    assert_eq!(store.io.calls(), 2, "the look and the read");
 
-    // What the history makes of a run without a run state: reported while its folder is
-    // there, passed over when the folder is gone too.
-    fs::remove_file(tmp.run(&r(0))).unwrap();
+    // What the history makes of a run whose run state went in that moment: reported while
+    // its folder is there, passed over when the folder is gone too.
+    let gone = tmp.run(&r(0));
+    store.io.before(2, move || fs::remove_file(gone).unwrap());
     assert!(matches!(
         store.examine_history(&r(0)),
         Err(UnlistedRunError::NoRunState { path }) if path == tmp.run(&r(0))
     ));
+    assert_eq!(
+        store.io.calls(),
+        3,
+        "the look, the read and the look at the folder"
+    );
     fs::remove_dir_all(tmp.dir(&r(0))).unwrap();
     assert!(matches!(store.examine_history(&r(0)), Ok(None)));
 }
@@ -1057,7 +1074,7 @@ fn the_page_is_the_same_on_a_runtime_and_outside_one() {
     write(&format!("{}/notes.txt", tmp.wf()), b"x");
     write(&format!("{}/notes.txt", tmp.active()), b"x");
     let runtime = tokio::runtime::Builder::new_current_thread()
-        .build()
+        .build_local(Default::default())
         .unwrap();
     for query in [
         wf(2),

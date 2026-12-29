@@ -1,10 +1,15 @@
 //! The file operations of the store. Every one of them goes through a method of [`Io`], and
 //! no other module calls the file system.
 //!
-//! In a test build, and only there, an [`Io`] can be told to fail: see [`Fault`].
+//! In a test build, and only there, an [`Io`] can be told to fail: see [`Fault`]. There it
+//! can also be given one action that it runs directly before one of its operations, which a
+//! test uses to change files as another process would between two operations of one call.
 
+use std::borrow::Cow;
+use std::ffi::OsStr;
 use std::fs;
 use std::io;
+use std::os::unix::fs::FileExt;
 use std::path::Path;
 
 use crate::error::StorageError;
@@ -50,6 +55,34 @@ pub(crate) enum Created {
     Existed,
 }
 
+/// A file that was opened for reading, with what its handle says of it.
+#[derive(Debug)]
+pub(crate) struct Opened {
+    /// The handle. Every read goes through [`Io::read_at`].
+    file: fs::File,
+    /// What the handle is one of.
+    pub(crate) kind: Kind,
+    /// The size of the file when it was opened, in bytes.
+    pub(crate) size: u64,
+}
+
+/// The name of an entry of a folder as a text: a name that is not UTF-8 is written with the
+/// character U+FFFD for what is not text in it.
+fn entry_name(name: &OsStr) -> Cow<'_, str> {
+    name.to_string_lossy()
+}
+
+/// What a test runs directly before one file operation.
+#[cfg(test)]
+struct Action(Box<dyn FnOnce()>);
+
+#[cfg(test)]
+impl std::fmt::Debug for Action {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Action")
+    }
+}
+
 /// When the file operations of a test build fail. Calls are counted from 1, from the moment
 /// the fault is set.
 #[cfg(test)]
@@ -72,6 +105,9 @@ pub(crate) struct Io {
     fault: std::cell::Cell<Option<Fault>>,
     #[cfg(test)]
     calls: std::cell::Cell<usize>,
+    /// The number of a call and what runs once, directly before that call.
+    #[cfg(test)]
+    action: std::cell::RefCell<Option<(usize, Action)>>,
 }
 
 #[cfg(test)]
@@ -87,10 +123,30 @@ impl Io {
         self.calls.get()
     }
 
-    /// Counts one call and says whether the switch makes it fail.
+    /// Gives the action that runs once, directly before the call with the number `call`,
+    /// and starts to count the calls again. The failure switch stays as it is.
+    pub(crate) fn before(&self, call: usize, action: impl FnOnce() + 'static) {
+        self.action.replace(Some((call, Action(Box::new(action)))));
+        self.calls.set(0);
+    }
+
+    /// Counts one call, runs the action of the test when it is due, and says whether the
+    /// switch makes the call fail.
     fn fails(&self) -> Option<io::Error> {
         let call = self.calls.get() + 1;
         self.calls.set(call);
+        let due = self
+            .action
+            .borrow()
+            .as_ref()
+            .is_some_and(|(at, _)| *at == call);
+        if due {
+            // Taken out before it runs, so that it runs once and holds no borrow.
+            let action = self.action.borrow_mut().take();
+            if let Some((_, Action(run))) = action {
+                run();
+            }
+        }
         let fails = match self.fault.get()? {
             Fault::From(first) => call >= first,
             Fault::At(only) => call == only,
@@ -261,8 +317,69 @@ impl Io {
                 Err(source) if source.kind() == io::ErrorKind::NotFound => continue,
                 Err(source) => return Err(failed(source)),
             };
-            each(&entry.file_name().to_string_lossy(), kind);
+            each(&entry_name(&entry.file_name()), kind);
         }
         Ok(true)
+    }
+
+    /// Opens a file for reading and takes its kind and its size from the opened handle, or
+    /// `None` when nothing is at the path. It creates nothing and changes nothing.
+    pub(crate) fn open(&self, path: &str) -> Result<Option<Opened>, StorageError> {
+        let failed = |source| StorageError::Read {
+            path: path.to_owned(),
+            source,
+        };
+        #[cfg(test)]
+        if let Some(source) = self.fails() {
+            return Err(failed(source));
+        }
+        let file = match fs::File::open(path) {
+            Ok(file) => file,
+            Err(source) if source.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(source) => return Err(failed(source)),
+        };
+        let found = file.metadata().map_err(failed)?;
+        Ok(Some(Opened {
+            kind: Kind::of(found.file_type()),
+            size: found.len(),
+            file,
+        }))
+    }
+
+    /// Fills `buffer` with the bytes of an opened file from `offset` on. A file that ends
+    /// before the buffer is full is a failure of the kind `UnexpectedEof`. `path` is the
+    /// path the file was opened at, for the error alone.
+    pub(crate) fn read_at(
+        &self,
+        path: &str,
+        opened: &Opened,
+        offset: u64,
+        buffer: &mut [u8],
+    ) -> Result<(), StorageError> {
+        let failed = |source| StorageError::Read {
+            path: path.to_owned(),
+            source,
+        };
+        #[cfg(test)]
+        if let Some(source) = self.fails() {
+            return Err(failed(source));
+        }
+        opened.file.read_exact_at(buffer, offset).map_err(failed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::ffi::OsStrExt;
+
+    use super::*;
+
+    /// Case 85 of 112: the conversion of a name that is not UTF-8, on bytes and without a
+    /// file. `each_entry` hands on what this function gives.
+    #[test]
+    fn a_name_that_is_not_utf_8_is_converted_with_the_replacement_character() {
+        assert_eq!(entry_name(OsStr::from_bytes(b"\xFFx")), "\u{FFFD}x");
+        assert_eq!(entry_name(OsStr::from_bytes(b".\xFF")), ".\u{FFFD}");
+        assert_eq!(entry_name(OsStr::from_bytes(b"plain")), "plain");
     }
 }

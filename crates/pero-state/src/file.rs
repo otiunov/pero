@@ -4,6 +4,7 @@ mod blocking;
 mod history;
 mod io;
 mod layout;
+mod logs;
 #[cfg(test)]
 mod tests;
 mod workflows;
