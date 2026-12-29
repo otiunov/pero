@@ -416,3 +416,16 @@ A mutation pass of 112 mutants over the five server files, `daemon.rs` and `back
 - `target/cr-150/` in this worktree, about 3.3 GB: two scratch copies of the sources with their own build output (`mut/` for the mutants, `probe/` for three probe tests), the scripts `run.sh`, `mut/mutate.py` and `mut/full.py`, and the outputs of every run. `cargo clean` removes it with the rest of `target/`.
 - `/private/tmp/claude-502/s/192299795534/scratchpad/cr150/tmpcpovju6j/`: one temporary folder of a probe in Python, with one socket file that nobody listens on. It is outside the repository and can only go by hand.
 - No process. After every batch `pgrep` showed no `pero daemon` and no test binary of this review. Nothing was signalled, nothing was deleted, and no `rm` ran. Processes of another session (task 111) were running on the machine and were left alone.
+
+## Integration tests, iteration 1
+
+Step 5: `integration-1.md`, verdict approved, no findings. `origin/main` (`353f3be`) was merged first, cleanly, as `a8845a5`; the freeze against `b9445ea` holds, and the shared files differ only by main's own change. `scripts/check.sh` green with 1081 tests; `api_server` 5 times, `skeleton` 3 times, the unit tests of `pero-api` and `pero` 3 times each, all passed; the linter for the Linux target really compiled and is clean; the release build passed; the socket file checked by hand through the harness under three mode masks.
+
+### Leftovers
+
+Not tracked, outside the source tree, to be removed by hand (or with `cargo clean` for the first):
+
+- `/Users/otiun/Projects/20k_experiment/pero/.worktrees/150-api-server/target/it-150/`: logs, and the program `e2e/` with its build output.
+- `/tmp/it150.mbqFjV`, `/tmp/it150.V7G8H7`, `/tmp/it150.nmjEnr`: the folders of the runs by hand, with leaked sandbox folders.
+- `/tmp/a.diff`, `/tmp/b.diff`: scratch diffs.
+- No process. Nothing was signalled and nothing deleted.
