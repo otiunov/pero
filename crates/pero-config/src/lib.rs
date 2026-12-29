@@ -39,8 +39,19 @@
 //! one, also when a person meant it as a value, so a value never stands on a line of its own
 //! (see [`SecretLineError`]).
 //!
-//! Not built here: the access to a space and the administrators belong to task 133, and what
-//! lies inside a space folder, its sources and their workflow files, to task 134.
+//! Built by task 134-config-sources: what lies inside the folder of a folder-managed space.
+//! [`scan_space`] finds the sources of a space folder and the workflow files of their `pero`
+//! folders, and gives each file its path, the root of its source and a [`FileStamp`] that
+//! moves when the file changes; the entries that it could not read stand beside the result
+//! as faults. [`WorkflowFile::read`] gives the bytes of one file through a bound that the
+//! caller names, [`SpaceScan::same_as`] tells the periodic check whether anything moved, and
+//! [`SpaceScan::hides`] tells the reload which workflows it must not remove.
+//! [`resolve_workdir`] finds the folder that a working directory names: under the source
+//! root when it starts with `./`, otherwise in the apps roots in their search order. These
+//! functions are synchronous too, read no YAML, write nothing and keep nothing between two
+//! calls; the caller chooses the thread on which they block.
+//!
+//! Not built here: the access to a space and the administrators belong to task 133.
 
 mod environment;
 mod error;
@@ -50,9 +61,11 @@ mod load;
 mod secret_text;
 mod secrets;
 mod settings;
+mod sources;
 mod spaces;
 mod tables;
 mod value;
+mod workdir;
 
 pub use environment::Environment;
 pub use error::{ConfigError, PathOrigin, SecretLineError, SecretsError, ValueError, ValueOrigin};
@@ -65,4 +78,9 @@ pub use settings::{
     DEFAULT_TIMEZONE, ENV_PREFIX, HOME_ENV, HOME_FOLDER, MAX_FILE_BYTES, SETTINGS,
     SPACE_FILE_SUFFIX, SPACE_FILES_FOLDER, SYSTEM_SPACE, SettingInfo,
 };
+pub use sources::{
+    FileStamp, MAX_SCAN_ENTRIES, ScanEntryError, ScanError, SpaceScan, WORKFLOWS_FOLDER,
+    WorkflowFile, WorkflowFileError, scan_space,
+};
 pub use spaces::{IgnoredFolder, IgnoredReason, Pool, PoolOwner, Space, Spaces};
+pub use workdir::{WorkdirError, resolve_workdir};
