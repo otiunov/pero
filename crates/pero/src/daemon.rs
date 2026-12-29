@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use pero_api::server::{BindError, Listener, ServeError, serve};
+use pero_api::server::{BindError, Commands, Limits, Listener, SocketAccess, serve};
 use pero_contracts::SharedClock;
 use pero_platform::{HostNameError, TEST_CLOCK_ENV};
 use pero_wrapper::Launcher;
@@ -79,8 +79,8 @@ pub(crate) async fn run(
     };
     start(parts, shutdown).await?;
 
-    // The socket file is removed by now. Nothing is signalled and no run is waited for: a
-    // wrapper and a step that run go on.
+    // The commands in flight have ended and the socket file is removed by now. Nothing is
+    // signalled and no run is waited for: a wrapper and a step that run go on.
     if let Some(name) = stopped_by.get() {
         log::info!("stopping on the signal {name}");
     }
@@ -88,8 +88,8 @@ pub(crate) async fn run(
 }
 
 /// The start of the daemon from the socket on: it binds the socket, creates the data root
-/// and serves until `shutdown` completes. When it returns, the socket file is removed if it
-/// was bound.
+/// and serves until `shutdown` completes and the commands in flight have ended. When it
+/// returns, the socket file is removed if it was bound.
 pub(crate) async fn start(
     parts: Start,
     shutdown: impl Future<Output = ()>,
@@ -102,8 +102,9 @@ pub(crate) async fn start(
         entropy,
     } = parts;
 
-    // Step 3: the socket. When this fails, nothing was created.
-    let listener = Listener::bind(&settings.socket)?;
+    // Step 3: the socket, for the user of the daemon alone: the backend of the skeleton checks
+    // no level. When this fails, nothing was created.
+    let listener = Listener::bind(&settings.socket, SocketAccess::Owner).await?;
 
     // Step 4: the data root, with every missing parent folder.
     if let Err(source) = std::fs::create_dir_all(&settings.data_root) {
@@ -125,16 +126,24 @@ pub(crate) async fn start(
     let backend = Backend::new(
         settings.spaces_root,
         settings.data_root,
-        clock,
+        Arc::clone(&clock),
         entropy,
         engine,
     );
     log::info!("listening on the socket {}", listener.socket().display());
-    serve(listener, Rc::new(backend), shutdown).await?;
+    // Returns when the stop is asked for and the commands in flight have ended.
+    serve(
+        listener,
+        Rc::new(Commands::new(backend)),
+        clock,
+        Limits::default(),
+        shutdown,
+    )
+    .await;
     Ok(())
 }
 
-/// Why the daemon did not start, or stopped by itself.
+/// Why the daemon did not start.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum DaemonError {
     #[error(transparent)]
@@ -157,6 +166,4 @@ pub(crate) enum DaemonError {
         #[source]
         source: std::io::Error,
     },
-    #[error(transparent)]
-    Serve(#[from] ServeError),
 }
