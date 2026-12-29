@@ -404,3 +404,65 @@ No departure from the specification. No acceptance test defect was found. Choice
 ### Leftovers of this step
 
 No `rm` was run, no script deleted anything, no signal was sent, nothing was pushed. Under `/Users/otiun/Projects/20k_experiment/pero/.worktrees/140-access/target/dev-140/`, which git ignores, the outputs of the runs: `unit-1.log`, `unit-final.log`, `access-1.log`, `access-5x.log`, `repeat-20.log`, `skeleton.log`, `contracts_foundation.log`, `check.log`, `clippy-linux.log`, `build.log`, `tree.log`, `case-62.log`, `case-66.log`. `target/` also holds the build output of these runs, for the host and for `x86_64-unknown-linux-gnu`; `cargo clean` removes it.
+
+## Development, iteration 2
+
+After code review 1 (`code-review-1.md`: no P0, no P1, two P2 on tests). Only tests changed: `crates/pero-access/src/command.rs` got a test module, and the test module of `crates/pero-access/src/local.rs` got a watchdog and two tests. No line of product code changed, nothing under `tests/acceptance/`, no other crate, no dependency; `Cargo.lock` is unchanged.
+
+### F1 (P2), closed: the refusals of `admit`
+
+Four unit tests in `command.rs`, with the map SAMPLE of the test cases built in the test module, the request `run_start` for the workflow `nightly`, a `Fixed` authenticator and a `Recording` authorizer:
+
+| Test | Row of the table in F1 |
+| --- | --- |
+| `command::tests::the_needed_level_in_another_space_does_not_show_a_space` | `alice` in `system`, `empty`, `nowhere`: `NotVisible` with the space of the request |
+| `command::tests::the_needed_level_in_another_space_does_not_raise_a_level` | `alice` in `prod`: `Forbidden { command: "run_start", space: prod, level: reader, needed: member }` |
+| `command::tests::an_owner_is_refused_a_space_that_does_not_exist` | `Identity::owner("uid:501", [])` in `nowhere`: `NotVisible { space: nowhere }` |
+| `command::tests::a_refusal_of_the_check_is_passed_on_after_one_call` | `alice` in `team` with an authorizer that answers `Err(NotVisible)`, then one that answers `Err(Forbidden)`: that refusal, and exactly one recorded call, `(alice, Some(team), member)`. The refusals of the stub name the space `elsewhere`, so the test also sees that the refusal returned is the one of the check |
+
+Each mutant was applied by hand to `admit`, one at a time, the unit test binary was built and run, and the file was put back with `git checkout --`. Equivalents of the mutants of the review, written by me:
+
+| Mutant | What was changed | Tests that failed |
+| --- | --- | --- |
+| C19 | After `NotVisible` the check is asked again without a space, and a scope that is not empty admits | `the_needed_level_in_another_space_does_not_show_a_space`, `a_refusal_of_the_check_is_passed_on_after_one_call`, `an_owner_is_refused_a_space_that_does_not_exist` (9 passed, 3 failed) |
+| C21 | The same after `Forbidden` | `the_needed_level_in_another_space_does_not_raise_a_level`, `a_refusal_of_the_check_is_passed_on_after_one_call` (10 passed, 2 failed) |
+| C20 | An owner is admitted before the check, with an empty scope | `an_owner_is_refused_a_space_that_does_not_exist` (11 passed, 1 failed) |
+| C22 | An owner is admitted before the check, with the scope of a check without a space | `an_owner_is_refused_a_space_that_does_not_exist` (11 passed, 1 failed) |
+
+### F2 (P2), closed: the held lookup has the watchdog
+
+`Everybody::user_by_uid` of the unit tests waits for its release with `recv_timeout(WATCHDOG)`, 60 seconds, the constant of the other wait. Let through, or with the sending end gone, it goes on as before. When the time runs out it panics with a message that names the user id; the call that waits for it then gets `LookupStopped` (or, for an owner, the identity `uid:<n>`), and its test fails on that. A lookup that just went on after the time would let `an_owner_waits_for_its_lookup_too` pass after 60 seconds for the fault L36, so that a result would depend on the watchdog; the panic prevents that.
+
+This is one more wait on real time of the kind the unit tests already had (F4 of the review): a watchdog that only ends a failing test. A passing test lets its lookup through or drops the sending end at once, never waits for it, and no result depends on it. The comment next to it says so. The 12 unit tests pass in 0.00 s.
+
+Each fault was applied by hand, one at a time; the built unit test binary was started directly under `perl -e 'alarm shift; exec @ARGV' 300`, and the file was put back with `git checkout --`. Each run ended red by itself, with exit code 101, long before the alarm:
+
+| Fault | What was changed | Ended after | Result |
+| --- | --- | --- | --- |
+| L24 | `look_up` calls `lookup.user_by_uid(uid)` on the calling thread | 60 s | 8 passed, 4 failed: the four tests that hold a lookup |
+| L36 | `authenticate` makes two lookups, one after the other | 61 s | 7 passed, 5 failed: the four tests that hold a lookup and `case_56_the_number_of_kept_answers` |
+| L45 | The first lookup is raced against a sleep of 5 seconds of the clock; when the sleep ends first, a second lookup is started and awaited without a limit | 60 s | 8 passed, 4 failed: the F17 test at once, on `pending_sleeps()`, and the three other tests that hold a lookup through the watchdog |
+
+No run reached its alarm, and `pgrep -fl 'pero_access-'` narrowed to this worktree found nothing after them.
+
+### The P3 findings
+
+- **F3, left as it is.** N10 leaves open which of two overlapping answers stays kept, and the task said to leave the product code alone when in doubt. No change.
+- **F5, closed by a unit test**, `local::tests::a_user_id_below_the_one_of_the_daemon_is_no_owner`: with the daemon's user id 501, the user ids 1, 500 and 502 are no owners, and 0 and 501 are. The mutant L17 (`uid <= self.daemon_uid`) fails it (11 passed, 1 failed).
+- **F7, closed by a unit test**, `local::tests::an_answer_that_ran_out_during_a_lookup_is_dropped_when_that_lookup_is_kept`: an answer of T0, a lookup for another user id that starts at T0 + 30 s and is held until T0 + 60 s; when it is kept, one answer is left. The mutant L42 (the old answers measured at the start of the lookup) fails it (11 passed, 1 failed).
+- **F4 and F6** are not the developer's. For F4: iteration 2 adds the second `recv_timeout(WATCHDOG)` described above, in the same test module.
+
+### The runs
+
+All on macOS, on the committed source, each under a time limit; the outputs are under `target/dev2-140/`.
+
+- `cargo test -p pero-access --locked`: 12 passed, none failed (`unit-final.log`). Before: 6.
+- `cargo test -p pero-acceptance --test access --locked`: 56 passed (`access.log`).
+- `scripts/check.sh`: exit code 0, "all checks passed", 45 result lines, 1 557 tests passed, none failed, none ignored (`check.log`). Before: 1 551.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit code 0 (`clippy-linux.log`).
+- The freeze: `git diff --exit-code 8af5a85e9bec2097890a5268380aac86bffb815c HEAD -- tests/acceptance/` shows nothing. `git diff --stat caea138 HEAD` names `crates/pero-access/src/command.rs`, `crates/pero-access/src/local.rs` and this file only; `Cargo.lock` and `tests/acceptance/Cargo.toml` are unchanged.
+- The words `unsafe_code` and `target_os` do not appear under `crates/pero-access/src`.
+
+### Leftovers of iteration 2
+
+No `rm` was run, nothing was deleted in another way, no signal was sent, nothing was pushed. No process is left. No leftover of a mutant: `git status --porcelain` was empty after the last one, before the final runs. Under `/Users/otiun/Projects/20k_experiment/pero/.worktrees/140-access/target/dev2-140/`, which git ignores and `cargo clean` removes: `mutate.py` and `run-mutant.sh` (they change one tracked file of `crates/pero-access/src/` and put it back with `git checkout --`; they delete nothing and send no signal), the logs `<mutant>.build.log` and `<mutant>.test.log` for C19, C20, C21, C22, L17, L24, L36, L42 and L45, and `unit-1.log`, `unit-final.log`, `access.log`, `check.log`, `clippy-linux.log`.
