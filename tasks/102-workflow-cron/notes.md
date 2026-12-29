@@ -313,3 +313,53 @@ Not run:
 ### Left behind
 
 `target/dev1-102/` in the worktree, ignored by git: the output of the builds and runs, `seed.sh` (the script that seeded one fault, ran the unit tests and restored the file with `git checkout --`), and `pero-base`, a copy of the release binary before the change. `cargo clean` in the worktree or the removal of the worktree takes it away. Nothing is in the source tree, in the system temp directory or in a session folder. `pgrep -fl 'workflow_cron|/out/pero_workflow-'` shows no process.
+
+## Development, iteration 2
+
+After code review 1 (`Verdict: changes requested`: one P2, four P3). Only tests changed: no line of product code outside `#[cfg(test)]` is different from 932f681, and nothing under `tests/acceptance/` was touched. The branch was not merged with main.
+
+### The findings
+
+1. **P2, the test for design review finding 8: closed.** New unit test `timetable::tests::a_change_that_is_no_fire_time_bounds_the_search_on_both_sides` in `crates/pero-workflow/src/timetable.rs`. The expected values were derived from F1, F3 and the changes that section 6.4 of the specification states, not taken from the review:
+   - `0 * * * *` in `Australia/Lord_Howe` at the change of `2024-10-05T15:30:00.000Z` (local 02:00 becomes 02:30; offset 10:30 before, 11:00 after). The moment of the change shows 02:30 and is no fire time. For the change itself, 999 ms after it, 15:45 and 15:59:59.999: `last_at_or_before` is `14:30Z` (local 01:00), `next_after` is `16:00Z` (local 03:00), `last_interval` is 13:30 to 14:30. From the old stretch (14:30, 15:00, 15:29:59.999): `next_after` is `16:00Z` and not `15:30Z`, which only the old offset would call 02:00.
+   - `30 * 4 11 *` in `America/Sao_Paulo` at the change of `2018-11-04T03:00:00.000Z` (local midnight becomes 01:00, the review's second case, here run): `last_at_or_before` of the change is `2017-11-05T01:30:00.000Z` (23:30 of 4 November 2017, in summer time) and not `02:30Z`, when the clock showed 23:30 of the 3rd; `next_after` is `03:30Z`.
+
+   The review's own example (1985) agrees with the same reasoning; the test uses 2024 and 2018 because the specification prints those changes.
+
+   **The mirror case in `next_after`.** `following(t)` leaving out a change at t itself is what the search forwards needs, so the same slip cannot be made there; the faults of that class are the comparison of the candidate with the end of the stretch and the restart at the change. Both were seeded (B and C below) and both were already caught before this iteration, by case 200 and by the older test; the new test adds the assertions for a change that is no fire time from the old stretch and catches B as well.
+2. **P3, the order of E1 for the second number: closed.** Three assertions in `cron::tests::the_form_of_an_entry_is_judged_before_its_numbers` (`cron.rs`): `* * 5-0 * *`, `* * * 12-0 *` and `* * 31-00/2 * *` are `OutOfRange` with the second number as written, not `Backwards`.
+3. **P3, the unit test without the text about `tzdata`: closed.** `validate::tests::the_example_with_its_schedule_has_no_fault` (`validate.rs`) now looks up `Europe/Warsaw` first and fails with the text of the other unit tests when the zone is missing. Run with `TZDIR` set, for the test process only, to a folder that holds only `Europe/Kyiv`: it fails with `the time zone "Europe/Warsaw" is not in the time zone database of the system: the tests need the IANA time zone database of the system, 2022b or newer (the package tzdata on Linux)`.
+4. **P3, that only the exact text `UTC` skips the lookup: left open, on purpose.** On a machine with a database `Zone::named("utc")` gives the same value whether it is looked up or not, so a test can see the difference only on a machine without a database, by changing `TZDIR` of the process (which the rules forbid, and which would not help on a Mac or on Ubuntu, where the library falls back to `/usr/share/zoneinfo`), or through a private function in product code that takes the database and holds the comparison, as the review proposes. That function is a change of product code made for a test, which this iteration was told not to make. It is a three-line refactoring without a change of behaviour if the reviewer wants it; the committed comparison is `name == "UTC"` (`zone.rs`), right by reading.
+5. **P3, the size: nothing changed**, as instructed; it is recorded for the person by the main session.
+
+### Seeded faults
+
+Each by hand, one at a time, the unit test binary under an alarm of 300 s, the file restored with `git checkout --` afterwards. No run hit its limit.
+
+| Fault | Tests that failed |
+| --- | --- |
+| A: `let probe = from;` in `last_by_elapsed_time` (the fault of finding 1) | `a_change_that_is_no_fire_time_bounds_the_search_on_both_sides` (only this one; before this iteration none) |
+| B: `candidate > end` in place of `candidate >= end` in `next_by_elapsed_time` | the new test and case 200 (`the_fire_times_are_those_of_the_walk_over_every_minute`) |
+| C: the restart at the change with `inclusive` false | `the_search_backwards_at_the_moment_of_a_change_is_in_the_new_stretch` and case 200 |
+| D: `candidate <= start` in place of `candidate < start` in `last_by_elapsed_time` | the same two |
+| E: `Backwards` judged before the range of the second number (finding 2) | `the_form_of_an_entry_is_judged_before_its_numbers` |
+
+### Runs
+
+Output under `target/dev2-102/`; everything with `--locked --offline`.
+
+| Run | Result |
+| --- | --- |
+| `cargo test -p pero-workflow` | 64 passed, 0 failed (63 before: one test added, two extended) |
+| `cargo test -p pero-acceptance --test workflow_cron` | 195 passed |
+| `cargo test -p pero-acceptance --test workflow_validate` | 161 passed |
+| `scripts/check.sh`, whole | green, “all checks passed”: 2,461 passed, 0 failed, 0 ignored |
+| `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | exit 0 |
+| `cargo build --workspace --locked` | exit 0 |
+| The freeze diff against 6f3bca4 for `tests/acceptance/tests/workflow_cron` | empty |
+
+Not run: nothing on Linux; the release build and the size were not repeated, because no product code changed.
+
+### Left behind
+
+`target/dev2-102/`, ignored by git: the outputs, `seed.sh`, and `tzdir-one/Europe/Kyiv`, one copied zone file for the run of finding 3. `pgrep -fl 'workflow_cron|/out/pero_workflow-'` shows no process.
