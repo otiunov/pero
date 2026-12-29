@@ -244,3 +244,87 @@ Result now, at 1215159 with main at 5fd30e1: no output, exit code 0 (`target/acc
 ### Left under `target/`, from the acceptance step
 
 `target/acc-021/`, ignored by git, a few kilobytes: `head.txt`, `search-1.out` to `search-7.out`, `all-sorted.txt`, `acc-sorted.txt`, `dr2-sorted.txt`, `compare-with-dr2.out` and `freeze.out`. Nothing was built, no command of `cargo` ran, nothing was deleted, and nothing under `target/design1-021/`, `target/design2-021/`, `target/dr1-021/` or `target/dr2-021/` was changed. `cargo clean` in the worktree removes all of it.
+
+## Development 1
+
+Development, iteration 1, by the contracts owner session. Both halves are in; no half was dropped. Started at 40f70c5 (the branch holds main 5fd30e1). The edits are commit 8ecda80; this section is the commit after it.
+
+### What was done
+
+Every edit was made by one script, `target/dev1-021/apply.py`, and none by hand. It reads the nine pairs of old and new text out of the fence lines of sections 3.1, 4.1 and 5 of the specification and the three texts of section 6, and it writes nothing unless every old text stands exactly once in its file and no new text is there yet. Its dry run found each old text once (`apply-dry.out`); then it wrote (`apply-write.out`).
+
+| Item | File | Place |
+| --- | --- | --- |
+| The pointer line | `tasks/013-contracts-api/spec.md` | A paragraph of its own, line 5, directly under the “Design pass 1, iteration 2. …” line, with an empty line before and after |
+| RL4 | 013 | Section 2, the row D13, line 69 |
+| RL2 | 013 | Section 5.8, the code block, the comment of `after` of `RunListRequest`, lines 609 to 611 |
+| RL3 | 013 | Section 5.8, the code block, the comment of `next` of `RunListResponse`, lines 628 to 631 |
+| The mark of 5.8 | 013 | Line 648, a paragraph after “`ParamName` and `ParamValue` are those of `pero_contracts::workflow`.” |
+| SL3 | 013 | Section 5.9, the code block, the comment of `next` of `RunLogResponse`, lines 703 and 704 |
+| SL4 | 013 | Section 5.9, the code block, the comment of `more`, lines 706 to 709 |
+| The mark of 5.9 | 013 | Line 746, a paragraph after “`LogEntry` and `LogPosition` are those of `pero_contracts::step_log`.” |
+| RL1 | 013 | Section 7, rule B11, lines 934 to 939: the head and the five points, each point indented by two spaces |
+| SL1 | 013 | Section 7, rule B15, line 946 |
+| SL2 | 013 | Section 7, rule B17, line 948 |
+| NT1 | 013 | Section 11, the note for 110 and 111, line 1288, with the parenthesis of section 5 of the specification, “(114, statement HB3 and assumption A12; the number is of 021)” (design review 2, finding 11) |
+| RL2 | `crates/pero-contracts/src/api/requests.rs` | The comment of `RunListRequest::after`, lines 192 to 194, directly above its `#[serde(…)]` attribute |
+| RL3 | `requests.rs` | The comment of `RunListResponse::next`, lines 242 to 245, directly above its `#[serde(…)]` attribute |
+| SL3 | `crates/pero-contracts/src/api/log.rs` | The comment of `RunLogResponse::next`, lines 109 and 110 |
+| SL4 | `log.rs` | The comment of `RunLogResponse::more`, lines 112 to 115 |
+
+The line counts against those of design review 2 (`git diff --numstat main...HEAD`): `requests.rs` 7 added and 2 removed, `log.rs` 6 and 2, 013 29 and 9. 013 has twelve hunks with `git diff -U0` and nine with the default context. No test was written or changed, and no file outside the table of section 11 of the specification was touched.
+
+A second script, `target/dev1-021/verify.py`, written apart from the first, finds each new text of the specification exactly once in its file (the four comments once in 013 and once in the source), finds no old text, finds each of the three marks once as a whole line, and finds the pointer line at line 5 between two empty lines (`verify.out`, ends with `OK`). The added lines hold no number of a bound and no name of a constant of `pero-state` (W13; a search of the added lines for 32, 33, 533, “64 MiB”, “67 108 864”, `RUN_LIST_SLACK` and `LOG_SCAN_LIMIT` finds nothing).
+
+### The schemas and the wire
+
+A scratch crate, `target/dev1-021/probe/`, with a workspace of its own and a path dependency on `crates/pero-contracts` (built offline into `target/dev1-021/probe-target/`; its lock file is a copy of the workspace’s, which Cargo cut down to the probe’s own dependencies: `schemars` 1.2.3, `serde` 1.0.230, `serde_json` 1.0.157, as in the workspace). It writes the schema of the request and of the answer of every command of `pero_contracts::api::COMMANDS`, 38 schemas, pretty-printed, and one file `wire.txt` with six values read from JSON and written again: two `RunListRequest`, two `RunListResponse` (without `next` and with it) and two `RunLogResponse`. It ran on the tree at 40f70c5 before the first edit (`before/`) and again after the edits (`after/`); `git stash` was not used.
+
+- `diff -r before after` (`schema-diff.txt`): three files differ, in four lines, each a `description`.
+- Compared as values (`compare.py`, `compare.out`): 35 of the 38 schemas are equal, and the other three differ in these four texts and in no other keyword:
+
+| Schema | Member | Before | After |
+| --- | --- | --- | --- |
+| `run_list`, request (`RunListRequest`) | `after` | 80 bytes, one line | 245 bytes, three lines |
+| `run_list`, answer (`RunListResponse`) | `next` | 74 bytes, one line | 325 bytes, four lines |
+| `run_log`, answer (`RunLogResponse`) | `next` | 52 bytes, one line | 166 bytes, two lines |
+| `run_log`, answer (`RunLogResponse`) | `more` | 90 bytes, one line | 315 bytes, four lines |
+
+  These are the numbers of section 9 of the specification. Each new description is its comment without the `///` prefixes, the lines joined by one line feed.
+- `wire.txt` is byte for byte the same before and after.
+
+### The kind C cases
+
+Run in the worktree at 8ecda80, as the fenced block of `test-cases.md` gives the cases 30 to 33; the output is `target/dev1-021/cases-28-33.out`.
+
+| Case | Result |
+| --- | --- |
+| 28 | Nine lines: `crates/pero-contracts/src/api/log.rs`, `crates/pero-contracts/src/api/requests.rs`, `docs/open-questions.md`, `tasks/013-contracts-api/spec.md` and five files of `tasks/021-contracts-run-list-next/` (the two design reviews, `notes.md`, `spec.md`, `test-cases.md`). As expected |
+| 29 | No output, exit code 0. As expected. It is the freeze check of this task |
+| 30 | The first command prints nothing (exit code 1 of `grep`). The second prints `6 2 crates/pero-contracts/src/api/log.rs` and `7 2 crates/pero-contracts/src/api/requests.rs`. As expected |
+| 31 | The first command prints nothing (exit code 1). The second prints the count 2 for `requests.rs` and 2 for 013. As expected |
+| 32 | The first command prints nothing (exit code 1). The second prints the count 2 for `log.rs` and 2 for 013. As expected |
+| 33 | One line, `at most 1 002 files`. As expected |
+| 35 | `scripts/check.sh` ends with “all checks passed”, exit code 0 (`check-1.out`): 2 602 tests passed in 59 test results, none failed, none ignored; main had 2 602. As expected |
+
+### Also run
+
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit code 0, no warning (`clippy-linux.out`).
+- `cargo doc -p pero-contracts --no-deps --locked`: exit code 0, no warning (`doc.out`). The new comments hold no intra-doc link and no bare URL.
+- `cargo fmt` (inside the check) leaves the comment lines as given; the longest has 94 columns.
+
+### Departures
+
+None from the specification. Two remarks on the means:
+
+- The probe was first built with `--locked`, which Cargo refused because the copied lock file had to be cut down to the probe’s dependencies; it was then built with `--offline` alone. The versions are those of the workspace, as said above.
+- Case 9 of `test-cases.md` still quotes the parenthesis of NT1 of iteration 1; section 5 of the specification was followed, as design review 2 rules. `test-cases.md` was not edited.
+
+### For the reviewer
+
+- Nothing but `///` lines changed in `crates/`: the first command of case 30 proves it.
+- `Cargo.lock`, every manifest, everything under `tests/` and every other crate and specification are as on main.
+
+### Left under `target/`, from development 1
+
+`target/dev1-021/` (208 MB), ignored by git: `probe/` (`Cargo.toml`, `Cargo.lock`, `src/main.rs`), `probe-target/` (its build output), `before/` and `after/` (38 schemas and `wire.txt` each), `apply.py`, `verify.py`, `compare.py`, and the output files `apply-dry.out`, `apply-write.out`, `verify.out`, `compare.out`, `schema-diff.txt`, `cases-28-33.out`, `probe-build-1.txt`, `probe-build-2.txt`, `check-1.out`, `clippy-linux.out`, `doc.out`. Beside it, the build output of the check, of the Linux lint and of `cargo doc`: `target/debug/`, `target/tmp/`, `target/x86_64-unknown-linux-gnu/`, `target/doc/`; 3.8 GB in all. Nothing was deleted and nothing was written outside `target/` but the files of this task. `cargo clean` in the worktree removes all of it.
