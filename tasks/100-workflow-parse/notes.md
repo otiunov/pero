@@ -517,3 +517,17 @@ While the review ran, main moved from 353f3be to 3c43189 (131-config-spaces). Th
 `target/cr2-100/` in this worktree, 44 files and under 1 MB, ignored by git; `code-review-2.md` lists them. The folder goes with `cargo clean` or with the worktree; only `rm` could remove it alone. The trial merge left the unreferenced tree 5639f95 in the object store, which `git gc` drops.
 
 Nothing is running.
+
+## Integration, iteration 2
+
+Verdict: approved. `integration-2.md` holds no new finding.
+
+Main 3c43189 (131-config-spaces) was merged into the branch with `git merge --no-edit origin/main`, without a conflict: merge commit cfc5783. The freeze checks hold on the merged tree: the twelve files of `workflow_parse` are those of b673149, the branch changes under `tests/acceptance/` only `Cargo.toml` (one line, `pero-workflow = { workspace = true }`, under `[dev-dependencies]`) and adds the twelve frozen files, `Cargo.lock` differs from main by the one line `"pero-workflow",`, and `crates/pero-workflow` is byte for byte what ae181a0 holds.
+
+On the merged tree, on macOS (aarch64), under `timeout`, outputs under `target/it2-100/`: `scripts/check.sh` green with 42 test results, 1,296 passed, 0 failed, 0 ignored; `cargo build --workspace --locked` with a clean tree afterwards; the Linux-target clippy without a warning; `workflow_parse` 196 passed three times; `pero-workflow` 16 passed three times; `skeleton` 43 passed; the release build of `pero`; and frozen case 81 of 010 alone. Task 131 changed nothing outside its crate, its tests and its task folder but one lock line under `pero-config` and its section of the open questions, so it does not meet this task.
+
+### Leftovers
+
+`target/it2-100/` in this worktree, 21 files, ignored by git; `integration-2.md` lists them. It goes with `cargo clean` or with the worktree.
+
+Nothing is running.
