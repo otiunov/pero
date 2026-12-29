@@ -132,3 +132,168 @@ Each would change a statement of section 7 or a value of section 5, which this i
 Nothing was built and nothing was measured in this iteration: text searches of the specifications of 110, 013 and 130 for the statements that the new sentences cite (110: N5, N7, T1, G3, K1, K4, L2, X1, section 10; 013: B11, K1, the code `internal`, the note of section 11; 130: A9), the line of 021 on the board, a count of the cases by kind, and `git diff` with `cmp` to see that the sections 1 and 5 to 11 of the specification did not change. `scripts/check.sh` was not run: no code changed.
 
 Left behind by this iteration: the folder `target/design-114/it2/` with six small text files, the old specification, the cuts of the two versions that `cmp` compared, and one diff. Nothing was deleted. What iteration 1 left in `target/design-114/` and what the reviewer left in `target/dr1-114/` is still there; all of it is ignored by git and goes with `cargo clean` or with the worktree. No process of this session is left running.
+
+## Acceptance tests
+
+Step 2a, written from `spec.md` and `test-cases.md` at commit a8730f2 (design review 2, approved), after `origin/main` (0e9756e) was merged into the task branch as a commit of its own, 02fe8cd, without a conflict. `crates/pero-state/src` was not read, and neither were `target/design-114/` and `target/dr1-114/`. Nothing in the specification was missing for a test, and no case contradicts a statement: there is no open question, and `docs/open-questions.md` is unchanged.
+
+### Files to freeze
+
+Added under `tests/acceptance/`, all in the one new test target `state_history`:
+
+- `tests/acceptance/tests/state_history/main.rs`: the module list and the rules of the tests.
+- `tests/acceptance/tests/state_history/support.rs`: the conventions of `test-cases.md` as helpers (`Tmp` with `TMP`, `ROOT`, `store()`, `tree()`, `WF`, `DIR`, `RUN`, `CONTEXT`, `MARKER`, `hand`, `hand_marker`, `list` and a walk; `ready`; `T0`, `id`, `r`, `rr`, `YAML`, `state`, `context`, `summary`, `made`, `wf`, `sp`, `.after`, `.active`, `refs`), `Said`, which names a reason by its variant, its path and the kind of its document, and `Shown`, the whole of a page in a form that can be compared. No tests.
+- `tests/acceptance/tests/state_history/scenes.rs`: the states that more than one case starts from (`SIX`, `FIVE`, `MIXED`, `ANOMALIES`, `DAMAGED`, `FOREIGN`, the state of case 55) and the four pages that case 76 asks for again. No tests.
+- `tests/acceptance/tests/state_history/interface.rs`: cases 1 to 7.
+- `tests/acceptance/tests/state_history/paging.rs`: cases 9 to 16.
+- `tests/acceptance/tests/state_history/spaces.rs`: cases 17 to 21.
+- `tests/acceptance/tests/state_history/summary.rs`: cases 22 and 23.
+- `tests/acceptance/tests/state_history/active.rs`: cases 24 to 33.
+- `tests/acceptance/tests/state_history/unlisted.rs`: cases 34 to 40.
+- `tests/acceptance/tests/state_history/foreign.rs`: cases 44 to 52.
+- `tests/acceptance/tests/state_history/cut.rs`: cases 55 to 60.
+- `tests/acceptance/tests/state_history/writers.rs`: cases 61, 62 and 65.
+- `tests/acceptance/tests/state_history/thread.rs`: cases 76 to 78.
+- `tests/acceptance/tests/state_history/messages.rs`: case 80.
+
+Nothing else under `tests/acceptance/` changed: no file of another target, nothing in `tests/acceptance/src/`, and no line of `tests/acceptance/Cargo.toml`, which already has everything the target uses (`pero-state`, `pero-contracts`, `tempfile`, and `tokio` with `macros` and `rt`); Cargo finds the target by its folder. `Cargo.lock` is unchanged. The helper files of `state_runs` and `state_workflows` are not included: `support.rs` is the target's own.
+
+Run them with `cargo test -p pero-acceptance --test state_history`.
+
+### Until the crate is built
+
+`scripts/check.sh` is red on this branch from this commit until development: the target `state_history` does not compile, because `pero_state` does not export the names of section 5 yet. That is the normal state of step 2a. `cargo check --offline --locked -p pero-acceptance --test state_history` gives seven errors, all `E0432`, unresolved imports of `HistoryStore`, `RunQuery`, `RunScope`, `RunPage`, `UnlistedRun`, `UnlistedRunError`, `ForeignEntries`, `ListRunsError` and `RUN_LIST_SLACK`, and no other error and no warning. The targets `state_runs` and `state_workflows` still compile, and `cargo fmt --all -- --check` is clean.
+
+### The tests
+
+62 tests for the 61 cases of kind A (1 to 7, 9 to 40, 44 to 52, 55 to 62, 65, 76 to 78 and 80). The number in a test name is the number of its case. Every case has one test; case 2 has two.
+
+| Case | Test |
+| --- | --- |
+| 1 | `case_01_the_names_of_section_5_are_exported_with_their_members_and_variants` |
+| 2 | `case_02_the_interface_is_used_through_generics`, `case_02_a_shared_store_is_used_through_generics_on_the_local_runtime` |
+| 3 | `case_03_a_data_root_that_does_not_exist_gives_the_empty_page_and_is_not_created` |
+| 4 | `case_04_a_listing_changes_nothing` |
+| 5 | `case_05_the_store_keeps_nothing_of_the_history` |
+| 6 | `case_06_a_listing_touches_only_the_folders_of_its_mode` |
+| 7 | `case_07_of_a_run_only_its_two_documents_are_read_and_no_marker_is_opened` |
+| 9 | `case_09_a_page_holds_the_newest_runs_and_names_the_last_one_as_next` |
+| 10 | `case_10_after_continues_behind_the_address_and_the_last_page_has_no_next` |
+| 11 | `case_11_next_is_present_exactly_when_a_run_follows_the_page` |
+| 12 | `case_12_the_limit_0_is_taken_as_1` |
+| 13 | `case_13_after_need_not_name_a_run` |
+| 14 | `case_14_after_is_compared_by_the_list_order_alone` |
+| 15 | `case_15_a_walk_gives_every_run_once_in_order_whatever_the_limit` |
+| 16 | `case_16_the_largest_page_holds_500_runs_whatever_the_limit_above_it` |
+| 17 | `case_17_a_set_of_spaces_is_listed_in_the_order_of_the_run_list` |
+| 18 | `case_18_a_walk_over_a_set_of_spaces_gives_every_run_once` |
+| 19 | `case_19_the_scope_decides_whose_runs_are_listed` |
+| 20 | `case_20_the_empty_set_of_spaces_gives_the_empty_page_whatever_is_at_the_data_root` |
+| 21 | `case_21_the_runs_of_a_workflow_that_was_never_accepted_are_listed` |
+| 22 | `case_22_the_history_lists_a_run_of_every_status_with_its_summary` |
+| 23 | `case_23_the_summary_says_that_a_cancel_was_requested` |
+| 24 | `case_24_active_only_lists_the_runs_of_the_scope_that_are_not_finished` |
+| 25 | `case_25_active_only_over_spaces_is_paged_like_the_history` |
+| 26 | `case_26_a_run_that_finished_leaves_the_active_list_and_stays_in_the_history` |
+| 27 | `case_27_the_markers_are_listed_in_the_order_of_the_run_list` |
+| 28 | `case_28_what_is_not_a_run_that_is_not_finished_is_reported_beside_the_page` |
+| 29 | `case_29_a_page_reports_the_unlisted_of_its_range_and_every_page_the_same_foreign` |
+| 30 | `case_30_the_history_mode_does_not_look_at_the_markers` |
+| 31 | `case_31_a_marker_whose_run_is_not_reached_through_folders_is_unlisted` |
+| 32 | `case_32_something_that_is_no_folder_at_active_fails_the_active_mode_alone` |
+| 33 | `case_33_more_markers_without_a_run_than_the_slack_cut_the_page` |
+| 34 | `case_34_every_run_that_cannot_be_listed_is_reported_with_its_reason` |
+| 35 | `case_35_an_unlisted_run_does_not_count_toward_the_limit` |
+| 36 | `case_36_a_reason_has_the_message_of_section_5_3` |
+| 37 | `case_37_the_first_reason_found_is_the_one_reported` |
+| 38 | `case_38_a_page_reports_only_the_unlisted_runs_of_its_range` |
+| 39 | `case_39_next_promises_a_run_that_can_be_listed` |
+| 40 | `case_40_a_run_folder_without_a_run_state_is_reported_whatever_else_it_holds` |
+| 44 | `case_44_what_is_no_run_folder_in_the_folder_of_a_workflow_is_counted_and_never_opened` |
+| 45 | `case_45_every_page_reports_the_same_foreign_entries` |
+| 46 | `case_46_what_is_no_workflow_folder_in_the_folder_of_a_space_is_counted` |
+| 47 | `case_47_a_link_or_a_file_at_the_folder_of_the_workflow_gives_no_runs` |
+| 48 | `case_48_a_link_at_the_folder_of_a_space_gives_no_runs` |
+| 49 | `case_49_something_that_is_no_folder_at_runs_fails_the_history_mode` |
+| 50 | `case_50_a_data_root_that_is_a_plain_file_is_a_refusal_of_the_storage` |
+| 51 | `case_51_the_data_root_itself_may_be_reached_through_a_link` |
+| 52 | `case_52_a_name_that_starts_with_a_dot_is_passed_over_in_every_folder` |
+| 55 | `case_55_more_leftover_folders_than_the_slack_cut_the_page` |
+| 56 | `case_56_a_page_is_cut_exactly_when_the_candidates_do_not_fit_the_window` |
+| 57 | `case_57_a_cut_page_can_hold_as_many_runs_as_the_limit` |
+| 58 | `case_58_a_window_that_holds_every_candidate_is_the_end_and_not_a_cut` |
+| 59 | `case_59_as_many_leftovers_as_the_slack_do_not_cut_the_page` |
+| 60 | `case_60_a_walk_over_cut_pages_gives_every_run_and_every_unlisted_address_once` |
+| 61 | `case_61_a_run_that_is_created_during_a_walk_is_not_in_its_later_pages` |
+| 62 | `case_62_a_run_that_is_removed_during_a_walk_is_not_in_its_later_pages` |
+| 65 | `case_65_the_marker_of_a_finished_run_is_passed_over_and_stays` |
+| 76 | `case_76_the_page_does_not_depend_on_whether_the_call_is_made_on_a_runtime` |
+| 77 | `case_77_a_future_that_is_dropped_changes_nothing_and_harms_no_later_call` |
+| 78 | `case_78_a_pass_that_did_not_finish_is_the_error_worker` |
+| 80 | `case_80_the_errors_have_the_messages_and_the_sources_of_section_5_3` |
+
+### Where a case was read in one of two ways
+
+No expected value of a case was changed.
+
+- **Case 2** is two tests. Its first half calls the store through `ready`, which must find the future ready, and that holds only outside a runtime (HG3); its second half runs under `#[tokio::test(flavor = "local")]`, where the same poll would be pending (HT1). So the count is 62 tests for 61 cases.
+- **Case 57 and finding 10 of design review 2.** A2 words a cut page as one with “fewer runs than the limit, also none”. The first page of case 57 is cut and holds exactly the limit, 2 runs, with `next` `r(10)`. The test follows HO4, item 3 (“which can be `L` runs, fewer or none”), which is also what the case expects. The same holds for nothing else: the cut pages of the cases 33, 55 and 56 hold fewer.
+- **Case 20 (a)**, “as 17”: the six runs are finished, as in case 17, so `active` is an empty folder. State (b), the plain file at `ROOT`, is the one that shows that no file operation is made.
+- **Case 52.** “The two documents of `r(1)`” in the folder with the dot name are written with the status `Running`; the case names none. The folder `.hidden/` + `id(2)` is empty.
+- **Cases 2, 76 and 77**, “`store.list_runs`”: a store value over the same data root; in case 2 on the runtime it is the one that made the run, in 76 a new one for each state, in 77 one value for the dropped call and the call after it.
+- **Case 62**, “the test removes `DIR(r(2))`”: with `std::fs::remove_dir_all`, on a folder below the temporary folder of the test. It is the only removal in the target.
+- **Case 36**, `r(4)`: the case names no source; the test asserts that there is none, as section 5.3 says of `Misplaced`.
+
+### Where a test asserts more than the text of its case
+
+Each follows from a statement of the specification and holds on the stand-in.
+
+- **The whole page.** Every page is compared as a whole through `support::shown`: the addresses of the runs, `next`, `cut`, the unlisted entries with reason and path, and `foreign`. Where a case names only the addresses, or only some members of the page, the rest is what HO4, HO5, HO7 and HF1 give: `next` absent or the last run of a full page, `cut` `false`, nothing unlisted and `ForeignEntries::default()`. Examples: the cases 5 to 7, 13, 14, 19, 21 and 26 name only addresses; in case 31 the three states without runs have no `next` and are not cut; in the cases 45, 47 and 48 the pages have their `next` or none beside the `foreign` that the case names; the last page of case 16 and the second of case 57 are clean.
+- **Nothing is changed (HG5).** `Tmp::list`, and the helper for a call that must fail, compare `tree()` before and after every call outside a runtime, so every listing of every case is checked, also the calls that fail (cases 32, 49, 50) and the ones that report a marker (cases 28, 29, 31, 33). The cases 4, 44, 65 and 77 compare the tree themselves as well; 77 once more after the awaited call.
+- **The kind of a document.** Wherever a case names `Document`, the test compares the variant of `ReadError` and the `kind` that it carries, `run state` or `run context` (HE2, HE5: the file is read with `RunState::from_json` or `RunContext::from_json`). It never compares a cause.
+- **Summaries.** The runs of a page are compared with `summary(r, status)` in the cases 5, 7, 17, 25 to 28 and 30 as well, beside the ones whose case names a summary (HE7).
+- **Sources.** `NotAFolder` of `ListRunsError` has no source (cases 32, 49); `Storage` of case 50 has one and prints `cannot look at the file ` + path (section 5.3; 110, section 5.4); the source of `Worker` is a `JoinError` (case 78).
+- **Case 1** also checks the derived traits of section 5.1 (`Debug`, `Clone`, `PartialEq`, `Eq` for `RunScope`, `RunQuery` and `ForeignEntries`; `Debug` for `RunPage` and `UnlistedRun`; `std::error::Error` for the two enums), takes a `RunPage` apart without `..`, and names the type of every member of every variant.
+- **Case 2** also calls `f` with an implementation of the test's own, `OneRun`, which holds an `Rc` and implements nothing else: `HistoryStore` has no supertrait and asks for no `Send` (HG2; section 12, “a later wave”). It compares the two other answers of `g`: `active_runs` gives `[r(0)]` (110, M1) and `workflow_names` of `team` is empty (111, RD3).
+- **Case 16** compares all 500 addresses, and the texts of `id(5)` and `id(519)` that the conventions give. **Case 24** first checks that the markers of the two other workflows are there.
+
+### Not covered by a case of kind A
+
+Found by the seeded faults below; no test was added, because each would be a new scenario and not a reading of a case.
+
+- **HE7, “not `started_at` of the two documents or the time in the run id”.** In every state of the conventions the two documents carry the same `started_at`, and it is the time of the run id. A store that compares them passes all 62 tests. A scenario with a run state whose `started_at` differs from the one of its context would close it; that is a change of `test-cases.md`.
+- **HT1, the pass on a blocking thread.** A store that runs the pass in place on a runtime passes: the cases 76 and 77 compare pages and the tree. This is case 75 (kind U) and case 79 (kind R). A test that asked for a pending first poll on a runtime would depend on which thread is faster.
+- **HC2, a candidate that is gone when it is examined.** It needs a removal between the pass and the examination of one call: case 63 (kind U).
+
+### How the tests were checked without the implementation
+
+A stand-in under `target/at-114/ws/` of this worktree, a workspace of its own that is not committed and shadows nothing in the tree: the package `pero-state-standin`, whose library is named `pero_state`, re-exports everything of the real `crates/pero-state` by path (`FileStore`, `RunStore`, `WorkflowStore`, `StorageError`) and adds the interface of section 5, written by me from sections 5 to 7 of the specification; and the package `standin-accept`, whose one test target is `tests/acceptance/tests/state_history/main.rs` by path and whose library stands for `pero_acceptance` with the real `tests/acceptance/src/state.rs` by path. The prototype of the designer was not read. All of it on macOS, with the pinned toolchain, offline, every run under an alarm:
+
+- `cargo check --offline -p standin-accept --tests`: compiles without a warning.
+- `cargo clippy --offline -p standin-accept --all-targets -- -D warnings`, with `clippy.toml` of the workspace (`CLIPPY_CONF_DIR`), for the host and with `--target x86_64-unknown-linux-gnu`: no warning in the tests. The stand-in itself is under `#![allow(clippy::all)]`; it is no deliverable.
+- The test binary against the stand-in: 62 passed, three runs of the final files, one of them with `--test-threads=1`. A run takes about one second.
+- `cargo fmt --all -- --check` in the real workspace: clean.
+- **80 seeded faults**, each switched on alone by the environment variable `AT114_FAULT`, which only the stand-in reads; `target/at-114/faults.sh` runs the binary once for each, and `target/at-114/faults-final/summary.txt` has the verdict and the failing cases of each. **77 are caught**: each makes at least one test fail. Among them, the ones the main session named: a wrong order (rising, or by the workflow first); an inclusive `after`, `after` by the run id alone, and an `after` that must name a run; a `next` that is not exact (no look-ahead; the last run named at the end of the list; the run beyond the page named); a link followed (by 13 tests: at `runs`, at `active`, at a space, a workflow, a run folder, a document and a marker); a damaged run that fails the whole page; `active_only` read from the run folders. And: the limit 0 and the limit above 500; the window one short, one long and without a bound; a cut page that does not say so, or names its last run as `next`; an unlisted run that counts toward the limit, is reported beyond `next`, in the wrong order or not at all; a finished run with a marker listed; a marker without a run passed over; the content of a marker read; a marker outside the scope taken in or counted as foreign; the scope of one workflow widened to its space; a leftover folder passed over; `NoRunState` with the path of the folder; a document that names another place listed; the context read before the state; a run without `workflow.yaml` refused; a name with a dot counted; each kind of foreign entry left out; `first` the greatest path; `foreign` dropped behind a cursor or on a runtime; the history mode looking at `active`, any mode at `workflows`; something that is no folder at `runs` taken as empty; a refusal of a look taken as nothing; the empty set of spaces touching the data root; a data root behind a link refused; the data root created; a reported marker and the marker of a finished run rewritten; a cache between calls; a future that is not ready at its first poll; a dropped future that blocks the next call; every message of section 5.3 with a full stop, one at a time; the sources dropped, added where there is none, or the `StorageError` itself as the source.
+- **The three faults that no test catches** are the three points of “Not covered by a case of kind A” above: `times_are_compared`, `never_a_blocking_thread` and `vanished_reported_as_no_run_state`.
+- Every test fails for at least one fault, except `case_01_the_names_of_section_5_are_exported_with_their_members_and_variants`, which the compiler checks.
+
+Nothing ran on Linux; the tests were only linted for that target. No test compares a text or a kind of error that the system chooses, none changes a mode, and none needs a name that one of the two systems refuses: the links are symbolic links, and case 50 relies on HR1, by which a look below a plain file is a refusal on both systems. The committed tree was not compiled with the new target, for the reason given under “Until the crate is built”.
+
+### For the developer
+
+- The tests are frozen. They use the names and signatures of section 5 exactly, build `RunQuery`, `RunPage`, `UnlistedRun` and `ForeignEntries` from all their public members, and match every variant of `RunScope`, `UnlistedRunError`, `ListRunsError` and `StorageError` without a wildcard arm, so a member or a variant more or less does not compile.
+- The paths in errors, in `unlisted` and in `foreign.first` are compared as text below a root that the test resolved with `canonicalize()`: `data_root()`, a slash and the rest (110, F3). The store must not resolve the root itself.
+- Outside a runtime every call goes through one poll that must be ready (HG3), and the tree below the temporary folder is compared around every such call (HG5).
+- `tests/acceptance/tests/state_history/support.rs` adds the methods `.after(&RunRef)` and `.active()` to `RunQuery` through a trait of its own, `QueryExt`. An inherent method of `RunQuery` with one of these names would take their place; section 5.1 gives `RunQuery` none.
+
+### Leftover
+
+Nothing was deleted, by `rm` or in any other way, and no deletion is inside a script. The stand-in holds no call that removes a file or a folder.
+
+- `/Users/otiun/Projects/20k_experiment/pero/.worktrees/114-state-history/target/at-114/`, under the ignored `target/` folder: `ws/` (the scratch workspace: `Cargo.toml`, a copy of the lock file, `standin-state/` and `accept/`), `faults.sh`, `faults.txt`, the folders `faults-1/`, `faults-2/` and `faults-final/` with one log for each fault and a `summary.txt`, and `logs/` with the logs of the builds, the runs, clippy and the format check. 8.4 MB. The build output of the scratch workspace, 597 MiB by the count of Cargo, was removed with `cargo clean --manifest-path target/at-114/ws/Cargo.toml`.
+- `/Users/otiun/Projects/20k_experiment/pero/.worktrees/114-state-history/target/debug/`: the build output of `cargo check -p pero-acceptance` in the real workspace, 186 MB, which the next build of the worktree uses.
+- `target/design-114/`, `target/dr1-114/` and `target/dr2-114/` were not read and are as they were.
+
+All of it goes with `cargo clean` in the worktree or with the worktree itself. The temporary folders of the test runs were removed by the tests themselves.
+
+No process was left running: this step started only `cargo`, `rustfmt`, `perl` for the alarm, `python3` for text edits of its own files, and the test binary, which all ended by themselves; no run hit its time limit, and `pgrep -fl 'state_history-'` found nothing after the last one. No test starts a process or sends a signal.
