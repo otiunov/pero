@@ -25,6 +25,7 @@ mod daemon;
 mod exe;
 mod http;
 mod sandbox;
+mod served;
 mod state;
 mod wait;
 
@@ -33,5 +34,6 @@ pub use daemon::Daemon;
 pub use exe::pero_exe;
 pub use http::{HttpAnswer, http_request};
 pub use sandbox::{CANARY_ENV, Output, STEP_PATH, Sandbox};
+pub use served::Served;
 pub use state::{StateDocs, tree};
 pub use wait::{POLL_PAUSE, WATCHDOG, wait_for};
