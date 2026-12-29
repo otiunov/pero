@@ -103,3 +103,190 @@ Four scratch files of iteration 2 under the ignored `target/` of the worktree, w
 - `target/design-111-2/proto/tests/probe.rs`
 
 Nothing is running. Nothing in the worktree was written outside `tasks/111-state-workflows/`, the section of `docs/open-questions.md` and these scratch files.
+
+## Acceptance tests
+
+Step 2a, written from `spec.md` and `test-cases.md` at commit b4b8120 (design review 2, approved), after `origin/main` (657cad7) was merged into the task branch as a commit of its own, 177cf48. `crates/pero-state/src` was not read as a guide to behaviour. Nothing in the specification was missing for a test, and no two statements disagreed: there is no open question, and `docs/open-questions.md` is unchanged.
+
+### Files to freeze
+
+Added under `tests/acceptance/`, all in the one new test target `state_workflows`:
+
+- `tests/acceptance/tests/state_workflows/main.rs`: the module list and the rules of the tests.
+- `tests/acceptance/tests/state_workflows/support.rs`: the conventions of `test-cases.md` as helpers (`Tmp` with `TMP`, `ROOT`, `store()`, `tree()`, `DIR`, `ACCEPTED`, `COPY(n)`, `REMOVED`, `PAUSED`, `LAST` and `AUDIT(n)`; `ready`; `Y1` to `Y3`, `t`, `alice`, `bob`, `apply`, `reload`, `rec`, `acc`, `del`, `paused`, `last`, `json`; the states `V1`, `V2` and `EMPTY`), an `Expected` tree, and `Said`, which names an error by its variant, its path and the kind of its cause. No tests.
+- `tests/acceptance/tests/state_workflows/scenes.rs`: the calls that more than one case starts from (cases 8, 10, 36 and 45). No tests.
+- `tests/acceptance/tests/state_workflows/interface.rs`: cases 1 to 9.
+- `tests/acceptance/tests/state_workflows/accepting.rs`: cases 10 to 28.
+- `tests/acceptance/tests/state_workflows/removing.rs`: cases 36 to 39.
+- `tests/acceptance/tests/state_workflows/reading.rs`: cases 41 to 44.
+- `tests/acceptance/tests/state_workflows/small_documents.rs`: cases 45 to 51 and 72 to 74.
+- `tests/acceptance/tests/state_workflows/audit.rs`: cases 52 to 55.
+- `tests/acceptance/tests/state_workflows/crash.rs`: cases 56 to 59 and 75 to 77.
+- `tests/acceptance/tests/state_workflows/damaged.rs`: cases 68 to 71.
+
+Nothing else under `tests/acceptance/` changed: `tests/acceptance/Cargo.toml` needed no line, as section 10 of the specification says, nothing in `tests/acceptance/src/` changed, and no test file of another task. `Cargo.lock` is unchanged.
+
+Run them with `cargo test -p pero-acceptance --test state_workflows`.
+
+### Until the crate is built
+
+`scripts/check.sh` is red on this branch from this commit until development: the target `state_workflows` does not compile, because `pero_state` does not export the names of section 5 yet. `cargo check --offline -p pero-acceptance --test state_workflows` gives ten errors, all `E0432`, unresolved imports of `WorkflowStore`, `NewVersion`, `Acceptance`, `Removal`, `AcceptedCopy`, `AuditTrail`, `ReadWorkflowError`, `ChangeWorkflowError` and `WriteWorkflowError`, and no other error. The target `state_runs` of 110 still compiles, and `cargo fmt --all --check` is clean.
+
+### The tests
+
+95 tests for the 61 cases of kind A (1 to 28, 36 to 39, 41 to 59, 68 to 77). The number in a test name is the number of its case, and a letter after it is the part of the case. A case with several states that each need a root of their own has one test for each state.
+
+| Case | File | Test |
+| --- | --- | --- |
+| 1 | `interface.rs` | `case_01_a_shared_store_of_both_interfaces_is_used_through_generics_on_the_local_runtime` |
+| 1 | `interface.rs` | `case_01_the_values_have_the_public_members_of_section_5_1` |
+| 2 | `interface.rs` | `case_02_every_future_of_the_file_store_is_ready_at_its_first_poll` |
+| 3 | `interface.rs` | `case_03_every_error_prints_the_text_of_section_5_3_and_keeps_its_cause` |
+| 4 | `interface.rs` | `case_04_nothing_is_read_from_and_nothing_is_created_in_a_data_root_that_does_not_exist` |
+| 5 | `interface.rs` | `case_05_the_store_works_the_same_when_runs_and_active_are_plain_files` |
+| 6 | `interface.rs` | `case_06_nothing_below_runs_or_active_is_touched_by_an_accept_or_a_removal` |
+| 7 | `interface.rs` | `case_07_a_second_store_over_the_same_root_reads_and_continues_what_the_first_wrote` |
+| 8 | `interface.rs` | `case_08_the_first_accept_writes_the_copy_the_audit_record_and_the_record` |
+| 9 | `interface.rs` | `case_09_the_record_and_the_audit_record_are_the_json_texts_of_example_e1` |
+| 10 | `accepting.rs` | `case_10_a_new_version_replaces_the_record_and_removes_the_older_copy` |
+| 11 | `accepting.rs` | `case_11_the_same_file_from_the_same_source_writes_nothing` |
+| 12 | `accepting.rs` | `case_12_the_same_file_from_another_clone_changes_the_source_root_alone` |
+| 13 | `accepting.rs` | `case_13_the_same_file_without_a_source_root_takes_the_root_away` |
+| 14 | `accepting.rs` | `case_14_a_record_follows_its_file_and_an_apply_leaves_the_file_of_the_record_alone` |
+| 15 | `accepting.rs` | `case_15_only_the_accepted_hash_counts_and_an_earlier_text_is_a_new_version` |
+| 16 | `accepting.rs` | `case_16_a_base_version_is_compared_with_the_accepted_version_before_anything_else` |
+| 17 | `accepting.rs` | `case_17_every_base_version_conflicts_for_a_workflow_that_does_not_exist` |
+| 18 | `accepting.rs` | `case_18_every_workflow_has_its_own_record_copy_and_audit_records` |
+| 19 | `accepting.rs` | `case_19_the_text_the_times_and_the_source_are_stored_as_given` |
+| 20 | `accepting.rs` | `case_20_the_greatest_version_has_no_next_one_and_still_follows_its_source` |
+| 20 | `accepting.rs` | `case_20_a_tombstone_of_the_greatest_version_leaves_no_next_one` |
+| 21 | `accepting.rs` | `case_21_a_full_audit_trail_refuses_the_first_accept_before_anything_is_written` |
+| 21 | `accepting.rs` | `case_21_a_full_audit_trail_refuses_every_change_that_needs_a_record` |
+| 22 | `accepting.rs` | `case_22_a_record_that_cannot_be_used_refuses_a_base_version_and_what_is_not_damaged_refuses_every_change` |
+| 23 | `accepting.rs` | `case_23_a_tombstone_of_a_newer_format_or_of_another_place_refuses_the_accept` |
+| 23 | `accepting.rs` | `case_23_an_accept_counts_past_a_damaged_tombstone_and_says_so` |
+| 23 | `accepting.rs` | `case_23_without_a_tombstone_the_count_starts_again` |
+| 23 | `accepting.rs` | `case_23_dm6_a_tombstone_that_the_system_refuses_to_read_refuses_the_accept` |
+| 24 | `accepting.rs` | `case_24_a_tombstone_is_not_read_while_the_workflow_exists` |
+| 25 | `accepting.rs` | `case_25_accepting_the_same_text_writes_a_missing_or_a_cut_copy_anew` |
+| 25 | `accepting.rs` | `case_25_a_folder_in_place_of_the_copy_fails_the_read_and_the_accept` |
+| 26 | `accepting.rs` | `case_26_a_plain_file_in_place_of_the_folder_workflows_fails_every_call` |
+| 26 | `accepting.rs` | `case_26_a_plain_file_in_place_of_the_folder_of_the_workflow_fails_every_call_for_it` |
+| 27a | `accepting.rs` | `case_27a_a_folder_in_place_of_the_new_copy_fails_the_accept_before_its_audit_record` |
+| 27b | `accepting.rs` | `case_27b_a_plain_file_in_place_of_the_audit_folder_fails_every_change_before_it_writes` |
+| 27c | `accepting.rs` | `case_27c_a_folder_in_place_of_the_tombstone_fails_the_removal` |
+| 27d | `accepting.rs` | `case_27d_a_folder_with_the_name_of_an_audit_record_counts_for_the_next_number` |
+| 28 | `accepting.rs` | `case_28_a_cleanup_removes_regular_files_with_a_copy_name_and_nothing_else` |
+| 36 | `removing.rs` | `case_36_a_removal_keeps_the_record_as_the_tombstone_and_leaves_the_small_documents` |
+| 36 | `removing.rs` | `case_36_rm2_the_tombstone_holds_the_bytes_of_the_record_in_whatever_spelling_they_had` |
+| 37 | `removing.rs` | `case_37_removing_a_workflow_that_does_not_exist_changes_nothing` |
+| 38 | `removing.rs` | `case_38_the_version_count_goes_on_when_the_name_returns` |
+| 39 | `removing.rs` | `case_39_the_version_of_a_removed_workflow_is_no_base_version` |
+| 41 | `reading.rs` | `case_41_the_copy_is_checked_against_the_record_at_every_read` |
+| 42 | `reading.rs` | `case_42_a_copy_with_the_hash_of_its_record_that_is_not_text_is_refused` |
+| 42 | `reading.rs` | `case_42_the_hash_of_a_copy_is_checked_before_its_text` |
+| 43 | `reading.rs` | `case_43_a_record_that_cannot_be_used_is_an_error_of_both_reads_and_its_workflow_is_listed` |
+| 44 | `reading.rs` | `case_44_the_names_of_a_space_are_its_folders_with_something_at_accepted_json` |
+| 45 | `small_documents.rs` | `case_45_a_write_replaces_the_whole_document_and_changes_only_its_file` |
+| 46 | `small_documents.rs` | `case_46_the_paused_state_is_the_json_text_of_example_e4` |
+| 47 | `small_documents.rs` | `case_47_a_write_for_a_workflow_that_does_not_exist_is_refused_and_creates_nothing` |
+| 48 | `small_documents.rs` | `case_48_a_document_that_cannot_be_written_is_refused_before_the_workflow_is_looked_for` |
+| 49 | `small_documents.rs` | `case_49_a_paused_state_that_cannot_be_used_is_an_error_of_its_own_read_alone` |
+| 49 | `small_documents.rs` | `case_49_a_last_interval_that_cannot_be_used_is_an_error_of_its_own_read_alone` |
+| 50 | `small_documents.rs` | `case_50_an_accept_leaves_the_paused_state_and_the_last_interval_alone` |
+| 51 | `small_documents.rs` | `case_51_a_workflow_with_a_damaged_record_exists_for_the_write_of_a_paused_state` |
+| 52 | `audit.rs` | `case_52_one_audit_record_for_every_write_and_every_removal_of_the_record_and_for_nothing_else` |
+| 53 | `audit.rs` | `case_53_the_next_number_follows_the_greatest_record_name_and_other_names_are_ignored` |
+| 54 | `audit.rs` | `case_54_a_record_that_cannot_be_used_is_returned_beside_the_others_and_hides_none` |
+| 55a | `audit.rs` | `case_55a_a_missing_audit_folder_is_an_empty_trail_and_the_next_accept_starts_it_again` |
+| 55b | `audit.rs` | `case_55b_a_plain_file_in_place_of_the_audit_folder_fails_the_trail` |
+| 56 | `crash.rs` | `case_56_a_temporary_file_of_an_interrupted_write_is_ignored_and_replaced_by_the_next_write` |
+| 57a | `crash.rs` | `case_57a_a_copy_without_a_record_is_no_workflow_and_the_first_accept_writes_over_it` |
+| 57b | `crash.rs` | `case_57b_the_same_call_after_a_death_takes_the_same_version_and_the_next_audit_number` |
+| 58 | `crash.rs` | `case_58_an_older_copy_that_a_cleanup_left_is_removed_by_the_next_new_version` |
+| 59a | `crash.rs` | `case_59a_a_tombstone_beside_a_record_that_can_be_read_is_not_read` |
+| 59b | `crash.rs` | `case_59b_a_copy_that_a_removal_left_is_removed_when_the_name_returns` |
+| 68 | `damaged.rs` | `case_68_an_accept_without_a_base_version_replaces_a_record_of_no_bytes` |
+| 68 | `damaged.rs` | `case_68_an_accept_without_a_base_version_replaces_a_record_that_was_cut_short` |
+| 68 | `damaged.rs` | `case_68_an_accept_without_a_base_version_replaces_a_record_without_members` |
+| 68 | `damaged.rs` | `case_68_an_accept_without_a_base_version_replaces_a_document_of_another_kind` |
+| 69a | `damaged.rs` | `case_69a_nothing_survives_and_the_count_starts_at_1` |
+| 69b | `damaged.rs` | `case_69b_the_copy_names_count_whatever_kind_of_entry_has_them` |
+| 69c | `damaged.rs` | `case_69c_the_audit_records_of_the_trail_count_and_what_cannot_be_used_gives_no_number` |
+| 69d | `damaged.rs` | `case_69d_a_tombstone_of_the_workflow_counts` |
+| 69e | `damaged.rs` | `case_69e_a_tombstone_of_another_workflow_gives_no_number` |
+| 69e | `damaged.rs` | `case_69e_a_tombstone_of_a_newer_format_gives_no_number` |
+| 69e | `damaged.rs` | `case_69e_a_folder_in_place_of_the_tombstone_gives_no_number` |
+| 69e | `damaged.rs` | `case_69e_a_tombstone_of_one_byte_gives_no_number` |
+| 69f | `damaged.rs` | `case_69f_a_copy_name_of_the_greatest_version_leaves_no_next_one` |
+| 69g | `damaged.rs` | `case_69g_a_listing_that_fails_fails_the_count_and_the_accept` |
+| 70a | `damaged.rs` | `case_70a_the_count_does_not_fall_back_over_a_damaged_record` |
+| 70b | `damaged.rs` | `case_70b_an_old_tombstone_beside_a_damaged_record_does_not_set_the_count_back` |
+| 70c | `damaged.rs` | `case_70c_a_copy_that_an_interrupted_accept_left_counts_and_its_number_is_left_out` |
+| 71a | `damaged.rs` | `case_71a_a_removal_removes_a_record_of_no_bytes_and_keeps_the_count_in_its_audit_record` |
+| 71b | `damaged.rs` | `case_71b_a_removal_removes_a_record_that_was_cut_short_and_keeps_its_bytes_as_the_tombstone` |
+| 71c | `damaged.rs` | `case_71c_a_removal_over_a_damaged_record_of_which_nothing_survives_names_the_version_0` |
+| 72 | `small_documents.rs` | `case_72_each_of_the_two_documents_is_removed_by_its_own_method_and_by_no_other` |
+| 73 | `small_documents.rs` | `case_73_the_two_documents_of_a_removed_workflow_can_be_removed_so_that_the_name_starts_afresh` |
+| 74 | `small_documents.rs` | `case_74_a_removal_that_the_system_refuses_is_an_error_and_changes_nothing` |
+| 75 | `crash.rs` | `case_75_when_the_write_of_the_record_fails_its_audit_record_is_removed_again` |
+| 76a | `crash.rs` | `case_76a_when_the_write_of_the_audit_record_fails_the_accept_leaves_the_workflow_as_it_was` |
+| 76b | `crash.rs` | `case_76b_when_the_write_of_the_audit_record_fails_the_removal_leaves_the_workflow_as_it_was` |
+| 77 | `crash.rs` | `case_77_a_link_that_leads_nowhere_at_the_path_of_the_record` |
+
+The tests use no clock: every time in a document is a value that the test wrote down, `T(n)`. Only the first test of case 1 runs on a runtime, `#[tokio::test(flavor = "local")]`; every other call goes through `ready`, which polls the future once with a waker that does nothing.
+
+What the tests assume about the user that runs them: nothing beyond what the frozen tests of 110 assume. No test changes a file mode. A read that the system refuses is a folder where a file must be; a listing that it refuses is a plain file where a folder must be; a write that it refuses is a folder at the path, or, for one write alone, a folder at the temporary name `.` + name + `.tmp` (cases 75 and 76); a removal that it refuses is a folder at the path (case 74). These refuse the superuser too. Case 77 makes one symbolic link with `std::os::unix::fs::symlink`.
+
+### Where a test asserts more than the text of its case
+
+Each of these follows from a statement of the specification and holds on both stand-ins. None changes an expected value of a case.
+
+From finding 14 of design review 2:
+
+- Case 8 compares the whole answer, with `damaged: None` (AC9). So does every test that compares the answer of an accept as a whole, outside the calls of DM3 and DM4: `damaged` is `None` there (AC9, DM7: `damaged` is `Some` in the answers of DM3 and DM4 and in no other).
+- `case_23_dm6_a_tombstone_that_the_system_refuses_to_read_refuses_the_accept` is a test of its own: for a workflow that does not exist and a folder at `REMOVED`, an accept without a base version gives `Storage(StorageError::Read { path: REMOVED, .. })` and changes nothing (AC6, RD1, DM6), and the same accept with a base version is a `Conflict` with `found: None` (AC2, DM4: the tombstone is not read).
+- `case_23_a_tombstone_of_a_newer_format_or_of_another_place_refuses_the_accept` also sends the accept with a base version: `Conflict`, and nothing is changed (AC2, DM4). So “for such a tombstone” of DM6 is held without a base version only.
+- `case_36_rm2_the_tombstone_holds_the_bytes_of_the_record_in_whatever_spelling_they_had`: `ACCEPTED` of `V2` is written by hand as the same document on one line (`serde_json::to_vec`); the removal answers `Removed(rec_v2)`, `REMOVED` holds those bytes and not the pretty text, and the next accept takes the version 3 (RM2, RM6).
+
+Others:
+
+- Case 1 also checks, in a second test, the public members and the bounds of the values of section 5.1 by building and taking apart every one of them. Case 3 builds every variant of the three new error enums by hand, compares the message of the cause where a variant has one, and checks `From<StorageError>` for each of the three (section 5.3).
+- Case 5 also runs the same calls over a root without the two plain files and compares what is below `workflows` (GN9).
+- The helper `unchanged` compares the whole of `tree()` around a call that the specification says changes nothing, also where the case names only what must still be there or must not appear: every refused call (AC2, AC8, AU3, RM1, RM3, DM2, DM6, SD1, SD6) and every read (GN8), among them in the cases 11, 12, 16, 20 to 23, 25 to 27, 37, 39, 43, 44, 47, 49, 54, 55, 69, 72 to 75 and 77. Cases 75 and 76 compare the whole tree after the failed call with the tree before plus what the case names (`COPY(2)`; the tombstone): no temporary file and no audit record is left (AC8, RM3; 014, AW).
+- Wherever a case names `Document`, the test also compares the kind of the `ReadError` (`Invalid` or `Unsupported`) and the `kind` that `Invalid` carries, `accepted workflow`, `paused state`, `last interval` or `audit record` (DM1, RD1, SD4, AU7, and `StateFile::KIND` of the contracts). It never compares a reason.
+- `refusal` in `support.rs` asserts, for every `Storage` and `Document` error it names, that the error has a cause (section 5.3). It never looks at the cause.
+- Case 43 also compares the messages of `Document` and of `Misplaced` for every content of the case (section 5.3).
+- Where a case leaves an argument of a call open, the test takes a value of the conventions: the time and the caller of a removal that the case only names (`T(1)` or `T(2)`, by Bob, in the cases 6 and 25 to 28), and the two small documents of case 52, `paused(true, 2, alice)` and `last(0, 1)`. No expected value of a case depends on the choice.
+
+Nothing from the note for 221 and nothing from the findings 11, 13, 15 and 16 of design review 2 is asserted.
+
+### How the tests were checked without the implementation
+
+A stand-in under `target/standin-111/` of this worktree, with a workspace of its own and not committed: a package `pero-state-standin` whose library is named `pero_state`, which exports everything of the real `crates/pero-state` (`FileStore`, `RunStore` and `StorageError` of 110, by path) and adds the interface of 111 from a prototype; and a package whose one test target is `tests/acceptance/tests/state_workflows/main.rs` by path, with the lints and the dependencies of `tests/acceptance/Cargo.toml`. Two prototypes served, each read against sections 5 to 7 of the specification: the reviewer’s (`target/review-111-2/proto/src/lib.rs`), which is the baseline, and the designer’s (`target/design-111-2/proto/src/lib.rs`). In both, the only changes were the crate path of the real store and a public re-export of `FileStore` and `StorageError`. All of it on macOS, with the pinned toolchain, offline:
+
+- `cargo check --offline -p standin-accept --tests`: compiles without a warning.
+- `cargo clippy --offline -p standin-accept --all-targets -- -D warnings`, with `clippy.toml` of the workspace (`CLIPPY_CONF_DIR`), for the host and with `--target x86_64-unknown-linux-gnu`: no warning in the tests. The prototype itself is under `#![allow(clippy::all)]`; it is no deliverable.
+- `cargo test --offline -p standin-accept --test state_workflows` against the reviewer’s prototype: 95 passed, three runs, one of them with `--test-threads=1`. A run takes 0.1 to 0.4 s.
+- The same against the designer’s prototype: 95 passed, two runs. The two prototypes were written apart, and no test tells them apart.
+- `cargo fmt --all --check` in the real workspace: clean.
+- 145 deliberate faults, each put alone into the baseline by `target/standin-111/faults.py`; the verdicts and the names of the failing tests are in `target/standin-111/out/faults.log`. 142 make at least one test fail, and the tests that fail are those of the statement that the fault breaks. Among them: the base version not compared, or compared after a folder is made (16, 17); a base version over a damaged record or beside a damaged tombstone answered wrongly (22, 23); the hash of an earlier version taken as the same file (15); the caller or the time of a call written into the record of the same file (11 to 14); the record written before its audit record (76a) and the audit record left when the record cannot be written (75); the audit record of a removal written before the tombstone (27c, 76b); the tombstone encoded again (36, by the added test alone); the count started again after a removal (38) or over a damaged record (68 to 70); each of the three sources of the surviving count left out (69b, 69c, 69d); a tombstone or an audit record of another workflow counted (69c, 69e); a cleanup that removes a folder, a temporary file or nothing (28, 69b); the hash of the copy not checked, or checked after its text (41, 42); a folder without a record listed, or a look that follows a link (44, 77); a small document written for a workflow that does not exist, or the workflow looked for before the document is encoded (47, 48); a removal of one small document that removes the other (72); a record kept in memory (7, 19); a write without the temporary file (56, 75 to 77); a future that is not ready at its first poll (2 and most others); every message of section 5.3 (3).
+- The three faults that no test catches:
+  - `v0.yaml` taken as a copy name: not a fault of the stand-in, because the rule against a leading zero refuses the name already (LY2).
+  - A failed listing of `DIR/audit` taken as empty by the surviving count (DM2): the next step, the next audit number, lists the same folder and returns the same `ListFolder` before anything is written (AU2, case 69g). The two differ only when a damaged record, a plain file at `DIR/audit` and a copy name of the version 4294967295 meet, where one gives `ListFolder` and the other `VersionOverflow`. No case names that state, and no test was added for it.
+  - The audit record of a removal left in place when the removal of `accepted.json` fails (RM3, step 4): a file that can be read and not removed cannot be made by hand without a file mode. It is case 40, of kind U, and a point of case 66.
+- Every case of kind A fails for at least one fault. One test fails for none: `case_01_the_values_have_the_public_members_of_section_5_1`, which the compiler checks.
+
+Nothing ran on Linux; the tests were only linted for that target. No test compares a text or a kind of error that the system chooses. The committed tree was not compiled with the new target, for the reason given under “Until the crate is built”.
+
+### For the developer
+
+- The tests are frozen. They use the names and signatures of section 5 exactly, build `NewVersion`, `Acceptance`, `AcceptedCopy` and `AuditTrail` from all their public members, and match every variant of `StorageError`, `ReadWorkflowError`, `ChangeWorkflowError` and `WriteWorkflowError` without a wildcard arm (`Refusal` in `support.rs`), so a member or a variant more or less does not compile.
+- The paths in errors and in `damaged` are compared as text below a root that the test resolved with `canonicalize()`. The store must not resolve the root itself.
+- The tests build a state by hand with `std::fs` and read the files back as bytes, so the texts of the documents are those of `StateFile::to_json`, and the copy holds the bytes of the call.
+
+### Leftover
+
+- `target/standin-111/` in the task worktree, under the ignored `target/` folder: `Cargo.toml`, `Cargo.lock` (a copy of the root one, extended by Cargo), `baseline.lib.rs`, `designer.lib.rs`, `faults.py`, `pero-state/Cargo.toml`, `pero-state/src/lib.rs`, `accept/Cargo.toml`, `accept/src/lib.rs`, `out/faults.log` and `out/notes-section.md`, about 350 KB. Its build output, 1.0 GiB, was removed with `cargo clean --manifest-path target/standin-111/Cargo.toml`. The files go away with the next `cargo clean` of the worktree or with the worktree itself; no `rm` was run. `target/design-111-2/` and `target/review-111-2/` were read and left as they were.
+
+No process was left running: this step started only `cargo`, `python3` for the fault script and the test executables, which ended by themselves; no run hit its time limit, and `pgrep -fl state_workflows` found nothing after the last one. No test starts a process or sends a signal.
