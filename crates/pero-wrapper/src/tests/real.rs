@@ -1,96 +1,31 @@
-//! Unit tests of the wrapper: cases 61 to 66 of 020-skeleton.
+//! Real processes. In this module, and in no other, the product holds the sender of the
+//! system: every test here calls the public `run_wrapper` or `Launcher::new`.
 //!
-//! Every command that a test runs ends by itself at once, and nothing is signalled.
+//! None of them makes the product send: every command ends at once by itself, and no test
+//! sets a timeout or makes a stop request. They have no watchdog, because code of this crate
+//! may not read real time. The first six are the unit tests of 020-skeleton, its cases 61 to
+//! 66, unchanged in what they assert (case 63 of 120-wrapper-run).
 
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
-use pero_contracts::state::{Exit, StateFile, StepKey, StepResult};
-use pero_contracts::{ManualClock, RunId, SharedClock, StepId, Timestamp};
+use pero_contracts::SharedClock;
+use pero_contracts::state::{Exit, StateFile, StepResult};
 
 use crate::{Launcher, StartError, StepStart, WrapperArgs, WrapperError, run_wrapper};
 
-fn t0() -> Timestamp {
-    "2026-12-25T03:00:00.000Z".parse().unwrap()
-}
+use super::support::{Folders, document, key, manual_clock, names, run_id, t0, text};
 
 fn clock() -> SharedClock {
-    Arc::new(ManualClock::new(t0()))
-}
-
-fn run_id() -> RunId {
-    RunId::new(t0(), 7)
-}
-
-fn key() -> StepKey {
-    StepKey::Step(StepId::new("hello").unwrap())
-}
-
-fn text(path: &Path) -> String {
-    path.to_str().unwrap().to_owned()
-}
-
-/// A temporary folder with a working directory `work` and a folder `out` for the result file.
-struct Folders {
-    _temp: tempfile::TempDir,
-    work: PathBuf,
-    out: PathBuf,
-}
-
-impl Folders {
-    fn new() -> Folders {
-        let temp = tempfile::tempdir().unwrap();
-        let root = temp.path().canonicalize().unwrap();
-        let work = root.join("work");
-        let out = root.join("out");
-        std::fs::create_dir(&work).unwrap();
-        std::fs::create_dir(&out).unwrap();
-        Folders {
-            _temp: temp,
-            work,
-            out,
-        }
-    }
-
-    fn result_file(&self) -> PathBuf {
-        self.out.join("result.json")
-    }
-
-    fn step(&self, command: &str) -> StepStart {
-        StepStart::new(
-            run_id(),
-            key(),
-            1,
-            command,
-            text(&self.work),
-            text(&self.result_file()),
-        )
-    }
-
-    fn result(&self) -> StepResult {
-        StepResult::from_json(&std::fs::read(self.result_file()).unwrap()).unwrap()
-    }
-}
-
-fn document(step: &StepStart) -> Vec<u8> {
-    serde_json::to_vec(&step.document).unwrap()
+    Arc::new(manual_clock())
 }
 
 async fn run(input: &[u8]) -> Result<(), WrapperError> {
     let mut input = input;
     run_wrapper(WrapperArgs {}, clock(), &mut input).await
-}
-
-fn names(folder: &Path) -> Vec<String> {
-    let mut names: Vec<String> = std::fs::read_dir(folder)
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-        .collect();
-    names.sort();
-    names
 }
 
 /// Case 61 (W4, W5, W6).
@@ -275,4 +210,69 @@ async fn an_executable_that_does_not_exist_gives_a_spawn_error() {
     );
     assert!(error.source().is_some());
     assert!(!folders.result_file().exists());
+}
+
+/// Case 64 (P1): the wrapper process leads a process group of its own.
+#[tokio::test(flavor = "local")]
+async fn the_wrapper_process_leads_its_own_process_group() {
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/record-wrapper.sh");
+    let folders = Folders::new();
+    let seen = folders.out.join("seen");
+    std::fs::create_dir(&seen).unwrap();
+
+    let launcher = Launcher::new(&script, Some(seen.join("clock").into_os_string()));
+    let started = launcher.start(folders.step("exit 0")).await.unwrap();
+    let process = started.process().cloned().unwrap();
+    assert_eq!(started.wait().await.unwrap().code(), Some(7));
+
+    let read = |name: &str| std::fs::read_to_string(seen.join(name)).unwrap();
+    let pid: u32 = read("pid.txt").trim().parse().unwrap();
+    let pgid: u32 = read("pgid.txt").trim().parse().unwrap();
+    assert_eq!(pid, process.pid);
+    assert_eq!(pgid, pid);
+
+    // The group of the test process is another one.
+    let own = std::process::Command::new("/bin/ps")
+        .args(["-o", "pgid=", "-p", &std::process::id().to_string()])
+        .output()
+        .unwrap();
+    let own: u32 = String::from_utf8(own.stdout)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    assert_ne!(pgid, own);
+}
+
+/// Case 65 (C2). Task 121 replaces this test when the outputs become pipes.
+#[tokio::test(flavor = "local")]
+async fn the_three_standard_streams_of_the_command_are_dev_null() {
+    let folders = Folders::new();
+    let step = folders.step(
+        "if [ /dev/fd/0 -ef /dev/null ] && [ /dev/fd/1 -ef /dev/null ] && [ /dev/fd/2 -ef /dev/null ]; then echo same > fds.txt; else echo other > fds.txt; fi",
+    );
+    run(&document(&step)).await.unwrap();
+    assert_eq!(folders.result().exit, Exit::Exited { code: 0 });
+    assert_eq!(
+        std::fs::read_to_string(folders.work.join("fds.txt")).unwrap(),
+        "same\n"
+    );
+}
+
+/// Case 66 (C3): the command starts with the default action for SIGPIPE.
+#[tokio::test(flavor = "local")]
+async fn a_command_that_writes_into_a_closed_pipe_dies_of_sigpipe() {
+    let folders = Folders::new();
+    let step = folders
+        .step("(yes; echo $? > yes.txt) | head -n 1 > /dev/null")
+        .env(BTreeMap::from([(
+            "PATH".to_owned(),
+            "/usr/bin:/bin".to_owned(),
+        )]));
+    run(&document(&step)).await.unwrap();
+    assert_eq!(folders.result().stop, None);
+    assert_eq!(
+        std::fs::read_to_string(folders.work.join("yes.txt")).unwrap(),
+        "141\n"
+    );
 }
