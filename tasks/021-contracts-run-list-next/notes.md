@@ -88,3 +88,96 @@ Everything is under `target/design1-021/` in the task worktree, which git ignore
 - `board.md`, `board.err`: the read-only copy of the board.
 
 `cargo clean` in the worktree removes `target/` with all of it; the main session removes the worktree after the merge.
+
+## Design 2
+
+Design iteration 2, after `design-review-1.md` (one finding of level P2, nine of level P3). Changed: `spec.md`, `test-cases.md`, this section, and the section `## 021-contracts-run-list-next` of `docs/open-questions.md`. The task is still wording only: no type and no byte of the wire changes, and the four comments of the source are as iteration 1 gave them.
+
+### How each finding was resolved
+
+1. **P2, the last sentence of point 5 of B11. Resolved: the sentence is gone, and what stands in its place says only what every page keeps.** The end of point 5 now reads, after its unchanged third sentence: “A walk is not a picture of the list at one moment. A run that is a run of the list for only a part of the walk, for example because it starts, is removed or, when `active_only()` is true, finishes on the way, is in one answer of the walk or in none; no run is in two, and the answers, read one after the other, are in the order of B9. A run that starts during the walk is promised to no answer, and it is in no answer whose `after` its address does not follow; it can be in a later answer all the same, because the order of B9 is one of addresses and not of the moments at which runs start. So a client may conclude neither that every run of its answers was a run of the list when the walk began, nor that a run which is in none of them did not exist while the walk went on.”
+   - *Why every page of the store keeps it.* The new sentences claim three things of a backend. No run is in two answers and the answers are in order: every answer holds only runs that follow its `after` and do not follow its `next` (point 2; 114, HS4 and HO5), and the `next` of one answer is the `after` of the following request. A run is in no answer whose `after` its address does not follow: the same statement HS4. And a run that starts during a walk *can* be in a later answer: that is a possibility and no promise, and it is what the store does. Nothing is claimed that needs the backend to know when a walk began, and nothing of the kind “exactly when”: a run that is created while the call that covers its address is at work is found or not, and “promised to no answer” leaves both open.
+   - *What a client may conclude:* it has every run that was a run of the list from the first request to the last, once (the second sentence, unchanged); no run twice; the answers in the order of B9; every walk over a history that does not change ends (the third sentence, unchanged), and no walk loops, because `next` follows `after` (point 2). *What it may not conclude:* that a run of its answers was there when the walk began, or that a run which is in none did not exist.
+   - *Around the rule:* decision D16 and assumption A11; point 8 of section 3.2 (the three ways in which a new run follows the cursor: the second of the address at the cursor with a lower suffix, the run id of that address in a later space or workflow, a clock that was set back; that a standing clock, as under `PERO_TEST_CLOCK`, makes the first common; how the sentence stands to point 2; why a walk over a changing history cannot loop); statement W17 and case 36, which holds the sentences against `RunId::new` and `RunRef::list_order`; note 151.7 and a line for 152, 153 and 161 (no client and no test expects such a run to be absent or present).
+   - *The other sentences, checked for the same assumption* (run ids ordered by start time alone): the head and the points 1 to 4 of B11, the first three sentences of point 5, RL2, RL3, RL4, the points 1 to 7 of section 3.2, section 3.3, the notes of section 12 and the entries A1 to A10 of `docs/open-questions.md`. None says or needs it. The only other place that holds it is HO9 of 114, which is not this task’s (finding 10). Two old texts of 013 that this task leaves as they are speak of time more loosely than B9 does, and neither is a sentence about a walk: “Newest first” in the row D13, and “the names of the run folders …, which sort by time” in the note for 110 and 111. Both hold to the second; B9 and V1 are the rule.
+   - *Measured this time, not reasoned:* see “What came from a run” below.
+2. **P3, W9 and “the one exception”. Taken.** W9 names the one damaged kind of log (a note whose length brings the positions to the largest number) and its three faces; note 151.2 has two checks, of which the new one (`next`, or the position of an entry, equal to `u64::MAX` is answered `internal`) catches each face at the first answer that shows it; section 4.3 says which of its points the store does not keep for that log; A3 follows; and that the store could refuse such a note itself is passed on to `pero-state`.
+3. **P3, A4 and A2 of 114. Taken.** Section 3.4 keeps one sentence of B11 when the run list half is taken back, and gives that B11 exactly; it does not say “no failure of the command”, because with a join that is the decision of 151. D6 says that the sentence does not rest on A2 of 114. A4 is asked for itself in `docs/open-questions.md`, with the three choices of the review.
+4. **P3, case 11 and the hunks. Taken.** “Twelve changed places”: twelve hunks with `-U0`, nine with the default context (counted again, below).
+5. **P3, a dropped half and the cases tagged “all”. Taken.** A table under “A dropped half” in `test-cases.md` gives the pointer line, the paragraphs, the changed places and the lines of `crates/` for each dropped half; section 6 gives the two forms of the pointer line; W4, W16 and case 34 follow.
+6. **P3, the condition of NT1. Taken.** NT1 now reads “in a data root without foreign, unlisted and passed-over entries (114, statement HB3 and assumption A12; the number is of 021)”: the condition of 114 in its words.
+7. **P3, “never sent” is too broad. Taken.** A cut read from the end whose answer holds `LogBudget::of(&request).limit()` entries is the answer that B14 and B17 ask for and may be sent; every other is not. Section 4.3 (point 1), W10, note 151.3 and case 21 say so, and item 2 of section 1 and decision D7 no longer say more than that.
+8. **P3, the mark of B11 and the source of D10. Taken.** The mark reads “(Text of 021: everything after the first clause of this rule, the five points below included.)”, and D10 says in what the form differs from the one of 102.
+9. **P3, point 2 of B11 without `after`. Taken.** “… every run of the list that follows `after`, when the request has one, and does not follow `next` …”.
+10. **P3, for other tasks. A pointer only.** (a) HO9 of 114 is passed on to `pero-state` (specification, section 12; `docs/open-questions.md`). (b) Note 151.5 is on the board lines of 151, 152, 153 and 161, by the main session; its text here is unchanged.
+
+### What changed, and what is byte-identical to iteration 1
+
+Compared with commit 3d83b54 by a script (`target/design2-021/compare.py`, its output in `compare.out`).
+
+`spec.md`:
+
+- **Byte-identical:** the head of section 3; section 3.3; the head of section 4 and sections 4.1 and 4.2; sections 8, 9 and 10; the head of section 12 and its notes for 123 and 202 and for a later wave.
+- **The prescribed texts.** Changed: RL1 (the mark at the end of the head, point 2, the end of point 5) and NT1 (its condition). Byte-identical: RL2, RL3, RL4, SL1, SL2, SL3, SL4, the pointer line and the two paragraphs under the code blocks. So the four comments, and with them the four schema descriptions of section 9, are those of iteration 1, and the schema probe of iteration 1 was not run again.
+- **Changed sections:** the “Design pass” line; section 1 (one clause of item 2, for finding 7; the tables of what is in and out of scope as they were); section 2 (D6, D7 and D10 reworked, D16 new); 3.1 (RL1, and one paragraph after it); 3.2 (point 8 new, the points 1 to 7 as they were); 3.4; 4.3 (point 1, point 3 and a closing paragraph); 4.4 (the bullet of the pointer line and the last paragraph); 5 (NT1 and a paragraph after it); 6 (the forms of the pointer line for a dropped half; the description of the mark of B11); 7 (W4, W7, W9, W10 and W16 reworked, W17 new, one clause of the introduction); 11 (one clause under “Split”); 12 (151: the notes 2, 3 and 4 reworked and 7 new, the notes 1, 5 and 6 as they were; one new bullet for 152, 153 and 161; two new points for `pero-state`); 13 (A3 and A4 reworked, A11 new, one sentence of the introduction).
+
+`test-cases.md`:
+
+- **Changed cases:** 1 (the mark), 11 (changed places and hunks), 15 (eight points), 19 (the faces and the two checks), 21 (the cut answer that may be sent), 26 and 34 (the sentence that stays). **New:** 36. **Byte-identical:** the 28 other cases, the commands of the cases 30 to 33 and the fenced block of commands.
+- Also changed: the first line, one clause of step 2 of the acceptance step, the new paragraph and table “A dropped half”, the coverage table (W17) and the counts.
+- **Counts:** 36 cases. Kind R: 29 (1 to 27, 34 and 36). Kind C: 7 (28 to 33 and 35). Kind A: none. Kind U: none. By half: RL 12, SL 10, NT 2, all 11, and case 34.
+
+`docs/open-questions.md`, section `021-contracts-run-list-next` only: A3, A4 and A10 reworked, A11 new, one sentence added to A8 (the task is on the board), two points added to what is passed on to `pero-state`, and the introduction says so. The entries A1, A2, A5, A6, A7 and A9 are as they were. No line outside that section changed.
+
+### What came from a run
+
+Everything is under `target/design2-021/` in the task worktree. Every command had a time limit, the built binary ran under an alarm, and nothing was ended by one.
+
+- **A probe of the merged store, with runs that start between the answers** (`probe/`, a crate with a workspace of its own and path dependencies on `crates/pero-contracts` and `crates/pero-state`; built offline in release mode into `probe-target/`, `build-1.txt`; run once with 3 000 walks, `run-1.txt`, exit code 0). Each walk builds a data root in a temporary folder through `create_run`, walks it with `list_runs` in one of three scopes and both modes with the limit 1, 2, 3 or 7, sometimes over a stretch of 34 to 45 addresses that give no run, and starts runs between the answers: in the second of the address at the cursor, in an earlier second, in a later second than every address, and with the run id of the cursor in another workflow. The result:
+  - 3 000 walks, 14 467 answers, 333 of them cut (36 with no run), the longest walk 45 answers; no check failed.
+  - Checked for every answer: at most the limit of runs; the runs in order; every run follows `after`; no run follows `next`; `next` follows `after`; an answer with `next` that is not cut is full and its `next` is its last run; `next` is an address that the history holds. Checked for every walk: the answers one after the other are in order and hold no run twice; every run that was in the list before the walk is in an answer; a run that started during the walk is in at most one answer, never in an earlier one, and only in an answer whose `after` its address follows.
+  - 11 621 runs started between two answers. In the second of the cursor: 3 645, of which 1 449 were in a later answer. In an earlier second, as after a clock that went back: 4 024, of which 3 367. In a later second than every address: 3 952, of which none. With the run id of the cursor in another workflow: 608.
+  - Of the runs that started at an address that follows the cursor and matches the request, 4 816 of 4 816 were in a later answer. Of those that started elsewhere, 0 of 6 805 were in an answer. So the store does more than point 5 promises for a run that is created between two calls; the rule promises less on purpose, because a run that is created during a call is found or not, and that the probe did not try.
+- **The simulation of the development** (`sim2.py`, output `sim2.out`, copies under `sim/`): the nine old texts of the specification stand exactly once in their files, the four comments once in 013 and once in the source. With every edit applied: 29 added and 9 removed lines of 013 in twelve changed places (twelve hunks with `-U0`, nine with the default context); 7 added and 2 removed lines of `requests.rs`, 6 and 2 of `log.rs`, every one a `///` line. Without the run list half: eight changed places of 013, `log.rs` alone. Without the log half: seven changed places, `requests.rs` alone. These are the numbers of the table “A dropped half”.
+- **The commands of the cases 31 to 33** (`case-commands-31-33.sh`, `case-commands.out`): on the copy with every edit they give what the cases expect; on the branch before development the patterns for the old texts find exactly the places that the task changes.
+- **The two searches that design review 1 added** (`searches-6-7.txt`), with the result that the review names; the commands are below.
+- **The comparison with iteration 1** (`compare.py`, `compare.out`), for the lists above.
+
+Not run again: the schema probe of iteration 1 (no comment changed), `scripts/check.sh` (no file of the tree outside this folder and `docs/open-questions.md` is changed in this step).
+
+### What came from reading
+
+- `design-review-1.md`, and the output files of its probe under `target/dr1-021/`, which were read and not changed: `store-list.out` (the run of finding 1), `model.out`, `store-note.out` (the three faces of finding 2) and `store-big.out` (finding 7).
+- `RunId::new` in `crates/pero-contracts/src/ids.rs` and `RunRef::list_order` in `crates/pero-contracts/src/api/run.rs`; V1, B9 and B10 of 013.
+- 114: HS4, HO5, HO8, HO9, HB2, HB3, A12, A15 and its frozen case 61. 112: TL5, SC4, A8, A13, N3, N5, its case 60 and its unit case 79.
+- The three faces of the damaged note, and that a cut read from the end with as many entries as the limit is exact, are the reviewer’s measurements; this design did not run them again.
+
+### The two searches that design review 1 added
+
+The acceptance step runs them with the five of “The searches of section 8” above.
+
+```sh
+# 6. A walk that ends at a short page: expected four lines. Two in
+#    crates/pero-state/src/file/history.rs, where a page is built and its length is
+#    compared with the limit, and two names of frozen cases that only hold the words
+#    (case 10 of state_history, case 29 of contracts_api).
+grep -rn -E 'runs\.len\(\) *(<|!=|==)|\.runs\.length|has_more|hasMore|last_page' crates tests \
+  --include='*.rs' --include='*.ts' --include='*.tsx' --exclude-dir=node_modules --exclude-dir=target
+
+# 7. Who generates the schema of a command: expected only
+#    crates/pero-contracts/src/api/command.rs and the two unit test files beside it,
+#    tests.rs and workflow_daemon_tests.rs.
+grep -rn -E 'request_schema|response_schema' crates --include='*.rs'
+```
+
+### Left under `target/`, from iteration 2
+
+Everything is under `target/design2-021/` (108 MB), which git ignores. Nothing was deleted, nothing was written outside it, and nothing under `target/design1-021/` or `target/dr1-021/` was changed.
+
+- `probe/` (`Cargo.toml`, `Cargo.lock`, `src/main.rs`) and `probe-target/`: the probe and its build output.
+- `build-1.txt`, `run-1.txt`: the output of the build and of the run.
+- `sim2.py`, `sim2.out`, `sim/` (`both/`, `no-runlist/`, `no-log/`): the simulation and its copies.
+- `case-commands-31-33.sh`, `case-commands.out`, `searches-6-7.txt`: commands and their output.
+- `compare.py`, `compare.out`, `spec-added.txt`: the comparison with iteration 1.
+
+The temporary folders of the probe were removed by the probe itself, as a test does with its own. `cargo clean` in the worktree removes `target/` with all of it.
