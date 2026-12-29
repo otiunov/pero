@@ -4,7 +4,8 @@
 //! `std` and Tokio offer. Other crates ask it and get plain values: which system they run on
 //! ([`Platform`]), the time ([`SystemClock`], [`FileClock`], [`clock_from_env`]), the identity
 //! of a process and whether it is still alive ([`Pid`], [`ProcessStart`], [`process_start`],
-//! [`process_is_alive`]), the two signals that stop a step ([`send_signal`]), the user behind
+//! [`process_is_alive`]), whether a process group still has members
+//! ([`process_group_has_members`]), the two signals that stop a step ([`send_signal`]), the user behind
 //! a user id ([`user_by_uid`], [`current_uid`]), the host name ([`host_name`]) and a file
 //! write through a temporary file and a rename ([`write_atomic`]).
 //!
@@ -15,6 +16,7 @@
 
 mod clock;
 mod fs;
+mod group;
 mod host;
 mod os;
 mod process;
@@ -24,6 +26,7 @@ mod user;
 
 pub use clock::{ClockError, FileClock, SystemClock, TEST_CLOCK_ENV, clock_from_env};
 pub use fs::{AtomicWriteError, write_atomic};
+pub use group::{ProcessGroupError, process_group_has_members};
 pub use host::{HostNameError, host_name};
 pub use os::Platform;
 pub use process::{

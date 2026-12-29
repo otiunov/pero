@@ -19,6 +19,7 @@ use std::ffi::{CStr, CString};
 use std::io;
 use std::mem::MaybeUninit;
 
+use crate::group::{Membership, ProcessGroupError};
 use crate::process::{Pid, ProcessError, ProcessStart};
 use crate::signal::{Signal, SignalTarget};
 
@@ -38,6 +39,12 @@ compile_error!("Pero supports Linux and macOS only");
 #[cfg(any(target_os = "linux", test))]
 mod procfs;
 
+#[cfg(any(target_os = "linux", test))]
+mod group_proc;
+
+#[cfg(any(target_os = "macos", test))]
+mod group_list;
+
 /// The system this crate was compiled for.
 pub(crate) const PLATFORM: crate::os::Platform = imp::PLATFORM;
 
@@ -55,6 +62,18 @@ const HOST_NAME_BUFFER: usize = 256;
 /// The start of the process with this id; `None` when no such process is running.
 pub(crate) fn process_start(pid: Pid) -> Result<Option<ProcessStart>, ProcessError> {
     imp::process_start(pid)
+}
+
+/// The process ids of one round of a look at process group `group`: on macOS the ids that the
+/// system lists for the group, on Linux those of every process that the system shows. `first`
+/// says whether this is the first list of the look.
+pub(crate) fn list_group(group: Pid, first: bool) -> Result<Vec<Pid>, ProcessGroupError> {
+    imp::list_group(group, first)
+}
+
+/// What the system says about process `pid` and the process group `group`.
+pub(crate) fn examine_group_process(pid: Pid, group: Pid) -> Result<Membership, ProcessGroupError> {
+    imp::examine_group_process(pid, group)
 }
 
 /// What the system answered to a signal.
