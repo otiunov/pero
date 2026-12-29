@@ -156,7 +156,7 @@ No `pero` process was started, no signal was sent, no `cargo` command was run, a
   - Case 133: `a *** b` at all 276 pairs of cuts.
   - Case 33 as it is described now equals the reference: 2 000 short rounds pushed twice and 200 long rounds, 4 889 KiB pushed in all, the longest stream 32 804 bytes, 243 continued entries, 48 ms in an optimised build.
   - Memory, counted: one value of 4 096 bytes takes 72.0 bytes per byte in the prototype, which keeps a list per state, and would take 48.0 in flat tables with numbers of 64 bits and 24.0 with numbers of 32 bits. One value of 32 768 bytes: the same ratios, 1 572 896 bytes with numbers of 64 bits. A thousand values `value-NNNN-not-real`: 37.2, 25.6 and 12.8.
-- `pgrep -fl pero` at the pause and at the end: no match.
+- Looks for processes: `pgrep -fl pero` at the pause and before the last edits found nothing. The look after the commit found two processes of another session, both in the worktree `140-access` (ids 64046, a shell that runs its tests, and 65589, its test binary `pero_access-…`); they are not of this task and were left alone. `pgrep -fl "pero wrapper"` and `pgrep -fl "pero daemon"` found nothing.
 
 ### For the design reviewer
 
@@ -186,7 +186,7 @@ No `pero` process was started, no signal was sent, no `cargo` command was run, a
 
 ### Left behind
 
-Nothing was removed, because no session of the loop runs `rm`. No process is left: this session started only children that ended at once.
+Nothing was removed, because no session of the loop runs `rm`. No process of this session is left: it started only children that ended at once.
 
 - `/private/tmp/claude-502/s/192299795534/scratchpad/132-spec.md`: a copy of the 132 specification, written by `git show` for reading. It is outside the repository.
 - `/Users/otiun/Projects/20k_experiment/pero/.worktrees/121-wrapper-logs/target/design2-121/`, 120 files in 14 folders, all ignored by git:
