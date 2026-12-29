@@ -139,7 +139,8 @@ Step 2a, written from `spec.md` and `test-cases.md` of design iteration 2, appro
 ### The branch
 
 - `git merge origin/main` at 3423232 (111 merged), with the default message: clean, commit fa0a123.
-- The tests, the manifest line, the lock line and this section are the commit after it.
+- The tests of kind A, the manifest line, the lock line and this section are the commit after it, 89779a0.
+- The three tests of kind I (the cases 24 to 26), the one `mod` line and the changed sentences of the header of `main.rs`, and the update of this section are one more commit on top of it. The main session decided, after the first report of this step, that these three cases are written here, as `test-cases.md` places them.
 
 ### Files to freeze
 
@@ -147,7 +148,7 @@ Changed under `tests/acceptance/`, one line:
 
 - `tests/acceptance/Cargo.toml`: `pero-access = { workspace = true }` under `[dev-dependencies]`, between `jsonschema` and `pero-config`.
 
-Added under `tests/acceptance/`, twelve files of one test target, `access`:
+Added under `tests/acceptance/`, thirteen files of one test target, `access`:
 
 - `tests/acceptance/tests/access/main.rs`: the module list and the rules of the tests.
 - `tests/acceptance/tests/access/support.rs`: the conventions of `test-cases.md` as helpers; no tests. `Users` with `set`, `remove`, `fault`, `calls`, `asked`, `threads`, `close_gate`, `open_gate`; `Started::next`, which is `started()`; `Fixed` and `Recording`; `world`, `auth_of`, `clock`, `after`, `local`, `none`, `now`, `chain`; the identities; `u`, `g`, `map`, `try_map`, `sample`; `scope`, `levels`, `hidden`, `forbidden`; `start`, `list`, `list_in`, `reload`, `reload_in`, `status`.
@@ -161,6 +162,7 @@ Added under `tests/acceptance/`, twelve files of one test target, `access`:
 - `tests/acceptance/tests/access/check_all.rs`
 - `tests/acceptance/tests/access/command.rs`
 - `tests/acceptance/tests/access/answers.rs`
+- `tests/acceptance/tests/access/real_system.rs`: the three cases of kind I, the only tests that ask the user database of the machine.
 
 Outside `tests/acceptance/`: `Cargo.lock` has the one line `"pero-access",` in the entry of `pero-acceptance`, between `"jsonschema",` and `"pero-api",`, written by `cargo metadata --offline --format-version 1`; `git diff -- Cargo.lock` showed that line and no other.
 
@@ -170,7 +172,7 @@ The helpers are in `support.rs` of the target and not in `tests/acceptance/src/`
 
 ### Tests and the cases they cover
 
-53 tests, one for every case of kind A: the cases 1 to 23, 27 to 52, 54, 55, 64 and 65. The number in a test name is the number of its case. Where a case is a table or a loop over faults, the test goes through the rows and names the row in the message of a failure.
+56 tests: one for every case of kind A, the cases 1 to 23, 27 to 52, 54, 55, 64 and 65, which are 53, and one for every case of kind I, the cases 24 to 26. The number in a test name is the number of its case. Where a case is a table or a loop over faults, the test goes through the rows and names the row in the message of a failure.
 
 #### `tests/acceptance/tests/access/surface.rs`
 
@@ -255,12 +257,32 @@ The helpers are in `support.rs` of the target and not in `tests/acceptance/src/`
 - `case_52_the_answer_does_not_tell_a_space_that_is_not_there_from_one_that_is_hidden`: case 52
 - `case_54_a_daemon_without_any_configuration_of_access_serves_its_owners_only`: case 54
 
+#### `tests/acceptance/tests/access/real_system.rs`
+
+- `case_24_the_user_of_the_test_and_the_user_id_0_are_owners_of_its_daemon`: case 24
+- `case_25_the_daemon_of_a_user_id_that_nobody_has`: case 25
+- `case_26_the_user_database_of_the_system_is_the_one_of_the_platform_module`: case 26
+
+### What the three tests of kind I assume about the machine
+
+They ask the user database of the machine, read-only: `pero_platform::user_by_uid` and `SystemUsers` for the user that runs the test (`pero_platform::current_uid()`), for the user id 0, and for at most sixteen user ids from 4 000 000 000 down in steps of 7919. They create nothing, change nothing, send no signal and wait for no time; the clock is a `ManualClock`. Every expected value is read at run time, so no name and no group of a machine is written into a test.
+
+- **Case 24** assumes nothing: `expected(uid, true)` is an identity whatever the user database answers, a user, no user or a failure.
+- **Case 25** needs one of the sixteen user ids, other than the user of the test, to have no user, and a second one for `absent(a)`; `absent` fails the test with a message that says so when there is none. As the user id 0 the first call is an owner, `expected(0, true)`, as the case says. When the system has no user for the user of the test (a user id without an entry, as in some containers), the first call is `UnknownUser`, as the case says. The case does not say what holds when the user database fails for the user of the test: the test then expects `AuthenticationError::Lookup` with that user id, which is N6, and does not fail for the machine.
+- **Case 26** needs `pero_platform::user_by_uid` to return `Ok` for the user of the test, for the user id 0 and for the absent user id, as the case says (“Both are `Ok`”): a user database that fails for one of them fails this test, by the case.
+- A user database that answers differently at two calls a moment apart (a directory service that comes and goes) can fail any of the three: the expected value and the value of the crate are two lookups. The tests do not try to hide that.
+- Run on macOS as an ordinary user (user id 502). Not run on Linux, as the user `runner` of GitHub Actions or as the user id 0: worked out by reading. `runner` and `root` have entries there, and that `pero_platform::user_by_uid` returns `Ok(None)` for a user id near 4 000 000 000 on Linux is the assumption that the designer recorded under “What was only worked out by hand”; the check of the pull request is the first run on Linux.
+
 ### Cases without a test here
 
 - Case 53: withdrawn in design iteration 2; its number stays empty.
-- No case of kind A is left out, and no two statements of the specification were found to disagree.
-- **The cases 24, 25 and 26, kind I: not written, and they need a decision of the main session.** The main session gave this step the kind A cases only and said that the kinds I, U and C are the developer’s. But `test-cases.md` places kind I in this target: “a test of the same target that asks the user database of the machine through `SystemUsers` … in a module of their own”, and `spec.md`, section 9, counts them with the acceptance cases. The target `tests/acceptance/tests/access/` is frozen for the developer, who can add no module to its `main.rs`. So one of two things has to be said before development ends: either the developer writes the three cases as a test target of the crate itself (for example `crates/pero-access/tests/real_system.rs`; the crate then needs nothing new, `tokio` with `macros` and `rt` is its dev-dependency by section 11), which departs from the letter of `test-cases.md` (“of the same target”) and is a wording change for the specification review; or the acceptance test author adds a module `real_system.rs` with the three cases to this target, which changes the frozen file `main.rs` by one line and the commit to freeze. Nothing in the 53 tests depends on which.
+- No case of kind A or of kind I is left out, and no two statements of the specification were found to disagree.
 - The cases 56 (kind U) and 57 to 63 and 66 (kind C) are the developer’s and the integration tester’s.
+
+### Unit tests that the developer owes
+
+- **Case 56** (N12), as `test-cases.md` has it: the number of kept answers. No seeded fault of that kind is caught by a test of this target, because nothing public shows the kept answers.
+- **A level is not inherited through the name of a space** (M6, D16). Not a case of `test-cases.md`, and so not a frozen test: the main session decided that the gap found by the seeded faults is closed by a unit test of the developer. What it must show: a map with two spaces of which one name begins with the other, for example `team` and `team-dev`, with a grant in one only (`team` gives `u(alice)` = member, `team-dev` gives nothing); `alice` is `NotVisible` in `team-dev`, and `check(alice, None, reader)` holds `team` alone; and the same with the grant in `team-dev` only, where `alice` is `NotVisible` in `team`.
 
 ### Where a test says more than the words of its case
 
@@ -278,17 +300,18 @@ Each of these follows from a statement that the case names in its column “Chec
 
 The tests cannot compile in the workspace before development: `cargo check -p pero-acceptance --test access` fails with the unresolved imports of `pero_access` and with nothing else (`target/at-140/real-check-access.log`), and the other targets build as before (`config_main` was checked). To try the tests, a stand-in of the public interface was written from the specification, 494 lines, under `target/at-140/ws/pero-access/`, and the target `access` was built against it in a scratch workspace, `target/at-140/ws/`: a copy of the manifest of the acceptance crate whose `[lib]` and `[[test]]` point at the files of the worktree and whose `pero-access` is the stand-in, with a copy of `Cargo.lock`. The source tree was never changed for it. All of it on macOS, offline, each command with a time limit.
 
-- **The stand-in:** 53 of 53 tests pass (`run-final.log`). The test binary ran 20 times in a row without a failure (`repeat.log`), each run in about 0.02 s.
-- **The linter**, `cargo clippy -p pero-acceptance --test access -- -D warnings` in the scratch workspace, with the `clippy.toml` of the worktree: clean for the host and for `--target x86_64-unknown-linux-gnu` (`clippy-2.log`, `clippy-linux-2.log`). `cargo fmt --all -- --check` in the worktree: clean.
-- **Seeded faults:** 95, one at a time, written into the stand-in by `mutate.py` and run by `run-mutants.sh`; the table is `mutants.tsv` and every run has its log in `mutants/`. **93 are caught, 2 are not.**
+- **The stand-in:** 56 of 56 tests pass (`run-final-56.log`); before the three cases of kind I were added, 53 of 53 (`run-final.log`). The test binary ran 20 times in a row without a failure, with 53 tests (`repeat.log`) and again with 56 (`repeat-56.log`), each run in about 0.02 s.
+- **The linter**, `cargo clippy -p pero-acceptance --test access -- -D warnings` in the scratch workspace, with the `clippy.toml` of the worktree: clean for the host and for `--target x86_64-unknown-linux-gnu`, with 53 tests (`clippy-2.log`, `clippy-linux-2.log`) and with 56 (`clippy-3.log`, `clippy-linux-3.log`). `cargo fmt --all -- --check` in the worktree: clean.
+- **Seeded faults for the cases of kind I:** three new ones and five of the 95 run again, with 56 tests (`mutants-kind-i.tsv`); all eight are caught. `SystemUsers` that knows nobody, and one that asks another user id: 24, 25 and 26. `LocalUsers::new` that ignores its `daemon_uid`: 24 and 25. Of the five older ones, each is now caught by 24 or 25 besides the cases that caught it before.
+- **Seeded faults, with the 53 tests of kind A:** 95, one at a time, written into the stand-in by `mutate.py` and run by `run-mutants.sh`; the table is `mutants-53.tsv` and every run has its log in `mutants/`. **93 are caught, 2 are not.**
   - The lookup on the thread that called `authenticate`: the cases 6, 10, 12, 50, 64 and 65 fail at once, and the cases 19, 20, 21 and 22 fail through the watchdog of the gate; the run ended after 120 s and did not hang (`mutants/lookup_on_the_calling_thread.log`).
   - A failed or panicked lookup that falls back to the kept answer: 64 and 65; for owners only: 65; for the other callers only: 64. The age of an answer counted from the end of its lookup: 19 alone. An answer used for 60 seconds, for 59 or for 61: 13, 15, 17, 18, 19, 64, 65. An answer from the future of the clock: 14 alone. A sleep left on the clock: 23 alone. Lookups one after the other: 21 alone, through the watchdog of `started()` after 60 s. A dropped call that breaks the value: 22 alone. The faults of `names_other_than` (five): 29 alone. The faults of `AccessMap::new` (six): 28 alone.
   - Not caught, `run_out_answers_never_dropped` (N12: an answer that ran out is never dropped): outside kind A. It is case 56, kind U, the developer’s, which counts the kept answers; nothing public shows them.
-  - Not caught, `child_inherits_by_name_prefix`: a level that counts also in every space whose name begins with the name of the space of the grant, or the reverse. No case of kind A has two spaces of which one name begins with the other and whose grants differ for one identity (case 38 has `team`, `alice-dev` and `bob-dev`), and the tests add no value that the cases do not name. The plain form of the same fault, the grants of every space count, is caught by eight cases (34, 35, 38, 40, 43, 48, 49, 50), and the map knows no parent, so such a rule could only be invented from names. If the specification review wants it held, case 38 would get a space such as `team-dev` without a grant, in which `alice` is `hidden`; that is a change of `test-cases.md`, not made here.
+  - Not caught, `child_inherits_by_name_prefix`: a level that counts also in every space whose name begins with the name of the space of the grant, or the reverse. No case of kind A has two spaces of which one name begins with the other and whose grants differ for one identity (case 38 has `team`, `alice-dev` and `bob-dev`), and the tests add no value that the cases do not name. The plain form of the same fault, the grants of every space count, is caught by eight cases (34, 35, 38, 40, 43, 48, 49, 50), and the map knows no parent, so such a rule could only be invented from names. Closing it in case 38 would change `test-cases.md`, which is not this step’s; the main session decided that it stays as it is and that the developer owes a unit test for it (“Unit tests that the developer owes”, above).
 
 ### Commands for the developer
 
-- `cargo test -p pero-acceptance --test access`: the 53 tests. One test: `cargo test -p pero-acceptance --test access case_19`.
+- `cargo test -p pero-acceptance --test access`: the 56 tests. One test: `cargo test -p pero-acceptance --test access case_19`.
 - `cargo clippy -p pero-acceptance --test access -- -D warnings`, and the same with `--target x86_64-unknown-linux-gnu` (case 66).
 - Case 63: the test binary twenty times in a row.
 - With an implementation that holds a lookup on the calling thread the cases 19 to 22 take 60 s for every held lookup before they fail; that is the watchdog and no hang.
@@ -298,9 +321,9 @@ The tests cannot compile in the workspace before development: `cargo check -p pe
 
 No `rm` was run and no script deleted anything. No signal was sent. Under `/Users/otiun/Projects/20k_experiment/pero/.worktrees/140-access/target/at-140/`, which git ignores:
 
-- `ws/Cargo.toml`, `ws/Cargo.lock`, `ws/pero-access/Cargo.toml`, `ws/pero-access/src/lib.rs`: the scratch workspace and the stand-in, which is the baseline again. Its build output, `build/`, 1.2 GiB, was removed with `cargo clean` there (`cargo-clean.log`). To run it again: `CARGO_TARGET_DIR="$PWD/../build" cargo test --offline --test access` in `ws/`.
+- `ws/Cargo.toml`, `ws/Cargo.lock`, `ws/pero-access/Cargo.toml`, `ws/pero-access/src/lib.rs`: the scratch workspace and the stand-in, which is the baseline again. Its build output, `build/`, 1.2 GiB after the first round and 814 MiB after the second, was removed with `cargo clean` there each time (`cargo-clean.log`, `cargo-clean-2.log`). To run it again: `CARGO_TARGET_DIR="$PWD/../build" cargo test --offline --test access` in `ws/`.
 - `lib.baseline.rs`: a copy of the stand-in. `mutate.py`, `run-mutants.sh`: the two scripts of the seeded faults; they overwrite `ws/pero-access/src/lib.rs` and delete nothing.
-- `mutants.tsv`, `run-mutants.out` (empty) and `mutants/`, 95 logs, one for every fault.
-- The outputs: `merge.log`, `metadata.err` (empty), `build-1.log`, `build-2.log`, `run-1.log`, `run-final.log`, `repeat.log`, `exe.txt`, `fmt.log`, `fmt-check.log`, `clippy-1.log`, `clippy-2.log`, `clippy-linux.log`, `clippy-linux-2.log`, `real-check-access.log`, `real-check-config-main.log`, `cargo-clean.log`.
+- `mutants-53.tsv`, `mutants-kind-i.tsv`, `run-mutants.out` and `run-mutants-i.out` (both empty) and `mutants/`, 98 logs, one for every fault; the logs of the five faults that ran twice are those of the second run.
+- The outputs: `merge.log`, `metadata.err` (empty), `build-1.log`, `build-2.log`, `run-1.log`, `run-final.log`, `repeat.log`, `exe.txt`, `fmt.log`, `fmt-check.log`, `clippy-1.log`, `clippy-2.log`, `clippy-3.log`, `clippy-linux.log`, `clippy-linux-2.log`, `clippy-linux-3.log`, `real-check-access.log`, `real-check-config-main.log`, `cargo-clean.log`, `cargo-clean-2.log`, `run-56.log`, `run-final-56.log`, `repeat-56.log`.
 
 `target/debug/` of the worktree holds the output of the two `cargo check` runs named above. `cargo clean` at the root of the worktree removes all of it with the rest of `target/`. No process is left: `pgrep` found no test binary after the runs, also after the one fault whose run took 120 s.

@@ -4,18 +4,23 @@
 //! check function, and the way of a command through both, in the crate `pero-access`.
 //!
 //! The number in a test name is the number of the test case it covers. Every case of kind A
-//! has one test: the cases 1 to 23, 27 to 52, 54, 55, 64 and 65. Case 53 is withdrawn and has
-//! no test. The cases 24 to 26 (kind I), 56 (kind U), 57 to 63 and 66 (kind C) are not here.
+//! has one test: the cases 1 to 23, 27 to 52, 54, 55, 64 and 65. So has every case of kind I,
+//! the cases 24 to 26, in the module `real_system`. Case 53 is withdrawn and has no test. The
+//! cases 56 (kind U), 57 to 63 and 66 (kind C) are not here.
 //!
-//! The rules of the test cases hold for every module:
+//! The rules of the test cases hold for every module; where the module `real_system` is the
+//! exception, the rule says so:
 //!
 //! - The tests call `pero-access` in process. None starts `pero`, none reads or writes a
 //!   file, and none uses the network.
-//! - Other users and groups are values. No test looks a user up in the system: every
-//!   `LocalUsers` is built with `with_lookup` and the user database of the test,
-//!   `support::Users`. The user ids 0, 501, 1001 and the others are plain numbers. So no test
-//!   depends on the user that runs it, on its groups, on the user id 0 of the machine or on
-//!   a directory service.
+//! - Other users and groups are values. Outside `real_system` no test looks a user up in the
+//!   system: every `LocalUsers` is built with `with_lookup` and the user database of the
+//!   test, `support::Users`. The user ids 0, 501, 1001 and the others are plain numbers. So
+//!   none of these tests depends on the user that runs it, on its groups, on the user id 0 of
+//!   the machine or on a directory service.
+//! - The three tests of `real_system` ask the user database of the machine, read-only, and
+//!   read every expected value from `pero_platform::user_by_uid` at run time, so they hold on
+//!   every machine and as any user.
 //! - Time is a `ManualClock` that starts at `T0`. No test sleeps or reads the time, and none
 //!   depends on how long a lookup takes.
 //! - A test that awaits a `LocalUsers` is `#[tokio::test(flavor = "local")]`. A test of the
@@ -40,6 +45,7 @@ mod command;
 mod identity;
 mod kept;
 mod mapping;
+mod real_system;
 mod support;
 mod surface;
 mod waiting;
