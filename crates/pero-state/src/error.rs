@@ -392,3 +392,73 @@ pub enum DataRootError {
         path: String,
     },
 }
+
+/// Why an address is not a run that the list can show.
+#[derive(Debug, thiserror::Error)]
+pub enum UnlistedRunError {
+    /// A run folder or a marker is there, and no run state: the run does not exist.
+    #[error("the run has no run state: nothing is at {path}")]
+    NoRunState {
+        /// Where the run state would be.
+        path: String,
+    },
+    /// The run state is there and the run context is not.
+    #[error("the run has no run context: nothing is at {path}")]
+    NoRunContext {
+        /// Where the run context would be.
+        path: String,
+    },
+    /// Something that is no folder is where a folder on the way to the run should be.
+    #[error("the entry {path} is not a folder")]
+    NotAFolder {
+        /// The entry that is no folder.
+        path: String,
+    },
+    /// Something that is no regular file is where a document of the run should be.
+    #[error("the entry {path} is not a regular file")]
+    NotAFile {
+        /// The entry that is no regular file.
+        path: String,
+    },
+    /// The file is there and is not a document of its kind that this build reads.
+    #[error("the file {path} cannot be used")]
+    Document {
+        /// The file.
+        path: String,
+        /// What is wrong with it.
+        #[source]
+        source: ReadError,
+    },
+    /// The document is whole and names another run than its place.
+    #[error("the {kind} in the file {path} belongs to another place")]
+    Misplaced {
+        /// The file.
+        path: String,
+        /// `StateFile::KIND` of the document: `run state` or `run context`.
+        kind: &'static str,
+    },
+    /// The storage refused a look or a read for this run.
+    #[error(transparent)]
+    Storage(#[from] StorageError),
+}
+
+/// Why a listing gave no page.
+#[derive(Debug, thiserror::Error)]
+pub enum ListRunsError {
+    /// Something that is no folder is at `<root>/runs` or at `<root>/active`.
+    #[error("the entry {path} is not a folder")]
+    NotAFolder {
+        /// The entry that is no folder.
+        path: String,
+    },
+    /// The pass over the folders did not finish on its thread.
+    #[error("the listing of the runs did not finish")]
+    Worker {
+        /// What the runtime says of the task.
+        #[source]
+        source: tokio::task::JoinError,
+    },
+    /// The storage refused a look or a listing of a folder.
+    #[error(transparent)]
+    Storage(#[from] StorageError),
+}
