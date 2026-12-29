@@ -494,3 +494,14 @@ All on macOS, on the merge commit, each under a time limit; the outputs are unde
 ### Leftovers of iteration 3
 
 No `rm` was run, nothing was deleted in another way, no signal was sent, nothing was pushed. No run hit its time limit and no process is left. Under `/Users/otiun/Projects/20k_experiment/pero/.worktrees/140-access/target/dev3-140/`, which git ignores and `cargo clean` removes: `merge.txt`, `metadata.json`, `metadata.err`, `build.txt`, three `test_*.txt` files, `check.txt` and `clippy-linux.txt`.
+
+## Publish
+
+Attempt 1, on macOS. No code and no test was changed.
+
+- The head that was checked is `ad2ea77`. `origin/main` is `ffcec34` and is already an ancestor of it (merge commit `94f100f`), so no new merge was needed. The published head is the commit that adds this section on top of `ad2ea77`.
+- `scripts/check.sh`: exit code 0, "all checks passed", 1 640 tests passed, none failed, none ignored.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit code 0.
+- `cargo build --workspace --locked`: exit code 0.
+- The freeze: `git diff --exit-code 8af5a85e9bec2097890a5268380aac86bffb815c HEAD -- tests/acceptance/tests/access/` shows nothing. `git diff --name-status origin/main...HEAD -- tests/acceptance/` lists `tests/acceptance/Cargo.toml` and the 13 files of `tests/acceptance/tests/access/` only. `git diff origin/main -- tests/acceptance/Cargo.toml` shows the one added line `pero-access = { workspace = true }`.
+- No run hit its time limit and no process is left. No `rm` was run and no signal was sent. The outputs are under `target/publish-140/`, which git ignores and `cargo clean` removes: `check.log`, `clippy-linux.log`, `build.log`.
