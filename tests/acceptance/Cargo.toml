@@ -21,6 +21,7 @@ tokio = { workspace = true, features = ["rt", "net"] }
 [dev-dependencies]
 jiff = { workspace = true }
 jsonschema = { workspace = true }
+log = { workspace = true }
 pero-config = { workspace = true }
 pero-state = { workspace = true }
 pero-workflow = { workspace = true }

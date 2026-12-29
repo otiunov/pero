@@ -2,6 +2,9 @@
 
 use std::fmt;
 
+use pero_contracts::SpaceName;
+use pero_contracts::workflow::SecretName;
+
 use crate::level::LogLevelError;
 
 /// Why the settings cannot be read.
@@ -300,7 +303,7 @@ pub enum ValueError {
         "a space that is managed through the API has no folder: its workflow files are kept in the data root"
     )]
     FolderOfApiSpace,
-    /// The folder or the apps root of a space overlaps the data root.
+    /// The folder, the apps root or the secrets file of a space overlaps the data root.
     #[error(
         "{value:?} and the data root {data_root} overlap: neither may be the other or lie inside it"
     )]
@@ -319,6 +322,36 @@ pub enum ValueError {
         value: String,
         /// The socket path.
         socket: String,
+    },
+    /// The secrets file of a space overlaps the socket.
+    #[error(
+        "{value:?} and the socket {socket} overlap: a secrets file may not be the socket, and neither may lie inside the other"
+    )]
+    SecretsFileOverlapsSocket {
+        /// The whole value of `secrets_file`.
+        value: String,
+        /// The socket path.
+        socket: String,
+    },
+    /// The secrets file of a space overlaps the spaces root.
+    #[error(
+        "{value:?} and the spaces root {spaces_root} overlap: a secrets file lies outside the spaces root, which is usually a repository"
+    )]
+    SecretsFileInSpacesRoot {
+        /// The whole value of `secrets_file`.
+        value: String,
+        /// The spaces root.
+        spaces_root: String,
+    },
+    /// The secrets file of a space overlaps the folder that the same space file names.
+    #[error(
+        "{value:?} and the folder {folder} of the space overlap: a secrets file lies outside the folder of its space, which is usually a repository"
+    )]
+    SecretsFileInFolder {
+        /// The whole value of `secrets_file`.
+        value: String,
+        /// The value of `folder` of the same space file.
+        folder: String,
     },
     /// The timeout of a default notification is a duration of zero.
     #[error("the timeout {value:?} is zero")]
@@ -350,6 +383,206 @@ pub enum ValueError {
         value: String,
         /// The name of the parent of the parent.
         parent: String,
+    },
+}
+
+/// Why a secret provider cannot answer.
+///
+/// No variant holds a value of a secrets file, a part of one, or the text of a line. An error
+/// names the file, the space, the line and, where the line has one, the name of the secret.
+/// In a message the path of the file is written with every control character replaced by
+/// U+FFFD, so the message stays on one line; the field `file` keeps the text as the space
+/// file has it.
+///
+/// In every variant but `UnknownSpace` and `NotDefined`, `space` is the space whose space
+/// file names the file; for a call about a child that may be its parent. In `UnknownSpace`
+/// and `NotDefined` it is the space that was asked for.
+#[derive(Debug, thiserror::Error)]
+pub enum SecretsError {
+    /// The provider was not built with a space of this name.
+    #[error("there is no space {space}")]
+    UnknownSpace {
+        /// The space that was asked for.
+        space: SpaceName,
+    },
+    /// The secrets file cannot be read: the question about what the path names, the open or
+    /// the read failed. A file that is named and does not exist is this error, with the kind
+    /// `NotFound`.
+    #[error("cannot read the secrets file {} of the space {space}", one_line(.file))]
+    Read {
+        /// The space whose space file names the file.
+        space: SpaceName,
+        /// The path of the secrets file, as the space file has it.
+        file: String,
+        /// The error of the system.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The path names something that is not a regular file: a folder, a named pipe, a socket
+    /// or a device. It was not opened.
+    #[error("the secrets file {} of the space {space} is not a regular file", one_line(.file))]
+    NotAFile {
+        /// The space whose space file names the file.
+        space: SpaceName,
+        /// The path of the secrets file, as the space file has it.
+        file: String,
+    },
+    /// The mode of the file gives a permission to the group or to others. The file was not
+    /// opened.
+    #[error(
+        "the secrets file {} of the space {space} has the mode {mode:04o}, which lets other users reach it: only its owner may have a permission, as with the mode 0600",
+        one_line(.file)
+    )]
+    OpenToOthers {
+        /// The space whose space file names the file.
+        space: SpaceName,
+        /// The path of the secrets file, as the space file has it.
+        file: String,
+        /// The twelve permission bits of the file.
+        mode: u32,
+    },
+    /// The file has more than `MAX_FILE_BYTES` bytes.
+    #[error("the secrets file {} of the space {space} has more than 1048576 bytes", one_line(.file))]
+    FileTooLarge {
+        /// The space whose space file names the file.
+        space: SpaceName,
+        /// The path of the secrets file, as the space file has it.
+        file: String,
+    },
+    /// The bytes of the file are not valid UTF-8.
+    #[error(
+        "the secrets file {} of the space {space} is not valid UTF-8 at line {line}",
+        one_line(.file)
+    )]
+    NotUtf8 {
+        /// The space whose space file names the file.
+        space: SpaceName,
+        /// The path of the secrets file, as the space file has it.
+        file: String,
+        /// The line of the first byte that is not valid, counted from 1.
+        line: usize,
+    },
+    /// A line of the file is refused. No name and no value of the file is given then.
+    #[error(
+        "the secrets file {} of the space {space} is not valid at line {line}",
+        one_line(.file)
+    )]
+    Line {
+        /// The space whose space file names the file.
+        space: SpaceName,
+        /// The path of the secrets file, as the space file has it.
+        file: String,
+        /// The line, counted from 1.
+        line: usize,
+        /// Why the line is refused.
+        #[source]
+        source: SecretLineError,
+    },
+    /// Names that were asked for are defined neither by the file of the space nor by that of
+    /// its parent. No value is given then.
+    ///
+    /// With one name the message is `the secret A is not defined in the space s`, with more
+    /// `the secrets A, B are not defined in the space s`, the names joined by `, `.
+    #[error("{}", not_defined(.names, .space))]
+    NotDefined {
+        /// The space that was asked for.
+        space: SpaceName,
+        /// Every asked name that is defined nowhere, once, in the byte order of the names.
+        names: Vec<SecretName>,
+    },
+}
+
+/// The message of `SecretsError::NotDefined`.
+fn not_defined(names: &[SecretName], space: &SpaceName) -> String {
+    let list: Vec<&str> = names.iter().map(SecretName::as_str).collect();
+    let (noun, verb) = if list.len() == 1 {
+        ("secret", "is")
+    } else {
+        ("secrets", "are")
+    };
+    format!(
+        "the {noun} {} {verb} not defined in the space {space}",
+        list.join(", ")
+    )
+}
+
+/// Why a line of a secrets file is refused.
+///
+/// A variant holds nothing of the line except a name that is a secret name. A line without
+/// `=` and a line whose name is refused are reported without any of their text, because such
+/// a line is often a value itself.
+///
+/// The format cannot tell a name from a value that has the form of a name: the text in front
+/// of the first `=` of a line is the name whenever it is made like one. A value that stands
+/// on a line of its own, is written in upper-case letters and digits and holds or ends with
+/// `=`, as a text in base32 with its padding does, is therefore read as a definition: the
+/// text in front of its `=` is offered as a name and appears in these messages. Names are
+/// public, so a value never stands on a line of its own.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum SecretLineError {
+    /// The line is no comment and has no `=`.
+    #[error("the line is not a comment and has no '='")]
+    NoEquals,
+    /// The text in front of the first `=` is no secret name.
+    #[error(
+        "the text in front of '=' is not a secret name: such a name is made of A to Z, 0 to 9 and '_', starts with a letter, has at most 64 characters and stands directly in front of '='"
+    )]
+    NotAName,
+    /// An earlier line of the same file defines the name.
+    #[error("the secret {name} is already defined at line {first_line}")]
+    Duplicate {
+        /// The name of the line.
+        name: SecretName,
+        /// The line that defines the name first, counted from 1.
+        first_line: usize,
+    },
+    /// A value without quotes holds a space or a tab.
+    #[error("the value of the secret {name} holds a space or a tab and is not in quotes")]
+    Space {
+        /// The name of the line.
+        name: SecretName,
+    },
+    /// The value starts with a quote, and the line ends before a quote closes it.
+    #[error("the value of the secret {name} starts with a quote that nothing closes")]
+    Unclosed {
+        /// The name of the line.
+        name: SecretName,
+    },
+    /// A character follows the quote that closes the value.
+    #[error("the value of the secret {name} goes on after the quote that closes it")]
+    AfterQuote {
+        /// The name of the line.
+        name: SecretName,
+    },
+    /// A value in double quotes holds a backslash that is followed by neither a backslash
+    /// nor a double quote.
+    ///
+    /// The message holds the two escapes as they are written in a file: a backslash and a
+    /// backslash, and a backslash and a double quote.
+    #[error(
+        r#"the value of the secret {name} is in double quotes and holds a backslash that is not part of \\ or \": these two are the only escapes, and a value in single quotes takes a backslash as it is"#
+    )]
+    Escape {
+        /// The name of the line.
+        name: SecretName,
+    },
+    /// The value holds a control character.
+    #[error("the value of the secret {name} holds a control character")]
+    ControlCharacter {
+        /// The name of the line.
+        name: SecretName,
+    },
+    /// The value is empty.
+    #[error("the value of the secret {name} is empty")]
+    Empty {
+        /// The name of the line.
+        name: SecretName,
+    },
+    /// The value has more than `MAX_SECRET_BYTES` bytes.
+    #[error("the value of the secret {name} has more than 32768 bytes")]
+    TooLong {
+        /// The name of the line.
+        name: SecretName,
     },
 }
 
