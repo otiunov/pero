@@ -57,6 +57,9 @@ pub(crate) struct RawAdministrators {
 /// name and each level with its place.
 type RawLevels = BTreeMap<Spanned<String>, Spanned<String>>;
 
+/// What makes a subject of a name: one of the two variants of `AccessSubject`.
+type Kind = fn(String) -> AccessSubject;
+
 /// The table `access` as the TOML reader gives it. Nothing is checked yet.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -77,7 +80,7 @@ pub(crate) fn administrators(
     let Some(TableOnly(raw)) = raw else {
         return Ok(subjects);
     };
-    let kinds: [(&Option<Vec<Spanned<String>>>, fn(String) -> AccessSubject); 2] = [
+    let kinds: [(&Option<Vec<Spanned<String>>>, Kind); 2] = [
         (&raw.users, AccessSubject::User),
         (&raw.groups, AccessSubject::Group),
     ];
@@ -110,7 +113,7 @@ pub(crate) fn access(
     let Some(TableOnly(raw)) = raw else {
         return Ok(levels);
     };
-    let kinds: [(&Option<TableOnly<RawLevels>>, fn(String) -> AccessSubject); 2] = [
+    let kinds: [(&Option<TableOnly<RawLevels>>, Kind); 2] = [
         (&raw.users, AccessSubject::User),
         (&raw.groups, AccessSubject::Group),
     ];

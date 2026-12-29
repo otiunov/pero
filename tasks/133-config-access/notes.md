@@ -341,3 +341,70 @@ No name was taken from this machine. Three texts of `test-cases.md` are names th
 To run the stand-in again: `cargo test --offline -p accept-133 --test config_access` in `target/accept-133/ws/`; with a fault, `STANDIN_FAULT=<a line of faults.txt>` in front of it.
 
 No tracked file was changed but this one; the eight files above are new.
+
+## Development, iteration 1
+
+### What was built
+
+- `crates/pero-config/src/access.rs`, new: `AccessSubject` with `name()`; the two private types that the TOML reader fills (`RawAdministrators`, `RawAccess`), both with `deny_unknown_fields`; the two checks, `administrators` and `access`; the private function `level`; the unit tests.
+- `error.rs`: the three variants `NotAnAccessLevel { value }`, `AdministratorLevel` and `NamedTwice { value }`, after those of 132, with the texts of section 5.4. `ConfigError` is unchanged.
+- `file.rs`: the key `administrators` of the main file, read through `TableOnly`.
+- `load.rs`: the value in the private `Values`, checked in `file_values` after the three tables, so after `notify` (M7) and in the code that both loads share (M9); `Config::administrators()`. `ClientConfig` has no new method. `SETTINGS` is unchanged, and no variable is read for the key.
+- `spaces.rs`: the key `access` of a space file, read through `TableOnly` (the two inner tables too); checked in `own_values` after `secrets_file` (S7); `Space::access()`, which is a copy of the own value of the space and does not look at the parent (S8).
+- `lib.rs`: the module, the export of `AccessSubject`, and a paragraph for this task in the place of the sentence “Not built here …”.
+
+No manifest and no lock file changed, and nothing outside `crates/pero-config/src/` and this file. `docs/open-questions.md` is unchanged: see the next section.
+
+### Readings of the specification
+
+Nothing was left open in a way that needed an assumption, so `docs/open-questions.md` has no new entry. Three places where the code takes the specification by its word and no frozen case holds it:
+
+- S5, “Texts are compared byte for byte”: only the exact text `administrator` gives `ValueError::AdministratorLevel`. `Administrator`, `ADMINISTRATOR` and the word with a space before or after it are `NotAnAccessLevel` with the text, as `Member` and `reader` with a space are. The level texts are those of `AccessLevel::as_str` (D6), not literals of this crate.
+- S6, “For each entry the name comes first and then the level. The first fault is reported”: the entries are walked once, in the byte order of their names, and the level of an entry is checked before the name of the entry that follows. So `a = "nope"` followed by `"b<TAB>c" = "reader"` reports the level of `a`. The level of the last user is likewise checked before the name of the first group.
+- S8: where a space and its parent name the same subject with different levels, each keeps the level of its own file.
+
+One choice of form: the inner tables `access.users` and `access.groups` go through `TableOnly` as well as `access` itself. For a map it changes no result (a map is not read from an array either way); section 4 says “the tables of both keys”.
+
+### The four seeded faults that the frozen tests do not notice
+
+Each has a unit test now. Each fault was seeded by hand (`target/dev1-133/seed.py <n>`), the unit tests and the frozen target were run, and the files were restored with `git checkout -- crates/pero-config/src`. With every one of the four the frozen target still passes 42 of 42, as the acceptance test author found, and exactly one unit test fails.
+
+| Fault | Statement that gives the result | Unit test that fails |
+| --- | --- | --- |
+| `Administrator` in another case gives `AdministratorLevel` | S5 | `access::tests::the_word_administrator_in_another_case_or_with_a_space_is_no_level` |
+| `administrator` with a space around it gives `AdministratorLevel` | S5 | the same test |
+| Every name of a table is checked before the first level | S6 | `access::tests::the_level_of_an_entry_is_checked_before_the_name_of_the_next_entry` |
+| A subject shared with the parent gets the higher level | S8 (and case 46, kind R) | `spaces::tests::a_subject_that_a_space_and_its_parent_name_keeps_the_level_of_each_file` |
+
+The seeding ran on commit 6f9ea4a; the commit after it only names a function type (`Kind`) for the linter and changes no behaviour.
+
+Case 43 (kind U) is `access::tests::a_space_gives_the_reader_and_the_member_level_and_never_the_administrator_level`: a `match` over `AccessLevel` without a wildcard arm, and each text of `as_str()` read as a level, directly and through a space file. Three more unit tests: the order of the checks of the administrators, the faults of the reader for both keys, and the order of subjects.
+
+### The runs
+
+All on macOS, in the task worktree, each under `perl -e 'alarm shift; exec @ARGV' <seconds>`, with the output under `target/dev1-133/`.
+
+| Command | Result | Output |
+| --- | --- | --- |
+| `cargo test -p pero-config --locked` | 79 passed (72 of main and 7 new) | `unit-1.log` |
+| `cargo test -p pero-acceptance --locked --test config_access -- --nocapture`, the first run against real code | 42 passed, 0 failed. Case 42 printed its line: the user name and 13 group names, 0 left out | `ca-1.log` |
+| The binary of `config_access`, five times | 42 passed each time, 0.10 to 0.14 s | `ca-five-*.log` |
+| The four seeded faults | See above | `seed-*-unit.log`, `seed-*-ca.log` |
+| `scripts/check.sh`, first run | Red: the linter refused two array types in `access.rs` as too complex (`type_complexity`). Fixed with a type alias | `check-1.log` |
+| `scripts/check.sh`, second run | Green, “all checks passed”: 2 291 tests passed, 0 failed (main alone has 2 242; 42 and 7 are new). In it: `pero_config` 79, `config_access` 42, `config_main` 62, `config_spaces` 72, `config_secrets` 64, `config_sources` 60, `access` 56, `skeleton` 43 | `check-2.log` |
+| `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | Exit 0 | `clippy-linux.log` |
+| `cargo build --workspace --locked` | Exit 0 | `build.log` |
+| The search of case 52 over `crates/pero-config/src` | No line | |
+| `cargo tree --offline -p pero-config --edges normal --depth 1` | `jiff`, `pero-contracts`, `serde`, `thiserror`, `toml` | |
+| `git diff --exit-code de72221 HEAD -- tests/acceptance/tests/config_access` | Empty | |
+| `git diff --name-status origin/main...HEAD -- tests/acceptance/` | The eight files of the target, all added | |
+
+No frozen test contradicts the specification: all 42 passed at their first run against the code, and the targets of 130, 131, 132 and 134 pass unchanged.
+
+No run hit its time limit. `pgrep -fl 'config_access|/out/pero_config-'` after the last run shows no process.
+
+What did not run: anything on Linux. The linter ran for the Linux target; no test ran there.
+
+### Left under `target/`
+
+`target/dev1-133/`, ignored by git: the logs named above and `seed.py`. Nothing was deleted with `rm`, and nothing needs it. No file is left outside `target/`.
