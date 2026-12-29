@@ -733,6 +733,7 @@ dependencies = [
 name = "pero-config"
 version = "0.1.0"
 dependencies = [
+ "jiff",
  "pero-contracts",
  "serde",
  "tempfile",

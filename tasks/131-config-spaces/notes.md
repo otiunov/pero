@@ -233,3 +233,72 @@ No `rm` was run, and no process was signalled.
 - The check in the real workspace left ordinary build output in `target/debug/` of the worktree, which the next build uses.
 - The tests wrote only into temporary folders of `tempfile` and removed them, the named pipes, the socket and the files with a line feed in their names included. Folders named `.tmp…` that were seen in the temporary folder of the system while this session ran (two at one time, later one, `.tmpBJQwYG`) are sandboxes of the acceptance harness (they hold `apps`, `clock`, `output` and `pero.sock`), which the tests of this task never make: they belong to test runs of other sessions and were left alone.
 - The output file of the background run of the script, `/private/tmp/claude-502/-Users-otiun-Projects-20k-experiment-pero/cd09c99c-bfc4-40bd-acd7-1a98cde6c20c/tasks/b23whwy2b.output`, is outside the worktree and can only be removed with `rm`; it stays.
+
+## Development, iteration 1
+
+### What was built
+
+All of it in `crates/pero-config`; nothing outside the crate changed except the one line of `Cargo.lock` that section 3 of the specification names (`"jiff",` in the dependency list of `pero-config`).
+
+- `Cargo.toml`: `jiff = { workspace = true }`, with the features of the workspace list and none added.
+- `src/settings.rs`: the five constants of section 5.3 and the rows `timezone` and `schedules_on` of `SETTINGS` (twelve rows).
+- `src/error.rs`: the five variants of `ConfigError` and the thirteen of `ValueError`, with the messages of section 5.4. No variant of 130 changed.
+- `src/tables.rs`, new: what the main file and a space file share. `Source` builds `ConfigError::Value` with the place of a value; `tables` checks `vars`, `pools` and `notify` by K4 to K6; `TableOnly` is the reader of `notify` and of a command (see “Design review findings”).
+- `src/file.rs`: the private type of the main file has the five new keys; `parse` is generic over the type that names the keys, so a space file is read by the same `read` and `parse` as the main file (S5).
+- `src/value.rs`: `switch`, the rule of K3 for a variable.
+- `src/load.rs`: the six methods of `Config`; the five settings in both loads, in the order of M5. `file_value` now builds its error through `Source`.
+- `src/spaces.rs`, new: `Spaces`, `Space`, `Pool`, `PoolOwner`, `IgnoredFolder`, `IgnoredReason`, and `Spaces::load` with the five steps of Z1.
+- `src/lib.rs`: the module and export lines, and the crate documentation (what 131 built; 132 owns the secrets, 133 the access, 134 the sources).
+
+`Config::load` and `ClientConfig::load` keep their signatures and reach no code that names `jiff`: `zone_exists` is called only from `Spaces::load` and from `own_values`, which only `Spaces::load` calls.
+
+### Unit tests and their cases
+
+31 unit tests in the crate: the 19 of 130, unchanged, and 12 new.
+
+| Case | Test |
+| --- | --- |
+| 26 | `spaces::tests::the_folder_of_the_space_files_is_found_from_the_text_of_the_path` |
+| 73 | `spaces::tests::a_name_that_is_not_utf8_is_read_with_the_replacement_character` (on the names as values), and `spaces::tests::a_folder_with_a_name_that_is_not_utf8_is_ignored_where_it_can_be_created` (on the file system; it returns early on macOS, where the folder cannot be created, and first runs to its end on Linux) |
+
+The other new tests cover no numbered case: `spaces::tests::an_entry_is_a_space_file_by_its_name_alone` (S3, S4), `utc_exists_without_a_lookup_and_a_zone_without_a_name_does_not` (K2), `two_paths_are_one_folder_by_their_components` (N5), `a_space_file_and_a_folder_give_one_space_with_the_values_of_both` (N1, N5, Q4, Q7 to Q9); `tables::tests::the_three_tables_are_read_with_their_values`, `a_fault_is_reported_at_the_key_or_at_the_value`, `an_array_in_the_place_of_a_table_is_refused_by_the_reader`, `a_command_without_a_required_key_is_reported_at_the_line_on_which_it_starts` (K1, K4 to K6); `value::tests::a_switch_is_exactly_true_or_false` (K3).
+
+### Departures from the specification
+
+None. Two choices where the specification leaves room:
+
+- An error of the system on one entry while a folder is listed (the iterator of the listing fails after the listing was opened) is reported as the failure of the listing: `ReadSpaceFiles` or `ReadSpacesRoot`.
+- The error enums keep the form of section 5.4. `clippy` does not report `result_large_err`, for macOS and for Linux.
+
+### Design review findings
+
+- **Finding 1, closed.** `notify` and a command of it are read through `tables::TableOnly`, a reader that takes a TOML table and refuses an array as a value of the wrong type, as K6 says: `notify = [[], []]`, `notify = [[{ run = "a", timeout = "1m" }], []]` and `failed = [["a", "1m"]]` are `ConfigError::File`, the last at the place of the inner array. `vars` and `pools` are maps and never read from an array. The unit test `an_array_in_the_place_of_a_table_is_refused_by_the_reader` holds these texts. It costs about 25 lines; the places of the faults of the frozen cases 15, 33 and 41 are unchanged, because the reader hands the table of `toml` on as it is.
+- **Findings 2 to 9**: not touched. Finding 6: an integer outside the range of the reader is `ConfigError::File` at the value, as the probe had it. Finding 7 (a NUL in `run`) is loaded, as K6 says.
+- The advice of section 4 to tie a row of `SETTINGS` to the code that reads its variable was not followed; the backlog finding of 130 stays open.
+
+### What was run
+
+On macOS, each with a time limit; none hit it, and `pgrep -fl "config_spaces|config_main|skeleton"` showed nothing afterwards. The outputs are `target/dev131-*.log`.
+
+| Command | Result |
+| --- | --- |
+| `cargo test -p pero-config` | 31 passed |
+| `cargo test -p pero-acceptance --test config_spaces` | 72 passed, at the first run |
+| `cargo test -p pero-acceptance --test config_main` | 62 passed |
+| `cargo test -p pero-acceptance --test skeleton` | 43 passed |
+| `scripts/check.sh` | exit 0, “all checks passed” |
+| `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | no warning |
+| `cargo build --workspace --locked` | built |
+
+### Not verified, and what may differ on Linux
+
+Nothing ran on Linux; for Linux the code was only compiled and linted.
+
+- **The zone database.** `Spaces::load` asks `jiff`, which reads the zoneinfo files of the system. On an image without `tzdata` every zone but `UTC` is refused, and the frozen cases 34, 39, 40, 62, 63 and 70 fail with the message of their support file. Names such as `posixrules`, `Factory`, `localtime`, `posix/…` and `right/…` are found on one system and not on the other; no test uses one.
+- **A name that is not UTF-8.** The second test of case 73 creates such a folder only on Linux, so its assertions first run in GitHub Actions.
+- **The case rules of the volume.** The code compares names and paths as texts and never asks the file system whether two names are one entry, so the result of a load does not depend on the volume. What does depend on it is finding 3 of the design review, which is for 134 and 300.
+- **Kinds and modes of files.** The cases with a named pipe, a socket, `/dev/null` and a regular file in the place of a folder passed on macOS; the kinds of the system errors (`NotADirectory`, `NotFound`) are expected to be the same on Linux and were not seen there. No test of this task depends on a file mode or on the user.
+
+### Leftovers
+
+No `rm` was run and no process was signalled. `target/` of the worktree holds the build output and the seven logs `target/dev131-*.log`; `cargo clean` removes them. Nothing was written outside `target/` and the temporary folders of the tests, which the tests remove.
