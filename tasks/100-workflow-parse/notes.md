@@ -490,3 +490,30 @@ After `scripts/check.sh`, `pgrep -fl` for `pero wrapper`, `pero daemon` and `per
 `target/dev-100-i2/` in this worktree, ignored by git: the outputs of the runs and a copy of the resolved lock. It goes with `cargo clean` or with the worktree.
 
 Nothing is running.
+
+## Code review, iteration 2
+
+Verdict: approved. `code-review-2.md` holds no new finding. It reviewed the merge alone (3d28b66 and 5c8ae49): the merge is a true merge of ae181a0 and 353f3be, its only hand resolution is the one line of `Cargo.lock`, the crate and the frozen tests are byte for byte what was approved, and task 120 touches nothing this task relies on. Nothing of the product, of the tests or of the specification was changed.
+
+### What was run
+
+On the unchanged tree at 5c8ae49, on macOS (aarch64), under `timeout`, outputs under `target/cr2-100/`:
+
+| Check | Result |
+| --- | --- |
+| `scripts/check.sh`, twice, the second time after `cargo clean -p pero-workflow -p pero-acceptance` | green both times: 41 test results, 1,212 passed, 0 failed, 0 ignored |
+| `cargo test -p pero-acceptance --test workflow_parse --locked` | 196 passed |
+| `cargo test -p pero-workflow --locked` | 16 passed |
+| `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | no warning |
+| `cargo build --workspace --locked`, `cargo metadata --locked`, and `cargo metadata --offline` without `--locked` | pass; `Cargo.lock` unchanged |
+| The freeze checks against b673149 and main 353f3be | as the developer reports |
+
+### For the main session
+
+While the review ran, main moved from 353f3be to 3c43189 (131-config-spaces). The branch holds 353f3be. `git merge-tree --write-tree HEAD 3c43189` reports no conflict; the check on that merged tree was not run and belongs to the publish step. Checks written with `origin/main` now show the change of 131 beside that of this branch.
+
+### Leftovers
+
+`target/cr2-100/` in this worktree, 44 files and under 1 MB, ignored by git; `code-review-2.md` lists them. The folder goes with `cargo clean` or with the worktree; only `rm` could remove it alone. The trial merge left the unreferenced tree 5639f95 in the object store, which `git gc` drops.
+
+Nothing is running.
