@@ -349,3 +349,19 @@ Checks by command, for the reviewer (cases 68 to 70, findings 1 to 3):
 
 - `target/dev1-154/` in this worktree, 324 KB: the logs of the builds and the runs, and `tests.rs.keep`, the copy from which `tests.rs` was put back after the measurement. `cargo clean` removes it with the rest of `target/`.
 - No process: `pgrep -fl 'pero_api-|api_stub-'` shows none with the path of this worktree. `rm` was not run, nothing was deleted in any other way, no process was signalled, and no `pero daemon` was started outside a test’s own temporary folder.
+
+## Publish
+
+Attempt 1. No code and no test was changed.
+
+- Main at the publish: `ba6a6c4` (101-workflow-validate). It was merged into the task branch locally, without a conflict: merge commit `6279a0b`.
+- The head that was checked: `6279a0b`.
+- `scripts/check.sh`, whole, on macOS: exit 0, "all checks passed"; 2 106 tests in 51 results, 0 failed, 0 ignored (main alone: 2 032; plus 59 of `api_stub` and 15 unit tests of `pero-api`).
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit 0.
+- `cargo build --workspace --locked`: exit 0.
+- Freeze: `git diff --exit-code b4a1b5e HEAD -- tests/acceptance/tests/api_stub` is empty; against `origin/main` the branch adds the 10 files of `tests/acceptance/tests/api_stub/` and changes nothing else under `tests/acceptance/`.
+- `Cargo.lock` differs from main by the two added lines `"pero-access",` and `"pero-workflow",`; the one manifest in the diff is `crates/pero-api/Cargo.toml`, with its two added lines.
+
+Not run before the push: nothing on Linux, other than the linter for the Linux target, so the check on GitHub is the first run of this code on Linux; and nothing as the user id 0.
+
+Left behind: `target/publish-154/` in this worktree, the logs of this publish. `cargo clean` removes it with the rest of `target/`.
