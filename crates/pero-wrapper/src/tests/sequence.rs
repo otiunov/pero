@@ -2093,3 +2093,175 @@ async fn a_shell_that_cannot_be_described_only_after_the_kill_is_logged_then_and
     assert_eq!(result.exit, Exit::Signaled { signal: 9 });
     assert_eq!(scene.group_looks(), 0);
 }
+
+// Code review 3 of 122, finding F8: the two lines of "cannot tell" are counted apart
+// (GW12, GE4), so a stop in which both looks fail writes each of them, once.
+
+const UNSETTLED_LINE: &str = "log WARN: cannot see whether the process group of the step hello has a \
+                              member: cannot tell whether process group 2147483647 has members: \
+                              the processes kept changing during 16 lists";
+
+/// The trace of the first moment of a stop: the stop begins as GW1 says, the first look is
+/// exactly `first`, and every look that the same moment took after it is exactly `again`.
+fn assert_first_looks(trace: &[String], first: &[String], again: &[String]) {
+    let begin = [trace::NOW.to_owned(), sent(To::Group, Signal::Terminate)];
+    assert_eq!(trace[..2], begin, "the beginning of the stop: {trace:?}");
+    let looks = &trace[2..];
+    assert!(looks.len() >= first.len(), "the first look: {trace:?}");
+    assert_eq!(&looks[..first.len()], first, "the first look: {trace:?}");
+    for one in looks[first.len()..].chunks(again.len()) {
+        assert_eq!(one, again, "a later look of the same moment: {trace:?}");
+    }
+}
+
+/// GW12, GE4: the look at the shell fails first and is logged; when the look at the group
+/// fails later in the same stop, its line is written too, once.
+#[tokio::test(flavor = "local")]
+async fn the_line_of_the_group_is_written_in_a_stop_that_logged_the_line_of_the_shell() {
+    trace::start();
+    let clock = manual_clock();
+    let mut scene = Script {
+        ends_on: EndsOn::Terminate,
+        look: Look::FailsBefore(after(61)),
+        group: Group::CannotTell(unsettled),
+        ..Script::with_limits()
+    }
+    .start(&clock);
+
+    clock.set(after(60));
+    scene.sleeps_until(&clock, after(61)).await;
+    assert_first_looks(
+        &from_the_stop(trace::take()),
+        &[
+            SHELL_LOOK.to_owned(),
+            SHELL_LINE.to_owned(),
+            trace::NOW.to_owned(),
+            trace::sleep(after(61)),
+        ],
+        &[
+            SHELL_LOOK.to_owned(),
+            trace::NOW.to_owned(),
+            trace::sleep(after(61)),
+        ],
+    );
+
+    clock.set(after(61));
+    scene.sleeps_until(&clock, after(62)).await;
+    assert_eq!(
+        trace::take(),
+        [
+            SHELL_LOOK.to_owned(),
+            GROUP_LOOK.to_owned(),
+            UNSETTLED_LINE.to_owned(),
+            trace::NOW.to_owned(),
+            trace::sleep(after(62)),
+        ]
+    );
+
+    clock.set(after(62));
+    scene.sleeps_until(&clock, after(63)).await;
+    assert_eq!(
+        trace::take(),
+        [
+            SHELL_LOOK.to_owned(),
+            GROUP_LOOK.to_owned(),
+            trace::NOW.to_owned(),
+            trace::sleep(after(63)),
+        ]
+    );
+
+    clock.set(after(70));
+    let result = scene.result().await;
+    assert_eq!(
+        trace::take(),
+        [
+            SHELL_LOOK.to_owned(),
+            GROUP_LOOK.to_owned(),
+            trace::NOW.to_owned(),
+            sent(To::Group, Signal::Kill),
+            GRACE_LINE.to_owned(),
+            COLLECT.to_owned(),
+            trace::NOW.to_owned(),
+        ]
+    );
+    assert_eq!(scene.records(), TWO);
+    assert_eq!(result.exit, Exit::Signaled { signal: 15 });
+    assert_eq!(result.ended_at, after(70));
+}
+
+/// GW12, GE4: the look at the group fails first and is logged; when the look at the shell
+/// fails later in the same stop, its line is written too, once.
+#[tokio::test(flavor = "local")]
+async fn the_line_of_the_shell_is_written_in_a_stop_that_logged_the_line_of_the_group() {
+    trace::start();
+    let clock = manual_clock();
+    let mut scene = Script {
+        ends_on: EndsOn::Terminate,
+        look: Look::FailsFrom(after(62)),
+        group: Group::CannotTell(unsettled),
+        ..Script::with_limits()
+    }
+    .start(&clock);
+
+    clock.set(after(60));
+    scene.sleeps_until(&clock, after(61)).await;
+    assert_first_looks(
+        &from_the_stop(trace::take()),
+        &[
+            SHELL_LOOK.to_owned(),
+            GROUP_LOOK.to_owned(),
+            UNSETTLED_LINE.to_owned(),
+            trace::NOW.to_owned(),
+            trace::sleep(after(61)),
+        ],
+        &[
+            SHELL_LOOK.to_owned(),
+            GROUP_LOOK.to_owned(),
+            trace::NOW.to_owned(),
+            trace::sleep(after(61)),
+        ],
+    );
+
+    clock.set(after(61));
+    scene.sleeps_until(&clock, after(62)).await;
+    assert_eq!(
+        trace::take(),
+        [
+            SHELL_LOOK.to_owned(),
+            GROUP_LOOK.to_owned(),
+            trace::NOW.to_owned(),
+            trace::sleep(after(62)),
+        ]
+    );
+
+    clock.set(after(62));
+    scene.sleeps_until(&clock, after(63)).await;
+    assert_eq!(
+        trace::take(),
+        [
+            SHELL_LOOK.to_owned(),
+            SHELL_LINE.to_owned(),
+            trace::NOW.to_owned(),
+            trace::sleep(after(63)),
+        ]
+    );
+
+    clock.set(after(70));
+    let result = scene.result().await;
+    assert_eq!(
+        trace::take(),
+        [
+            SHELL_LOOK.to_owned(),
+            trace::NOW.to_owned(),
+            sent(To::Group, Signal::Kill),
+            sent(To::Process, Signal::Kill),
+            GRACE_LINE.to_owned(),
+            SHELL_LOOK.to_owned(),
+            COLLECT.to_owned(),
+            trace::NOW.to_owned(),
+        ]
+    );
+    assert_eq!(scene.records(), THREE);
+    assert_eq!(result.exit, Exit::Signaled { signal: 15 });
+    assert_eq!(result.ended_at, after(70));
+}

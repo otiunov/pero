@@ -397,3 +397,37 @@ On the committed source, on macOS, in this order: the unit tests without `real::
 ### What is left under `target/`
 
 `target/dev3-122/` (outputs and four fault folders), next to what the earlier steps left. `cargo clean` in the worktree removes all of it.
+
+## Development 4
+
+Development, iteration 4, after `code-review-3.md`. Only `crates/pero-wrapper/src/tests/sequence.rs` changed, by lines added at its end. **No line of product code changed**: `git diff --name-status 42e2069 HEAD -- crates/` names only files under `crates/pero-wrapper/src/tests/`.
+
+### F8 (P2): closed with two unit tests, one for each scene of the review
+
+Over the scripted shell, the recorder and the id 2147483647, with the trace of development 2. The expected traces are those of the review (its reference model) and of GW2, GW4, GW6, GW7, GW12 and GE4; the code gave exactly them at the first run, so nothing was adapted. At T0 + 60 s the look can be made twice, because the notification of the shell’s end is waiting: the helper `assert_first_looks` asserts the first look exactly, with its line, and every later look of that moment exactly without a line.
+
+| Test | Scene |
+| --- | --- |
+| `the_line_of_the_group_is_written_in_a_stop_that_logged_the_line_of_the_shell` | `EndsOn::Terminate`, `Look::FailsBefore(T0 + 61 s)`, `Group::CannotTell(unsettled)`. T0 + 60 s: `[now, send Terminate to Group]`, then `[shell?, the line of the shell, now, sleep T0 + 61 s]`. T0 + 61 s: `[shell?, group?, the line of the group, now, sleep T0 + 62 s]`. T0 + 62 s: `[shell?, group?, now, sleep T0 + 63 s]`. T0 + 70 s: `[shell?, group?, now, send Kill to Group, the line of the grace, collect, now]`; records `[T→G, K→G]`; `exit` signaled 15; `ended_at` T0 + 70 s |
+| `the_line_of_the_shell_is_written_in_a_stop_that_logged_the_line_of_the_group` | `EndsOn::Terminate`, `Look::FailsFrom(T0 + 62 s)`, `Group::CannotTell(unsettled)`. T0 + 60 s: the first look `[shell?, group?, the line of the group, now, sleep T0 + 61 s]`. T0 + 61 s: `[shell?, group?, now, sleep T0 + 62 s]`. T0 + 62 s: `[shell?, the line of the shell, now, sleep T0 + 63 s]`. T0 + 70 s: `[shell?, now, send Kill to Group, send Kill to Process, the line of the grace, shell?, collect, now]`; the three records; `exit` signaled 15; `ended_at` T0 + 70 s |
+
+**The two faults, seeded one at a time** with the reviewer’s diffs (`target/cr3-122/faults/q0…/fault.diff`, `git apply`), built into `target/dev2-122/mut`, run only as the unit test binary without `real::` under an alarm of 120 seconds, and the file put back with `git checkout -- crates/pero-wrapper/src/sequence.rs` after each. Each fails exactly one of 111 tests:
+
+| Fault | Test that fails |
+| --- | --- |
+| q03, no line of the group in a stop that logged the line of the shell | `the_line_of_the_group_is_written_in_a_stop_that_logged_the_line_of_the_shell` |
+| q04, no line of the shell in a stop that logged the line of the group | `the_line_of_the_shell_is_written_in_a_stop_that_logged_the_line_of_the_group` |
+
+The outputs are under `target/dev4-122/q0…/`. q01 was not seeded; the review does not ask for it.
+
+### Not taken
+
+The P3 backlog (F2, F4, F6, F9, F10, F11), as the main session said. Nothing else was changed.
+
+### What was run
+
+On the committed source, on macOS, in this order: the unit tests without `real::` (111 passed), `scripts/check.sh`, the lint for the Linux target, `wrapper_grace_group` three times, `wrapper_run`, `wrapper_logs`; the numbers are in the final report of the session. `target/dev2-122/mut` was built again from the committed source, so no binary of a fault is left. No signal was sent by this session and nothing was deleted.
+
+### What is left under `target/`
+
+`target/dev4-122/` (outputs and two fault folders), next to what the earlier steps left. `cargo clean` in the worktree removes all of it.
