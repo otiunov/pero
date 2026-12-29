@@ -694,6 +694,7 @@ version = "0.1.0"
 dependencies = [
  "jiff",
  "jsonschema",
+ "pero-access",
  "pero-api",
  "pero-config",
  "pero-contracts",

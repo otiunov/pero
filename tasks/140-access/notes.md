@@ -131,3 +131,176 @@ No `rm` was run, and no script deleted anything. What is left, all under `/Users
 - The leftovers of iteration 1 (`design-probe-140/`) and of design review 1 (`dr1-140/`, `dr1-140-board.md`) are as they were; nothing of them was changed.
 
 No process is left.
+
+## Acceptance tests
+
+Step 2a, written from `spec.md` and `test-cases.md` of design iteration 2, approved in `design-review-2.md`, before any code of the task exists. `crates/pero-access/src/lib.rs` is the empty stub of the workspace setup and there was nothing else to read. Not read: the designer’s probes (`target/design-probe-140/`, `target/design2-140/`) and the reviewers’ probes (`target/dr1-140/`, `target/dr2-140/`), their written-out cases included. The tests come from the two documents alone, so that they pass on the designer’s implementation would be a second reading of the cases and not a copy.
+
+### The branch
+
+- `git merge origin/main` at 3423232 (111 merged), with the default message: clean, commit fa0a123.
+- The tests, the manifest line, the lock line and this section are the commit after it.
+
+### Files to freeze
+
+Changed under `tests/acceptance/`, one line:
+
+- `tests/acceptance/Cargo.toml`: `pero-access = { workspace = true }` under `[dev-dependencies]`, between `jsonschema` and `pero-config`.
+
+Added under `tests/acceptance/`, twelve files of one test target, `access`:
+
+- `tests/acceptance/tests/access/main.rs`: the module list and the rules of the tests.
+- `tests/acceptance/tests/access/support.rs`: the conventions of `test-cases.md` as helpers; no tests. `Users` with `set`, `remove`, `fault`, `calls`, `asked`, `threads`, `close_gate`, `open_gate`; `Started::next`, which is `started()`; `Fixed` and `Recording`; `world`, `auth_of`, `clock`, `after`, `local`, `none`, `now`, `chain`; the identities; `u`, `g`, `map`, `try_map`, `sample`; `scope`, `levels`, `hidden`, `forbidden`; `start`, `list`, `list_in`, `reload`, `reload_in`, `status`.
+- `tests/acceptance/tests/access/surface.rs`
+- `tests/acceptance/tests/access/identity.rs`
+- `tests/acceptance/tests/access/who.rs`
+- `tests/acceptance/tests/access/kept.rs`
+- `tests/acceptance/tests/access/waiting.rs`
+- `tests/acceptance/tests/access/mapping.rs`
+- `tests/acceptance/tests/access/check_space.rs`
+- `tests/acceptance/tests/access/check_all.rs`
+- `tests/acceptance/tests/access/command.rs`
+- `tests/acceptance/tests/access/answers.rs`
+
+Outside `tests/acceptance/`: `Cargo.lock` has the one line `"pero-access",` in the entry of `pero-acceptance`, between `"jsonschema",` and `"pero-api",`, written by `cargo metadata --offline --format-version 1`; `git diff -- Cargo.lock` showed that line and no other.
+
+Nothing else changed: `tests/acceptance/src/` and the targets of the other tasks are byte for byte as on main. No further dependency was needed. The specification names none for the tests: `tokio` with `macros` and `rt`, `pero-contracts`, `pero-platform` and the harness are in the manifest of the acceptance crate already. No `log`.
+
+The helpers are in `support.rs` of the target and not in `tests/acceptance/src/`: the main session asked for it, `spec.md`, section 13, keeps the harness out of this task, and nothing in them is of use to a task that does not test `pero-access` (they are the user database, the two stubs and the values of this task’s cases). The one wait they need is `pero_acceptance::wait_for`, used as it is.
+
+### Tests and the cases they cover
+
+53 tests, one for every case of kind A: the cases 1 to 23, 27 to 52, 54, 55, 64 and 65. The number in a test name is the number of its case. Where a case is a table or a loop over faults, the test goes through the rows and names the row in the message of a failure.
+
+#### `tests/acceptance/tests/access/surface.rs`
+
+- `case_01_every_item_of_the_interface_is_at_the_crate_root_and_the_constants_have_their_values`: case 1
+- `case_02_the_traits_of_the_types_and_the_signatures_of_the_methods`: case 2
+- `case_03_both_interfaces_are_implemented_outside_the_crate_and_admit_does_not_wait`: case 3
+
+#### `tests/acceptance/tests/access/identity.rs`
+
+- `case_04_an_identity_is_a_name_a_set_of_groups_and_the_owner_mark`: case 4
+- `case_05_the_actor_of_an_identity_is_a_user_with_its_name`: case 5
+
+#### `tests/acceptance/tests/access/who.rs`
+
+- `case_06_a_user_has_its_name_and_groups_and_the_lookup_is_on_another_thread`: case 6
+- `case_07_the_user_of_the_daemon_and_the_user_id_0_are_owners`: case 7
+- `case_08_a_user_id_without_a_user_is_an_unknown_user`: case 8
+- `case_09_a_lookup_that_fails_is_returned_with_its_cause`: case 9
+- `case_10_a_lookup_that_panics_did_not_finish_and_the_value_works_afterwards`: case 10
+- `case_11_an_owner_without_a_user_is_let_in_under_its_user_id`: case 11
+- `case_12_an_owner_is_never_refused_whatever_the_lookup_does`: case 12
+- `case_55_outside_a_runtime_no_lookup_is_made_and_an_owner_is_let_in`: case 55
+
+#### `tests/acceptance/tests/access/kept.rs`
+
+- `case_13_an_answer_is_used_for_less_than_60_seconds_after_its_own_lookup`: case 13
+- `case_14_an_answer_from_the_future_of_the_clock_is_not_used`: case 14
+- `case_15_no_such_user_is_an_answer_and_is_kept_too`: case 15
+- `case_16_a_failure_is_not_kept`: case 16
+- `case_17_a_user_that_is_removed_is_known_for_less_than_60_seconds_more`: case 17
+- `case_18_a_level_that_a_group_gave_ends_less_than_60_seconds_after_the_user_left_it`: case 18
+- `case_19_the_age_of_an_answer_counts_from_the_start_of_its_lookup`: case 19
+- `case_23_nothing_waits_on_the_clock_while_no_call_is_in_flight`: case 23
+- `case_64_a_kept_answer_that_ran_out_never_stands_in_for_a_failed_lookup`: case 64
+- `case_65_an_owner_whose_lookup_fails_is_let_in_without_the_answer_that_ran_out`: case 65
+
+#### `tests/acceptance/tests/access/waiting.rs`
+
+- `case_20_the_thread_of_the_runtime_is_free_while_a_lookup_waits`: case 20
+- `case_21_the_lookups_of_two_user_ids_run_at_the_same_time`: case 21
+- `case_22_a_call_that_is_dropped_while_its_lookup_runs_leaves_the_value_usable`: case 22
+
+#### `tests/acceptance/tests/access/mapping.rs`
+
+- `case_27_a_map_holds_what_it_was_given`: case 27
+- `case_28_a_map_with_an_empty_name_or_an_administrator_grant_is_refused`: case 28
+- `case_29_whether_a_map_names_somebody_other_than_one_user`: case 29
+- `case_30_a_subject_is_a_user_or_a_group_by_name`: case 30
+
+#### `tests/acceptance/tests/access/check_space.rs`
+
+- `case_31_the_scope_holds_the_level_of_the_caller_and_not_the_level_that_was_asked`: case 31
+- `case_32_of_several_grants_the_highest_counts`: case 32
+- `case_33_a_subject_matches_by_its_kind_and_names_are_compared_exactly`: case 33
+- `case_34_a_space_that_is_not_there_and_one_without_a_level_give_one_value`: case 34
+- `case_35_a_space_without_grants_is_for_administrators_only`: case 35
+- `case_36_an_administrator_has_that_level_in_every_space_of_the_map_and_in_no_other`: case 36
+- `case_37_with_no_mapping_at_all_an_owner_is_an_administrator_and_nobody_else_has_a_level`: case 37
+- `case_38_a_level_is_not_inherited_and_the_name_of_a_space_gives_nothing`: case 38
+- `case_39_a_level_below_the_one_that_is_needed_is_forbidden`: case 39
+
+#### `tests/acceptance/tests/access/check_all.rs`
+
+- `case_40_without_a_space_the_scope_holds_the_spaces_with_at_least_the_level`: case 40
+- `case_41_a_caller_with_a_level_nowhere_is_not_refused`: case 41
+- `case_42_an_administrator_has_every_space_of_the_map`: case 42
+- `case_43_a_member_of_every_other_space_does_not_get_the_system_space`: case 43
+- `case_44_a_scope_holds_its_entries`: case 44
+
+#### `tests/acceptance/tests/access/command.rs`
+
+- `case_45_a_caller_with_the_level_is_admitted_with_its_identity_and_its_scope`: case 45
+- `case_46_a_caller_without_an_identity_is_refused_before_the_check`: case 46
+- `case_47_the_check_gets_the_identity_the_space_of_the_request_and_the_level_of_the_command`: case 47
+- `case_48_the_refusals_of_the_check_become_the_refusals_of_the_command`: case 48
+- `case_49_a_request_without_a_space_is_admitted_with_the_spaces_of_the_caller`: case 49
+
+#### `tests/acceptance/tests/access/answers.rs`
+
+- `case_50_every_refusal_has_its_error_kind_its_status_and_its_text`: case 50
+- `case_51_the_cause_of_a_failed_lookup_is_in_the_chain_and_not_in_the_answer`: case 51
+- `case_52_the_answer_does_not_tell_a_space_that_is_not_there_from_one_that_is_hidden`: case 52
+- `case_54_a_daemon_without_any_configuration_of_access_serves_its_owners_only`: case 54
+
+### Cases without a test here
+
+- Case 53: withdrawn in design iteration 2; its number stays empty.
+- No case of kind A is left out, and no two statements of the specification were found to disagree.
+- **The cases 24, 25 and 26, kind I: not written, and they need a decision of the main session.** The main session gave this step the kind A cases only and said that the kinds I, U and C are the developer’s. But `test-cases.md` places kind I in this target: “a test of the same target that asks the user database of the machine through `SystemUsers` … in a module of their own”, and `spec.md`, section 9, counts them with the acceptance cases. The target `tests/acceptance/tests/access/` is frozen for the developer, who can add no module to its `main.rs`. So one of two things has to be said before development ends: either the developer writes the three cases as a test target of the crate itself (for example `crates/pero-access/tests/real_system.rs`; the crate then needs nothing new, `tokio` with `macros` and `rt` is its dev-dependency by section 11), which departs from the letter of `test-cases.md` (“of the same target”) and is a wording change for the specification review; or the acceptance test author adds a module `real_system.rs` with the three cases to this target, which changes the frozen file `main.rs` by one line and the commit to freeze. Nothing in the 53 tests depends on which.
+- The cases 56 (kind U) and 57 to 63 and 66 (kind C) are the developer’s and the integration tester’s.
+
+### Where a test says more than the words of its case
+
+Each of these follows from a statement that the case names in its column “Checks”, or from one that the specification gives for the same call; none is a guess.
+
+- Where a case says “an error” for a caller that is no owner, the test names the variant that the statement gives: `UnknownUser` in case 15 (a) (N5), `Lookup { uid: 1001, .. }` in case 16 (a) (N6), `LookupStopped` with a panic as its cause for the third call of case 10 (N7, N11), and the failure of its fault in case 64 (d) (N11).
+- Case 34 (b) compares the two results with each other, as the case says, and with `hidden(ghost)` (Z1).
+- Case 46 compares the source of the `AccessError` with the source of the inner error, besides the text (E4).
+- Case 47 compares each admitted value with `Admitted { identity: alice, scope: {} }` (D2).
+- Case 7 compares the owner of the second daemon with `Identity::owner("root", ["wheel"])` (N4); case 49 compares the identity of the user id 1006 (N3).
+- The text `cannot look up the user with id 1003` of the cases 9 and 51 is read from a `UserError::Lookup` that the test builds, as the conventions allow, so the tests do not freeze a text of `pero-platform`.
+- `Fixed` gives its answer once and fails the test at a second call: an error of authentication cannot be copied, and `admit` calls its authenticator once (D1).
+
+### What was checked against a stand-in
+
+The tests cannot compile in the workspace before development: `cargo check -p pero-acceptance --test access` fails with the unresolved imports of `pero_access` and with nothing else (`target/at-140/real-check-access.log`), and the other targets build as before (`config_main` was checked). To try the tests, a stand-in of the public interface was written from the specification, 494 lines, under `target/at-140/ws/pero-access/`, and the target `access` was built against it in a scratch workspace, `target/at-140/ws/`: a copy of the manifest of the acceptance crate whose `[lib]` and `[[test]]` point at the files of the worktree and whose `pero-access` is the stand-in, with a copy of `Cargo.lock`. The source tree was never changed for it. All of it on macOS, offline, each command with a time limit.
+
+- **The stand-in:** 53 of 53 tests pass (`run-final.log`). The test binary ran 20 times in a row without a failure (`repeat.log`), each run in about 0.02 s.
+- **The linter**, `cargo clippy -p pero-acceptance --test access -- -D warnings` in the scratch workspace, with the `clippy.toml` of the worktree: clean for the host and for `--target x86_64-unknown-linux-gnu` (`clippy-2.log`, `clippy-linux-2.log`). `cargo fmt --all -- --check` in the worktree: clean.
+- **Seeded faults:** 95, one at a time, written into the stand-in by `mutate.py` and run by `run-mutants.sh`; the table is `mutants.tsv` and every run has its log in `mutants/`. **93 are caught, 2 are not.**
+  - The lookup on the thread that called `authenticate`: the cases 6, 10, 12, 50, 64 and 65 fail at once, and the cases 19, 20, 21 and 22 fail through the watchdog of the gate; the run ended after 120 s and did not hang (`mutants/lookup_on_the_calling_thread.log`).
+  - A failed or panicked lookup that falls back to the kept answer: 64 and 65; for owners only: 65; for the other callers only: 64. The age of an answer counted from the end of its lookup: 19 alone. An answer used for 60 seconds, for 59 or for 61: 13, 15, 17, 18, 19, 64, 65. An answer from the future of the clock: 14 alone. A sleep left on the clock: 23 alone. Lookups one after the other: 21 alone, through the watchdog of `started()` after 60 s. A dropped call that breaks the value: 22 alone. The faults of `names_other_than` (five): 29 alone. The faults of `AccessMap::new` (six): 28 alone.
+  - Not caught, `run_out_answers_never_dropped` (N12: an answer that ran out is never dropped): outside kind A. It is case 56, kind U, the developer’s, which counts the kept answers; nothing public shows them.
+  - Not caught, `child_inherits_by_name_prefix`: a level that counts also in every space whose name begins with the name of the space of the grant, or the reverse. No case of kind A has two spaces of which one name begins with the other and whose grants differ for one identity (case 38 has `team`, `alice-dev` and `bob-dev`), and the tests add no value that the cases do not name. The plain form of the same fault, the grants of every space count, is caught by eight cases (34, 35, 38, 40, 43, 48, 49, 50), and the map knows no parent, so such a rule could only be invented from names. If the specification review wants it held, case 38 would get a space such as `team-dev` without a grant, in which `alice` is `hidden`; that is a change of `test-cases.md`, not made here.
+
+### Commands for the developer
+
+- `cargo test -p pero-acceptance --test access`: the 53 tests. One test: `cargo test -p pero-acceptance --test access case_19`.
+- `cargo clippy -p pero-acceptance --test access -- -D warnings`, and the same with `--target x86_64-unknown-linux-gnu` (case 66).
+- Case 63: the test binary twenty times in a row.
+- With an implementation that holds a lookup on the calling thread the cases 19 to 22 take 60 s for every held lookup before they fail; that is the watchdog and no hang.
+- `scripts/check.sh` is red on this branch until the crate exists, because the target `access` does not compile; formatting is clean.
+
+### Leftovers of step 2a
+
+No `rm` was run and no script deleted anything. No signal was sent. Under `/Users/otiun/Projects/20k_experiment/pero/.worktrees/140-access/target/at-140/`, which git ignores:
+
+- `ws/Cargo.toml`, `ws/Cargo.lock`, `ws/pero-access/Cargo.toml`, `ws/pero-access/src/lib.rs`: the scratch workspace and the stand-in, which is the baseline again. Its build output, `build/`, 1.2 GiB, was removed with `cargo clean` there (`cargo-clean.log`). To run it again: `CARGO_TARGET_DIR="$PWD/../build" cargo test --offline --test access` in `ws/`.
+- `lib.baseline.rs`: a copy of the stand-in. `mutate.py`, `run-mutants.sh`: the two scripts of the seeded faults; they overwrite `ws/pero-access/src/lib.rs` and delete nothing.
+- `mutants.tsv`, `run-mutants.out` (empty) and `mutants/`, 95 logs, one for every fault.
+- The outputs: `merge.log`, `metadata.err` (empty), `build-1.log`, `build-2.log`, `run-1.log`, `run-final.log`, `repeat.log`, `exe.txt`, `fmt.log`, `fmt-check.log`, `clippy-1.log`, `clippy-2.log`, `clippy-linux.log`, `clippy-linux-2.log`, `real-check-access.log`, `real-check-config-main.log`, `cargo-clean.log`.
+
+`target/debug/` of the worktree holds the output of the two `cargo check` runs named above. `cargo clean` at the root of the worktree removes all of it with the rest of `target/`. No process is left: `pgrep` found no test binary after the runs, also after the one fault whose run took 120 s.
