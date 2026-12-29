@@ -1,5 +1,5 @@
-//! The checks of the five kinds of value. The same rules hold for a value of the main file
-//! and for a value of a variable.
+//! The checks of the kinds of value that are one text or one number. The same rules hold for
+//! a value of the main file, of a space file and of a variable.
 
 use std::str::FromStr;
 
@@ -71,6 +71,17 @@ pub(crate) fn time(value: &str) -> Result<Duration, ValueError> {
         });
     }
     Ok(duration)
+}
+
+/// A switch written as a text: exactly `true` or `false`.
+pub(crate) fn switch(value: &str) -> Result<bool, ValueError> {
+    match value {
+        "true" => Ok(true),
+        "false" => Ok(false),
+        _ => Err(ValueError::NotABoolean {
+            value: value.to_owned(),
+        }),
+    }
 }
 
 /// A level: one of the five texts of a log level.
@@ -192,6 +203,20 @@ mod tests {
             })
         );
         assert!(matches!(time("1w"), Err(ValueError::Duration(_))));
+    }
+
+    #[test]
+    fn a_switch_is_exactly_true_or_false() {
+        assert_eq!(switch("true"), Ok(true));
+        assert_eq!(switch("false"), Ok(false));
+        for refused in ["TRUE", "1", "yes", "true ", ""] {
+            assert_eq!(
+                switch(refused),
+                Err(ValueError::NotABoolean {
+                    value: refused.to_owned()
+                })
+            );
+        }
     }
 
     #[test]
