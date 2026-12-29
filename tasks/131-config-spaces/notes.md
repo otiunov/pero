@@ -341,3 +341,12 @@ No `rm` was run and no process was signalled. Nothing in the tree was changed bu
   - `/private/tmp/claude-502/-Users-otiun-Projects-20k-experiment-pero/cd09c99c-bfc4-40bd-acd7-1a98cde6c20c/tasks/bqhfs3o3t.output`
   - `/private/tmp/claude-502/-Users-otiun-Projects-20k-experiment-pero/cd09c99c-bfc4-40bd-acd7-1a98cde6c20c/tasks/b6z2ggvgj.output`
   - `/Users/otiun/.claude/projects/-Users-otiun-Projects-20k-experiment-pero/cd09c99c-bfc4-40bd-acd7-1a98cde6c20c/tool-results/b902dowfp.txt`
+
+## Publish
+
+- Merged `origin/main` at 353f3be (task 120-wrapper-run) into the branch at 71eb19c: a clean merge, commit 1efb82a. No code and no test was changed.
+- `scripts/check.sh` on the merged tree, on macOS: all checks passed, 1085 tests, 0 failed, 0 ignored. Among them `config_spaces` 72, `config_main` 62, `wrapper_run` 22, the unit tests of `pero-config` 31 and of `pero-wrapper` 53.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: no warnings.
+- `cargo build --workspace --locked`: built.
+- Freeze: no difference from 32140905 in `tests/acceptance/tests/config_spaces/`, and compared with main the branch adds only the 12 files of that folder under `tests/acceptance/`.
+- The outputs are in `target/publish-131/`.
