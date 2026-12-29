@@ -27,6 +27,7 @@ mod http;
 mod sandbox;
 mod state;
 mod wait;
+mod wrapper;
 
 pub use clock::{TestClock, t0};
 pub use daemon::Daemon;
@@ -35,3 +36,4 @@ pub use http::{HttpAnswer, http_request};
 pub use sandbox::{CANARY_ENV, Output, STEP_PATH, Sandbox};
 pub use state::{StateDocs, tree};
 pub use wait::{POLL_PAUSE, WATCHDOG, wait_for};
+pub use wrapper::{launcher, wait_wrapper};
