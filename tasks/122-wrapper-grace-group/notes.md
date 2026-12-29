@@ -172,9 +172,27 @@ All five cases of kind A are written as they stand.
 
 Ignored by git, not committed, nothing deleted with `rm` or in any other way than `cargo clean`:
 
-- `target/acc-122/check/`: the scratch workspace of the compile check (`Cargo.toml`, `Cargo.lock`, `lib.rs`, `standin/`), and the output files `check-1.txt`, `check-2.txt`, `clippy-macos.txt`, `clippy-linux.txt`, `clippy-probe.txt`. Its build output was removed with `cargo clean --manifest-path target/acc-122/check/Cargo.toml`.
-- `target/acc-122/`: `fmt-check.txt`, `existing-build.txt`, `existing-wrapper_run.txt`, `existing-wrapper_logs.txt`, and the output of the build after the commit.
+- `target/acc-122/check/`: the scratch workspace of the compile check (`Cargo.toml`, `Cargo.lock`, `lib.rs`, `standin/`), and the output files `check-1.txt`, `check-2.txt`, `clippy-macos.txt`, `clippy-linux.txt`, `clippy-probe.txt`. Its build output, `target/acc-122/check/target/`, is left in place too: the loop was paused before it was cleaned, and the pause asks for no deletion. `cargo clean --manifest-path target/acc-122/check/Cargo.toml` removes it.
+- `target/acc-122/`: `fmt-check.txt`, `existing-build.txt`, `existing-wrapper_run.txt`, `existing-wrapper_logs.txt`, and `build-after-commit.txt`.
 - `target/debug/`: the build output of the worktree.
 - `target/design1-122/` and `target/dr1-122/` with `target/dr1-122-frozen-trace.txt`: the designer’s and the design reviewer’s, untouched.
 
 `cargo clean` in the worktree removes all of it.
+
+### After the commit
+
+The tests were committed as 0696b74. After it, once: `cargo build --workspace --all-targets --locked`, output in `target/acc-122/build-after-commit.txt`. It fails with the exit code 101, and for the one expected reason. Its only errors are these two, and it has no warning of its own:
+
+```
+error[E0432]: unresolved import `pero_wrapper::GROUP_POLL`
+ --> tests/acceptance/tests/wrapper_grace_group/poll.rs:4:5
+error[E0432]: unresolved import `pero_wrapper::GROUP_POLL`
+  --> tests/acceptance/tests/wrapper_grace_group/wait.rs:13:5
+error: could not compile `pero-acceptance` (test "wrapper_grace_group") due to 2 previous errors
+```
+
+Every other target of the workspace that the build reached had compiled or was compiling when it stopped; nothing else was reported. So the workspace check is red on this branch between the freeze and development, for this one reason, and turns green on that point when the developer exports `GROUP_POLL` as section 4.1 of the specification says.
+
+### State at the pause of the loop
+
+The main session paused the loop while the build above ran. The build came to its own end; nothing was started after it and nothing was interrupted. The acceptance tests of this step were finished and committed before the pause: the five tests, the support and the list above are complete, and nothing of step 2a is open. The only thing not done is the cleaning of the scratch build output named above, which the pause forbids.
