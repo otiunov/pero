@@ -1,27 +1,36 @@
-//! Unit tests of the stub engine: the cases 60 to 63 of 154-api-stub, and the statements of
-//! its specification that the frozen acceptance tests leave open.
+//! Unit tests of the stub engine: the cases 60 to 63 of 154-api-stub, the first three of them
+//! as case 50 of 156-api-stub-apply rewrites them, the statements of the specification of 154
+//! that the frozen acceptance tests leave open, and the cases 39 to 49 of 156-api-stub-apply,
+//! which hold what the stub only shows.
 //!
-//! They wait for nothing (T5): a command is polled once and must be complete. No test uses a
-//! socket, a file or a runtime. Every name of a secret is made up, and no test has a value of
-//! one.
+//! They wait for nothing (154, T5; 156, UT4): a command is polled once and must be complete.
+//! No test uses a socket, a file or a runtime. Every name of a secret is made up, and no test
+//! has a value of one. No text that a test expects to pass layer 1 of a check names a time
+//! zone, so no test depends on the time zone database of the machine: `YML` names one, and it
+//! is only seeded, which reads it with `parse`.
 
 use std::error::Error;
 use std::future::Future;
 use std::pin::pin;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::{Context, Poll, Waker};
 
 use pero_access::{AccessMapError, Subject};
 use pero_contracts::api::{
     AccessLevel, COMMANDS, Caller, ErrorCode, ManagedBy, StepLoad, command_path, route,
 };
-use pero_contracts::state::{AcceptedWorkflow, PausedState};
+use pero_contracts::state::{AcceptedThrough, AcceptedWorkflow, Actor, PausedState};
 use pero_contracts::workflow::{PoolName, SecretName, VarName};
-use pero_contracts::{ContentHash, ManualClock, SpaceName, WorkflowName};
+use pero_contracts::{
+    Clock, ContentHash, Duration, FormatVersion, ManualClock, Sleep, SpaceName, StepId, Timestamp,
+    WorkflowName,
+};
+use serde_json::Value;
 
 use super::{err, t0};
 use crate::server::{Commands, Dispatch};
-use crate::stub::{DEFAULT_STEPS, DEFAULT_VERSION, Seed, SeedError, Stub};
+use crate::stub::{APPS_ROOT, DEFAULT_STEPS, DEFAULT_VERSION, Seed, SeedError, Stub};
 
 const ALICE: u32 = 1001;
 const BOB: u32 = 1002;
@@ -42,8 +51,12 @@ const R: &str = r#"{"space":"team","workflow":"portal-export"}"#;
 const RUN: &str =
     r#"{"space":"team","workflow":"portal-export","run_id":"2026-12-25T03-00-00Z_k7f2"}"#;
 
-/// The eleven commands that the stub does not serve (N1), each with a request that reads.
-const NOT_SERVED: [(&str, &str); 11] = [
+/// A request of `workflow_check` and of `workflow_apply` that reads: `YM2` in `sandbox`.
+const FILE: &str = r#"{"space":"sandbox","yaml":"format: 1\nname: adhoc-report\nsteps:\n  - id: report\n    run: uv run report.py\n    timeout: 5m\n"}"#;
+
+/// The eight commands that the stub does not serve (154, N1; 156, GE1), each with a request
+/// that reads.
+const NOT_SERVED: [(&str, &str); 8] = [
     ("run_start", R),
     (
         "run_rerun",
@@ -57,17 +70,22 @@ const NOT_SERVED: [(&str, &str); 11] = [
         "run_log",
         r#"{"space":"team","workflow":"portal-export","run_id":"2026-12-25T03-00-00Z_k7f2","step":"fetch"}"#,
     ),
-    ("workflow_check", r#"{"space":"team","yaml":"x"}"#),
-    ("workflow_apply", r#"{"space":"team","yaml":"x"}"#),
-    ("workflow_delete", R),
     ("daemon_reload", "{}"),
 ];
 
-/// The eight commands that the stub serves, each with a request that reads.
-const SERVED: [(&str, &str); 8] = [
+/// The eleven commands that the stub serves, each with a request that reads and is answered
+/// 200 for an administrator of `BASE`. The delete names a workflow that no later request of
+/// the list names.
+const SERVED: [(&str, &str); 11] = [
     ("workflow_list", "{}"),
     ("workflow_show", R),
     ("workflow_schema", "{}"),
+    ("workflow_check", FILE),
+    ("workflow_apply", FILE),
+    (
+        "workflow_delete",
+        r#"{"space":"sandbox","workflow":"adhoc-report"}"#,
+    ),
     ("workflow_pause", R),
     ("workflow_resume", R),
     ("daemon_status", "{}"),
@@ -152,10 +170,11 @@ fn call(stub: &Stub, uid: u32, name: &str, body: &str) -> (u16, Vec<u8>) {
     }
 }
 
-/// Case 60 (N1, N2, G3, G5).
+/// 154, case 60 (N1, N2, G3, G5), as 156, case 50 rewrites it: eight commands, at the first
+/// poll.
 #[test]
 fn a_command_that_is_not_served_is_unavailable_for_every_caller() {
-    let stub = start(base());
+    let stub = start(full());
     for (name, body) in NOT_SERVED {
         let expected = err(
             ErrorCode::Unavailable,
@@ -165,13 +184,13 @@ fn a_command_that_is_not_served_is_unavailable_for_every_caller() {
         assert_eq!(call(&stub, ALICE, name, body), expected, "{name}");
         assert_eq!(call(&stub, NOBODY, name, body), expected, "{name}");
     }
-    assert_eq!(stub.snapshot(), base());
+    assert_eq!(stub.snapshot(), full());
 }
 
-/// Case 61 (N2, G2).
+/// 154, case 61 (N2, G2), as 156, case 50 rewrites it.
 #[test]
 fn a_command_that_is_not_served_still_reads_its_request_first() {
-    let stub = start(base());
+    let stub = start(full());
     for (name, _) in NOT_SERVED {
         let expected = err(
             ErrorCode::BadRequest,
@@ -179,13 +198,14 @@ fn a_command_that_is_not_served_still_reads_its_request_first() {
         );
         assert_eq!(call(&stub, ALICE, name, "[]"), expected, "{name}");
     }
-    assert_eq!(stub.snapshot(), base());
+    assert_eq!(stub.snapshot(), full());
 }
 
-/// Case 62 (G1, N1). A task that serves one more command changes the two lists.
+/// 154, case 62 (G1, N1), as 156, case 50 rewrites it (GE1): a walk over the table as an
+/// administrator. A task that serves one more command changes the two lists.
 #[test]
 fn the_table_of_commands_is_the_served_and_the_unserved_commands() {
-    let stub = start(base());
+    let stub = start(full());
     let mut served = Vec::new();
     let mut unserved = Vec::new();
     for info in COMMANDS {
@@ -203,7 +223,7 @@ fn the_table_of_commands_is_the_served_and_the_unserved_commands() {
     }
     assert_eq!(served, SERVED.map(|(name, _)| name));
     assert_eq!(unserved, NOT_SERVED.map(|(name, _)| name));
-    assert_eq!((served.len(), unserved.len()), (8, 11));
+    assert_eq!((served.len(), unserved.len()), (11, 8));
 }
 
 /// Case 63 (5.3): the message of every variant, and which of them have a source.
@@ -466,4 +486,917 @@ fn a_resume_is_recorded_once_and_a_refusal_never() {
         stub.snapshot().paused_state(&team, &portal),
         Some(&recorded)
     );
+}
+
+// ---------------------------------------------------------------------------------------
+// 156-api-stub-apply: the cases 39 to 50 of its test cases. They hold what the stub only
+// shows and the frozen acceptance tests leave out: the wording, the paths, the order of the
+// findings of one command, the version after a removal and the paused state after a delete.
+// ---------------------------------------------------------------------------------------
+
+const DAVE: u32 = 1004;
+const ERIN: u32 = 1005;
+
+/// `YML` of the test cases of 156.
+const YML: &str = "format: 1\nname: portal-export\ndescription: Daily data export from the portal\nvars: [PORTAL_API_URL]\nparams:\n  full_refresh:\n    type: bool\n    default: false\n    description: Reload all data\n  region:\n    type: choice\n    choices: [eu, us]\n    default: eu\nschedule:\n  cron: \"0 3 * * *\"\n  timezone: Europe/Warsaw\ndefaults:\n  timeout: 10m\nsteps:\n  - id: fetch\n    workdir: tasks/portal\n    run: uv run fetch.py\n    secrets: [PORTAL_TOKEN]\n    probe: uv run fetch.py --check\n  - id: load\n    needs: [fetch]\n    workdir: ./loader\n    run: uv run load.py\non_failure:\n  - run: ./quarantine_files.sh\n";
+
+/// `YM2` of the test cases of 156.
+const YM2: &str = "format: 1\nname: adhoc-report\nsteps:\n  - id: report\n    run: uv run report.py\n    timeout: 5m\n";
+
+/// `YM3` of the test cases of 156.
+const YM3: &str = "format: 1\nname: prune\ndescription: Deletes old runs and logs\nschedule:\n  cron: \"30 2 * * *\"\nsteps:\n  - id: prune\n    run: pero prune\n    timeout: 1h\n";
+
+/// `AW` of the test cases of 156.
+const AW: &str = r##"{"format":1,"space":"team","workflow":"portal-export","version":7,"hash":"sha256:fc7c0e3d24a1b7e9fa866847a83a25f504d78d1fdc9a09f862cbc8f904883f1f","accepted_at":"2026-12-08T14:00:00.000Z","accepted_by":{"kind":"user","name":"alice"},"through":"reload","source_root":"/srv/pero/spaces/team/portal","source_file":"/srv/pero/spaces/team/portal/pero/portal-export.yaml"}"##;
+
+/// `AA` of the test cases of 156.
+const AA: &str = r##"{"format":1,"space":"sandbox","workflow":"adhoc-report","version":3,"hash":"sha256:87a146f07a8fb4d32e85b3f379d7dd81d85d6aaf9f18aae2b84aa667f375cd3f","accepted_at":"2026-12-09T10:15:00.000Z","accepted_by":{"kind":"user","name":"bob"},"through":"apply","source_root":"/home/bob/reports"}"##;
+
+/// `AS` of the test cases of 156.
+const AS: &str = r##"{"format":1,"space":"system","workflow":"prune","version":1,"hash":"sha256:86470dda18adfb6350a18ac037b648faaeb9c4a64cce1b4b16b2624bfcb6a05a","accepted_at":"2026-12-01T00:00:05.000Z","accepted_by":{"kind":"daemon"},"through":"built_in"}"##;
+
+/// `PP` of the test cases of 156.
+const PP: &str = r##"{"format":1,"space":"team","workflow":"portal-export","paused":true,"changed_at":"2026-12-10T09:30:00.000Z","changed_by":{"kind":"user","name":"carol"}}"##;
+
+/// `NIGHTLY` of the test cases of 156.
+const NIGHTLY: &str = "format: 1\nname: nightly-load\ndescription: Loads the nightly export\nvars: [PORTAL_API_URL, BUCKET]\ndefaults:\n  timeout: 10m\nsteps:\n  - id: fetch\n    workdir: tasks/portal\n    run: uv run fetch.py\n    secrets: [PORTAL_TOKEN]\n    pool: browsers\n    probe: uv run fetch.py --check\n  - id: load\n    needs: [fetch]\n    workdir: ./loader\n    run: uv run load.py\n    secrets: [REPORT_KEY]\n    pool: db\n    probe: uv run load.py --check\non_failure:\n  - run: ./quarantine_files.sh\n";
+
+/// `YM2B` of the test cases of 156.
+const YM2B: &str = "format: 1\nname: adhoc-report\ndescription: Second draft\nsteps:\n  - id: report\n    run: uv run report.py --wide\n    timeout: 5m\n";
+
+/// `FAULTS` of the test cases of 156.
+const FAULTS: &str = "format: 1\nname: env-faults\nvars: [BUCKET, REGION]\ndefaults:\n  timeout: 5m\nsteps:\n  - id: clean\n    run: echo clean\n    secrets: [REPORT_KEY]\n    pool: db\n  - id: fetch\n    workdir: ./fetcher\n    run: echo fetch\n    secrets: [PORTAL_TOKEN, GHOST_KEY]\n    pool: gpu\non_failure:\n  - run: echo failed\n    secrets: [OTHER_KEY]\n";
+
+/// `UNREAD` of the test cases of 156.
+const UNREAD: &str = "format: 1\nname: adhoc-report\nsteps:\n  - id: report\n    run: uv run report.py\n    timout: 5m\n";
+
+/// `NEVER` of the test cases of 156.
+const NEVER: &str = "format: 1\nname: adhoc-report\nschedule:\n  cron: \"0 0 30 2 *\"\nsteps:\n  - id: report\n    run: uv run report.py\n    timeout: 5m\n";
+
+/// `AX` of the test cases of 156.
+const AX: &str = r##"{"format":1,"space":"system","workflow":"adhoc-report","version":57,"hash":"sha256:87a146f07a8fb4d32e85b3f379d7dd81d85d6aaf9f18aae2b84aa667f375cd3f","accepted_at":"2026-12-11T09:00:00.000Z","accepted_by":{"kind":"user","name":"carol"},"through":"apply","source_root":"/home/carol/reports"}"##;
+
+/// `PA` of the test cases of 156.
+const PA: &str = r##"{"format":1,"space":"sandbox","workflow":"adhoc-report","paused":false,"changed_at":"2026-12-10T09:45:00.000Z","changed_by":{"kind":"user","name":"carol"}}"##;
+
+/// `ROOT` of the test cases.
+const ROOT: &str = "/home/bob/portal";
+
+/// `DIRS` of case 40: a working directory of every kind. It passes layer 1.
+const DIRS: &str = "format: 1\nname: dirs\ndefaults:\n  timeout: 5m\nsteps:\n  - id: a\n    run: echo\n  - id: b\n    workdir: tasks/portal\n    run: echo\n  - id: c\n    workdir: ./loader\n    run: echo\n  - id: d\n    workdir: .\n    run: echo\n  - id: e\n    workdir: \".//app/./x/\"\n    run: echo\n  - id: f\n    workdir: .config\n    run: echo\n  - id: g\n    workdir: \"\"\n    run: echo\n  - id: h\n    workdir: /etc\n    run: echo\n  - id: i\n    workdir: tasks/../etc\n    run: echo\n  - id: j\n    workdir: \"tasks\\tportal\"\n    run: echo\n";
+
+/// `CHECKED` of case 42: a program that is not installed and a schema file that does not
+/// exist.
+const CHECKED: &str = "format: 1\nname: checked\nsteps:\n  - id: only\n    run: no-such-program --flag\n    timeout: 1m\n    check:\n      file: out.json\n      schema: schemas/out.schema.json\n";
+
+/// `PN` of case 46: a paused state of `nightly-load` in `sandbox`, which has no record.
+const PN: &str = r#"{"format":1,"space":"sandbox","workflow":"nightly-load","paused":true,"changed_at":"2026-12-03T07:00:00.000Z","changed_by":{"kind":"user","name":"carol"}}"#;
+
+/// The first text of 5.4, for the space `team`.
+const TEAM_IS_A_FOLDER: &str =
+    "the space team is managed through its folder: its workflows are changed there";
+
+fn step(id: &str) -> StepId {
+    StepId::new(id).unwrap()
+}
+
+fn var(name: &str) -> VarName {
+    VarName::new(name).unwrap()
+}
+
+fn secret(name: &str) -> SecretName {
+    SecretName::new(name).unwrap()
+}
+
+fn pool(name: &str) -> PoolName {
+    PoolName::new(name).unwrap()
+}
+
+fn load(limit: u32, running: u32, waiting: u32) -> StepLoad {
+    StepLoad {
+        limit,
+        running,
+        waiting,
+    }
+}
+
+fn rec(json: &str) -> AcceptedWorkflow {
+    serde_json::from_str(json).unwrap()
+}
+
+fn paused_of(json: &str) -> PausedState {
+    serde_json::from_str(json).unwrap()
+}
+
+/// `T(n)` of the test cases: `t0()` and `n` seconds.
+fn t(seconds: u64) -> Timestamp {
+    t0().saturating_add(Duration::from_secs(seconds))
+}
+
+/// `rec(space, name, version, text, at, by, root)` of the test cases: the record that an
+/// apply writes.
+fn applied(
+    space_name: &str,
+    name: &str,
+    version: u32,
+    text: &str,
+    at: Timestamp,
+    by: &str,
+    root: Option<&str>,
+) -> AcceptedWorkflow {
+    AcceptedWorkflow {
+        format: FormatVersion::V1,
+        space: space(space_name),
+        workflow: workflow(name),
+        version,
+        hash: ContentHash::of(text.as_bytes()),
+        accepted_at: at,
+        accepted_by: Actor::User {
+            name: by.to_owned(),
+        },
+        through: AcceptedThrough::Apply,
+        source_root: root.map(str::to_owned),
+        source_file: None,
+    }
+}
+
+/// `BASE` of the test cases without its workflows and its paused state.
+fn bare() -> Seed {
+    use AccessLevel::{Member, Reader};
+    use ManagedBy::{Api, Folder};
+
+    let (team, sandbox, archive, system) = (
+        space("team"),
+        space("sandbox"),
+        space("archive"),
+        space("system"),
+    );
+    Seed::new()
+        .version("0.1.0")
+        .steps(load(8, 3, 2))
+        .user(ALICE, "alice")
+        .user(BOB, "bob")
+        .user(CAROL, "carol")
+        .user(DAVE, "dave")
+        .user(ERIN, "erin")
+        .administrator("carol")
+        .space(&team, Folder)
+        .timezone(&team, "Europe/Warsaw")
+        .grant(&team, "alice", Member)
+        .grant(&team, "bob", Reader)
+        .var(&team, var("PORTAL_API_URL"), "https://portal.example/api")
+        .var(&team, var("BUCKET"), "exports")
+        .secret(&team, secret("PORTAL_TOKEN"))
+        .secret(&team, secret("S3_KEY"))
+        .pool(&team, pool("browsers"), load(2, 2, 1))
+        .pool(&team, pool("db"), load(4, 0, 0))
+        .space(&sandbox, Api)
+        .parent(&sandbox, &team)
+        .schedules_on(&sandbox, false)
+        .grant(&sandbox, "bob", Member)
+        .grant(&sandbox, "erin", Reader)
+        .var(&sandbox, var("BUCKET"), "scratch")
+        .var(&sandbox, var("NOTE"), "")
+        .secret(&sandbox, secret("REPORT_KEY"))
+        .space(&archive, Folder)
+        .grant(&archive, "bob", Member)
+        .space(&system, Api)
+}
+
+/// The workflows of `BASE` outside `sandbox`, with the paused state of `portal-export`.
+fn with_the_others(seed: Seed) -> Seed {
+    seed.workflow(rec(AW), YML)
+        .paused(paused_of(PP))
+        .workflow(rec(AS), YM3)
+}
+
+/// `BASE` of the test cases: the seed of that name of 154, call for call.
+fn full() -> Seed {
+    with_the_others(bare()).workflow(rec(AA), YM2)
+}
+
+/// A stub with a clock that the test moves.
+fn started(seed: Seed) -> (Stub, ManualClock) {
+    let clock = ManualClock::new(t0());
+    let stub = Stub::new(seed, Arc::new(clock.clone())).unwrap();
+    (stub, clock)
+}
+
+/// The body of `workflow_check` and of `workflow_apply`, written with `serde_json`, so that
+/// the text of a file is escaped.
+fn file_body(space_name: &str, yaml: &str, root: Option<&str>, base: Option<u32>) -> String {
+    let mut body = serde_json::Map::new();
+    body.insert("space".to_owned(), space_name.into());
+    body.insert("yaml".to_owned(), yaml.into());
+    if let Some(root) = root {
+        body.insert("source_root".to_owned(), root.into());
+    }
+    if let Some(base) = base {
+        body.insert("base_version".to_owned(), base.into());
+    }
+    Value::Object(body).to_string()
+}
+
+/// An answer with its body as a text, so that a failure shows it.
+fn text((status, body): (u16, Vec<u8>)) -> (u16, String) {
+    (status, String::from_utf8(body).unwrap())
+}
+
+fn check(stub: &Stub, uid: u32, space_name: &str, yaml: &str, root: Option<&str>) -> (u16, String) {
+    let body = file_body(space_name, yaml, root, None);
+    text(call(stub, uid, "workflow_check", &body))
+}
+
+fn apply(
+    stub: &Stub,
+    uid: u32,
+    space_name: &str,
+    yaml: &str,
+    root: Option<&str>,
+    base: Option<u32>,
+) -> (u16, String) {
+    let body = file_body(space_name, yaml, root, base);
+    text(call(stub, uid, "workflow_apply", &body))
+}
+
+fn named(space_name: &str, name: &str) -> String {
+    serde_json::json!({"space": space_name, "workflow": name}).to_string()
+}
+
+fn delete(stub: &Stub, uid: u32, space_name: &str, name: &str) -> (u16, String) {
+    text(call(stub, uid, "workflow_delete", &named(space_name, name)))
+}
+
+/// The value of an answer with the status 200.
+#[track_caller]
+fn ok((status, body): (u16, String)) -> Value {
+    assert_eq!(status, 200, "{body}");
+    serde_json::from_str(&body).unwrap()
+}
+
+/// The value of a JSON text.
+fn json(text: &str) -> Value {
+    serde_json::from_str(text).unwrap()
+}
+
+/// An error as `text` gives it.
+fn failure(code: ErrorCode, message: &str) -> (u16, String) {
+    text(err(code, message))
+}
+
+/// The layers of a report, joined by commas.
+fn layers(report: &Value) -> String {
+    let layers: Vec<&str> = report["layers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|layer| layer.as_str().unwrap())
+        .collect();
+    layers.join(",")
+}
+
+/// The folder of every command of a report, by its key; `-` for a command without one.
+fn folders(report: &Value) -> Vec<(String, String)> {
+    report["commands"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|command| {
+            (
+                command["step"].as_str().unwrap().to_owned(),
+                command["workdir"].as_str().unwrap_or("-").to_owned(),
+            )
+        })
+        .collect()
+}
+
+/// The space and the name of every workflow of `workflow_list`, as this user sees them.
+fn listed(stub: &Stub, uid: u32) -> Vec<(String, String)> {
+    let list = ok(text(call(stub, uid, "workflow_list", "{}")));
+    list["workflows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|summary| {
+            (
+                summary["space"].as_str().unwrap().to_owned(),
+                summary["workflow"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+/// The summary of one workflow of a space, from `workflow_list`.
+fn summary_of(stub: &Stub, uid: u32, space_name: &str, name: &str) -> Value {
+    let body = serde_json::json!({"space": space_name}).to_string();
+    let list = ok(text(call(stub, uid, "workflow_list", &body)));
+    list["workflows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|summary| summary["workflow"] == name)
+        .unwrap_or_else(|| panic!("the list of {space_name} has no workflow {name}"))
+        .clone()
+}
+
+/// Case 39 (CK2 to CK7, 5.4): four whole reports, the first of them the first report of 016,
+/// `Ex19`.
+#[test]
+fn the_whole_report_of_a_check_and_the_refusal_of_its_apply() {
+    let stub = start(full());
+    assert_eq!(
+        check(&stub, BOB, "sandbox", NIGHTLY, Some(ROOT)),
+        (
+            200,
+            r#"{"layers":["file","environment","probe"],"findings":[],"commands":[{"step":"fetch","workdir":"/srv/pero/apps/tasks/portal"},{"step":"load","workdir":"/home/bob/portal/loader"},{"step":"on_failure.0","workdir":"/srv/pero/apps"}]}"#.to_owned()
+        )
+    );
+    assert_eq!(
+        check(&stub, BOB, "sandbox", NIGHTLY, None),
+        (
+            200,
+            r#"{"layers":["file","environment"],"findings":[{"layer":"environment","step":"load","message":"the working directory \"./loader\" is relative to the source of the workflow, and the workflow has no source root"}],"commands":[{"step":"fetch","workdir":"/srv/pero/apps/tasks/portal"},{"step":"load"},{"step":"on_failure.0","workdir":"/srv/pero/apps"}]}"#.to_owned()
+        )
+    );
+    assert_eq!(
+        check(&stub, BOB, "archive", NIGHTLY, Some(ROOT)),
+        (
+            200,
+            r#"{"layers":["file","environment"],"findings":[{"layer":"environment","message":"the space archive has no variable PORTAL_API_URL"},{"layer":"environment","message":"the space archive has no variable BUCKET"},{"layer":"environment","step":"fetch","message":"the secret PORTAL_TOKEN is not defined in the space archive"},{"layer":"environment","step":"fetch","message":"the pool browsers is not defined in the space archive"},{"layer":"environment","step":"load","message":"the secret REPORT_KEY is not defined in the space archive"},{"layer":"environment","step":"load","message":"the pool db is not defined in the space archive"}],"commands":[{"step":"fetch","workdir":"/srv/pero/apps/tasks/portal"},{"step":"load","workdir":"/home/bob/portal/loader"},{"step":"on_failure.0","workdir":"/srv/pero/apps"}]}"#.to_owned()
+        )
+    );
+    assert_eq!(
+        check(&stub, BOB, "sandbox", FAULTS, None),
+        (
+            200,
+            r#"{"layers":["file","environment"],"findings":[{"layer":"environment","message":"the space sandbox has no variable REGION"},{"layer":"environment","step":"fetch","message":"the working directory \"./fetcher\" is relative to the source of the workflow, and the workflow has no source root"},{"layer":"environment","step":"fetch","message":"the secret GHOST_KEY is not defined in the space sandbox"},{"layer":"environment","step":"fetch","message":"the pool gpu is not defined in the space sandbox"},{"layer":"environment","step":"on_failure.0","message":"the secret OTHER_KEY is not defined in the space sandbox"}],"commands":[{"step":"clean","workdir":"/srv/pero/apps"},{"step":"fetch"},{"step":"on_failure.0","workdir":"/srv/pero/apps"}]}"#.to_owned()
+        )
+    );
+    assert_eq!(
+        apply(&stub, BOB, "sandbox", FAULTS, None, None),
+        failure(
+            ErrorCode::Invalid,
+            "the workflow file fails the preflight check, finding 1 of 5: the space sandbox has no variable REGION"
+        )
+    );
+    assert_eq!(stub.snapshot(), full());
+}
+
+/// Case 40 (CK3, 5.4): the path rule. It is the one test that tells apart a stub that keeps
+/// the `/` characters at the end of a source root.
+#[test]
+fn the_folder_of_a_working_directory_is_made_from_its_text() {
+    let stub = start(full());
+    let pairs = |folders: &[(&str, &str)]| -> Vec<(String, String)> {
+        folders
+            .iter()
+            .map(|(key, folder)| ((*key).to_owned(), (*folder).to_owned()))
+            .collect()
+    };
+    let refused: Value = serde_json::from_str(
+        r#"[{"layer":"environment","step":"g","message":"the working directory is empty: leave it out to run in the apps root itself"},{"layer":"environment","step":"h","message":"the working directory \"/etc\" is an absolute path: a working directory is relative to the apps root, or to the source of the workflow when it starts with ./"},{"layer":"environment","step":"i","message":"the working directory \"tasks/../etc\" holds the path component \"..\""},{"layer":"environment","step":"j","message":"the working directory \"tasks\\tportal\" holds a control character"}]"#,
+    )
+    .unwrap();
+    assert_eq!(pero_workflow::check_bytes(DIRS.as_bytes()).findings(), []);
+
+    let report = ok(check(
+        &stub,
+        BOB,
+        "sandbox",
+        DIRS,
+        Some("/home/bob/portal/"),
+    ));
+    assert_eq!(layers(&report), "file,environment");
+    assert_eq!(report["findings"], refused);
+    assert_eq!(
+        folders(&report),
+        pairs(&[
+            ("a", "/srv/pero/apps"),
+            ("b", "/srv/pero/apps/tasks/portal"),
+            ("c", "/home/bob/portal/loader"),
+            ("d", "/home/bob/portal"),
+            ("e", "/home/bob/portal/app/x"),
+            ("f", "/srv/pero/apps/.config"),
+            ("g", "-"),
+            ("h", "-"),
+            ("i", "-"),
+            ("j", "-"),
+        ])
+    );
+    // Every `/` at the end of a source root is left out, however many there are.
+    let slashes = ok(check(
+        &stub,
+        BOB,
+        "sandbox",
+        DIRS,
+        Some("/home/bob/portal///"),
+    ));
+    assert_eq!(slashes, report);
+
+    let report = ok(check(&stub, BOB, "sandbox", DIRS, Some("/")));
+    assert_eq!(report["findings"], refused);
+    assert_eq!(
+        folders(&report),
+        pairs(&[
+            ("a", "/srv/pero/apps"),
+            ("b", "/srv/pero/apps/tasks/portal"),
+            ("c", "/loader"),
+            ("d", "/"),
+            ("e", "/app/x"),
+            ("f", "/srv/pero/apps/.config"),
+            ("g", "-"),
+            ("h", "-"),
+            ("i", "-"),
+            ("j", "-"),
+        ])
+    );
+    assert_eq!(ok(check(&stub, BOB, "sandbox", DIRS, Some("//"))), report);
+
+    // Without a source root: one more finding each for `c`, `d` and `e`.
+    let report = ok(check(&stub, BOB, "sandbox", DIRS, None));
+    let no_root = |key: &str, workdir: &str| {
+        serde_json::json!({
+            "layer": "environment",
+            "step": key,
+            "message": format!(
+                "the working directory {workdir:?} is relative to the source of the workflow, and the workflow has no source root"
+            ),
+        })
+    };
+    let mut expected = vec![
+        no_root("c", "./loader"),
+        no_root("d", "."),
+        no_root("e", ".//app/./x/"),
+    ];
+    expected.extend(refused.as_array().unwrap().iter().cloned());
+    assert_eq!(report["findings"], Value::Array(expected));
+    assert_eq!(
+        folders(&report),
+        pairs(&[
+            ("a", "/srv/pero/apps"),
+            ("b", "/srv/pero/apps/tasks/portal"),
+            ("c", "-"),
+            ("d", "-"),
+            ("e", "-"),
+            ("f", "/srv/pero/apps/.config"),
+            ("g", "-"),
+            ("h", "-"),
+            ("i", "-"),
+            ("j", "-"),
+        ])
+    );
+    assert_eq!(APPS_ROOT, "/srv/pero/apps");
+    assert_eq!(stub.snapshot(), full());
+}
+
+/// Case 41 (CK7, 5.4): the finding of a probe, and the codes that are not read.
+#[test]
+fn a_probe_ends_as_the_seed_says_for_its_space_its_workflow_and_its_step() {
+    let (sandbox, team) = (space("sandbox"), space("team"));
+    let nightly = workflow("nightly-load");
+    let seed = full()
+        .probe_exit(&sandbox, &nightly, &step("fetch"), 3)
+        .probe_exit(&sandbox, &nightly, &step("load"), -1)
+        .probe_exit(&sandbox, &workflow("adhoc-report"), &step("report"), 3);
+    let stub = start(seed.clone());
+    let report = ok(check(&stub, BOB, "sandbox", NIGHTLY, Some(ROOT)));
+    assert_eq!(layers(&report), "file,environment,probe");
+    assert_eq!(
+        report["findings"],
+        json(
+            r#"[{"layer":"probe","step":"fetch","message":"the probe ended with the exit code 3"},{"layer":"probe","step":"load","message":"the probe ended with the exit code -1"}]"#
+        )
+    );
+    // A code for a step that has no probe is not read.
+    let report = ok(check(&stub, BOB, "sandbox", YM2, None));
+    assert_eq!(layers(&report), "file,environment,probe");
+    assert_eq!(report["findings"].to_string(), "[]");
+    assert_eq!(stub.snapshot(), seed);
+
+    // Neither is a code under another space or under another workflow name.
+    let seed = full()
+        .probe_exit(&team, &nightly, &step("fetch"), 3)
+        .probe_exit(&sandbox, &workflow("other"), &step("fetch"), 3);
+    let stub = start(seed);
+    let report = ok(check(&stub, BOB, "sandbox", NIGHTLY, Some(ROOT)));
+    assert_eq!(layers(&report), "file,environment,probe");
+    assert_eq!(report["findings"].to_string(), "[]");
+}
+
+/// Case 42 (CK5): what layer 2 does not look at.
+#[test]
+fn a_program_a_schema_file_and_the_zone_of_the_space_are_never_a_finding() {
+    let stub = start(full());
+    let report = ok(check(&stub, BOB, "sandbox", CHECKED, None));
+    assert_eq!(layers(&report), "file,environment,probe");
+    assert_eq!(report["findings"].to_string(), "[]");
+
+    // A schedule that names no zone, in a space whose zone no system has.
+    let stub = start(full().timezone(&space("system"), "Mars/Olympus"));
+    let report = ok(check(&stub, CAROL, "system", YM3, None));
+    assert_eq!(layers(&report), "file,environment,probe");
+    assert_eq!(report["findings"].to_string(), "[]");
+}
+
+/// Case 43 (AP1, AP4, DL1, DL2, 5.4): the texts of the refusals.
+#[test]
+fn the_messages_of_the_refusals_of_an_apply_and_of_a_delete() {
+    let stub = start(full());
+    let folder = failure(ErrorCode::Conflict, TEAM_IS_A_FOLDER);
+    // The text holds nothing of the request but its space.
+    assert_eq!(apply(&stub, ALICE, "team", YM2, None, None), folder);
+    assert_eq!(apply(&stub, ALICE, "team", UNREAD, None, None), folder);
+    assert_eq!(apply(&stub, ALICE, "team", YM2, None, Some(99)), folder);
+    assert_eq!(
+        apply(&stub, CAROL, "team", NIGHTLY, Some(ROOT), None),
+        folder
+    );
+    assert_eq!(delete(&stub, ALICE, "team", "portal-export"), folder);
+    assert_eq!(delete(&stub, ALICE, "team", "ghost"), folder);
+
+    let missing = delete(&stub, BOB, "sandbox", "ghost");
+    assert_eq!(
+        missing,
+        failure(
+            ErrorCode::NotFound,
+            "the workflow ghost has no accepted version in the space sandbox"
+        )
+    );
+    assert_eq!(
+        missing,
+        text(call(
+            &stub,
+            BOB,
+            "workflow_show",
+            &named("sandbox", "ghost")
+        ))
+    );
+
+    assert_eq!(
+        apply(&stub, BOB, "sandbox", YM2B, None, Some(2)),
+        failure(
+            ErrorCode::Conflict,
+            "the workflow adhoc-report of the space sandbox is not at the version 2: its accepted version is 3"
+        )
+    );
+    assert_eq!(
+        apply(&stub, BOB, "sandbox", NIGHTLY, Some(ROOT), Some(1)),
+        failure(
+            ErrorCode::Conflict,
+            "the workflow nightly-load of the space sandbox is not at the version 1: it does not exist"
+        )
+    );
+    assert_eq!(stub.snapshot(), full());
+}
+
+/// Case 44 (AP5, AP6): a version without a successor, and the `source_file` of a record that
+/// follows its file.
+#[test]
+fn a_version_without_a_successor_is_a_conflict_and_the_same_file_keeps_its_source_file() {
+    let no_next = |name: &str| {
+        failure(
+            ErrorCode::Conflict,
+            &format!(
+                "the workflow {name} of the space sandbox has the version 4294967295, and there is no next one"
+            ),
+        )
+    };
+
+    let mut last = rec(AA);
+    last.version = u32::MAX;
+    let seed = with_the_others(bare()).workflow(last, YM2);
+    let stub = start(seed.clone());
+    assert_eq!(
+        apply(&stub, BOB, "sandbox", YM2B, None, None),
+        no_next("adhoc-report")
+    );
+    assert_eq!(stub.snapshot(), seed);
+    // The accepted bytes need no new version.
+    let same = ok(apply(&stub, BOB, "sandbox", YM2, None, None));
+    assert_eq!(same["outcome"], "unchanged");
+    assert_eq!(same["accepted"]["version"], u32::MAX);
+
+    let seed = full().removed(&space("sandbox"), &workflow("nightly-load"), u32::MAX);
+    let stub = start(seed.clone());
+    assert_eq!(
+        apply(&stub, BOB, "sandbox", NIGHTLY, Some(ROOT), None),
+        no_next("nightly-load")
+    );
+    assert_eq!(stub.snapshot(), seed);
+
+    // `AXF` is `AX` with a `source_file`.
+    let mut followed = rec(AX);
+    followed.source_file = Some("/home/carol/reports/pero/adhoc-report.yaml".to_owned());
+    let (stub, clock) = started(full().workflow(followed.clone(), YM2));
+    clock.set(t(100));
+    let same = ok(apply(&stub, CAROL, "system", YM2, Some("/srv/other"), None));
+    assert_eq!(same["outcome"], "unchanged");
+    followed.source_root = Some("/srv/other".to_owned());
+    assert_eq!(
+        stub.snapshot()
+            .accepted_workflow(&space("system"), &workflow("adhoc-report")),
+        Some(&followed)
+    );
+    assert_eq!(
+        stub.snapshot(),
+        full().workflow(followed, YM2),
+        "nothing but the source root changed"
+    );
+}
+
+/// Case 45 (AP5, DL5, DL7, SE2): the version of a name that returns counts on.
+#[test]
+fn a_removed_version_is_kept_and_counted_on_from() {
+    let sandbox = space("sandbox");
+    let adhoc = workflow("adhoc-report");
+    let nightly = workflow("nightly-load");
+    let codes = |seed: Seed| {
+        seed.probe_exit(&sandbox, &adhoc, &step("report"), 3)
+            .probe_exit(&sandbox, &nightly, &step("fetch"), 3)
+    };
+    let (stub, clock) = started(codes(full()));
+
+    // Both codes are still there, the one of the deleted workflow too.
+    assert_eq!(delete(&stub, BOB, "sandbox", "adhoc-report").0, 200);
+    let without = || codes(with_the_others(bare()));
+    assert_eq!(stub.snapshot(), without().removed(&sandbox, &adhoc, 3));
+
+    clock.set(t(100));
+    let created = ok(apply(&stub, BOB, "sandbox", YM2, None, None));
+    assert_eq!(created["outcome"], "created");
+    assert_eq!(created["accepted"]["version"], 4);
+    assert_eq!(created.get("previous"), None);
+    let again = applied("sandbox", "adhoc-report", 4, YM2, t(100), "bob", None);
+    // The removed version is still 3.
+    assert_eq!(
+        stub.snapshot(),
+        without().workflow(again, YM2).removed(&sandbox, &adhoc, 3)
+    );
+    // A second delete makes it 4.
+    let deleted = ok(delete(&stub, BOB, "sandbox", "adhoc-report"));
+    assert_eq!(deleted["deleted"]["version"], 4);
+    assert_eq!(stub.snapshot(), without().removed(&sandbox, &adhoc, 4));
+
+    let stub = start(full().removed(&sandbox, &nightly, 9));
+    let created = ok(apply(&stub, BOB, "sandbox", NIGHTLY, Some(ROOT), None));
+    assert_eq!(created["outcome"], "created");
+    assert_eq!(created["accepted"]["version"], 10);
+
+    // A removed version is not read while the workflow exists.
+    let stub = start(full().removed(&sandbox, &adhoc, 9));
+    let replaced = ok(apply(&stub, BOB, "sandbox", YM2B, None, None));
+    assert_eq!(replaced["outcome"], "replaced");
+    assert_eq!(replaced["accepted"]["version"], 4);
+}
+
+/// Case 46 (DL6, AP8): a delete forgets the paused state, and an apply touches none.
+#[test]
+fn a_delete_forgets_the_paused_state_and_an_apply_takes_over_one_that_was_left() {
+    let sandbox = space("sandbox");
+    let stub = start(full().paused(paused_of(PA)));
+    assert_eq!(delete(&stub, BOB, "sandbox", "adhoc-report").0, 200);
+    assert_eq!(
+        stub.snapshot()
+            .paused_state(&sandbox, &workflow("adhoc-report")),
+        None
+    );
+    assert_eq!(apply(&stub, BOB, "sandbox", YM2, None, None).0, 200);
+    // The default of `sandbox`, whose schedules are off.
+    assert_eq!(
+        summary_of(&stub, BOB, "sandbox", "adhoc-report")["schedule"],
+        json(r#"{"paused":true,"active":false}"#)
+    );
+
+    // A paused state without a record becomes the one of the workflow that is created.
+    let left = paused_of(PN);
+    let stub = start(full().paused(left.clone()));
+    assert_eq!(
+        apply(&stub, BOB, "sandbox", NIGHTLY, Some(ROOT), None).0,
+        200
+    );
+    assert_eq!(
+        stub.snapshot()
+            .paused_state(&sandbox, &workflow("nightly-load")),
+        Some(&left)
+    );
+    assert_eq!(
+        summary_of(&stub, BOB, "sandbox", "nightly-load")["schedule"],
+        json(
+            r#"{"paused":true,"changed":{"at":"2026-12-03T07:00:00.000Z","by":{"kind":"user","name":"carol"}},"active":false}"#
+        )
+    );
+}
+
+/// Case 47 (SE1 to SE4): the two new functions of the seed.
+#[test]
+fn the_codes_and_the_removed_versions_of_a_seed() {
+    let (a, b) = (space("a"), space("b"));
+    let (w, v) = (workflow("w"), workflow("v"));
+    let s = step("s");
+    assert_eq!(Seed::new(), Seed::default());
+    // A code 0 is a value, and so is a removed version 0.
+    assert_ne!(Seed::new().probe_exit(&a, &w, &s, 0), Seed::new());
+    assert_ne!(Seed::new().removed(&a, &w, 0), Seed::new());
+
+    // The order of the calls does not matter.
+    assert_eq!(
+        Seed::new()
+            .probe_exit(&a, &w, &s, 3)
+            .removed(&b, &v, 7)
+            .probe_exit(&b, &v, &s, 1)
+            .removed(&a, &w, 2),
+        Seed::new()
+            .removed(&a, &w, 2)
+            .probe_exit(&b, &v, &s, 1)
+            .removed(&b, &v, 7)
+            .probe_exit(&a, &w, &s, 3)
+    );
+    // A later call with the same key takes the place of the earlier one, and only of it.
+    assert_eq!(
+        Seed::new()
+            .probe_exit(&a, &w, &s, 3)
+            .probe_exit(&a, &w, &s, 4),
+        Seed::new().probe_exit(&a, &w, &s, 4)
+    );
+    assert_eq!(
+        Seed::new().removed(&a, &w, 3).removed(&a, &w, 4),
+        Seed::new().removed(&a, &w, 4)
+    );
+    for other in [
+        Seed::new().probe_exit(&b, &w, &s, 3),
+        Seed::new().probe_exit(&a, &v, &s, 3),
+        Seed::new().probe_exit(&a, &w, &step("r"), 3),
+        Seed::new().probe_exit(&a, &w, &s, 4),
+        Seed::new().removed(&a, &w, 3),
+    ] {
+        assert_ne!(other, Seed::new().probe_exit(&a, &w, &s, 3));
+    }
+    assert_ne!(
+        Seed::new().removed(&a, &w, 3),
+        Seed::new().removed(&a, &v, 3)
+    );
+
+    // Neither function makes its space a space that the seed names, and `Stub::new` checks
+    // neither value.
+    let ghost = space("ghost");
+    let seed = Seed::new()
+        .probe_exit(&ghost, &w, &s, 3)
+        .removed(&ghost, &w, 7);
+    assert_eq!(start(seed.clone()).snapshot(), seed);
+}
+
+/// Case 48 (SE4, AP2; decision D3): a seed may hold a file that layer 1 refuses today, and an
+/// apply of it is refused all the same.
+#[test]
+fn a_seeded_file_that_layer_1_refuses_is_shown_and_deleted_and_never_accepted_again() {
+    let mut never = rec(AX);
+    never.hash = ContentHash::of(NEVER.as_bytes());
+    let seed = full().workflow(never, NEVER);
+    let stub = start(seed.clone());
+    assert_eq!(
+        summary_of(&stub, CAROL, "system", "adhoc-report")["schedule"]["definition"]["cron"],
+        "0 0 30 2 *"
+    );
+
+    let findings = pero_workflow::check_bytes(NEVER.as_bytes()).findings();
+    assert_eq!(findings.len(), 1);
+    let first = &findings[0];
+    assert_eq!(
+        apply(&stub, CAROL, "system", NEVER, None, None),
+        failure(
+            ErrorCode::Invalid,
+            &format!("the workflow file fails the preflight check, finding 1 of 1: {first}")
+        )
+    );
+    assert_eq!(stub.snapshot(), seed);
+
+    assert_eq!(delete(&stub, CAROL, "system", "adhoc-report").0, 200);
+}
+
+/// A clock that counts how often the time is read, and gives the time of a `ManualClock`.
+struct Counting {
+    time: ManualClock,
+    reads: AtomicUsize,
+}
+
+impl Clock for Counting {
+    fn now(&self) -> Timestamp {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        self.time.now()
+    }
+
+    fn sleep_until(&self, deadline: Timestamp) -> Sleep {
+        self.time.sleep_until(deadline)
+    }
+}
+
+/// Case 49 (GE4, GE5, GE7): the whole snapshot after each command that changes the state,
+/// and how often each command reads the clock.
+#[test]
+fn a_command_changes_what_its_statement_says_and_reads_the_clock_for_a_new_version_only() {
+    let sandbox = space("sandbox");
+    let begin = || {
+        let clock = Arc::new(Counting {
+            time: ManualClock::new(t(100)),
+            reads: AtomicUsize::new(0),
+        });
+        let stub = Stub::new(full(), clock.clone()).unwrap();
+        (stub, clock)
+    };
+    let reads = |clock: &Counting| clock.reads.load(Ordering::SeqCst);
+    let base = [
+        ("sandbox", "adhoc-report"),
+        ("system", "prune"),
+        ("team", "portal-export"),
+    ];
+    let names = |pairs: &[(&str, &str)]| -> Vec<(String, String)> {
+        pairs
+            .iter()
+            .map(|(space_name, name)| ((*space_name).to_owned(), (*name).to_owned()))
+            .collect()
+    };
+    // The stub made from a snapshot is `Ok`, and has that snapshot.
+    let copied = |stub: &Stub| {
+        let snapshot = stub.snapshot();
+        let copy = Stub::new(snapshot.clone(), Arc::new(ManualClock::new(t0()))).unwrap();
+        assert_eq!(copy.snapshot(), snapshot);
+        assert_eq!(listed(&copy, CAROL), listed(stub, CAROL));
+    };
+
+    // The apply of case 16: a workflow is created.
+    let (stub, clock) = begin();
+    assert_eq!(
+        ok(check(&stub, BOB, "sandbox", NIGHTLY, Some(ROOT)))["findings"].to_string(),
+        "[]"
+    );
+    assert_eq!(reads(&clock), 0, "a check reads no time");
+    let created = ok(apply(&stub, BOB, "sandbox", NIGHTLY, Some(ROOT), None));
+    assert_eq!(created["outcome"], "created");
+    assert_eq!(reads(&clock), 1);
+    let record = applied(
+        "sandbox",
+        "nightly-load",
+        1,
+        NIGHTLY,
+        t(100),
+        "bob",
+        Some(ROOT),
+    );
+    assert_eq!(stub.snapshot(), full().workflow(record, NIGHTLY));
+    assert_eq!(
+        listed(&stub, CAROL),
+        names(&[base[0], ("sandbox", "nightly-load"), base[1], base[2]])
+    );
+    copied(&stub);
+
+    // The apply of case 17: a workflow is replaced.
+    let (stub, clock) = begin();
+    let replaced = ok(apply(&stub, CAROL, "sandbox", YM2B, None, None));
+    assert_eq!(replaced["outcome"], "replaced");
+    assert_eq!(reads(&clock), 1);
+    let record = applied("sandbox", "adhoc-report", 4, YM2B, t(100), "carol", None);
+    assert_eq!(
+        stub.snapshot(),
+        with_the_others(bare()).workflow(record, YM2B)
+    );
+    assert_eq!(listed(&stub, CAROL), names(&base));
+    copied(&stub);
+
+    // The apply of case 18: the same file, from another source root.
+    let (stub, clock) = begin();
+    let same = ok(apply(
+        &stub,
+        CAROL,
+        "sandbox",
+        YM2,
+        Some("/home/bob/reports-2"),
+        None,
+    ));
+    assert_eq!(same["outcome"], "unchanged");
+    assert_eq!(reads(&clock), 0, "the same file reads no time");
+    let mut record = rec(AA);
+    record.source_root = Some("/home/bob/reports-2".to_owned());
+    assert_eq!(
+        stub.snapshot(),
+        with_the_others(bare()).workflow(record, YM2)
+    );
+    assert_eq!(listed(&stub, CAROL), names(&base));
+    copied(&stub);
+
+    // The delete of case 28.
+    let (stub, clock) = begin();
+    assert_eq!(delete(&stub, BOB, "sandbox", "adhoc-report").0, 200);
+    assert_eq!(reads(&clock), 0, "a delete reads no time");
+    assert_eq!(
+        stub.snapshot(),
+        with_the_others(bare()).removed(&sandbox, &workflow("adhoc-report"), 3)
+    );
+    assert_eq!(listed(&stub, CAROL), names(&base[1..]));
+    copied(&stub);
+
+    // A refusal reads no time either.
+    assert_eq!(apply(&stub, BOB, "sandbox", UNREAD, None, None).0, 422);
+    assert_eq!(apply(&stub, BOB, "sandbox", YM2, None, Some(3)).0, 409);
+    assert_eq!(apply(&stub, ALICE, "team", YM2, None, None).0, 409);
+    assert_eq!(reads(&clock), 0);
 }

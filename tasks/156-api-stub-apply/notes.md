@@ -335,3 +335,114 @@ Scratch of this step, ignored by git and not removed, because no session runs `r
 - `target/acc-156/standin-target/` (its build output)
 - `target/acc-156/mutants.sh`, `target/acc-156/mutants-1/` to `mutants-3/`, `target/acc-156/mutants-1.txt` to `mutants-3.txt`
 - `target/acc-156/build-1.log` to `build-4.log`, `run-1.log`, `final-run-1.log` to `final-run-3.log`, `final-list-1.txt` to `final-list-3.txt`, `clippy-1.log`, `clippy-2.log`, `fmt-1.log`, `fmt-check.log`, `check-workspace.log`, `check-workspace-2.log`, `build-workspace.log`
+
+## Development 1
+
+Step 3, iteration 1, on the frozen tests of `707361d`. Everything is inside `crates/pero-api`; no other crate, no manifest and no lock file changed, and no file under `tests/acceptance/` was touched.
+
+### What was built
+
+- `workflow_check`, `workflow_apply` and `workflow_delete` of the stub, as `spec.md`, section 6 has them, and the two functions of the seed. The three request types left the list of `not_served!`; the stub serves eleven commands and answers eight `unavailable`.
+- The module of the stub is now a folder, which `spec.md`, section 10 allows. `git` shows `stub.rs` as renamed to `stub/mod.rs`.
+
+| File | Lines | Holds |
+| --- | --- | --- |
+| `crates/pero-api/src/stub/mod.rs` | 915 (was `stub.rs`, 830) | The seed with `probe_exit`, `removed` and `APPS_ROOT`; the state with `put`, `remove` and `folder_managed`; the eight commands of 154, unchanged |
+| `crates/pero-api/src/stub/check.rs` | 258, new | The commands of a workflow in their order, the folder of a working directory as a text, layers 1 and 2 (`State::check`), layer 3, `workflow_check` |
+| `crates/pero-api/src/stub/change.rs` | 178, new | The three refusals with their texts, `workflow_apply`, `workflow_delete` |
+| `crates/pero-api/src/lib.rs` | 18 | The doc comment of the crate, where it speaks of the stub |
+| `crates/pero-api/src/tests/stub.rs` | 1 402 (was 469) | The unit cases 39 to 50 |
+| `crates/pero-api/src/tests.rs` | 842 (was 776) | Section 8: `skipped_for_root`, the bounded waits, unit case 51 |
+| `crates/pero-api/src/tests/server.rs` | 864 (was 846) | Section 8: seven bounded waits and the skip |
+| `crates/pero-api/src/tests/socket.rs` | 495 (was 493) | Section 8: the helper is the one of `tests.rs` |
+
+Product code: the three files of the stub have 521 lines more than `stub.rs` had (540 added, 19 removed). The specification expected about 450.
+
+### The interface
+
+- `Seed::probe_exit` is public, with the signature of 5.2. `Seed::removed` is `pub(crate)` and compiled for tests only (`#[cfg(test)]`), as 5.2 allows: no code of the crate outside its unit tests calls it, because a delete records the value in the map itself. The value is a field of every `Seed` in every build, so `snapshot()` returns it and `Stub::new` takes it back. `APPS_ROOT` is `pub(crate)`.
+- `SeedError` keeps its seven variants and `Stub::new` its seven checks. The codes and the removed versions are kept in two maps of their own, so neither names a space for 154, S6, step 1 (SE3).
+- The three pieces that 155 reuses (`spec.md`, section 12) are functions of their own:
+  1. `State::check(space, yaml, source_root)` in `check.rs`: layers 1 and 2 without probes. It gives the hash, the definition and the report of a file that passed, or the report of the layer that has a finding.
+  2. `State::remove(key)` in `mod.rs`: the record, the text and the definition go together and the removed version is recorded (DL3, DL5). It does not touch the paused state; `workflow_delete` forgets that itself, in one line after the call (DL6).
+  3. `State::follow(key, source_root)` in `change.rs`: the record of the same file takes the source root and keeps the rest (AP6). 155 adds the `source_file` there.
+- `State::put(record, yaml, definition)` is the one function that adds or replaces the three together (GE7).
+
+### How the rules are kept
+
+- **GE6.** `pero_workflow::check_bytes` is called in one place, `State::check`, on the text of a request. `Stub::new` still calls `parse`. The module names no `std::fs`, `std::env`, `std::process`, `std::thread`, `std::net` and no `spawn`; the one read of time is `self.inner.clock.now()` in the apply that records a new version.
+- **GE4.** Each of the three commands has one `await`, on `admit`, before it takes the lock, and none after. The clock is read once, and only for a new version: unit case 49 counts the reads.
+- **GE7.** The apply builds the record and the answer before `put` or `follow`; the delete builds the answer before `remove`. The changes are insertions and removals of maps.
+- **GE2 and 154, X5.** The three commands call `self.admit`, and the stub words no refusal of a caller (case 56 finds nothing).
+- **5.4.** Every text of the table is written once: the three of the conflicts and the reuse of `no_workflow` in `change.rs`, the nine of the findings in `check.rs`. The five texts of a working directory are the characters of `pero_config::WorkdirError` today, and the two of a base version and the one of the last version those of `pero_state::ChangeWorkflowError`.
+- No text under `crates/pero-api/src` holds `unsafe`, `target_os`, `todo!`, `unimplemented!` or `unreachable!`.
+
+### Departures from the specification
+
+None in what the stub answers. Four things a reviewer should know:
+
+1. **A text that no request can reach.** `State::check` returns `Err(report)` only with a finding, so `report.refusal()` is always `Some` in the apply. The type does not say so, and the code rules allow no `expect` and no `unreachable!`, so the apply has a fallback: `ApiError::new(Invalid, "the workflow file fails the preflight check")`. It is not a text of 5.4 and no test reaches it.
+2. **The size of the unit tests.** About 930 lines were added to `tests/stub.rs`, where the specification expected about 450. The whole reports of cases 39 and 40 are long literals, and `BASE` with the fourteen values of the test cases had to be written again in the crate. The values were copied by a script from `tests/acceptance/tests/api_stub_apply/values.rs`, not typed.
+3. **`tests/limits.rs` is unchanged.** It has no wait on `Client::post`, `Client::call` or `cli::run`, and section 10 does not list it.
+4. **A workflow with a record and no space** cannot be met: `admit` refuses a space that the seed does not define. Where the code looks a space up, a missing one gives no name and is not folder-managed, as in the commands of 154.
+
+### The unit cases
+
+Twelve tests in `tests/stub.rs` and one in `tests.rs`, for the 14 cases of kind U.
+
+| Case | Test |
+| --- | --- |
+| 39 | `the_whole_report_of_a_check_and_the_refusal_of_its_apply` |
+| 40 | `the_folder_of_a_working_directory_is_made_from_its_text` |
+| 41 | `a_probe_ends_as_the_seed_says_for_its_space_its_workflow_and_its_step` |
+| 42 | `a_program_a_schema_file_and_the_zone_of_the_space_are_never_a_finding` |
+| 43 | `the_messages_of_the_refusals_of_an_apply_and_of_a_delete` |
+| 44 | `a_version_without_a_successor_is_a_conflict_and_the_same_file_keeps_its_source_file` |
+| 45 | `a_removed_version_is_kept_and_counted_on_from` |
+| 46 | `a_delete_forgets_the_paused_state_and_an_apply_takes_over_one_that_was_left` |
+| 47 | `the_codes_and_the_removed_versions_of_a_seed` |
+| 48 | `a_seeded_file_that_layer_1_refuses_is_shown_and_deleted_and_never_accepted_again` |
+| 49 | `a_command_changes_what_its_statement_says_and_reads_the_clock_for_a_new_version_only` |
+| 50 | The three tests of 154, cases 60 to 62, rewritten: `a_command_that_is_not_served_is_unavailable_for_every_caller`, `a_command_that_is_not_served_still_reads_its_request_first`, `the_table_of_commands_is_the_served_and_the_unserved_commands` |
+| 51 | `a_test_is_skipped_for_the_user_id_0_alone`, in `tests.rs` |
+| 52 | No test of its own: the measurement below |
+
+Where a test says a little more or less than its case:
+
+- **Case 40** also checks the source roots `/home/bob/portal///` and `//`, which give the reports of `/home/bob/portal/` and `/`. This is the path rule of CK3 (2) that no frozen case can tell apart (“Acceptance tests”, the first of the two things).
+- **Case 48.** `AN` is `AX` with the hash of `NEVER`. The expected error is built from the one finding of `check_bytes(NEVER)`, not from a text.
+- **Case 49** starts one stub for each of the four commands, each with a clock that counts the reads of `now`. It also checks that three refused applies read no time.
+- **Case 50** uses `BASE` of this task for the three tests, as the case says; the other tests of 154 in the file keep their small seed.
+- No text that a unit test expects to pass layer 1 names a time zone. `YML` names `Europe/Warsaw` and is only seeded. Case 42 gives a space the zone `Mars/Olympus` and checks a file that names none.
+- Every unit test of the stub polls `Commands::dispatch` once and fails when it is pending. None uses a socket, a file or a runtime (UT4).
+
+### Section 8
+
+- **UT1.** Every wait on `Client::post`, `Client::call` and `cli::run` is inside `bounded`, with a text that says what is waited for: ten in `tests.rs` and seven in `tests/server.rs`. The one `tokio::join!` of case 58 is bounded as a whole.
+- **UT2.** `skipped_for_root(test, why)` is in `tests.rs`. It writes with `writeln!` to `std::io::stderr()` and panics when the write fails. The three tests of `tests/socket.rs` and the one of `tests/server.rs` call it first; the one of `server.rs` read the user id before, and now reads it after the skip.
+- **UT3.** No `eprintln!`, `println!` or `dbg!` is left, and the comment that said one place alone prints is gone. Case 57: the first `grep` finds nothing, `grep -c "stderr()" crates/pero-api/src/tests.rs` prints `1`, the third finds nothing.
+- **Case 52, the passes (154, T3).** Measured with a counter that was in `bounded` and `until` only for the measurement; `tests.rs` was put back from a copy afterwards, and its checksum is the one from before. In two runs on one thread, 143 waits a run: the largest number of passes of one wait is **258** (the three waits on `Client::post` with a body of about `MAX_REQUEST_BYTES`), then 255 (`send`, as 154 measured), then 6. `MAX_PASSES` is 100 000, 387 times 258, above the 20 times that T3 asks for, so it keeps its value. Three runs in parallel wrote lines over each other and are not used. The numbers are of macOS.
+
+### What was run
+
+All in the worktree, on this Mac, as the user id 502. Logs are under `target/dev1-156/`.
+
+- `scripts/check.sh`: exit 0, “all checks passed”. 57 test results, 2 652 tests passed, none failed, none ignored (`check-1.log`).
+- `cargo test -p pero-api`: 71 unit tests passed (59 before this task).
+- `cargo test -p pero-acceptance --test api_stub_apply`: 38 passed, three times in a row after the check, with the same list of 38 names each time (`acc-run-1.log` to `acc-run-3.log`, `acc-list-1.txt` to `acc-list-3.txt`). A first run before the unit tests existed passed too.
+- `cargo clippy --workspace --all-targets --locked --offline --target x86_64-unknown-linux-gnu -- -D warnings`: exit 0. The target is installed.
+- The freeze: `git diff --exit-code 707361d -- tests/acceptance/tests/api_stub_apply` gives no difference, and `git diff --name-status origin/main...HEAD -- tests/acceptance/` shows the nine added files and nothing else.
+- Case 55: `nm target/debug/pero | grep -c 'pero_api4stub'` prints `0`, and the count for `pero_api6server` is 816. The `grep` for `stub::` finds nothing.
+- Case 56: the `grep` finds nothing.
+
+Not run: anything on Linux (only the linter for the Linux target), anything as root, so the four skips were not seen to print.
+
+No process was signalled and none is left (`pgrep -fl "api_stub_apply-"` finds none). Nothing was pushed and main was not merged.
+
+### Left under `target/`
+
+Scratch of this step, ignored by git and not removed, because no session runs `rm`; `cargo clean` in the worktree removes it with the rest of `target/`.
+
+- `target/dev1-156/edit_mod.py`, `edit2.py` to `edit6.py`, `measure.py` (the scripts that made the edits and the measurement), `unit_tests.rs.in`
+- `target/dev1-156/tests.rs.keep`, `tests.rs.sha`, `passes.txt`, `measure-1.log` to `measure-5.log`
+- `target/dev1-156/build-1.log`, `acc-1.log`, `unit-1.log`, `unit-2.log`, `clippy-1.log`, `clippy-linux.log`, `check-1.log`, `acc-run-1.log` to `acc-run-3.log`, `acc-list-1.txt` to `acc-list-3.txt`
