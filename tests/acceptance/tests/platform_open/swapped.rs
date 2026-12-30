@@ -1,4 +1,4 @@
-//! Cases 24, 25 and 43: a path that is given to another entry while it is opened
+//! Cases 24, 25, 43 and 44: a path that is given to another entry while it is opened
 //! (specification, V4, C1, O2, O3, O6, O7, N1, L2, K5, and section 7, “From the handle”,
 //! point 3).
 //!
@@ -6,22 +6,58 @@
 //! the entries are never changed, only the name moves, and a rename is one step. A function
 //! that asks the path and then opens it, or opens it and then asks the path, fails these
 //! cases by number. The round, its floors and its ends are in `support::swap`.
+//!
+//! One answer is allowed since task 026 that is not of the function: on Linux, and only
+//! there, the cases 24 and 25 allow `NotRegular` with `Folder`. In both the name is a symbolic
+//! link that is replaced while it is followed, and on Linux such a call was seen to be
+//! answered as a folder (K5). In case 44 the name is the file itself, by a hard link, and no
+//! such answer is allowed on either system.
+//!
+//! The cases 58 and 59 are of task 026 as well. They do not call the function under test:
+//! they give built values to the judge of that answer and to the line that the support
+//! writes of the system.
 
-use pero_platform::{EntryKind, OpenError};
+use std::io;
+use std::path::{Path, PathBuf};
 
-use crate::support::swap::{Entry, Plan, round};
-use crate::support::{F, R, at, file, me, number_of_a_circle, pipe, same_path, temp};
+use pero_platform::{EntryKind, OpenError, Platform};
+
+use crate::support::swap::{Counts, Entry, Plan, Seen, round, rounds, system_line};
+use crate::support::{F, KINDS, R, at, file, me, number_of_a_circle, pipe, same_path, temp};
 
 /// The content of `t/x`: ten bytes `x`.
 const X: [u8; 10] = [b'x'; 10];
 /// The content of `t/y`: twenty bytes `y`.
 const Y: [u8; 20] = [b'y'; 20];
 
+/// The third answer of the cases 24 and 25, as a text.
+const FOLDER_ON_LINUX: &str = "(c) on Linux only: NotRegular(Folder) with the path t/p";
+
+/// The third answer of the cases 24 and 25: on Linux, `NotRegular` with `Folder` and the path
+/// `t/p`, which is then the answer with this index. On macOS it is not allowed.
+fn folder_on_linux(seen: &Seen, name: &Path, index: usize) -> Option<usize> {
+    if Platform::current() != Platform::Linux {
+        return None;
+    }
+    match seen.refused() {
+        Some(OpenError::NotRegular {
+            path,
+            kind: EntryKind::Folder,
+        }) if same_path(path, name) => Some(index),
+        _ => None,
+    }
+}
+
 /// Case 24: the name leads to one of two files in turn. Every answer is the mode, the size
 /// and the bytes of one and the same file; no error, and no `Ok` with the mode of one file
-/// and the size or the bytes of the other.
+/// and the size or the bytes of the other. On Linux the answer (c) is allowed as well.
 #[test]
 fn case_24_two_files_under_one_name_give_the_values_and_the_bytes_of_one_file() {
+    rounds(round_of_case_24);
+}
+
+/// One round of case 24.
+fn round_of_case_24() -> Counts {
     let t = temp();
     let (x, y) = (at(&t, "x"), at(&t, "y"));
     file(&x, &X, 0o600);
@@ -39,25 +75,31 @@ fn case_24_two_files_under_one_name_give_the_values_and_the_bytes_of_one_file() 
             answers: &[
                 "(a) Ok(0600, me, 10) whose file gives ten bytes x",
                 "(b) Ok(0640, me, 20) whose file gives twenty bytes y",
+                FOLDER_ON_LINUX,
             ],
-            judge: Box::new(move |seen, _name| {
+            judge: Box::new(move |seen, name| {
                 if seen.is_file(0o600, me, 10, &X) {
                     Some(0)
                 } else if seen.is_file(0o640, me, 20, &Y) {
                     Some(1)
                 } else {
-                    None
+                    folder_on_linux(seen, name, 2)
                 }
             }),
         },
-    );
+    )
 }
 
 /// Case 25: the name leads to a file and to a named pipe in turn. Every answer is the file or
 /// `NamedPipe`, and the reader ends: a call that waited in the open of the pipe would never
-/// return, and the watchdog would end the test.
+/// return, and the watchdog would end the test. On Linux the answer (c) is allowed as well.
 #[test]
 fn case_25_a_file_and_a_named_pipe_under_one_name_never_hold_the_call() {
+    rounds(round_of_case_25);
+}
+
+/// One round of case 25.
+fn round_of_case_25() -> Counts {
     let t = temp();
     let (x, q) = (at(&t, "x"), at(&t, "q"));
     file(&x, &X, 0o600);
@@ -75,6 +117,7 @@ fn case_25_a_file_and_a_named_pipe_under_one_name_never_hold_the_call() {
             answers: &[
                 "(a) Ok(0600, me, 10) whose file gives ten bytes x",
                 "(b) NotRegular(NamedPipe) with the path t/p",
+                FOLDER_ON_LINUX,
             ],
             judge: Box::new(move |seen, name| {
                 if seen.is_file(0o600, me, 10, &X) {
@@ -85,11 +128,11 @@ fn case_25_a_file_and_a_named_pipe_under_one_name_never_hold_the_call() {
                         path,
                         kind: EntryKind::NamedPipe,
                     }) if same_path(path, name) => Some(1),
-                    _ => None,
+                    _ => folder_on_linux(seen, name, 2),
                 }
             }),
         },
-    );
+    )
 }
 
 /// Case 43: with `Refuse`, the name is in turn the file `y` itself, by a hard link, and a
@@ -99,6 +142,11 @@ fn case_25_a_file_and_a_named_pipe_under_one_name_never_hold_the_call() {
 /// third answer need not come.
 #[test]
 fn case_43_a_file_and_a_link_under_one_name_never_give_the_file_behind_the_link() {
+    rounds(round_of_case_43);
+}
+
+/// One round of case 43.
+fn round_of_case_43() -> Counts {
     let t = temp();
     let (x, y) = (at(&t, "x"), at(&t, "y"));
     file(&x, &X, 0o600);
@@ -139,5 +187,166 @@ fn case_43_a_file_and_a_link_under_one_name_never_give_the_file_behind_the_link(
                 }
             }),
         },
+    )
+}
+
+/// Case 44: the name is one of two files in turn, each by a hard link, so the name is the
+/// file itself and no symbolic link is followed. Every answer is the mode, the size and the
+/// bytes of one and the same file. No error on either system: the answer (c) of the cases 24
+/// and 25 is not allowed here.
+#[test]
+fn case_44_two_files_themselves_under_one_name_give_one_file_and_no_error() {
+    rounds(round_of_case_44);
+}
+
+/// One round of case 44.
+fn round_of_case_44() -> Counts {
+    let t = temp();
+    let (x, y) = (at(&t, "x"), at(&t, "y"));
+    file(&x, &X, 0o600);
+    file(&y, &Y, 0o640);
+    let me = me();
+
+    round(
+        t,
+        Plan {
+            case: 44,
+            last_link: F,
+            one: Entry::HardLink(y),
+            other: Entry::HardLink(x),
+            moves_floor: 1_000,
+            answers: &[
+                "(a) Ok(0600, me, 10) whose file gives ten bytes x",
+                "(b) Ok(0640, me, 20) whose file gives twenty bytes y",
+            ],
+            judge: Box::new(move |seen, _name| {
+                if seen.is_file(0o600, me, 10, &X) {
+                    Some(0)
+                } else if seen.is_file(0o640, me, 20, &Y) {
+                    Some(1)
+                } else {
+                    None
+                }
+            }),
+        },
+    )
+}
+
+/// Case 58 of task 026: the third answer of the cases 24 and 25 is one shape, `NotRegular`
+/// with `Folder` and the path `t/p`, and it is allowed on Linux only. The judge is given
+/// answers that the test builds, so its branch for Linux runs in every run on Linux, whether
+/// or not the system gives the answer.
+#[test]
+fn case_58_the_third_answer_is_one_shape_and_is_allowed_on_linux_only() {
+    let name = Path::new("/t/p");
+    let not_regular = |path: &str, kind: EntryKind| {
+        Seen::Refused(OpenError::NotRegular {
+            path: PathBuf::from(path),
+            kind,
+        })
+    };
+    let on_linux = match Platform::current() {
+        Platform::Linux => Some(2),
+        Platform::Macos => None,
+    };
+
+    let folder = not_regular("/t/p", EntryKind::Folder);
+    assert_eq!(
+        folder_on_linux(&folder, name, 2),
+        on_linux,
+        "case 58: the answer (c)"
+    );
+    for (kind, text) in KINDS {
+        if kind != EntryKind::Folder {
+            let other = not_regular("/t/p", kind);
+            assert_eq!(folder_on_linux(&other, name, 2), None, "case 58: {text}");
+        }
+    }
+    for path in ["/t", "/", "/t/p/", "/t/q"] {
+        let other = not_regular(path, EntryKind::Folder);
+        assert_eq!(
+            folder_on_linux(&other, name, 2),
+            None,
+            "case 58: a folder with the path {path}"
+        );
+    }
+    let io = Seen::Refused(OpenError::Io {
+        path: PathBuf::from("/t/p"),
+        source: io::Error::other("an error that the test made"),
+    });
+    assert_eq!(folder_on_linux(&io, name, 2), None, "case 58: an Io");
+    let file = Seen::File {
+        mode: 0o600,
+        owner: 0,
+        size: 10,
+        bytes: Ok(X.to_vec()),
+    };
+    assert_eq!(folder_on_linux(&file, name, 2), None, "case 58: an Ok");
+}
+
+/// Case 59 of task 026: the line that the support writes of the system on Linux, from texts
+/// that the test gives: the mount that holds the folder of a round is the one with the
+/// longest mount point that is the folder or a folder above it, and a part that could not be
+/// read is written as its error. Nothing of the system is read here.
+#[test]
+fn case_59_the_line_of_the_system_names_the_mount_that_holds_the_folder() {
+    // Lines as proc(5) gives them. `/t` and `/tmpfs` begin as the folder does and are no
+    // folder above it; `/mnt` has two optional fields, and a second mount lies over it.
+    let mounts = "\
+22 28 0:21 / /proc rw,nosuid,nodev,noexec,relatime shared:13 - proc proc rw
+28 1 8:1 / / rw,relatime shared:1 - ext4 /dev/root rw,discard,errors=remount-ro
+31 28 0:26 / /t rw,nosuid shared:5 - tmpfs tmpfs rw,size=1024k
+32 28 0:27 / /tmpfs rw,nosuid shared:6 - tmpfs tmpfs rw,size=2048k
+35 28 8:16 / /mnt rw,noatime shared:9 master:2 - ext4 /dev/sdb1 rw
+36 35 8:32 / /mnt rw,relatime - xfs /dev/sdc1 rw,attr2
+not a line of mounts
+";
+    let line = |folder: &str, mounts: io::Result<String>| {
+        system_line(
+            Ok("7.0.0-1024-azure\n".to_owned()),
+            Ok(4),
+            Ok(PathBuf::from(folder)),
+            mounts,
+        )
+    };
+    let start = "platform_open: the system: kernel 7.0.0-1024-azure; processors 4; the folder of \
+                 a round";
+
+    assert_eq!(
+        line("/tmp/.tmpAbCdEf", Ok(mounts.to_owned())),
+        format!(
+            "{start} /tmp/.tmpAbCdEf; its mount /, type ext4, source /dev/root, options \
+             rw,relatime and rw,discard,errors=remount-ro\n"
+        ),
+        "case 59: a folder on the root"
+    );
+    assert_eq!(
+        line("/mnt/work/.tmpAbCdEf", Ok(mounts.to_owned())),
+        format!(
+            "{start} /mnt/work/.tmpAbCdEf; its mount /mnt, type xfs, source /dev/sdc1, options \
+             rw,relatime and rw,attr2\n"
+        ),
+        "case 59: the last of two mounts at one place"
+    );
+    assert_eq!(
+        line("/tmp/.tmpAbCdEf", Ok(String::new())),
+        format!("{start} /tmp/.tmpAbCdEf; its mount not found\n"),
+        "case 59: no line holds the folder"
+    );
+    assert_eq!(
+        line("/tmp/.tmpAbCdEf", Err(io::Error::other("no mounts"))),
+        format!("{start} /tmp/.tmpAbCdEf; its mount not read: no mounts\n"),
+        "case 59: the mounts cannot be read"
+    );
+    assert_eq!(
+        system_line(
+            Err(io::Error::other("no release")),
+            Err(io::Error::other("no count")),
+            Err(io::Error::other("no folder")),
+            Ok(mounts.to_owned()),
+        ),
+        "platform_open: the system: kernel not read: no release; processors not read: no \
+         count; the folder of a round not read: no folder; its mount not looked for\n",
+        "case 59: nothing can be read"
     );
 }
