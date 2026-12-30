@@ -720,6 +720,7 @@ dependencies = [
  "pero-config",
  "pero-contracts",
  "pero-dashboard",
+ "pero-ops",
  "pero-platform",
  "pero-preflight",
  "pero-state",
@@ -813,6 +814,16 @@ version = "0.1.0"
 [[package]]
 name = "pero-ops"
 version = "0.1.0"
+dependencies = [
+ "clap",
+ "pero-config",
+ "pero-contracts",
+ "pero-platform",
+ "pero-state",
+ "tempfile",
+ "thiserror",
+ "tokio",
+]
 
 [[package]]
 name = "pero-platform"
