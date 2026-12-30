@@ -459,3 +459,18 @@ Nothing ran on Linux, nothing as the user id 0, nothing on a machine with one pr
 ### Left under `target/`
 
 `target/dev1-135/` in the worktree, ignored by git: about 35 small text files with the output of the builds and runs. `cargo clean` removes it with the build output. Nothing is left elsewhere, and no process.
+
+## Publish
+
+Publish, attempt 1. No code and no test was changed.
+
+- **Merge.** `git fetch origin`, then `git merge origin/main` (main at 5259200, three merges after 5fd30e1: 021, 122 and 156) on top of ace0882. Clean, no conflict; the merge commit is 11a6cbd.
+- **`scripts/check.sh`** on the merged tree, macOS (Darwin, arm64), as an ordinary user: exit 0, “all checks passed”; 62 test results, 2 723 tests passed, 0 failed, 0 ignored (2 633 before the merge; the difference came with main). The acceptance target `platform_open`: 27 passed, 0 failed, in 1.19 s, the swap cases 24, 25 and 43 among them, each `ok`, none by the watchdog. The unit tests of `pero-platform`: 74 passed. The output holds no line with `unused`.
+- **`cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`**: exit 0. It compiles the Linux side and runs nothing.
+- **`cargo build --workspace --locked`**: exit 0.
+- **The freeze.** `git diff --exit-code 6bd35dfaffbc3f918146c9aba5ea2812a443dba6 HEAD -- tests/acceptance/tests/platform_open` prints nothing. `git diff --name-status origin/main...HEAD -- tests/acceptance/` shows the ten added files of `tests/acceptance/tests/platform_open/` (`main.rs`, `support.rs`, `support/swap.rs`, `interface.rs`, `regular.rs`, `kinds.rs`, `links.rs`, `refused.rs`, `swapped.rs`, `source.rs`) and nothing else.
+- **Not run:** anything on Linux. The first Linux run of `open_regular` is the check of the pull request.
+
+### Left under `target/`
+
+`target/publish-135/` in the worktree, ignored by git: the output of the fetch, the merge, the check, the linter and the build, and the body of the pull request. `cargo clean` removes it with the build output. No process is left.
