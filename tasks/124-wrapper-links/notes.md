@@ -344,3 +344,15 @@ Nothing in the source tree. No process and no container of this session is left.
 - `target/debug/` in this worktree: ordinary build output, built last from the committed tree.
 - Docker, volume `pero-linux-target-124`: the folder `/cr1`, a build of the committed code, and the folder `/cr1-seed`, which holds a build **of a seeded fault** (the opener without its look for a folder): the unit tests of `pero-wrapper` and the three pure targets, and no `pero` binary. Nobody should run what is in `/cr1-seed`.
 - Docker, volume `pero-linux-ext4`: the empty folder `/cr1-124`. The containers `pero-linux-124c-look1`, `-tests1` and `-seed1` ran with `--rm` and are gone.
+
+## Integration 1
+
+Written by the integration tester on 2026-12-31. The result is `integration-1.md`, which is approved. One case was flaky under load on macOS: case 26, whose wrapper was killed at start by Gatekeeper. It is recorded there with the system log. No process and no container of this session is left.
+
+### Leftovers
+
+Nothing is in the source tree. These cannot be removed without `rm`, which no session runs:
+
+- `target/it1-124/` in this worktree, about 2 MiB, ignored by git: the outputs of every run (`out/`, `linux/`), the scripts (`looks.sh`, `load.sh`, `load2.sh`, `linux/root.sh`, `linux/tests.sh`) and two extracts of the macOS system log. It holds no link, pipe or socket.
+- `target/debug/` and `target/x86_64-unknown-linux-gnu/` in this worktree: ordinary build output.
+- Docker, volume `pero-linux-target-124`: the folder `/it1`, a build of the committed tree at `ea9c176`. Volume `pero-linux-ext4`: the empty folder `/it1-124`. The containers `pero-linux-124i-targets` and `pero-linux-124i-workspace` ran with `--rm` and are gone.
