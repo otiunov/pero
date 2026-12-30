@@ -1,0 +1,12 @@
+--- hard 200000 --reader walk
+mode=hard reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 116 bytes | calls=200000 moves=16705 | 48482 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 100074 x A; 99926 x B | mount: not Linux
+exit 0
+--- hard 200000 --reader walk --pipe
+mode=hard reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 116 bytes | calls=200000 moves=5512 | 15377 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 166211 x NotRegular:Other; 33700 x A; 89 x NotRegular:NamedPipe | mount: not Linux
+exit 0
+--- hard 200000 --reader look-values
+mode=hard reader=look-values decoy=false absolute=false paced=false second-look=true swap=true | link text of 116 bytes | calls=200000 moves=16805 | 48113 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 99763 x A; 99657 x B; 293 x MIX(mode 640, size 20, 10 bytes read, first Some(97)); 287 x MIX(mode 600, size 10, 20 bytes read, first Some(98)) | mount: not Linux
+exit 0
+--- hard 200000 --reader open
+mode=hard reader=open decoy=false absolute=false paced=false second-look=true swap=true | link text of 116 bytes | calls=200000 moves=11839 | 34534 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 100036 x A; 99964 x B | mount: not Linux
+exit 0

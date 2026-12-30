@@ -1,0 +1,16 @@
+[package]
+name = "probe136"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# The probe of the design of 136-config-open: the record of what section 2 of the
+# specification measured. It is no part of the workspace, the check does not build it, and
+# nobody changes it. `notes.md`, "Design 1", says how it was run.
+[workspace]
+
+[dependencies]
+pero-platform = { path = "../../../crates/pero-platform" }
+
+[profile.release]
+debug = false

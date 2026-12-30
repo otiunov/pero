@@ -1,0 +1,41 @@
+=== a link above the last part, the decoy a folder
+--- above /e 8000000 --reader open --decoy-folder
+mode=above reader=open decoy=false (folders) absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=8000000 moves=2240149 | 1452 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 4069032 x B; 3930925 x A; 43 x NotRegular:Folder | mount: /e ext4
+exit 0
+--- above /e 8000000 --reader statfirst-walk --decoy-folder
+mode=above reader=statfirst-walk decoy=false (folders) absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=8000000 moves=6962839 | 4565 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 4035530 x A; 3964410 x B; 60 x LOOK:not-a-file | mount: /e ext4
+exit 0
+--- above /e 8000000 --reader open --decoy-folder
+mode=above reader=open decoy=false (folders) absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=8000000 moves=2241253 | 1449 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 4069977 x A; 3929984 x B; 39 x NotRegular:Folder | mount: /e ext4
+exit 0
+--- above /e 8000000 --reader statfirst-walk --decoy-folder
+mode=above reader=statfirst-walk decoy=false (folders) absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=8000000 moves=6996546 | 4602 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 4076916 x B; 3923018 x A; 66 x LOOK:not-a-file | mount: /e ext4
+exit 0
+--- above /e 8000000 --reader open --decoy-folder
+mode=above reader=open decoy=false (folders) absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=8000000 moves=2234840 | 1450 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 4068680 x B; 3931286 x A; 34 x NotRegular:Folder | mount: /e ext4
+exit 0
+--- above /e 8000000 --reader statfirst-walk --decoy-folder
+mode=above reader=statfirst-walk decoy=false (folders) absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=8000000 moves=6810022 | 4558 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 4035845 x A; 3964102 x B; 53 x LOOK:not-a-file | mount: /e ext4
+exit 0
+--- above /e 8000000 --reader open --decoy-folder --absolute
+mode=above reader=open decoy=false (folders) absolute=true paced=false second-look=true swap=true | link text of 23 bytes | calls=8000000 moves=2276292 | 1517 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 4061740 x A; 3938198 x B; 50 x NotRegular:Folder; 12 x Io:NotFound | mount: /e ext4
+exit 0
+--- above /e 8000000 --reader statfirst-walk --decoy-folder --absolute
+mode=above reader=statfirst-walk decoy=false (folders) absolute=true paced=false second-look=true swap=true | link text of 23 bytes | calls=8000000 moves=8929858 | 5973 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 4038376 x A; 3961569 x B; 49 x LOOK:not-a-file; 6 x LOOK:Io:NotFound | mount: /e ext4
+exit 0
+--- above /e 16000000 --reader walk --decoy-folder
+mode=above reader=walk decoy=false (folders) absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=16000000 moves=12502054 | 4131 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 8069929 x A; 7930071 x B | mount: /e ext4
+exit 0
+--- above /e 8000000 --reader walk --decoy-folder --absolute
+mode=above reader=walk decoy=false (folders) absolute=true paced=false second-look=true swap=true | link text of 23 bytes | calls=8000000 moves=8145097 | 5410 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 4028216 x A; 3971784 x B | mount: /e ext4
+exit 0
+--- above /t 4000000 --reader open --decoy-folder
+mode=above reader=open decoy=false (folders) absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=4000000 moves=2628845 | 1504 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 2046781 x A; 1953219 x B | mount: /t tmpfs
+exit 0
+--- above /tmp 4000000 --reader open --decoy-folder
+mode=above reader=open decoy=false (folders) absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=4000000 moves=1035483 | 2091 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 2022863 x B; 1977137 x A | mount: / overlay
+exit 0
+--- above /t 4000000 --reader walk --decoy-folder
+mode=above reader=walk decoy=false (folders) absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=4000000 moves=7456951 | 4219 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 2032830 x B; 1967170 x A | mount: /t tmpfs
+exit 0
+=== done

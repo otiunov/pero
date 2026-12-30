@@ -1,0 +1,27 @@
+--- pipe open run 1
+mode=pipe reader=open | calls=20000 in 419 ms | control 1: the writer came through after 2 opens of the test | the read let the writer through: seen after call 2 | control 2: not needed | answers: 20000 x NotRegular:NamedPipe | mount: not Linux
+exit 0
+--- pipe open run 2
+mode=pipe reader=open | calls=20000 in 416 ms | control 1: the writer came through after 1 opens of the test | the read let the writer through: seen after call 1 | control 2: not needed | answers: 20000 x NotRegular:NamedPipe | mount: not Linux
+exit 0
+--- pipe open run 3
+mode=pipe reader=open | calls=20000 in 441 ms | control 1: the writer came through after 2 opens of the test | the read let the writer through: seen after call 2 | control 2: not needed | answers: 20000 x NotRegular:NamedPipe | mount: not Linux
+exit 0
+--- pipe walk-nolook run 1
+mode=pipe reader=walk-nolook | calls=20000 in 758 ms | control 1: the writer came through after 2 opens of the test | the read let the writer through: seen after call 2 | control 2: not needed | answers: 20000 x NotRegular:NamedPipe | mount: not Linux
+exit 0
+--- pipe walk-nolook run 2
+mode=pipe reader=walk-nolook | calls=20000 in 796 ms | control 1: the writer came through after 2 opens of the test | the read let the writer through: seen after call 2 | control 2: not needed | answers: 20000 x NotRegular:NamedPipe | mount: not Linux
+exit 0
+--- pipe walk-nolook run 3
+mode=pipe reader=walk-nolook | calls=20000 in 778 ms | control 1: the writer came through after 2 opens of the test | the read let the writer through: seen after call 2 | control 2: not needed | answers: 20000 x NotRegular:NamedPipe | mount: not Linux
+exit 0
+--- pipe walk run 1
+mode=pipe reader=walk | calls=20000 in 383 ms | control 1: the writer came through after 2 opens of the test | the read let the writer through: seen after call 492 | control 2: not needed | answers: 20000 x NotRegular:Other | mount: not Linux
+exit 0
+--- pipe walk run 2
+mode=pipe reader=walk | calls=20000 in 390 ms | control 1: the writer came through after 2 opens of the test | the read let the writer through: seen after call 472 | control 2: not needed | answers: 20000 x NotRegular:Other | mount: not Linux
+exit 0
+--- pipe walk run 3
+mode=pipe reader=walk | calls=20000 in 400 ms | control 1: the writer came through after 2 opens of the test | the read let the writer through: seen after call 524 | control 2: not needed | answers: 20000 x NotRegular:Other | mount: not Linux
+exit 0

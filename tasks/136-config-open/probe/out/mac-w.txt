@@ -1,0 +1,14 @@
+writer: open returned Ok("a handle")
+idle: through=true after 10 ms and 384339 calls
+exit 0
+writer: open returned Ok("a handle")
+lstat: through=true after 11 ms and 6506 calls
+exit 0
+readlink: through=true after 10 ms and 14475 calls
+writer: open returned Okexit 0
+stat: through=true after 11 ms and 6080 calls
+exit 0
+idle: through=true after 0 ms and 29987 calls
+writer: open returned exit 0
+lstat: through=true after 11 ms and 6927 calls
+writer: open returned exit 0
