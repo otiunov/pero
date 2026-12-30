@@ -344,3 +344,97 @@ Nothing: all 57 cases of kind A have their tests. The gaps named above under “
 - `target/acc-113/` in the worktree, ignored by git: the scratch workspace `ws/` with the stand-in (its build output was removed with `cargo clean`), the lists of faults, the script `run-faults.sh` that starts the test binary once for each fault and deletes nothing, and `logs/`.
 - In the system temp directory, two temporary folders of case 36 that could not remove themselves, from the two fault runs that were made before the guard looked in the data root: `/private/var/folders/mz/nygtq4y91z9c06h2r53k5rkr0000gp/T/.tmpNtHqBD` and `/private/var/folders/mz/nygtq4y91z9c06h2r53k5rkr0000gp/T/.tmprUbiOJ`, a few kilobytes each. Each holds `data/runs/team/portal-export/2026-12-10T03-00-00Z_0000.removed/` of the fault that parks under a name without the dot. I set the mode of their folder `locked` back to 755 by hand with `chmod`, so that their owner can remove them; they can only be deleted with `rm`, so they stay for the person.
 - No process is left running, no signal was sent, and `rm` was not run.
+
+## Development 1
+
+Development, iteration 1, from `spec.md` of design iteration 2 and the frozen acceptance tests of 38dd93b. Everything is in `crates/pero-state/`; no other crate, no contract, no manifest and no acceptance test changed.
+
+### What was built
+
+| File | Lines | What |
+| --- | --- | --- |
+| `src/prune_store.rs` (new) | 204 | The trait `PruneStore`, the values of section 5.1, and the documentation that says for whom the store removes and names the limit of PK5 |
+| `src/file/prune.rs` (new) | 669 | The implementation: the selection and the pass of `old_runs`, the examination, `remove_run`, `remove_run_logs`, the sweep, the size, and the `impl PruneStore for FileStore` |
+| `src/file/prune/tests.rs` (new) | 2224 | 43 unit tests |
+| `src/file/io.rs` | +242 −6 | The five helpers *rename*, *remove tree*, *weigh*, *look with length* and *owner*; the user of the process; under `cfg(test)` the user id that a test tells an `Io` |
+| `src/file/layout.rs` | +71 | The parked name, the log names, the temporary marker name, the space of a folder name, `parked_dir`, `listed_entry` |
+| `src/error.rs` | +56 | `PruneError`, with the six variants and the texts of section 5.3 |
+| `src/lib.rs` | +20 −9 | The module, the twelve exports, and the crate documentation as section 3 words it |
+| `src/file.rs` | +1 | `mod prune;` |
+| `src/file/blocking.rs` | +2 −2 | The comment at its head names the third `Worker` field |
+| `src/file/history.rs` | +2 −2 | Visibility alone: `Foreign`, its field and `Foreign::add` are `pub(super)` |
+
+`crates/pero-state/Cargo.toml` and `Cargo.lock` did not change: no dependency was added, and `tempfile`, `tokio` and `pero-platform` were there already (PX2).
+
+The code and its tests are about 3 400 lines where section 12 of the specification estimated 1 200 to 1 400. The product code is about 1 300 lines; the rest is the unit tests, which hold the 20 cases of kind U and the gaps below.
+
+### How the rules of removal are held in the code
+
+- Every removal is one of four calls, all in `src/file/prune.rs`: `io.rename` and `io.remove_tree` in `remove_run`; `io.remove_tree` in `remove_parked`; `io.remove_file_found` in `remove_regular_file`, which is called for a log and for a temporary marker file, each after a look that showed a regular file.
+- `check_owner` is the first file operation of `remove_run`, `remove_run_logs` and `sweep_leftovers`, and no reading method calls it.
+- `look_above` (the looks at `RUNS`, the space folder and the workflow folder) stands directly before the rename in `remove_run` and directly before the tree removal in `remove_parked`; the weighing comes before it.
+- The examination looks at the marker before the read and once more after it, for every standing but `Absent` and `Blocked`.
+- A folder is listed only after `inspect` or a listing (`each_entry`, which gives the kind of the entry itself) showed a folder.
+
+### Departures from the specification
+
+None in behaviour. Four points of form that the reviewer should know:
+
+1. **A sixth function in `io.rs`.** `remove_file_found` is the old `remove_file` with an answer: whether a file was there. `remove_file` calls it and drops the answer, so its nine callers are unchanged. PL5 and PW5 ask that a file that is gone at its removal is not counted, and `remove_file` could not say so; its signature could not change, because `src/file/workflows.rs`, which returns its result as it is, is not to be edited (section 11). It makes the same one system call, `std::fs::remove_file`, in the same place.
+2. **`weigh` answers two weights**, that of the entry itself and that of everything below it. `remove_run` and the sweep use the sum. `runs_size` is one look and one call of `weigh` at `RUNS` and uses the second, so `RUNS` itself is not counted (PZ2) and an entry of `RUNS` whose name is not UTF-8 is counted too, which a listing through `each_entry` would have lost. Test cases, coverage of PZ3, speaks of “calls of *weigh*”; here it is one call, which is two file operations for the whole size.
+3. **A refusal of the system inside a walk of `weigh`** is reported with the path that failed, as `StorageError::Inspect` for a look and `StorageError::ListFolder` for a listing. A failure of the switch is `Inspect` with the path of the call, as section 4 says.
+4. **The user of the process** is asked through `Io::user`, which is `pub(crate)` and not private to the module, because `prune.rs` compares it. `pero_platform::current_uid` is named in `io.rs` alone (case 94), and the crate documentation says “the platform module” for that reason.
+
+Where a unit case says that an action *removes* a file between two operations (61 (a), 63 (c)), the action of the test moves the file to a path of the test's temporary folder outside the data root. For the product the entry is gone all the same, and no test deletes anything itself.
+
+### The unit tests, by case
+
+All 20 cases of kind U have tests, in `src/file/prune/tests.rs`: 56 (two tests), 57, 58, 59, 60, 61 (two), 62, 63 (three), 64 (five: the start swept whole, and (a) to (d)), 65, 66, 67, 68, 87, 88, 89, 90, 91 (three), 92, 93 (two). Case 92 gave no verdict here: APFS refuses a name that is not UTF-8, and the test says so on standard error (`case 92 DID NOT RUN and gives no verdict`), as case 53 of 114 does. Case 91 (b) fails at its start when the test runs as root; it ran as a plain user.
+
+Readings of cases:
+
+- Case 63 (c): the action runs before the first look and moves away one fixed log, after the listing of the step folder has it. Whichever log is looked at first, that one is listed and gone at its look.
+- Cases 64 and 93: which of two workflow folders is listed first is the order of the file system. The tests either accept both orders or ask `std::fs::read_dir` for the first name, which is the order the product meets while nobody changes the folder.
+- Case 64 has its two workflow folders in one space.
+
+### The eleven gaps of the acceptance tests
+
+| Gap | Held by |
+| --- | --- |
+| The order taken as run id, workflow, space (PO3) | `the_oldest_first_order_compares_the_space_before_the_workflow`: `rr(a, w, 1)` and `rr(b, v, 1)`, in the comparison, in a page, at a page boundary and as a cursor |
+| `started_at` taken from the run id | `the_times_of_a_finished_run_are_taken_from_the_run_state`: a run state whose start is 12 345 s after that of its id |
+| `Damaged` although there is a marker | `a_damaged_run_with_a_marker_is_marked_and_kept`, and case 87 (c) for a marker written during the call |
+| The second look at the marker left out | Cases 59, 87 and 88 |
+| The sweep through a link at `RUNS` | `a_sweep_goes_through_no_link_at_runs` |
+| The sweep through a link in the place of a space folder | `a_sweep_goes_through_no_link_in_the_place_of_a_space_folder`, which also has a link in the place of a workflow folder, and a link and a file with a parked name |
+| The sweep removing a temporary file inside a run folder | `a_sweep_leaves_the_temporary_files_inside_a_run_folder` |
+| `on_disk` counting the blocks of files only | **Not held on this Mac.** Case 65 compares all three fields of `weigh` with a sum that the test takes over every entry, folders and links included, on a synced file. On APFS a folder and a link report no blocks, so both sums are the same here. On a file system whose folders report blocks, ext4 for one, that assertion and the frozen case 85 tell them apart: the first Linux run is the verdict |
+| The work done on the calling thread on a runtime (PT2) | `on_a_runtime_only_run_standing_works_on_the_calling_thread`: the switch of the store value fails every operation; the five methods succeed and the store value counts no call, and `run_standing` meets the switch |
+| The size passing over dot names on a runtime | The same test compares the size with the weight of everything below `RUNS`, which holds a parked folder and a folder `.hidden`; `the_size_counts_names_with_a_dot_and_not_runs_itself` does it outside a runtime |
+| The check of the owner left out (PG7) | Case 91 (a) and (b), with the user id told to the `Io`; (c) asserts that the answer without it is `pero_platform::current_uid()` |
+
+Checked by seeding: twelve faults were put into `src/file/prune.rs` one at a time by `target/dev1-113/mut/run.py`, which restores the file after each (`cmp` against the saved copy: identical). The unit tests caught all twelve: the wrong order, `started_at` from the id, no second look, no owner check, `Damaged` answered before the second look, the sweep through a link at a space folder, a link taken as a folder at `RUNS`, `remove_run` in place on a runtime, no looks before the rename, no looks before the tree removal of the sweep, a young temporary marker file removed, and a link with a parked name removed. The last one was not caught at first and got its lines in the test of the space folder. With the fault “no looks before the rename” seeded, case 89 let the product rename and remove inside `OUT`, the second `TempDir` of that test, and nowhere else.
+
+### What was run
+
+On macOS (Apple silicon, APFS), toolchain as pinned. Logs are in `target/dev1-113/`.
+
+- `scripts/check.sh`: green (`check-2.log`), 2 718 tests passed, none failed, none ignored. In it: the unit tests of `pero-state`, 132 passed (89 before this task, 43 new); `state_prune`, 73 passed.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: clean.
+- The acceptance target `state_prune`, the built binary under `perl -e 'alarm shift; exec @ARGV' 300`, ten times, three of them with `--test-threads=1`: 73 passed every time, the same 73 lines; only the time differs. No alarm fired.
+- `state_runs` 76, `state_workflows` 95, `state_history` 62, `state_logs` 67: all passed.
+- The freeze: `git diff --exit-code 38dd93b HEAD -- tests/acceptance/tests/state_prune` gives no difference, and `git diff --name-status origin/main...HEAD -- tests/acceptance/` shows the ten added files and nothing else.
+- The greps of the cases 74, 75 and 94: every `fs::remove_file`, `fs::remove_dir` and `fs::rename` outside files named `tests.rs` is in `src/file/io.rs` (three); no match for case 75; `current_uid` and `MetadataExt` outside `tests.rs` are in `src/file/io.rs` alone. `unsafe_code` and `target_os` are nowhere under `src`. Tokio is named in `blocking.rs` and in the three `Worker` fields.
+- The system temp directory: 342 entries before the ten runs of the acceptance target and 342 after, the same names; the same listing before and after a run of the unit tests. No temporary folder of a test is left.
+
+### What was not run
+
+- **Nothing on Linux.** The first Linux run is the first verdict for: case 92 (names that are not UTF-8: the listing, the size, the removal and the sweep); `on_disk` where folders and links report blocks (case 65 and the frozen case 85); the rename onto a folder with content, a file or a link (case 35); `std::fs::remove_dir_all` answering “not found” only when nothing was at the path (cases 62 (c), 65, 93 (c)) and going through no link (cases 33, 51, 65); the frozen case 36, which needs a file system that honours the write bit of a folder; the order of a listing while entries are removed (A15).
+- **Nothing as root and nothing as another user.** The owner rule is held by case 91 through the user id told to the `Io`; a real second user is for 230 and the end-to-end tests.
+- No process was started and no signal sent by a test. No scratch program called the new functions: they ran only from the unit tests and the acceptance tests, each on a data root in its own `TempDir`.
+- No measurement of time or memory.
+
+### Left behind
+
+- `target/dev1-113/` in the worktree, ignored by git: the logs of the builds and runs, the lists of the temp directory, and `mut/` with the script of the seeded faults, the saved copy of `prune.rs` and one log for each fault. It goes with `cargo clean` or with the worktree.
+- Nothing in the system temp directory, no process left running, and `rm` was not run.
