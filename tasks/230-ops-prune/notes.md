@@ -459,3 +459,15 @@ No run showed anything looked at, removed or trimmed outside the temporary folde
 ### Leftovers
 
 Under `target/dev1-230/` of this worktree, ignored by git: the logs of the runs above (`unit-root-1.log` to `unit-root-3.log`, `acc-root-1.log`, `acc-all-1.log`, `acc-files.log`, `unit-1.log`, `clippy-mac-1.log`, `clippy-linux-1.log`, `check-1.log`). They go with `cargo clean` or with the worktree. Nothing was removed with `rm`, nothing I started still runs, and no test left a folder behind that I know of: every `TempDir` removes itself.
+
+## Code review 1
+
+The findings, the seeded faults and what ran are in `code-review-1.md`. Verdict: approved, with six P3 findings for the backlog.
+
+### Leftovers
+
+- `target/cr1-230/` of this worktree, ignored by git: the logs of the check and of the test runs, the driver of the seeded faults (`mutate.py`, `faults.py`, `faults2.py`, `faults3.py`) with the diff and the output of each of the 94 faults under `mut/`, and the scripts and logs of the Linux runs under `linux/`. It goes with `cargo clean` or with the worktree.
+- The Docker volume `pero-linux-target-230`, made for this review: the build output of the Linux runs. No session of this loop may remove a volume, so it stays for the person: `docker volume rm pero-linux-target-230`.
+- The empty folder `cr1-230` at the top of the Docker volume `pero-linux-ext4`, the temporary folder of the Linux test runs on ext4. The tests left nothing in it.
+
+No source file was changed and put back wrongly: every seeded fault was undone with `git checkout -- <file>`, and `git status --porcelain` was empty after each. Nothing was removed with `rm`, no container is left, and nothing that I started still runs.
