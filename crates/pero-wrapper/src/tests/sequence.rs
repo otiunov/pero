@@ -21,7 +21,7 @@ use pero_contracts::{Clock, Duration, ManualClock, Timestamp};
 use pero_platform::{Pid, ProcessError, ProcessGroupError, Signal};
 use tokio::task::JoinHandle;
 
-use crate::command::supervise;
+use crate::command::{result, supervise};
 use crate::sequence::Events;
 use crate::shell::{GroupLookError, LookError, NotSent, Shell, SignalGate, To};
 use crate::{StepStart, WrapperError};
@@ -399,6 +399,8 @@ impl Script {
                 &mut events,
             )
             .await
+            // The step result of an attempt without a log, as `run_with` builds it.
+            .map(|outcome| result(&step.document, &outcome, false))
         });
         Scene {
             state,
