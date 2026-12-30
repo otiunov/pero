@@ -184,3 +184,154 @@ Scratch of this iteration, ignored by git and not removed, because no session ru
 - `target/design2-156/spec-diff.txt`, `target/design2-156/cases-diff.txt`, `target/design2-156/spec-blocks.txt`, `target/design2-156/cases-blocks.txt`, `target/design2-156/compare-final.txt` (their output)
 
 `target/dr1-156/` is the design reviewer’s. No process was signalled, nothing was pushed, main was not merged, and no file outside `tasks/156-api-stub-apply/` and the section of this task in `docs/open-questions.md` was changed.
+
+## Acceptance tests
+
+Step 2a, written from `spec.md` and `test-cases.md` as design review 2 approved them (`8970d9c`), before any code of the task. The implementation of the stub was not read: its interface is taken from the specifications of 154 and of this task, and from the contracts crate.
+
+### Files
+
+Added, all under `tests/acceptance/tests/api_stub_apply/`, one new test target, `api_stub_apply`:
+
+| File | Holds |
+| --- | --- |
+| `main.rs` | The rules of the target (F1 to F4 in short, “Safety and waiting”) and the list of its modules |
+| `support.rs` | The conventions of `test-cases.md`: the users, `T(n)`, `start`, `call` polled once, `check`, `apply`, `delete`, `show`, `pause`, `resume`, `list`, the seeds `BASE`, `INHERIT` and `TWO`, `L1`, `refusal`, `keys`, `steps`, `form`, “→ conflict naming”, “→ not found naming”, `rec`, `ver`, `H`, `BIG`, “unchanged”, “as before”, “the rest is as seeded” |
+| `values.rs` | The texts of the section “Values”, and `YML`, `YM2`, `YM3`, `AW`, `AA`, `AS` and `PP` of 154 |
+| `callers.rs` | Cases 1 and 2 |
+| `check.rs` | Cases 3 to 15 |
+| `apply.rs` | Cases 16 to 27 |
+| `delete.rs` | Cases 28 to 35 |
+| `value.rs` | Case 36 |
+| `socket.rs` | Cases 37 and 38 |
+
+Changed: no existing file under `tests/acceptance/`. `tests/acceptance/Cargo.toml` is not changed, although the main session expected an entry there: the manifest lists no test target, Cargo finds `tests/api_stub_apply/main.rs` by its folder as it finds the other twenty-seven, and `spec.md`, sections 9 and 10, and case 54 say that the manifest stays as it is. `Cargo.lock` is not changed either: the target needs no new dependency. No file of another target is included with `#[path]`; the helpers and the values of 154 that the cases need are written again.
+
+`values.rs` was written by a script from `test-cases.md` and from `tests/acceptance/tests/api_stub/values.rs`, and no text was typed by hand. The script checked the nine sizes, the five hashes that the test cases state, the hashes inside `AF`, `AX`, `CREATED` and `REPLACED`, and that no workflow text but `NOZONE` holds the word `timezone` (`YML` is copied from 154 and is only seeded).
+
+### The tests
+
+38 tests, one for every case of kind A. No case is left out, and none is changed.
+
+| Case | Test |
+| --- | --- |
+| 1 | `callers::case_01_the_caller_the_space_and_the_level_come_before_the_command` |
+| 2 | `callers::case_02_a_body_that_is_no_request_is_refused_whoever_calls` |
+| 3 | `check::case_03_a_text_that_does_not_read_has_the_report_of_layer_1` |
+| 4 | `check::case_04_a_text_with_faults_has_every_finding_of_layer_1_in_its_order` |
+| 5 | `check::case_05_the_cron_and_zone_faults_of_102_are_findings_of_layer_1` |
+| 6 | `check::case_06_a_file_that_passes_has_three_layers_and_a_folder_for_every_command` |
+| 7 | `check::case_07_the_report_does_not_depend_on_the_caller_or_on_an_accepted_workflow` |
+| 8 | `check::case_08_commands_are_the_steps_in_the_order_of_the_file_and_then_the_five_lists` |
+| 9 | `check::case_09_a_directory_under_the_source_without_a_source_root_is_a_finding_of_its_command` |
+| 10 | `check::case_10_findings_without_a_step_come_first_and_then_those_of_the_commands` |
+| 11 | `check::case_11_layer_2_accepts_the_names_that_the_commands_of_154_show` |
+| 12 | `check::case_12_the_check_works_alike_in_a_folder_managed_space` |
+| 13 | `check::case_13_a_probe_that_fails_is_one_finding_of_its_step_and_refuses_no_apply` |
+| 14 | `check::case_14_every_probe_is_looked_at_and_a_later_code_takes_the_place_of_an_earlier_one` |
+| 15 | `check::case_15_no_probe_is_looked_at_when_an_earlier_layer_has_a_finding` |
+| 16 | `apply::case_16_an_apply_creates_a_workflow_that_the_commands_of_154_then_answer_for` |
+| 17 | `apply::case_17_an_apply_of_other_bytes_replaces_the_accepted_version` |
+| 18 | `apply::case_18_an_apply_of_the_accepted_bytes_keeps_the_version_and_takes_the_source_root` |
+| 19 | `apply::case_19_an_apply_of_the_accepted_bytes_changes_nothing_but_the_source_root` |
+| 20 | `apply::case_20_an_apply_in_a_folder_managed_space_is_a_conflict_that_names_the_space` |
+| 21 | `apply::case_21_a_text_that_fails_layer_1_is_invalid_whatever_the_base_version_is` |
+| 22 | `apply::case_22_a_text_that_fails_layer_2_is_refused_with_the_report_of_the_check` |
+| 23 | `apply::case_23_a_base_version_that_is_not_the_accepted_one_is_a_conflict` |
+| 24 | `apply::case_24_a_base_version_guards_a_change_and_an_earlier_text_is_a_new_version` |
+| 25 | `apply::case_25_the_workflow_of_an_apply_is_the_one_of_its_space_with_the_name_of_the_file` |
+| 26 | `apply::case_26_a_built_in_workflow_is_replaced_like_any_other` |
+| 27 | `apply::case_27_a_workflow_that_is_replaced_keeps_its_paused_state` |
+| 28 | `delete::case_28_a_delete_removes_the_record_and_the_text_and_nothing_else` |
+| 29 | `delete::case_29_a_deleted_workflow_does_not_exist_for_any_command` |
+| 30 | `delete::case_30_a_delete_in_a_folder_managed_space_is_a_conflict_that_names_the_space` |
+| 31 | `delete::case_31_a_delete_of_a_workflow_that_the_space_does_not_have_is_not_found` |
+| 32 | `delete::case_32_a_delete_leaves_every_other_workflow_and_the_codes_of_the_seed` |
+| 33 | `delete::case_33_a_workflow_whose_file_the_space_would_refuse_is_deleted_like_any_other` |
+| 34 | `delete::case_34_a_built_in_workflow_is_deleted_like_any_other` |
+| 35 | `delete::case_35_an_apply_after_a_delete_creates_the_workflow_again` |
+| 36 | `value::case_36_a_stub_made_from_a_snapshot_answers_as_the_stub_does` |
+| 37 | `socket::case_37_the_three_commands_are_served_by_the_real_server` |
+| 38 | `socket::case_38_the_errors_of_the_three_commands_on_the_socket_change_nothing` |
+
+### How the rules of the reviews are kept
+
+- **F2, no text of the model.** No text of `spec.md`, 5.4 is a literal in the target, except its fifth row inside `support::no_workflow`, which is called for `workflow_show`, `workflow_pause` and `workflow_resume` only (cases 6, 16 and 29). A `conflict` (cases 20, 23, 24, 30, 35, 38) goes through `assert_conflict_naming`, and the `not_found` of a delete (cases 29, 31, 38) through `assert_not_found_naming`: the status, the code, `form` of the message and the values that it names, and nothing else. A finding of the layers `environment` and `probe` is checked for its layer, its step and, where the case names a value, `form(m, v)` of one finding with that step.
+- **F2, two answers of the stub.** Compared as bytes only in cases 7 and 10 (016, B26), 28 (commands of 154 before and after a delete) and 36 (154, V4). Cases 9, 21 and 22 compare the error of an apply with `refusal()` of a report (016, B29). Case 11 relates the findings of a check to the names that `space_vars`, `secret_names` and `daemon_status` answered, by 016, B37, B42 and B43; this is finding 13 of design review 2, and the case is written as `test-cases.md` has it.
+- **F2, the rest.** A `workdir` is looked at only for being there and for how it starts (cases 6 to 10, 13). The findings of layer 2 are never counted for one name or one command: `steps(R)` writes every run of equal neighbours once. The version after a delete is not looked at (case 35), and no test looks at a paused state after a delete. After a command that changed the state a test uses the three readers of the snapshot; the whole snapshot is compared only after an error, after a check and after an apply that changed nothing.
+- **GE6.** No text that a case expects to pass layer 1 names a zone. `NOZONE` is compared with what `check_bytes` returns in the same process, never with a text.
+- **No process, no signal, no waiting.** Cases 1 to 36 poll the future of `dispatch` once and fail when it is pending. Cases 37 and 38 wait only inside `Served::start`, `Served::stop` and `http_request`.
+- The three P3 findings of design review 2 (13, 14, 15) were not acted on. None made a case ambiguous.
+
+### Where a test says a little less or more than the words of a case
+
+- **Case 4.** “Values” says that `INVALID` has three faults, each about a step. The test asserts of `L1(INVALID)` that it has more than one finding and that each has a step, and not the number three: the number is `pero_workflow`’s, and a later rule of validation would break a frozen test of this task for a reason that is not the stub’s. What the case asks, the report equal to `L1(INVALID)`, is asserted whole.
+- **Case 6.** For the second request, with the source root `/home/bob/portal///`, the test also asserts the three layers, which CK7 gives for a report without a finding.
+- **Case 9.** “Every finding has the step `load`” is asserted as `steps(R) == [load]`.
+- **Case 19.** For the last request the test also asserts that the answer has a member `previous`, so that “`accepted` equal to `previous`” cannot hold for two missing members.
+
+### Two things that the cases as written cannot catch
+
+Not findings against the tests, and nothing was changed for them; for the main session and the code reviewer.
+
+1. **Case 6, the source root that ends with `/` characters.** The case asserts that the `workdir` of `load` starts with `/home/bob/portal/`. A stub that keeps the `/` characters and answers `/home/bob/portal////loader` satisfies that too, and it also satisfies the frozen sentence of CK3, 1 read to the letter. What tells the two apart is the path rule of CK3, 2, which is *shown* and held by unit case 40. The stand-in below with the switch `root_slashes` passes all 38 tests.
+2. **Case 2.** The answer comes from the server before the stub is asked (5.5, the first two rows), so nothing that a stub does can make this test fail. It holds that the three request types go through `decode_request`, for both callers, and that nothing changes.
+
+### What was run, and how the tests were checked before the code exists
+
+- **In the worktree.** `cargo fmt --all` (it formatted the new files only), then `cargo fmt --all -- --check`: exit 0. `cargo build --workspace --locked --offline`: exit 0. `cargo check --workspace --all-targets --locked --offline --keep-going`: exit 101, and the one target that does not compile is the new one, with six errors, all `E0599: no method named probe_exit found for struct Seed` (five in `check.rs`, one in `delete.rs`). That is the expected state before development: `Seed::probe_exit` is the one new public function of the task. Every other target of the workspace compiles. Until the developer adds the function, `scripts/check.sh` fails at its linter step for this reason alone.
+- **A stand-in, under `target/acc-156/standin/`, not committed.** A scratch workspace of two crates outside the workspace of the repository. `api` has the library name `pero_api`: its module `server` is the real one, and its module `stub` wraps the real stub of 154 through its public interface (a seed of its own that it replays into `pero_api::stub::Seed`, and the sixteen other commands passed on) and adds `probe_exit` and the three commands, written from `spec.md`. `tests` builds `tests/acceptance/tests/api_stub_apply/main.rs` in place, by a path, against it; no test file was copied. It was built offline with the lock file of the repository, into `target/acc-156/standin-target/`.
+- **Against the stand-in:** all 38 tests pass, three times in a row with the same list of 38 names. `cargo clippy --tests -- -D warnings` with the `clippy.toml` of the repository: no warning.
+- **That each test can fail.** The stand-in has switches, one read from an environment variable for each run, that break one rule each. The test binary was run once for each, under an alarm (`target/acc-156/mutants-3.txt`):
+
+  | Switch: what the stand-in does wrong | Tests that fail |
+  | --- | --- |
+  | The folder-managed space is looked at before the level | 1 |
+  | A reader may check | 1 |
+  | A text that fails layer 1 has two layers | 3, 4, 5, 12, 15 |
+  | A check that passes accepts the workflow | 6, 7, 8, 11, 12, 14, 37 |
+  | A check of a name that the space does not have is `not_found` | 6 to 15, 22, 32, 37 |
+  | The lists of commands in another order | 8 |
+  | `./` without a source root resolves under the apps root | 9, 10, 15 |
+  | A finding of a pool after the findings of the later commands | 10, 12 |
+  | The findings without a step come last | 10, 12 |
+  | A message that starts with an upper-case letter | 10, 11 |
+  | A check in a folder-managed space is `conflict` | 11, 12 |
+  | A probe refuses an apply | 13 |
+  | Only the first probe that fails is a finding | 14 |
+  | Probes are looked at although layer 2 has a finding | 15 |
+  | The record names another user than the caller | 16, 17, 24, 25, 35, 37 |
+  | The record has another time than the clock’s | 16, 17, 24, 25, 35 |
+  | The accepted bytes are a new version | 18, 19, 24, 27 |
+  | The same file keeps the source root of the record | 18, 19 |
+  | A `conflict` whose message has not the form and names no space | 20, 30, 38 |
+  | `base_version` is looked at before the file | 21 |
+  | The accepted bytes are not checked | 22 |
+  | `base_version` is ignored for a workflow that does not exist | 23, 35 |
+  | `base_version` is ignored for the accepted bytes | 23 |
+  | A built-in workflow is refused | 26, 34 |
+  | An apply forgets the paused state | 27 |
+  | A delete removes the secrets of the space | 28, 32 |
+  | The `not_found` of a delete does not name the workflow | 29, 31, 38 |
+  | A delete looks for the workflow before the space | 30 |
+  | A delete that is `not_found` forgets a paused state without a record | 31 |
+  | A delete forgets the codes of `probe_exit` | 32 |
+  | A delete removes the name in every space | 32 |
+  | A delete checks the accepted file | 33 |
+  | The snapshot loses the removed version | 36 |
+
+  Every test but case 2 fails for at least one switch.
+- **That the tests do not hold the model.** With each of these switches all 38 tests still pass: every text of 5.4 worded otherwise (the values still named); another apps root; the version of a returning name starts again at 1; a delete keeps the paused state; every finding of layer 2 twice; the findings of one command in the opposite order.
+- **Not run:** `scripts/check.sh` (it cannot pass before development, see above), the tests of any other target, anything on Linux, anything as root.
+
+No signal was sent and no child process was started by a test. No process of this session is left (`pgrep -f api_stub_apply-` finds none).
+
+### Left under `target/`
+
+Scratch of this step, ignored by git and not removed, because no session runs `rm`; `cargo clean` in the worktree removes it with the rest of `target/`. About 730 MB, nearly all of it the build output of the stand-in.
+
+- `target/acc-156/values.py`, `target/acc-156/values.rs` (the script that wrote `values.rs`, and its output before `cargo fmt`)
+- `target/acc-156/standin/` (the scratch workspace: `Cargo.toml`, `Cargo.lock`, `api/`, `tests/`)
+- `target/acc-156/standin-target/` (its build output)
+- `target/acc-156/mutants.sh`, `target/acc-156/mutants-1/` to `mutants-3/`, `target/acc-156/mutants-1.txt` to `mutants-3.txt`
+- `target/acc-156/build-1.log` to `build-4.log`, `run-1.log`, `final-run-1.log` to `final-run-3.log`, `final-list-1.txt` to `final-list-3.txt`, `clippy-1.log`, `clippy-2.log`, `fmt-1.log`, `fmt-check.log`, `check-workspace.log`, `check-workspace-2.log`, `build-workspace.log`
