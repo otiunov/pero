@@ -615,3 +615,17 @@ All on this Mac, in the task worktree; logs under `target/dev2-160/`. Nothing ra
 
 - `target/dev2-160/`: logs, `faults.py` and `faults.out`. It can only be removed with `rm` and stays.
 - No temporary folder of a test is left: the guard of the mode test put the modes back in every run, also in the run with the seeded fault.
+
+## Publish
+
+Attempt 1, by the developer session that publishes the task. No product code and no test was changed.
+
+- **Merge.** `git merge origin/main` at main `18f3b9d` gave the merge commit `b62528c`, without a conflict. Before it the branch held main `5fd30e1`; main had six merges since: 021, 122, 156, 135, 113 and 019. `Cargo.lock`, `tests/acceptance/Cargo.toml` and `tests/acceptance/src/lib.rs` were merged by git and looked at: each holds the lines of this task (`"pero-dashboard",` in the lock entry of `pero-acceptance`; `pero-dashboard = { workspace = true }`; `mod ui;` and `pub use ui::{ServedUi, tcp_connect, tcp_request};`) next to the lines main added.
+- **Build.** `cargo build --workspace --all-targets --locked` on the merged tree: green, no warning. This was the first build of the crate against the `pero-api` and `pero-contracts` of main.
+- **Check.** `scripts/check.sh` on the merged tree, on this Mac: green, exit code 0, in the first run. 65 `test result` lines, 2 953 passed, 0 failed, 0 ignored. `dashboard_ui` 49, the unit tests of `pero-dashboard` 38, `api_server` 48, `api_stub` 59, `api_stub_apply` 38, `skeleton` 43. Case 41 passed. The pages were built by the check and its new line passed.
+- **After the check.** `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: green. `cargo build --workspace --locked`: green.
+- **Freeze.** `git diff --exit-code 88c0196b3bdb00e30945f25013338d4b2a2a28b2 HEAD -- tests/acceptance/src/ui.rs tests/acceptance/tests/dashboard_ui`: no difference. Against main the branch adds `tests/acceptance/src/ui.rs` and the eleven files of `tests/acceptance/tests/dashboard_ui/`, and changes `tests/acceptance/src/lib.rs` and `tests/acceptance/Cargo.toml` by exactly the three lines above, with no line removed; no other file under `tests/acceptance/`.
+- **Outside the crate.** `scripts/check.sh` gains one line and loses none; `.github` is unchanged.
+- **Leftovers.** `target/publish-160/`: the logs of this publish. It can only be removed with `rm` and stays.
+
+Case 87, the first run on Linux, follows the push; its result is in the report of the publish session, because no commit is made after the push.
