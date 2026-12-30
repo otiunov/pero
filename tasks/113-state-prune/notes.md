@@ -512,3 +512,13 @@ Not run: nothing on Linux, nothing as root or as another user, as in “Developm
 ### Left behind
 
 `target/dev2-113/` in the worktree, ignored by git: the logs, the copy of the seeding script and the lists of the temp directory. No process is left, and `rm` was not run.
+
+## Publish
+
+Publish, attempt 1. No product code and no test changed.
+
+- **The merge.** `git merge origin/main` with main at 973fcbd (021, 122, 156 and 135 since 5fd30e1): clean, no conflict, merge commit 9fc1f8d on top of b1a239d.
+- **The check on the merged tree**, on macOS (APFS): `scripts/check.sh` green, 2 845 tests passed, none failed, none ignored (2 724 on this branch before the merge; the rest came with main). In it: `state_prune` 73, the unit tests of `pero-state` 138, `state_runs` 76, `state_history` 62, `state_logs` 67, `state_workflows` 95. `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: clean. `cargo build --workspace --locked`: exit code 0.
+- **Lines that say a test did not run**, all four because APFS refuses a name that is not UTF-8: case 26 of `config_sources` (part a), the unit test of the scan in `pero-config`, case 53 of 114 and case 92 of this task in the unit tests of `pero-state`. The first Linux run gives their verdicts.
+- **The freeze.** `git diff --exit-code 38dd93b HEAD -- tests/acceptance/tests/state_prune`: no difference. `git diff --name-status origin/main...HEAD -- tests/acceptance/`: the ten added files of `tests/acceptance/tests/state_prune/` and nothing else.
+- **Left behind.** `target/publish-113/` in the worktree, ignored by git: the logs of the merge, the check, the linter and the build, and two listings of the system temp directory, which are the same before and after the check. No process is left, no signal was sent, and `rm` was not run.
