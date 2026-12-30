@@ -61,3 +61,63 @@ All in the task worktree, each command under a time limit, the output in files u
 ### Leftovers
 
 Nothing in the source tree. Under `target/design1-220/` of the task worktree, which git ignores, lie the sources of the prototype (`proto/Cargo.toml`, `proto/Cargo.lock`, `proto/src/lib.rs`, six files in `proto/tests/`), the logs named above, `clean1.log`, `board.md` and the empty `board.err`: about 700 KB. They can only be removed with `rm`, so they stay; they go with the worktree when the main session removes it. No process is left.
+
+## Design 2
+
+Design review 1 (`design-review-1.md`, at d0abdf8) asked for changes: three P2 findings and eight P3. All eleven are taken; none is left for the backlog. The rulings of the review that stand were not reopened: a program that is not found fails the check, `pero apply` and the gate (A2, A14); A17 stays a question for the person; section 8 stays as notes for 223.
+
+What the review did not question is unchanged: the public items of section 5.2, the 78 shell words, the statements V1 to V3, K1, K3, N1 to N4, W1 to W3, P1 to P3, P5, P7, P8, S1, S2, S4, F1 to F3, F6, F7, R1 to R5, G1 to G5 and X2, and the messages M1 to M5, M12 to M16 and M19.
+
+### How each finding was closed
+
+| Finding | Closed by |
+| --- | --- |
+| 1 (P2): F5 and the helper refuse the message of case 75 | F5 is rewritten: it speaks of the fixed text of a row, and a message that ends with a value ends as the value ends. Its second sentence now says what a message holds as the table has it, `{candidate}` included. The helper of “Every answer” keeps its four checks, and the fourth is left out for the answers of two cases that say so: the third pair of case 75 and the new case 113. Every kind A case was then run as a test that compares its texts, with the helper as an assertion (below) |
+| 2 (P2): the thread of a call is told to 300 only | Section 13 has a rule of its own, “The thread of a call”, T1 to T4, for 221, 222, 223 and 300: every call on a `spawn_blocking` thread with the default stack (T1); the closure owns clones of the configuration and the space, the answer of `names` and the bytes, and builds the environment inside, one closure for all files of a space (T2); a call may not return, and what follows for the command, for the order of check and write, for the periodic check and for the end of the daemon (T3). The notes for 221, 222, 223 and 300 refer to it, and the note for 222 no longer says to call in place. D2 and section 5.2 point to it. Section 15 says how the questions grow and gives the figure for a `PATH` of 30 folders. The new case 117 holds that the closure of T2 compiles against the real types |
+| 3 (P2): case 105 and X1 | Both now speak of the direct dependencies: `cargo tree -p pero-preflight -e normal --depth 1` lists the crate and exactly `pero-config`, `pero-contracts` and `pero-workflow`. What `pero-config` brings with it after 136 is not looked at |
+| 4 (P3): a cut answer and 016 B27 | K2 says it in one sentence, the note for 152 and 153 repeats it, section 12 hands the clause for B27 to the contracts owner with 025, and says what layer 2 answers until then: every command, at most 101 findings, M19 whenever something was cut. New case 116 |
+| 5 (P3): the cut removes the reason first | The program word goes through `Q` in M6 to M11, and in M7, M8, M9, M17 and M18 the reason and the cause stand before `{candidate}`, which is the one value without a bound of its own and now always stands last (F4, D19). The hint of M11 no longer repeats the word. New case 114 |
+| 6 (P3): “nothing is there” | P4 and S3 name the error kind: `NotFound` is M6 or M16, every other kind M9 or M18. Cases 59 and 72 were already cases of it; case 59 says so now |
+| 7 (P3): the hint for a file that cannot be run | P6 (2): the hint only when the file in the working directory has an execute permission; otherwise M10. Case 49: `plain.sh` now gives `NOPATH` |
+| 8 (P3): what a caller learns, and a format character | (a) to (c) are in D20, in A17 and in the entry of A17 in `docs/open-questions.md`. (d) `B` also replaces U+202A to U+202E and U+2066 to U+2069 (section 5.1, F4, A13); the helper checks it; new case 115, and unit case 107 has more characters |
+| 9 (P3): gaps in the notes | (a) the note for 201; (b) the note for 302 and 232, with the order of a deploy; (c) the note for 200 on an empty `path`; (d) one sentence in D20 on why the two functions take no `Admitted` |
+| 10 (P3): small points of the test cases | (a) case 46 says that the file is written once; (b) the helper that makes the case folder checks that `t` is made of plain characters; (c) cases 86 and 114 name the need for names of 200 characters; (d) asks for nothing |
+| 11 (P3): notes for 223 | L4 (a probe gets the parameters with their defaults, and 223 decides the variables of a run with 200; A16 follows), L6 (the finding of a probe that was not started names the bound), L8 (the place of 117 serves the gate too), L9 (the quoted line has a bound and passes `B`; how far the mask reaches) |
+
+### What changed, by number
+
+- **Decisions:** D2 (its last sentence), D19, D20.
+- **Section 5.1:** `B` replaces nine more code points: U+202A to U+202E and U+2066 to U+2069. Section 5.2: one sentence added after the code block; no item changed.
+- **Statements:** K2 (one sentence added), P4 (1 and 2), P6 (2), S3 (1 and 2), F4, F5, X1.
+- **Messages:** M6 and M10 (the word in quotes, through `Q`), M7, M8, M9 (the word in quotes; the reason and the cause before the path), M11 (the text of the hint), M17 and M18 (the reason and the cause before the path).
+- **Sections:** 8 (L4, L6, L8, L9), 9 (the last two findings of the example), 12 (the split as the board has it; the clause for B27; the wrapper follow-up), 13 (the rule T1 to T4; the notes for 221, 222, 223, 117, 200, 201, 300, 152 and 153, 302 and 232, the main session), 14 (A2, A13, A16, A17), 15 (how the questions grow).
+- **Conventions of the test cases:** the case folder (the check of `t`), the short forms `NOPATH` and `HINT`, causes (a cause can stand in the middle), “Every answer”, three more names of characters.
+- **Cases whose expected texts changed.** The program word in quotes, in M6, M10 and M11: 7, 8, 9, 10, 12, 37, 38, 42, 45, 47, 49, 51, 52, 53, 54, 56, 60, 61, 63, 65, 66, 81, 82, 83, 84, 87, 91; of these, 9 and 10 take their texts from case 8, and 82 and 84 from `STEPS`. M8, with the word in quotes and the path last: 7, 44, 46, 57. M7: 58, 60, 62. M9: 59, 64. M17: 71, 80. M18: 72. The hint: 49, whose second value is now `NOPATH`, and 52.
+- **Cases changed otherwise:** 46 (the start), 59 (names the error kind), 75 (names the exception of the helper, and checks F5 too), 86 (a note), 88 (the helper), 105 (the command and what it shows), 107 (kind U, more characters). The table of statements at the end has the new cases and one new row, for section 5.2 and T2.
+- **New cases:** 113 (messages that end with a value), 114 (long words and the cut), 115 (a format character), 116 (a cut answer keeps every command), 117 (the closure on another thread). All kind A. They stand in the groups they belong to, so 117 follows case 4 and 113 to 116 follow case 89.
+- **Count:** 117 cases: 105 of kind A (1 to 100, 113 to 117), 3 of kind R (101, 103, 104), 3 of kind C (102, 105, 106), 6 of kind U (107 to 112).
+
+### What was run
+
+A second throwaway implementation, `target/design2-220/proto/`: the library of iteration 1 with the changed rules (535 lines), and three test files that compare. `tests/cases.rs` and `tests/more.rs` started as copies of the files in which design review 1 typed the cases from `test-cases.md` (`target/dr1-220/probe/tests/`); their expected texts were rewritten to the messages of design 2, and the helper of “Every answer” asserts in both. `tests/new.rs` is mine: the cases that the review had not typed (1, 3, 15, 62, 80, 100 and two rows of 97), the new cases 113 to 117, and the measurements.
+
+A correction to the notes of iteration 1: they said that every expected value of kind A came from a run. The scenes of iteration 1 mostly printed and did not compare, and the cases 1, 3 and 100 were not run at all. In this iteration every case of kind A is a test that compares its texts, and all of them pass.
+
+| Command, in `target/design2-220/proto` | Result | Output |
+| --- | --- | --- |
+| `cargo test --offline --no-run` | built | `build1.log` |
+| `cargo test --offline`, first round | 13 of `cases.rs` passed; one test of `more.rs` failed, as it had to: the reviewer's printing test for a working directory `v1.` met the helper that now asserts. It became case 113, which sets the exception | `test1.log` |
+| the same after that | 29 passed | `test2.log` |
+| the same with case 15 and the rest of case 97 added | 30 passed: 13, 6 and 11 | `test3.log` |
+| `cargo test --offline --release --test new cost_of_a_long_path` | 1,000 steps, 2,000 words, a `PATH` of 30 folders: 90 ms when no folder holds the programs, 86 ms when the last one does; 100 files of 5 steps through layers 1 and 2: 7.5 ms. In the debug build: 110 ms for both, and 51 ms | `cost-release.log`, `test2.log` |
+| `cargo tree --offline -e normal --depth 1`, and the same with `-p pero-preflight` in the worktree | the form of the listing that X1 and case 105 expect. For the prototype: the line of the crate and three more, `pero-config`, `pero-contracts` and `pero-workflow`. For `pero-preflight`, which is still empty: the line of the crate alone | `tree1.log`, `tree2.log` |
+| `cargo clean --manifest-path target/design2-220/proto/Cargo.toml` | removed the build output of the prototype, 603 MiB | `clean1.log` |
+| `pgrep -fl "proto220"` at the end | no process | `pgrep1.log` |
+
+The cases 31, 47 and 64 ran, as an ordinary user. The only process that a test started is `mkfifo`, in the cases 62 and 80; the program that case 67 writes was never started. No workflow command, no wrapper and no `pero` was started, nothing ran as the user id 0, and no signal was sent. Every command ran under a time limit with its output in a file.
+
+Not run: anything on Linux; `scripts/check.sh`, because no tracked file outside the task folder and `docs/open-questions.md` differs from main; a network volume and a volume that hangs, so T3 is reasoned from the rules of Tokio (a blocking thread is not cancelled; `LocalRuntime::shutdown_background` exists in the version of the workspace, 1.55) and from what 140 measured for its lookups, not measured here.
+
+### Leftovers
+
+`target/design2-220/` in the task worktree, ignored by git: the sources of the second prototype (`proto/Cargo.toml`, `proto/Cargo.lock`, `proto/src/lib.rs`, three files in `proto/tests/`), the two lists of the shell words under `sh/`, the logs named above, and four files of the last proofreading (`status1.log` and three `diff-*.log`). Its build output was cleared with `cargo clean`. `target/design1-220/` and the reviewer's `target/dr1-220/` are as they were; nothing in them was changed. All three can only be removed with `rm` and go with the worktree. No process is left.
