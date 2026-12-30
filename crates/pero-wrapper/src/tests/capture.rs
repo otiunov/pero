@@ -24,8 +24,8 @@ use pero_contracts::{Clock, ManualClock, Timestamp};
 use tokio::io::{AsyncRead, AsyncWriteExt, DuplexStream, ReadBuf};
 use tokio::task::JoinHandle;
 
-use crate::capture::{Capture, Sink, run};
-use crate::command::{run_with, supervise};
+use crate::capture::{Capture, Captured, Sink, run};
+use crate::command::{Outcome, result, run_with, supervise};
 use crate::signals::{ListenFor, Listener};
 use crate::{LOG_DRAIN, LogEncoder, LogFileError, Mask, WrapperError};
 
@@ -56,6 +56,10 @@ struct Kept {
     /// What `watched` held at the first append.
     watched: Rc<Cell<bool>>,
     watched_at_first_append: Rc<Cell<Option<bool>>>,
+    /// What the capture that `start` ran reported about the log, once it has ended.
+    given_up: Rc<Cell<Option<bool>>>,
+    /// The append that fails does so as a drop of the middle that failed.
+    fails_with_replace: bool,
 }
 
 impl Sink for Kept {
@@ -65,9 +69,12 @@ impl Sink for Kept {
             self.watched_at_first_append.set(Some(self.watched.get()));
         }
         if self.fails_at == Some(self.calls.get()) {
-            return Err(LogFileError::Append {
-                path: "/scripted/attempt-1.log".into(),
-                source: std::io::Error::other("scripted"),
+            let path = "/scripted/attempt-1.log".into();
+            let source = std::io::Error::other("scripted");
+            return Err(if self.fails_with_replace {
+                LogFileError::Replace { path, source }
+            } else {
+                LogFileError::Append { path, source }
             });
         }
         self.appends.borrow_mut().push(entries.to_vec());
@@ -219,6 +226,7 @@ where
 {
     let encoder = LogEncoder::new(mask);
     let sink = sink.clone();
+    let given_up = Rc::clone(&sink.given_up);
     let clock = clock.clone();
     let shell = collected.wait();
     tokio::task::spawn_local(async move {
@@ -231,7 +239,12 @@ where
             clock: &clock,
             step: &step,
         };
-        run(capture, shell, |at: &Option<Timestamp>| *at).await
+        let Captured {
+            shell,
+            log_given_up,
+        } = run(capture, shell, |at: &Option<Timestamp>| *at).await;
+        given_up.set(Some(log_given_up));
+        shell
     })
 }
 
@@ -325,6 +338,8 @@ async fn after_the_collection_the_capture_reads_until_the_bound_on_the_clock() {
     scene.out.write_all(b"x").await.unwrap_err();
     assert_eq!(scene.sink.appends(), 1);
     assert_eq!(scene.clock.pending_sleeps(), 0);
+    // CS2 of 123-wrapper-log-cap: a stream that was cut off is no log that was given up.
+    assert_eq!(scene.sink.given_up.get(), Some(false));
 }
 
 /// Case 85 (H3, M6, V12, I5).
@@ -357,6 +372,8 @@ async fn at_the_bound_a_line_without_its_end_is_written_up_to_what_the_mask_hold
         assert!(!text.contains("tok-121"), "{text}");
         assert!(!text.contains('\u{FFFD}'), "{text}");
     }
+    // CS2 of 123-wrapper-log-cap: a stream that was cut off is no log that was given up.
+    assert_eq!(scene.sink.given_up.get(), Some(false));
 }
 
 /// Case 86 (H1).
@@ -411,6 +428,162 @@ async fn after_a_failed_append_both_pipes_are_read_to_their_end_and_nothing_is_a
     assert_eq!(sink.appends(), 1);
     assert_eq!((out_reads.get(), out_ends.get()), (8, 1));
     assert_eq!((err_reads.get(), err_ends.get()), (8, 1));
+    // Case 44 of 123-wrapper-log-cap (CS1, CW2): the capture reports that the log was
+    // given up.
+    assert_eq!(sink.given_up.get(), Some(true));
+}
+
+/// Case 44 of 123-wrapper-log-cap, the other half (CS1, CW1): with a sink that never fails
+/// the same two sources are read to their end, every read is appended, and the capture
+/// reports that the log was not given up.
+#[tokio::test(flavor = "local")]
+async fn a_capture_whose_appends_all_succeed_reports_a_log_that_was_not_given_up() {
+    let source = |name: &'static str| {
+        Scripted::new(10_000, "the end of both sources", move |read| match read {
+            1..=3 => Next::Bytes(format!("{name}-{read}\n").into_bytes()),
+            4..=7 => Next::Bytes(b"0123456789\n".repeat(50_000 / 11)),
+            _ => Next::End,
+        })
+    };
+    let (out, err) = (source("o"), source("e"));
+    let (out_reads, out_ends) = (Rc::clone(&out.reads), Rc::clone(&out.ends));
+    let (err_reads, err_ends) = (Rc::clone(&err.reads), Rc::clone(&err.ends));
+    let sink = Kept::default();
+    let clock = manual_clock();
+    let collected = Collected::default();
+    collected.report(Some(t0()));
+    let task = start(out, err, &Mask::default(), &sink, &clock, &collected);
+    until("the end of the capture", || task.is_finished()).await;
+    assert_eq!(task.await.unwrap(), Some(t0()));
+
+    assert_eq!(sink.calls.get(), 14);
+    assert_eq!(sink.appends(), 14);
+    assert_eq!((out_reads.get(), out_ends.get()), (8, 1));
+    assert_eq!((err_reads.get(), err_ends.get()), (8, 1));
+    assert_eq!(sink.given_up.get(), Some(false));
+}
+
+/// Case 48 of 123-wrapper-log-cap (CW2, CY8): a drop of the middle that failed gives the
+/// log up with one line at the level `warn`, which names the path and the step key and
+/// holds neither a byte of the output nor a value.
+#[tokio::test(flavor = "local")]
+async fn a_failed_drop_is_logged_once_with_the_path_and_the_step_and_no_output() {
+    super::trace::start();
+    let script = |read| match read {
+        1 => Next::Bytes(b"first-line-not-real\n".to_vec()),
+        2 => Next::Bytes(b"the value is tok-123-not-real here\n".to_vec()),
+        3 => Next::Bytes(b"after-the-failure-not-real\n".to_vec()),
+        _ => Next::End,
+    };
+    let out = Scripted::new(100, "the end of the capture", script);
+    let err = Scripted::new(100, "the end of the capture", script);
+    let sink = Kept {
+        fails_at: Some(4),
+        fails_with_replace: true,
+        ..Kept::default()
+    };
+    let clock = manual_clock();
+    let collected = Collected::default();
+    collected.report(Some(t0()));
+    let mask = Mask::new(["tok-123-not-real"]);
+    let task = start(out, err, &mask, &sink, &clock, &collected);
+    until("the end of the capture", || task.is_finished()).await;
+    assert_eq!(task.await.unwrap(), Some(t0()));
+    assert_eq!(sink.given_up.get(), Some(true));
+    assert_eq!(sink.calls.get(), 4);
+
+    let lines: Vec<String> = super::trace::take()
+        .into_iter()
+        .filter(|line| line.starts_with("log "))
+        .collect();
+    assert_eq!(
+        lines,
+        [format!(
+            "log WARN: cannot drop the middle of the log file /scripted/attempt-1.log: \
+             scripted; the log of the step {} is given up, and its command goes on",
+            key()
+        )]
+    );
+    let line = &lines[0];
+    assert!(line.contains("/scripted/attempt-1.log"), "{line}");
+    assert!(line.contains(&key().to_string()), "{line}");
+    for output in ["not-real", "tok-123", "the value", "***"] {
+        assert!(!line.contains(output), "{line}");
+    }
+}
+
+/// CS1, CS2, CS6, CE5 of 123-wrapper-log-cap (code review 1, F2): the capture over a real
+/// `LogFile` whose drop fails while it copies, because the file was cut short behind the
+/// back of the value. The capture reports the log as given up, the step result built from
+/// that report says `write_failed`, both sources are read to their end, and the file that
+/// has the name of the log is the one the failure found, without a temporary file beside it.
+#[tokio::test(flavor = "local")]
+async fn a_drop_that_fails_in_its_copy_gives_the_log_up_and_the_result_says_so() {
+    use pero_contracts::state::LogStopCause;
+
+    let folders = Folders::new();
+    let path = folders.out.join("attempt-1.log");
+    let log = crate::LogFile::with_cap(&path, crate::MIN_LOG_CAP).unwrap();
+    // A second handle on the file of the log, to cut it short.
+    let cut = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+
+    // Every read is one line that makes an entry of 1 000 bytes. After 65 reads the file
+    // has 65 011 bytes; the entry of the 66th does not fit under the cap of 65 536, and
+    // just before it the file is cut to 30 000 bytes, between its head and its tail.
+    let out = Scripted::new(100, "the end of the capture", move |read| {
+        if read == 66 {
+            cut.set_len(30_000).unwrap();
+        }
+        match read {
+            1..=70 => {
+                let mut line = vec![b'x'; 970];
+                line.push(b'\n');
+                Next::Bytes(line)
+            }
+            _ => Next::End,
+        }
+    });
+    let out_state = (Rc::clone(&out.reads), Rc::clone(&out.ends));
+    let err = ended();
+    let clock = manual_clock();
+    let step = folders.step("exit 0").log_file(text(&path));
+    let outcome = Outcome {
+        started_at: t0(),
+        ended_at: t0(),
+        exit: Exit::Exited { code: 0 },
+        stop: None,
+    };
+    let capture = Capture {
+        out: Some(out),
+        err: Some(err),
+        encoder: LogEncoder::new(&Mask::default()),
+        sink: log,
+        clock: &clock,
+        step: &step.document.step,
+    };
+    let shell = outcome.clone();
+    let captured = run(capture, async move { shell }, |outcome: &Outcome| {
+        Some(outcome.ended_at)
+    })
+    .await;
+
+    assert!(captured.log_given_up);
+    assert_eq!(captured.shell, outcome);
+    let written = result(&step.document, &captured.shell, captured.log_given_up);
+    assert_eq!(written.log_stop, Some(LogStopCause::WriteFailed));
+    assert_eq!(written.exit, Exit::Exited { code: 0 });
+    assert_eq!(written.stop, None);
+    assert_eq!((written.started_at, written.ended_at), (t0(), t0()));
+    // The command was read to its end.
+    assert_eq!((out_state.0.get(), out_state.1.get()), (71, 1));
+
+    // The log is what the failure found: the header and 29 entries and the beginning of
+    // one, 30 000 bytes, with no note; and nothing else is in its folder.
+    let file = std::fs::read(&path).unwrap();
+    assert_eq!(file.len(), 30_000);
+    assert!(file.starts_with(b"pero-log 1\n2026-12-25T03:00:00.000Z out "));
+    assert!(!file.windows(5).any(|window| window == b" gap "));
+    assert_eq!(names(&folders.out), ["attempt-1.log"]);
 }
 
 /// Case 88 (O6, V12, J5).
@@ -439,6 +612,8 @@ async fn a_read_that_fails_cuts_its_stream_off_and_the_other_is_read_to_its_end(
     assert_eq!(sink.texts(LogStream::Err), ["c"]);
     assert_eq!(out_reads.get(), 2);
     assert_eq!((err_reads.get(), err_ends.get()), (2, 1));
+    // CS2 of 123-wrapper-log-cap: a stream that was cut off is no log that was given up.
+    assert_eq!(sink.given_up.get(), Some(false));
 }
 
 /// The stop sequence of 120 over its scripted shell, next to a capture: what cases 89, 90
@@ -479,7 +654,7 @@ where
             clock: &task_clock,
             step: &parts.step.document.step,
         };
-        let result = run(
+        let captured = run(
             capture,
             supervise(
                 &parts.step.document,
@@ -488,13 +663,16 @@ where
                 &task_clock,
                 &mut parts.events,
             ),
-            |supervised: &Result<StepResult, WrapperError>| {
-                supervised.as_ref().ok().map(|result| result.ended_at)
+            |supervised: &Result<Outcome, WrapperError>| {
+                supervised.as_ref().ok().map(|outcome| outcome.ended_at)
             },
         )
         .await;
         task_asked.set(parts.asked_after_collection());
-        result
+        // The step result, as `run_with` builds it from what the capture returned.
+        captured
+            .shell
+            .map(|outcome| result(&parts.step.document, &outcome, captured.log_given_up))
     });
     Stopping {
         clock,
@@ -694,6 +872,8 @@ async fn a_pipe_that_is_always_readable_does_not_hold_the_capture_past_the_bound
         vec![(t0(), LogStream::Out, false, "x".to_owned()); 99]
     );
     assert_eq!(clock.pending_sleeps(), 0);
+    // CS2 of 123-wrapper-log-cap: a stream that was cut off is no log that was given up.
+    assert_eq!(sink.given_up.get(), Some(false));
 }
 
 /// Case 136 (O3, O4, O5, O8).

@@ -4,14 +4,16 @@ use std::io::Read;
 use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
 
-use pero_contracts::state::{Exit, StateFile, StepKey, StepResult, StopCause, WriteError};
+use pero_contracts::state::{
+    Exit, LogStopCause, StateFile, StepKey, StepResult, StopCause, WriteError,
+};
 use pero_contracts::{Clock, SharedClock, Timestamp};
 use pero_platform::{AtomicWriteError, write_atomic};
 
-use crate::capture::Capture;
+use crate::capture::{Capture, Captured};
 use crate::document::Document;
 use crate::encoder::LogEncoder;
-use crate::logfile::{LogFile, LogFileError};
+use crate::logfile::{DEFAULT_LOG_CAP, LogFile, LogFileError};
 use crate::mask::Mask;
 use crate::sequence::{Events, Limits};
 use crate::shell::{HeldShell, Shell};
@@ -74,22 +76,22 @@ pub(crate) async fn run_with(
             if let Some(log_file) = &document.log_file {
                 drop(LogFile::create(Path::new(log_file)));
             }
-            return write_result(
+            return write(
                 &document,
-                found_at,
-                found_at,
-                Exit::NotStarted { error },
-                None,
+                &Outcome::not_started(found_at, Exit::NotStarted { error }),
+                false,
             );
         }
     };
 
     // The log of the attempt comes after the listeners, so a wrapper that a stop request
     // ended before it could listen has created nothing, and before the command, also when
-    // the command will write nothing. Without a log nothing is started.
+    // the command will write nothing. Without a log nothing is started. The cap of the log
+    // is the one of the document, or the default; the file applies the bounds.
+    let log_cap = document.log_cap.unwrap_or(DEFAULT_LOG_CAP);
     let log = match &document.log_file {
         None => None,
-        Some(log_file) => match LogFile::create(Path::new(log_file)) {
+        Some(log_file) => match LogFile::with_cap(Path::new(log_file), log_cap) {
             Ok(log) => {
                 // The values to mask are prepared once, for both streams.
                 let encoder = LogEncoder::new(&Mask::new(&document.mask));
@@ -97,12 +99,14 @@ pub(crate) async fn run_with(
             }
             Err(error) => {
                 let found_at = clock.now();
-                let (LogFileError::Create { source, .. } | LogFileError::Append { source, .. }) =
-                    &error;
+                let (LogFileError::Create { source, .. }
+                | LogFileError::Append { source, .. }
+                | LogFileError::Replace { source, .. }) = &error;
                 let exit = Exit::NotStarted {
                     error: one_line(&format!("cannot create the log file {log_file}: {source}")),
                 };
-                return write_result(&document, found_at, found_at, exit, None);
+                // A log that could not be created is not a log that was given up.
+                return write(&document, &Outcome::not_started(found_at, exit), false);
             }
         },
     };
@@ -117,13 +121,16 @@ pub(crate) async fn run_with(
             let exit = Exit::NotStarted {
                 error: one_line(&error.to_string()),
             };
-            return write_result(&document, started_at, started_at, exit, None);
+            return write(&document, &Outcome::not_started(started_at, exit), false);
         }
     };
-    let result = match log {
+    let (outcome, log_given_up) = match log {
         // Without a log file both outputs of the command are `/dev/null`: there is
-        // nothing to read.
-        None => supervise(&document, started_at, &mut shell, clock, &mut events).await,
+        // nothing to read, and no log to give up.
+        None => (
+            supervise(&document, started_at, &mut shell, clock, &mut events).await,
+            false,
+        ),
         Some((log, encoder)) => {
             let (out, err) = shell.take_outputs();
             let capture = Capture {
@@ -138,17 +145,22 @@ pub(crate) async fn run_with(
             // shell and the stop sequence. `ended_at` of the result is the moment at which
             // the shell was collected; a wait that failed has none. When this returns, the
             // capture has ended and the log file is closed.
-            crate::capture::run(
+            let Captured {
+                shell: outcome,
+                log_given_up,
+            } = crate::capture::run(
                 capture,
                 supervise(&document, started_at, &mut shell, clock, &mut events),
-                |supervised: &Result<StepResult, WrapperError>| {
-                    supervised.as_ref().ok().map(|result| result.ended_at)
+                |supervised: &Result<Outcome, WrapperError>| {
+                    supervised.as_ref().ok().map(|outcome| outcome.ended_at)
                 },
             )
-            .await
+            .await;
+            (outcome, log_given_up)
         }
-    }?;
-    write(&document, &result)
+    };
+    // Where the system could not wait for the shell, no result is written.
+    write(&document, &outcome?, log_given_up)
 }
 
 /// Installs the listener for SIGTERM and then the one for SIGCHLD. The error is the text of
@@ -163,15 +175,38 @@ fn install_listeners(install: &Install<'_>) -> Result<Events, String> {
     Ok(Events { terminate, child })
 }
 
-/// Waits for a started shell, stops it when it has to be stopped, and builds the step
-/// result once the shell is collected.
+/// How one attempt ended, or why it did not start: what the step result says besides the
+/// log.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Outcome {
+    pub(crate) started_at: Timestamp,
+    pub(crate) ended_at: Timestamp,
+    pub(crate) exit: Exit,
+    pub(crate) stop: Option<StopCause>,
+}
+
+impl Outcome {
+    /// An attempt whose command was not started: `exit` says why, and it began and ended
+    /// at `found_at`.
+    fn not_started(found_at: Timestamp, exit: Exit) -> Outcome {
+        Outcome {
+            started_at: found_at,
+            ended_at: found_at,
+            exit,
+            stop: None,
+        }
+    }
+}
+
+/// Waits for a started shell, stops it when it has to be stopped, and says how the attempt
+/// ended once the shell is collected.
 pub(crate) async fn supervise<S: Shell>(
     document: &Document,
     started_at: Timestamp,
     shell: &mut S,
     clock: &dyn Clock,
     events: &mut Events,
-) -> Result<StepResult, WrapperError> {
+) -> Result<Outcome, WrapperError> {
     let limits = Limits {
         deadline: document
             .timeout
@@ -193,45 +228,35 @@ pub(crate) async fn supervise<S: Shell>(
             signal: ended.status.signal().unwrap_or(0),
         },
     };
-    Ok(result(document, started_at, ended_at, exit, ended.stop))
+    Ok(Outcome {
+        started_at,
+        ended_at,
+        exit,
+        stop: ended.stop,
+    })
 }
 
-fn result(
-    document: &Document,
-    started_at: Timestamp,
-    ended_at: Timestamp,
-    exit: Exit,
-    stop: Option<StopCause>,
-) -> StepResult {
+/// Builds the step result. `log_given_up` is what the capture reported: whether an append
+/// to the log of the attempt failed. This is the one place that sets `log_stop`.
+pub(crate) fn result(document: &Document, outcome: &Outcome, log_given_up: bool) -> StepResult {
     StepResult {
         format: StepResult::FORMAT,
         run_id: document.run_id.clone(),
         step: document.step.clone(),
         attempt: document.attempt,
-        started_at,
-        ended_at,
-        exit,
-        stop,
-        log_stop: None,
+        started_at: outcome.started_at,
+        ended_at: outcome.ended_at,
+        exit: outcome.exit.clone(),
+        stop: outcome.stop,
+        log_stop: log_given_up.then_some(LogStopCause::WriteFailed),
     }
 }
 
-fn write_result(
-    document: &Document,
-    started_at: Timestamp,
-    ended_at: Timestamp,
-    exit: Exit,
-    stop: Option<StopCause>,
-) -> Result<(), WrapperError> {
-    write(
-        document,
-        &result(document, started_at, ended_at, exit, stop),
-    )
-}
-
 /// Writes the step result, once, through a temporary file and a rename.
-fn write(document: &Document, result: &StepResult) -> Result<(), WrapperError> {
-    let bytes = result.to_json().map_err(WrapperError::Encode)?;
+fn write(document: &Document, outcome: &Outcome, log_given_up: bool) -> Result<(), WrapperError> {
+    let bytes = result(document, outcome, log_given_up)
+        .to_json()
+        .map_err(WrapperError::Encode)?;
     write_atomic(Path::new(&document.result_file), &bytes).map_err(|source| WrapperError::Write {
         path: document.result_file.clone(),
         source,

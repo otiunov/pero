@@ -22,8 +22,16 @@
 //! takes the standard output and the standard error of the command through two pipes and
 //! writes them to that file, in the format of `pero_contracts::step_log`, with the time of
 //! the clock and the stream marker on every entry and with [`MASK_TEXT`] in the place of
-//! every value. A step that names no log file keeps `/dev/null` for both outputs. Until
-//! task 123-wrapper-log-cap a log has no size cap.
+//! every value. A step that names no log file keeps `/dev/null` for both outputs.
+//!
+//! The log file of one attempt has a size cap: [`DEFAULT_LOG_CAP`] bytes, or what the
+//! daemon gave the step with [`StepStart::log_cap`], between [`MIN_LOG_CAP`] and
+//! [`MAX_LOG_CAP`]. Past the cap the head and the tail of the log are kept and the middle
+//! is dropped, with the note of `pero_contracts::step_log` in its place, which says how
+//! many bytes and lines are missing: a new file takes the name of the log by one rename,
+//! so that name leads to a whole log at every moment. A log that the wrapper gave up,
+//! because a write to it or the drop of its middle failed, is named by `log_stop` of the
+//! step result; its command goes on.
 //!
 //! The log writer is made of four public types that need no process: [`Mask`] and
 //! [`MaskStream`] (the mask of one stream), [`LogEncoder`] (the bytes of the two streams
@@ -70,7 +78,7 @@ pub use encoder::LogEncoder;
 pub use launcher::{
     Launcher, ProcessRefError, StartError, StartedStep, StopError, StopRequest, Stopper, WaitError,
 };
-pub use logfile::{LogFile, LogFileError};
+pub use logfile::{DEFAULT_LOG_CAP, LogFile, LogFileError, MAX_LOG_CAP, MIN_LOG_CAP};
 pub use mask::{MASK_TEXT, Mask, MaskStream};
 pub use sequence::GROUP_POLL;
 
