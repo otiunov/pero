@@ -1,5 +1,5 @@
---- orig-platform_open/main.rs	2026-12-30 08:57:56
-+++ ws/acceptance/tests/platform_open/main.rs	2026-12-30 09:06:32
+--- a/tests/acceptance/tests/platform_open/main.rs
++++ b/tests/acceptance/tests/platform_open/main.rs
 @@ -5,7 +5,7 @@
  //! types `OpenedFile`, `LastLink`, `EntryKind` and `OpenError`.
  //!
@@ -33,8 +33,8 @@
  //! round is in `support::swap`, with what is written there on the word of design review 2.
  //! They catch a fault by number, so a wrong function fails them now and then and not always:
  //! a failure that names an answer is a fault of the function, or a wrong expectation of the
---- orig-platform_open/support/swap.rs	2026-12-30 08:57:56
-+++ ws/acceptance/tests/platform_open/support/swap.rs	2026-12-30 09:06:32
+--- a/tests/acceptance/tests/platform_open/support/swap.rs
++++ b/tests/acceptance/tests/platform_open/support/swap.rs
 @@ -1,13 +1,17 @@
 -//! “The swap” of the test cases 24, 25 and 43: a name that a thread gives to one of two
 +//! “The swap” of the test cases 24, 25, 43 and 44: a name that a thread gives to one of two
@@ -112,7 +112,16 @@
      /// Makes `next` for this entry.
      fn put(&self, next: &Path) -> Result<(), String> {
          match self {
-@@ -234,8 +245,88 @@
+@@ -185,7 +196,7 @@
+     pub last_link: LastLink,
+     pub one: Entry,
+     pub other: Entry,
+-    /// The floor of moves: 3 000 in the cases 24 and 25, 2 000 in case 43.
++    /// The floor of moves: 3 000 in the cases 24 and 25, 2 000 in case 43, 1 000 in case 44.
+     pub moves_floor: u64,
+     /// The allowed answers, as texts. The first two are the answers (a) and (b), which the
+     /// reader must both have seen before it ends by its floors.
+@@ -234,6 +245,86 @@
      SwapperEnded,
      /// The floors of calls and of moves were reached and both entries were seen.
      Floors,
@@ -154,8 +163,8 @@
 +struct Passed {
 +    of: u64,
 +    sum: Option<Counts>,
- }
- 
++}
++
 +impl Drop for Passed {
 +    fn drop(&mut self) {
 +        let Some(sum) = &self.sum else {
@@ -196,11 +205,9 @@
 +            None => passed.sum = Some(counts),
 +        }
 +    }
-+}
-+
+ }
+ 
  /// The guard of a round. Dropping it sets the stop flag and joins the swapper; when the test
- /// is failing, it then writes the numbers of the reader to standard error. The temporary
- /// folder is a field, so it is removed only after that.
 @@ -400,8 +491,8 @@
  /// Runs one round in the temporary folder `t`, in which the case has made its entries, and
  /// fails the test unless the reader ended by its floors and the swapper ran to the end
@@ -242,8 +249,8 @@
 +        },
      }
  }
---- orig-platform_open/swapped.rs	2026-12-30 08:57:56
-+++ ws/acceptance/tests/platform_open/swapped.rs	2026-12-30 09:06:32
+--- a/tests/acceptance/tests/platform_open/swapped.rs
++++ b/tests/acceptance/tests/platform_open/swapped.rs
 @@ -1,4 +1,4 @@
 -//! Cases 24, 25 and 43: a path that is given to another entry while it is opened
 +//! Cases 24, 25, 43 and 44: a path that is given to another entry while it is opened

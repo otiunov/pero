@@ -1,36 +1,113 @@
 # 026-platform-open-swap-answer: test cases
 
-> **Work in progress, not ready for review.** Design iteration 1 was paused by the person on
-> 2026-12-30 before this file was finished. The cases below are the plan; the coverage table
-> and the cases for the statements M and P of the specification are not written, because those
-> statements are not written. See `notes.md`, section "Work in progress (paused)".
+Design iteration 1. The statement numbers F, S, M, P and W refer to section 7 of `spec.md`, D to its section 4. A statement of 135 is written with its task, as in “135: V4”.
 
-The numbers continue those of `tasks/135-config-secrets-open/test-cases.md`, whose last case
-is 43. Kinds as in 135: A an acceptance test in `tests/acceptance/tests/platform_open/`, U a
-unit test of `pero-platform`, R the reviewer's reading, C a command, I the check of the pull
-request on Linux.
+The numbers continue those of `tasks/135-config-secrets-open/test-cases.md`, whose last case is 43, because the tests of the target `platform_open` carry the number of their case in their name. The cases 24, 25 and 43 are cases of 135 that this task changes; case 44 is new; the cases from 45 on are for the statements of this task alone.
 
-"The swap" is the convention of 135 with the changes of this task: a case is
-`rounds_of_a_case()` rounds (20 on Linux, 2 on macOS), each in a temporary folder of its own
-with its own watchdog of 60 s that only ends a failing test; a round ends by its floors (at
-least 20 000 calls, the floor of moves of the case, and (a) and (b) both seen), by the first
-answer that is not allowed, or when the swapper has ended.
+Kinds, as 135 uses them:
 
-| No | Kind | Start | Action | Expected | Checks |
+- **A**: acceptance test in `tests/acceptance/tests/platform_open/`, frozen. The acceptance test author changes the three files of section 6 of the specification and no other.
+- **U**: unit test next to the code.
+- **R**: checked by the code reviewer by reading the local diff between main and the task branch.
+- **C**: a command that the integration tester runs in the task worktree; it changes no tracked file. Every command gets a time limit, and long output goes to a file under `target/`.
+- **I**: integration: what must hold on the pull request check.
+
+Nothing of this design ran on Linux. On macOS the changed target was built and run in a scratch workspace (`notes.md`); what was measured there is evidence of the design and no test case.
+
+## Conventions
+
+Those of 135, with the changes of section 8.2 of the specification. In short, for the swap:
+
+- `t` is a new `tempfile::tempdir()`, `file`, `pipe`, `F`, `R`, `me` and `open` are the helpers of 135, and `t/p` is the name that the swapper gives to `one` and to `other` in turn by `rename(t/next, t/p)`.
+- A case is `rounds_of_a_case()` rounds, one after the other: 20 where `pero_platform::Platform::current()` is `Linux`, 2 where it is `Macos`. Each round has a `t`, entries and a wait of its own. The first round that fails fails the case.
+- A round ends at the first of: an answer that is not allowed; the swapper has ended; or at least 20 000 calls, at least the floor of moves of the case, and each of the answers (a) and (b) seen at least once. The test waits for the reader with `pero_acceptance::wait_for`, whose watchdog only ends a failing test. Nothing sleeps, reads the time or asserts how long a round took.
+- “The line of the case” is `platform_open: case N: P of R rounds passed; the numbers of the reader: C calls returned, M moves, K times <answer>, …`, written directly to standard error when the case ends and at least one round has passed.
+
+## The swap cases
+
+| # | Start | Action | Expected | Checks | Kind |
 | --- | --- | --- | --- | --- | --- |
-| 24 (changed) | A | `t/x` regular, 0600, ten bytes `x`; `t/y` regular, 0640, twenty bytes `y`; `t/p` a symbolic link to one of them | The swap with `Follow`: the swapper renames a new symbolic link to `y`, then to `x`, over `t/p`; floor 3 000 moves | Every answer is (a) `Ok(0600, me, 10)` whose file gives ten bytes `x`, or (b) `Ok(0640, me, 20)` whose file gives twenty bytes `y`; on Linux also (c) `NotRegular { path: t/p, kind: Folder }`, which need not come. Every round ends by its floors | S1, S5; 135: V4, C1, O2, O3, K5 |
-| 25 (changed) | A | `t/x` regular, 0600, ten bytes `x`; `t/q` a named pipe; `t/p` a symbolic link to one of them | The swap with `Follow`, links to `q` and to `x` in turn; floor 3 000 moves | Every answer is (a) the file, or (b) `NotRegular { path: t/p, kind: NamedPipe }`; on Linux also (c) as in 24. The reader of every round ends | S2, S5; 135: N1, O6, K5 |
-| 43 (changed in rounds only) | A | As in 135 | As in 135, `rounds_of_a_case()` rounds | As in 135, on both systems | S3, S5 |
-| 44 (new) | A | `t/x` regular, 0600, ten bytes `x`; `t/y` regular, 0640, twenty bytes `y`; `t/p` a hard link of one of them | The swap with `Follow`: the swapper renames a new hard link of `y`, then of `x`, over `t/p`; floor 1 000 moves | Every answer is (a) or (b) of case 24, on both systems; no error. Every round ends by its floors | S4, S5; 135: V4, C1 |
-| 45 | R | The diff between main and the task branch | Read `crates/pero-platform/src/open.rs` | Only the documentation comment of `open_regular` differs; it holds the text of section 5 of the specification | F1, F2 |
-| 46 | R | The same diff | Read `tests/acceptance/` | The three files of `platform_open` differ exactly by the lines the specification lists; no other file under `tests/acceptance/` differs; no `cfg(target_os)`, no `unsafe`, no sleep, no read of the time | S5, S7 |
-| 47 | R | The same diff | Read `tasks/135-config-secrets-open/spec.md` and `test-cases.md` | They hold exactly the new texts of section 8 with their marks, and no other line differs | M (not yet written) |
-| 48 | C | The task branch on macOS | `cargo test -p pero-acceptance --test platform_open`, 20 times, output to a file | 28 passed every time; four lines `platform_open: case N: 2 of 2 rounds passed; …` every time | S5, S6 |
-| 49 | I | The pull request of the task | The check on Linux | `platform_open`: 28 passed; four lines with `20 of 20 rounds passed`; the lines are copied into `notes.md` with the number of times (c) came in the cases 24 and 25 | S1 to S6, P (not yet written) |
+| 24 (changed) | `file(t/x, ten bytes x, 0o600)`; `file(t/y, twenty bytes y, 0o640)`; `one` = `t/y` and `other` = `t/x`, each under the name by a new symbolic link; at the start `t/p` is a symbolic link to `t/x` | The rounds of the case; the reader calls `open(t/p, F)`; floor 3 000 moves | Every answer is (a) `Ok(0o600, me, 10)` whose file gives ten bytes `x`, or (b) `Ok(0o640, me, 20)` whose file gives twenty bytes `y`. On Linux, and only there, also (c) `NotRegular(Folder)` with the path `t/p`, which need not come. Every other answer fails the case at that call, with the answer and the number of the call in the message: another error, an `Ok` with the mode of one file and the size or the bytes of the other, and on macOS the answer (c). Every round ends by its floors | S1, S5, S6, S7, S9; 135: V4, C1, O3, K5 | A |
+| 25 (changed) | `file(t/x, ten bytes x, 0o600)`; `pipe(t/q)`; `one` = `t/q` and `other` = `t/x`, each under the name by a new symbolic link; at the start `t/p` is a symbolic link to `t/x` | The rounds of the case; the reader calls `open(t/p, F)`; floor 3 000 moves | Every answer is (a) `Ok(0o600, me, 10)` whose file gives ten bytes `x`, or (b) `NotRegular(NamedPipe)` with the path `t/p`. On Linux, and only there, also (c) as in case 24. Every other answer fails the case, and on macOS the answer (c) does. The reader of every round ends: a call that waited in the open of the pipe would never return, and the watchdog would end the test | S2, S5, S6, S7, S9; 135: N1, O2, O3, O6, V4, K5 | A |
+| 43 (changed in its rounds only) | As in 135: `t/x`, `t/y`, the number `n` of a link in a circle; `one` = `t/y` under the name by a new hard link, `other` = `t/x` by a new symbolic link; at the start `t/p` is a symbolic link to `t/x` | The rounds of the case; the reader calls `open(t/p, R)`; floor 2 000 moves | As in 135, on both systems: (a) `Ok(0o640, me, 20)` whose file gives twenty bytes `y`, (b) `NotRegular(Link)` with the path `t/p`, or (c) `Io` with the path `t/p` whose source has the number `n`, which need not come. Never an `Ok` of `x`, no other error, and no `Folder` on either system | S3, S5, S6, S7, S9; 135: L2, K5, O2, O3, O7, V4 | A |
+| 44 (new) | `file(t/x, ten bytes x, 0o600)`; `file(t/y, twenty bytes y, 0o640)`; `one` = `t/y` and `other` = `t/x`, each under the name by a new hard link, so as the file itself; at the start `t/p` is a hard link of `t/x` | The rounds of the case; the reader calls `open(t/p, F)`; floor 1 000 moves | On both systems every answer is (a) `Ok(0o600, me, 10)` whose file gives ten bytes `x`, or (b) `Ok(0o640, me, 20)` whose file gives twenty bytes `y`. No error at all: `NotRegular(Folder)` fails the case on Linux too. No `Ok` with the mode of one file and the size or the bytes of the other. Every round ends by its floors | S4, S5, S6, S7, S9; 135: V4, C1, O3, K5 | A |
 
-Kinds so far: 4 A (three changed, one new), 0 U, 3 R, 1 C, 1 I. Draft decision, to confirm on
-resume: no new unit test; what the function answers when the system calls a handle or a path a
-folder is pinned by the unit test of case 28 and the acceptance cases 12 (b) and 16 of 135.
+The test names: `case_24_two_files_under_one_name_give_the_values_and_the_bytes_of_one_file`, `case_25_a_file_and_a_named_pipe_under_one_name_never_hold_the_call` and `case_43_a_file_and_a_link_under_one_name_never_give_the_file_behind_the_link` keep their names; the new test is `case_44_two_files_themselves_under_one_name_give_one_file_and_no_error`.
 
-Not a test case but evidence of the design, recorded in `notes.md`: the changed cases were run
-against wrong shapes of the function in a scratch workspace and fail them.
+Edge cases that the four cases hold by how a round is built, and that no extra test stages:
+
+- A round in which the reader never sees (a) or never sees (b) does not end by its floors: the watchdog ends it, and its output says that the swap was not seen (S7; unchanged from 135).
+- A swapper that cannot make a link or cannot rename ends with its error, and the case fails with it (S7; unchanged).
+- A round that cannot bring `other` under the name at its start fails with `case N: the start of the round: <error>` (S9).
+- The answer (c) is counted and not required: a run in which it never comes passes (S1, S2).
+
+## Unit test
+
+| # | Start | Action | Expected | Checks | Kind |
+| --- | --- | --- | --- | --- | --- |
+| 45 | The unit test of case 28 of 135 in `crates/pero-platform/src/open.rs`, `look_refuses_a_folder_handle_when_the_path_names_a_regular_file`, unchanged: a temporary folder with a folder `d`; `handle = std::fs::File::open(d)`; then `d` is removed and a regular file is written at `d` | `look(handle, d)`, as the test does today; the test is run by `cargo test -p pero-platform` | `NotRegular` with the path `d` and the kind `Folder`: a handle of a folder for a path that names a regular file is answered as a folder, and nothing is handed out. The test is unchanged against main and passes. This is the double for what Linux is inferred to hand the function (specification, 3.1, place A) | F3, D9 | U |
+
+No new unit test (D9).
+
+## Reading the diff
+
+| # | Start | Action | Expected | Checks | Kind |
+| --- | --- | --- | --- | --- | --- |
+| 46 | The diff between main and the task branch | Read what changed under `crates/` | Only `crates/pero-platform/src/open.rs`, and in it only the documentation comment of `open_regular`: line 165 says `Three limits:`, and the four lines of the third point follow the second point. The text is that of section 5 of the specification, character for character. No line of code, no other comment and no test of the file differs | F1, F2 | R |
+| 47 | The same diff | Read what changed under `tests/acceptance/` | Only the three files of section 6. Every line that is changed or removed is one of the changes main-1 to main-3, swap-1 to swap-13 and swapped-1 to swapped-9, with the new text given there. What is added has the interface and the behaviour of section 6: the two constants are 20 and 2; `rounds_of_a_case` maps `Platform::Linux` and `Platform::Macos` to them and has no other source; a round starts with `other.put(&name)`. The floors, the ends of the reader, the report of a failing round and the guard `Round` are unchanged. No added line sleeps, reads the time, asserts a duration, or holds `cfg(target_os` or `unsafe`. If the author departed from `frozen-change.diff`, `notes.md` says where, and the departure changes none of this | S7, S9, S10, W1 | R |
+| 48 | The same diff | Read `tasks/135-config-secrets-open/spec.md` | The pointer paragraph stands under the line `Design iteration 2.`, and the ten places (a) to (j) of section 8.1 hold their new texts, character for character. No other line of the file differs. The pointer paragraph says that the new text holds from the merge of 026 | M1, M3 | R |
+| 49 | The same diff | Read the judges of the four cases and `folder_on_linux` | `folder_on_linux` answers `Some(index)` only when `Platform::current()` is `Platform::Linux` and the answer is `OpenError::NotRegular` with `EntryKind::Folder` and a path that is `t/p` by `same_path`; otherwise `None`. Only the judges of the cases 24 and 25 call it, each as their last branch and with the index 2, the place of `FOLDER_ON_LINUX` in their answers. The judges of the cases 43 and 44 have no such branch. No judge allows any other new answer. On macOS this branch is never taken, so this reading is its only check before the Linux run | S1, S2, S3, S4, S5 | R |
+| 50 | The same diff | Read `tasks/135-config-secrets-open/test-cases.md` | The pointer paragraph stands under the paragraph that begins `Design iteration 2.`, and the places (b) to (l) of section 8.2 hold their new texts, character for character, with the new row 44 after the row 43. No other line of the file differs | M2, M3 | R |
+| 51 | The same diff | Read `rounds` and its guard | A case runs `rounds_of_a_case()` rounds one after the other and stops at the first that fails. The guard writes the line of the case once, with `writeln!` to `std::io::stderr()` and not with `eprintln!`, when it is dropped: after the last round, and also while a round that fails unwinds, with the sums of the rounds that passed before it; it writes nothing when no round passed, and it cannot panic | S6, S8 | R |
+
+## Commands
+
+| # | Start | Action | Expected | Checks | Kind |
+| --- | --- | --- | --- | --- | --- |
+| 52 | The task worktree, on the task branch, on macOS | `cargo test -p pero-acceptance --test platform_open`, 20 times in a row, each under a time limit, the output of each run in a file | Every run ends with `28 passed; 0 failed`. Every run holds four lines of the case, for the cases 24, 25, 43 and 44, each with `2 of 2 rounds passed`; those of the cases 24 and 25 end with `0 times (c) on Linux only: NotRegular(Folder) with the path t/p`, and that of case 44 names two answers. A failure of a swap case is reported with its message and its output and is not rerun to make it pass; specification, 9.3, says what it means | P1, S6, S8; 135: case 39 | C |
+| 53 | The same | `scripts/check.sh` | It exits with 0 | W2 | C |
+| 54 | The same. The target of the other system is `x86_64-unknown-linux-gnu` on a Mac | `cargo clippy --workspace --all-targets --locked --target <the target of the other system> -- -D warnings`, with the one exception that case 83 of 014 names | It exits with 0. This is the only local look at how the changed target compiles for Linux | W2; 135: case 38 | C |
+| 55 | The same | `git diff --stat main...HEAD`; then `git diff --exit-code main -- Cargo.toml Cargo.lock CLAUDE.md crates/pero-platform/Cargo.toml crates/pero-platform/src/lib.rs crates/pero-platform/src/sys tests/acceptance/Cargo.toml tests/acceptance/src`, and the same for every folder under `tests/acceptance/tests/` other than `platform_open` | The first lists only the files of W1; `.github/workflows/check.yml` is in the list only if the main session added the step that prints the runner. The second prints nothing | W1, F1 | C |
+
+## Integration
+
+| # | Start | Action | Expected | Checks | Kind |
+| --- | --- | --- | --- | --- | --- |
+| 56 | The pull request of the task | The check `check (ubuntu-latest)` | It passes. In its log the target `platform_open` ends with `28 passed; 0 failed`, and four lines of the case say `20 of 20 rounds passed`. The developer session that publishes the task copies the four lines into `notes.md` and into its report, and says how often (c) came in the cases 24 and 25. If the log prints the kernel and the file system of `/tmp`, the report copies those lines too | P2 | I |
+| 57 | The same check, when a swap case fails in it | Read the message and the output of the failing case against the table of section 9.3 of the specification | The run is not started again to make it pass. The report names the row of the table: a third answer in case 44 or a fourth in case 43, another error or a wrong `Ok` in the cases 24 and 25, a call that was held. Only a round that the watchdog ended while all its numbers were still rising may be rerun once, and that is recorded | P3 | I |
+
+## What only one system can check
+
+- The answer (c) can come only on Linux, and the branch of `folder_on_linux` that allows it runs only there. Locally it is held by reading (case 49).
+- The 20 rounds run only on Linux (case 56); macOS runs 2 (case 52).
+- That case 44 gets no third answer on Linux is shown only by the pull request check and by every check after it.
+
+## Coverage
+
+| Statement | Cases |
+| --- | --- |
+| F1 | 46, 55 |
+| F2 | 46 |
+| F3 | 45 |
+| S1 | 24, 49 |
+| S2 | 25, 49 |
+| S3 | 43, 49 |
+| S4 | 44, 49 |
+| S5 | 24, 25, 43 and 44 for every answer that comes; 49 for the shape of (c) and for where it is allowed |
+| S6 | 24, 25, 43, 44; 51 by reading; 52 and 56 by the words `2 of 2` and `20 of 20` |
+| S7 | 24, 25, 43, 44; 47 for what is unchanged |
+| S8 | 52, 56 for a case that passes; 51 for a case whose later round fails |
+| S9 | 24, 25, 43, 44; 47 |
+| S10 | 47 |
+| M1 | 48 |
+| M2 | 50 |
+| M3 | 48, 50 |
+| P1 | 52 |
+| P2 | 56 |
+| P3 | 57 |
+| W1 | 47, 55 |
+| W2 | 53, 54 |
+
+## Count
+
+17 cases: 4 of kind A (24, 25 and 43 changed, 44 new), 1 of kind U (45, a unit test that exists), 6 of kind R (46 to 51), 4 of kind C (52 to 55), 2 of kind I (56 and 57).
