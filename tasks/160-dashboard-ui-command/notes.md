@@ -75,3 +75,159 @@ The build output of each can be cleared with `cargo clean` in its folder, or wit
 - In a checkout in which the dashboard was never built, `cargo test --workspace` without the script has two failing acceptance cases, 19 and 20, by intent. `scripts/check.sh` is green in every checkout. The worktree of every later task starts in that state.
 - Every run of the check rebuilds `pero-dashboard` and what depends on it once, because `vite build` rewrites the pages.
 - For the person, from `docs/open-questions.md`: the literal reading of “one-time key” with the session key in the address; that another machine reaches the dashboard only through a forwarded port; that `pero ui` cannot be started from the binary before 300; the limit of 2 MiB and 256 files for the pages; the two cases that fail without built pages.
+
+## Design 2
+
+Design iteration 2 closes the findings of `design-review-1.md` (two P2, sixteen P3) with the decisions that the main session gave for it. Everything above this heading is the note of iteration 1, left as it was written; where the two disagree, this section holds. Three things of iteration 1 no longer hold: “`scripts/check.sh` and CI need no change”, “two acceptance cases fail by intent”, and “no person can start `pero ui` before 300”.
+
+Written: `spec.md`, `test-cases.md`, this section, and the section `160-dashboard-ui-command` of `docs/open-questions.md`. No product code, no test, and no other tracked file: `scripts/check.sh` is specified and not edited. `git status --short` before the commit showed these four files and nothing else.
+
+Test cases: 49 A, 11 U, 8 C, 8 R, 2 I. The acceptance target is `dashboard_ui`. No split.
+
+### The two blocking findings
+
+**Finding 1, two acceptance cases fail by intent.** Closed in the way the reviewer preferred and the main session decided. The four closing points of the review:
+
+1. No case is expected to fail in a checkout in which the workspace builds. The second point of the old section 9 is gone; “Safety and waiting” says the new rule; A18 is withdrawn in the specification and in `docs/open-questions.md`; case 85 now says that the whole acceptance target passes before the first dashboard build. E5 is byte-identical.
+2. Case 19 asserts the state that it finds: `pages_built()` equals “`pages/dist/index.html` is a regular file”, and `page_files()` is the files of `dist` or the one entry with the bytes of `pages/not-built.html`. The order, the limits and the content types hold in both states. So E5 and P6 have acceptance cases (19, 20, 21, 47).
+3. Case 20 asserts for both states that every `src` and `href` value is relative and served; “at least one value, and one ends with `.js`” holds when the pages are built; without them there is no value and the page holds the sentence of E8.
+4. The built state is demanded by one line of `scripts/check.sh`. `spec.md`, section 9, gives its text, its place (the new line 23, directly below `(cd "$ui" && bun run check)`) and its message, as statements SC1 to SC3; the developer commits it, and case 86 holds it (the diff of the script is that one line, no workflow file changed, and the line run by hand in a folder where its path names nothing prints the message and ends with 1). Both workflows run the script, so no workflow file changes.
+
+One thing beyond the review belongs to this finding. `test -f` follows a symbolic link, and E2 of iteration 1 did not. With `dist/index.html` as a link to a file, the line would have passed while the build embedded the page of E5, and every case would have passed for the unbuilt state: a green check without the pages. E2 now counts such a link as built, as `test -f` does, and E4 then refuses it and fails the build. Unit case 68 has the case. Vite writes no links; the hole was closed because it cost one clause.
+
+**Finding 2, the refusal text.** `KEY_TEXT` is the reviewer's wording, taken as it stands: a link opens once; who opens it for the first time was beaten to it and is read with their rights; stop the running `pero ui`, without a condition. The example of section 7 and the fourth row of “What the key protects” follow. It stays one fixed line of ASCII for every failure of the key check.
+
+The main session asked to “keep the rule that the 403 texts tell an attacker nothing about which check failed” and pointed to minor 13. I read that with the review, which says that there are three texts, one per check, and that this is harmless. So there are still three: `HOST_TEXT`, `ORIGIN_TEXT`, `KEY_TEXT`. What is kept, and is now a statement of its own (G6, cases 6 and 8), is that every failure of the key check is one and the same answer, so that nothing about a key can be learnt; `Host` and `Origin` are decided before a key is compared (D6), and their texts say only which header of the requester's own was refused. If the main session meant one text for all three checks, that is a change of section 5.2 and of cases 11, 13, 14, 16, 17, 18 and 48, and it would take from a person behind a proxy the one hint why they are refused. I did not make it.
+
+### The sixteen minor findings
+
+All sixteen were taken; none is left.
+
+| Minor | What was done | Where |
+| --- | --- | --- |
+| 1. The terminal says nothing when the spent link is asked for again | A `warn` record, the first time only, with the port and no key. The `info` record says that the link opens once | 5.3, G5; cases 47, 71, 92 |
+| 2. The link key never expires | Settled as the simplest rule: an unopened link does not expire, and `ui` reads no clock for a key. It is said in K4, in the `info` record, in a row of “What the key protects”, and it is a question for the person with the other choice and its price | K4, A3, 5.3; `docs/open-questions.md`, A3 |
+| 3. Two limits missing from “What the key protects” | Two rows: an earlier program on a fixed port, and a program on `[::1]` under `localhost`. The help text of `--port` says that the port 0 is safer | Section 3, 5.1 |
+| 4. No case sends a WebSocket handshake | Statement N6 and acceptance case 48: a foreign `Origin`, the own origin on an API path, a page, and no key; no answer is 101 | N6; case 48 |
+| 5. The content types have gaps | Eight extensions added: `jpg`, `jpeg`, `gif`, `webp`, `woff`, `ttf`, `wasm`, `webmanifest` | 5.4; case 65 |
+| 6. Unit case 60 races for a port | Rewritten with the port 0 and two writers that keep what they are handed; the port is read from the kept line. C3 now says that the line is handed over with one `write_all`, which is what lets the case read it. See below for case 2 | C3; case 60 |
+| 7. Case 82 expects that `ui/dist` does not exist | The clause is dropped, and the case says why the folder says nothing | Case 82 |
+| 8. E4 asks for a line on standard error | The build script prints `cargo::error=the dashboard pages cannot be embedded: <reason>` on its standard output and ends; Cargo reports the line and fails the build. Tried, see below | E4; case 68 |
+| 9. L3 says “pays nothing” | “Nothing beyond the table of the pages”, about 12 KiB at the limit of 256 entries, in every `pero` process | L3, D17 |
+| 10. Two log statements without a case | Case 47 asserts the record of the unbuilt pages exactly when `pages_built()` is false; case 92 reads the clause of M3 | Cases 47, 92 |
+| 11. F7 has a unit case only | Acceptance case 49 replaces unit case 64, with the statuses 642 and 999, and 1000 as an answer that `hyper` does not read (F8). Tried, see below | F7, 5.2; case 49 |
+| 12. Case 41 leans on a number that nobody measured on Linux | The size stays. The case names the one fact it rests on, says that it was measured on macOS and not on Linux, and that the expectation is unverified until case 87, the first run of the check on Linux, proves it. It cannot pass where the fact does not hold | Cases 41, 87 |
+| 13. D5 says “one fixed text” | D5 and A4 say one text per check, and one answer for every failure of the key check | D5, A4, G6 |
+| 14. A forward has no time limit | Nothing changes here, as the review says. A note for 161: give up on a request that the page no longer needs | Section 12 |
+| 15. `MAX_HEAD_BYTES` and cookies | A note for 161 and a row of “What the key protects” | Sections 3 and 12 |
+| 16. What case 91 accepts as a comparison | `Keys` no longer derives `PartialEq`. K3 and case 91 name the form: the lengths first, then one pass over all bytes that collects their differences, no `==`, no early return | 5.1, K3; case 91 |
+
+The three that the main session asked to settle, in one line each. Minor 2: an unopened link does not expire; it is an assumption and a question for the person. Minor 6: no case depends on winning a port. Minor 8: `cargo::error=`, printed with `println!`, which the lints accept in a build script.
+
+On “no case may race”: case 60 has no race any more. Case 2 is the one case that needs a port that is both named and free, and it keeps its bounded repeat, which the review accepted (section 3.6 of the review). A try that lost its port is seen as such, by the bind error of C2 with the port in its text, and is repeated with a new port; no try can pass without a `ui` that serves on the port it was given, and the case fails only after twenty losses in a row. If no repeat at all is wanted, case 2 can be struck through specification review: that `ui` binds the port it is given is then held by case 3, which fails unless exactly the held port is tried, by case 1 for the printed port, and by the reading of case 90.
+
+The notes of the review for 161, 300, 301 and the contracts owner (its sections 6 and 7) are in `spec.md`, section 12. Section 5.7 is now “What 162 and 300 call”, and 162-dashboard-wire-ui is named in sections 1, 11 and 12 and in A17.
+
+### What changed beyond what a finding named
+
+- G6 is a new statement. The answer with `KEY_TEXT` is the same for requests of one HTTP version that are not `HEAD`; the answer to `HEAD` has no body (H3), so “every request, byte for byte” would have been false.
+- F7 now says which statuses can reach it: `hyper` hands on 600 to 999, and an answer whose status line it does not read is an error of F8.
+- Case 8 also compares the refusal of the spent link with the refusal of an address without a key. Case 63 names section 5.3 among its statements. The coverage table was brought in line with the cases by a script (below).
+- Case 87 is new: the developer who publishes the task reads the first Linux run and names what was unverified until then.
+
+### What was built and run in iteration 2
+
+Everything ran on this Mac (Darwin, Rust 1.101.0 from `rust-toolchain.toml`), offline, each run under `perl -e 'alarm shift; exec @ARGV'`. No signal was sent, nothing ran as root, and `pgrep -fl design2-160` showed no process at the end. The one listener was bound to `127.0.0.1` with the port 0 and spoke only with a client of the same run.
+
+- `target/design2-160/err`, a crate without dependencies and with the lints of the workspace. A build script that prints `cargo::error=the dashboard pages cannot be embedded: dist/link.js is neither a file nor a folder` and ends with success: `cargo build` ended with 101 and the two lines `error: err-proto@0.0.0: the dashboard pages cannot be embedded: dist/link.js is neither a file nor a folder` and `error: build script logged errors`. Two such lines are both shown. The other way, a line through `writeln!(std::io::stderr())` and a failing exit code, gives Cargo's long report with the line below `--- stderr`. `cargo clippy --all-targets` with `print_stdout`, `print_stderr`, `unwrap_used`, `expect_used` and `panic` at `deny` passed with `println!` in the build script. That `eprintln!` and `unwrap` are refused there is the reviewer's probe; I did not run it again.
+- `target/design2-160/status`, the client side of `hyper` 1.13.1 used as `Client::post` uses it, against a listener that writes one answer: the statuses 200, 599, 600, 642 and 999 came back with their body; `HTTP/1.1 1000 X` and `HTTP/1.1 099 X` gave the error `invalid HTTP status-code parsed`. In `crates/pero-api/src/client.rs` such an error becomes `ClientError::Transport`, whose text is the one that case 49 (c) expects.
+- The line of `scripts/check.sh`. By hand, in a folder where its path names nothing: the message on standard error and the exit code 1, nothing created. Under `set -euo pipefail` with a file that exists the script went on. And the third command of case 86 as it is written, against a scratch copy of the script with the line as line 23 (`target/design2-160/line/`): it printed the message and `exit 1`, and `bash -n` accepts the copy. The real script was not touched and not run.
+- `target/design2-160/check_cases.py`, read-only: 86 statements are defined, none twice; every table row has its columns; the counts are 49 A, 11 U, 8 C, 8 R, 2 I; every statement that a case names has that case in its coverage row and the other way round, except that the row of HU1 to HU10 is words; every statement has a coverage row; the case numbers that `spec.md` names exist.
+
+Not run, in either iteration, and not counted as passed: anything on Linux; Bun, Vite and the UI build (`node_modules` is absent, nothing was installed or fetched); any browser; `scripts/check.sh`; any build or test of the workspace; the acceptance cases, which do not exist yet. Case 87 names what the first Linux run proves.
+
+### What is changed and what is byte-identical to 986b077
+
+`git diff --stat 986b077` over the four files: `spec.md` 679 to 738 lines, `test-cases.md` 265 to 280, `docs/open-questions.md` changed only from line 677 on (the section of this task; the script that edited it asserts that every line above the heading is as it was), and `notes.md` only added to.
+
+The comparison was made with `python3 target/design2-160/compare.py`, which reads the two files and `git show 986b077:<file>`, cuts them at their headings and at the entries that start with an id, and compares the pieces as bytes. Its result, shortened as the line below the block says; the unshortened output is in `target/design2-160/compare.log`:
+
+```
+== spec.md ==
+blocks by heading
+  identical (15): 2. What exists; 4. The request in one picture; 5. Interface (its first lines); 5.5 The helper of the acceptance harness; 5.6 The exit of the command; 6. Behaviour (its first lines); The body of a request; Pages; The headers of an answer; Requests that are not HTTP; Time; Errors of accept; The stop; 8. Dependencies; 10. Size
+  changed (20): the title block; 1. Scope; 3. Decisions; What the key protects, and what it does not; 5.1; 5.2; 5.3; 5.4; The command; The keys; The gate; Forwarding; Connections; Lightness and the log; The embedding; 7. Examples; 9. Files this task may touch; 11. Split; 12. Notes for other tasks; 13. Assumptions
+  new (4): 5.7 What 162 and 300 call; The line of `scripts/check.sh`; CI; Outside the check
+  gone (2): 5.7 What 300 gets; `scripts/check.sh` and CI
+decisions
+  identical (13): D2, D3, D4, D7, D8, D9, D10, D11, D12, D13, D14, D15, D16
+  changed (4): D1, D5, D6, D17
+statements
+  identical (73): B1, C1, C2, C4, C5, C6, C7, C8, E1, E3, E5, E6, E7, E8, E9, F1, F2, F3, F4, F5, F6, F8, F9, F10, G1, G2, G3, G4, H1, H2, H3, H4, HU1 to HU10, K1, K2, K5, L1, L2, L4, M1, M2, M3, M4, N1, N2, N3, N4, N5, P1 to P6, T1 to T5, X1, X2, Z1, Z2, Z3
+  changed (8): C3, E2, E4, F7, G5, K3, K4, L3
+  new (5): G6, N6, SC1, SC2, SC3
+  gone (0)
+assumptions
+  identical (10): A6, A7, A8, A9, A10, A11, A12, A14, A15, A16
+  changed (8): A1, A2, A3, A4, A5, A13, A17, A18
+
+== test-cases.md ==
+blocks by heading
+  identical (3): `Host` and `Origin` (A); Forwarding (A); Bytes that are no request (A)
+  changed (12): the title block; Safety and waiting; Conventions; Start and the link (A); Without a key (A); The link works once (A); Pages (A); Time and limits (A); The stop, the start and the log (A); Unit tests (U); Commands, reading and the integration (C, R, I); Coverage
+  new (1): Added in iteration 2 (A)
+cases
+  identical (58): 1, 3, 4, 5, 7, 9 to 18, 21 to 40, 42 to 46, 61, 62, 66, 67, 69, 70, 80, 81, 83, 84, 90, 93 to 99
+  changed (15): 2, 6, 8, 19, 20, 41, 47, 60, 63, 65, 68, 82, 85, 91, 92
+  new (5): 48, 49, 71, 86, 87
+  gone (1): 64
+```
+
+The lists are those of the script, with the heading marks and the empty “new” and “gone” lines left out, runs of numbers written as ranges, and without its list of the coverage rows. Within the changed blocks the changes are: in section 1 two points (the line of the script; 162); in 5.1 the help text of `--port` and the derive of `Keys`; in 5.2 `KEY_TEXT`, the sentence above the table and one sentence below the last table; in 5.3 the `info` text and one new row; in 5.4 seven new rows of the table of content types; in 5.7 the heading, the first sentence and the last two sentences, the two code blocks being as they were; in “Conventions” the one entry `logs`; in “Safety and waiting” the points about the ports, about a case that cannot run, and about Linux.
+
+The same without the script, for the entries whose first line changed. `<` and `>` together mean changed, `>` alone new, `<` alone gone. G5 does not show here, because its change is in its third point and not in its first line:
+
+```
+for f in spec.md test-cases.md; do
+  diff <(git show 986b077:tasks/160-dashboard-ui-command/$f | grep -E '^(- (\*\*)?[A-Z]+[0-9]+\. |\| [0-9]+ \| )' | sort) \
+       <(grep -E '^(- (\*\*)?[A-Z]+[0-9]+\. |\| [0-9]+ \| )' tasks/160-dashboard-ui-command/$f | sort) \
+    | grep -oE '^[<>] (- (\*\*)?[A-Z]+[0-9]+|\| [0-9]+)' | tr -d '*|-' | tr -s ' ' | sort -u | tr '\n' ','; echo
+done
+```
+
+```
+< A1,< A13,< A17,< A18,< A2,< A3,< A4,< A5,< C3,< D1,< D17,< D5,< D6,< E2,< E4,< F7,< K3,< K4,< L3,> A1,> A13,> A17,> A18,> A2,> A3,> A4,> A5,> C3,> D1,> D17,> D5,> D6,> E2,> E4,> F7,> G6,> K3,> K4,> L3,> N6,> SC1,> SC2,> SC3,
+< 19,< 2,< 20,< 41,< 47,< 6,< 60,< 63,< 64,< 65,< 68,< 8,< 82,< 85,< 91,< 92,> 19,> 2,> 20,> 41,> 47,> 48,> 49,> 6,> 60,> 63,> 65,> 68,> 71,> 8,> 82,> 85,> 86,> 87,> 91,> 92,
+```
+
+For the freeze: the cases that the acceptance test author writes are 1 to 49. Against iteration 1 the changed ones are 2, 6, 8, 19, 20, 41 and 47, and the new ones 48 and 49; no acceptance test exists yet, so nothing frozen changes.
+
+### The files outside `crates/pero-dashboard` that the task changes
+
+- `tests/acceptance/src/ui.rs`, new, and `tests/acceptance/tests/dashboard_ui/**`, new: the acceptance test author.
+- `tests/acceptance/src/lib.rs`: the two lines `mod ui;` and `pub use ui::{ServedUi, tcp_connect, tcp_request};`. The acceptance test author.
+- `tests/acceptance/Cargo.toml`: the one line `pero-dashboard = { workspace = true }` under `[dependencies]`. The acceptance test author.
+- `scripts/check.sh`: the one line of section 9, as line 23. The developer.
+- `Cargo.lock`: the dependency lists of `pero-dashboard` and `pero-acceptance`, no new package.
+- `tasks/160-dashboard-ui-command/**` and the section of this task in `docs/open-questions.md`.
+
+No workflow file, not `.gitignore`, not `crates/pero`, not `crates/pero-api`, not `crates/pero-contracts`.
+
+### What is left under `target/`
+
+Iteration 2 created nothing outside `target/design2-160/`, which git ignores. What iteration 1 left under `target/design1-160/` is as its note says, and `target/dr1-160/` is the reviewer's.
+
+- `target/design2-160/err/` and `target/design2-160/status/`: the two scratch crates with their sources, lock files and logs. Their build output was cleared with `cargo clean` in each folder (93.6 MiB and 2.4 MiB).
+- `target/design2-160/line/`: the scratch copy of `scripts/check.sh` with the line, two logs and an empty folder `target`.
+- `target/design2-160/*.py` and their logs: the four scripts that made the edits of this iteration (`edit_spec.py`, `edit_cases.py`, `edit_cases2.py`, `edit_questions.py`; each replaces named lines and asserts that each is found once) and the two read-only checks (`check_cases.py`, `compare.py`); also `spec.diff`, `spec-case-refs.txt` and `first-lines.log`.
+
+All of it is about 200 KB. It can only be removed with `rm`, so it stays.
+
+### For the main session
+
+- `scripts/check.sh` gets one line, in the pull request of this task, committed by the developer and checked by the code reviewer with case 86. No workflow file changes. The line must arrive together with the Vite settings of E9 (SC3): with the old output folder it would stop every check.
+- No case fails by intent. In a new worktree, where the dashboard was never built, the workspace builds and every case passes, for the page that says that the pages are not built.
+- Every run of the check still compiles `pero-dashboard` and what depends on it once more, about five seconds by the reviewer's measurement.
+- Nothing of this task has run on Linux. Case 87 is for the developer who publishes: the first run of `check (ubuntu-latest)` proves case 41, case 3 and the cases that rest on `hyper`.
+- The three 403 texts stay, as said above under finding 2.
+- For the person, all in `docs/open-questions.md` and none of them holding the task: A1, A2, A5 and A13, each with the reviewer's leaning to keep it; A3, whether a link that nobody opened should expire; the line of `scripts/check.sh`, a decision of the main session to confirm or change; 162-dashboard-wire-ui, which the person may strike; one look in a browser once `pero ui` can be started; two optional lines for `CLAUDE.md`.

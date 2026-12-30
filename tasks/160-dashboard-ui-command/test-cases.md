@@ -1,16 +1,16 @@
 # 160-dashboard-ui-command: test cases
 
-Design iteration 1. The statement numbers refer to `spec.md`, section 6; “5.1” to “5.7” are sections of it, and HU1 to HU10 are the statements of its section 5.5.
+Design iteration 2. The statement numbers refer to `spec.md`, section 6; “5.1” to “5.7” are sections of it, HU1 to HU10 are the statements of its section 5.5, and SC1 to SC3 those of its section 9. `notes.md`, “Design 2”, lists the cases that changed against iteration 1.
 
 Kinds:
 
 - **A**: acceptance test, written in `tests/acceptance/tests/dashboard_ui/` from the specification, before development, and frozen. The folder is one new test target, `dashboard_ui`, with a `main.rs` that lists its modules; Cargo finds it by its folder. Every case runs `pero_dashboard::ui` in the test process, through `ServedUi` (5.5). No case starts `pero`.
 - **U**: unit test next to the code, written by the developer, in `crates/pero-dashboard/src/`.
-- **C**: a command that changes no tracked file. The code reviewer runs it, unless the case names the developer.
+- **C**: a command that changes no tracked file. The code reviewer runs it, unless the case names the developer or the developer who publishes the task.
 - **R**: read by the code reviewer in the local diff between main and the task branch.
 - **I**: what the integration tester runs in the task worktree.
 
-Counts: 47 A, 11 U, 6 C, 8 R, 2 I.
+Counts: 49 A, 11 U, 8 C, 8 R, 2 I.
 
 The acceptance target is `dashboard_ui`: `cargo test -p pero-acceptance --test dashboard_ui`.
 
@@ -18,11 +18,13 @@ The acceptance target is `dashboard_ui`: `cargo test -p pero-acceptance --test d
 
 - No test starts a process and no test sends a signal.
 - No test uses the network beyond the loopback address. A test opens TCP connections only to `127.0.0.1`, given as an address so that no name is looked up, and only to a port that the system gave to a listener of the same test. No case uses a fixed port: every `ui` is started with the port 0, except in cases 2 and 3, which name a port that the system has just given to a listener of the test.
+- No case depends on winning a port. Case 3 holds its port for as long as it runs. Case 2 is the one case that needs a port that is both named and free: it lets go of a port that the system gave it, and another program may take that port before `ui` binds it. A try that lost the port is seen as such, by the error of C2, and is repeated with a new port; no try passes without a `ui` that serves on the port it was given, and the case fails only when twenty tries in a row lost their port. Every other case, unit case 60 included, uses the port 0.
 - The stand-in for the daemon is a Unix socket in the temporary folder of a `Sandbox`.
 - No test sleeps and none measures time. Time is a `ManualClock` of the test. A test waits only through `wait_for`, or through a blocking read or write of a connection that has the timeouts of `WATCHDOG`.
 - An assertion that something has *not* happened is made only at a moment at which the specification says it cannot happen any more, never after a wait that is meant to give it time.
-- A case that cannot run on a system fails there. No case is skipped, and none ends early as passed. Cases 19 and 20 need the built pages and fail with one line that says how to build them.
+- A case that cannot run on a system fails there. No case is skipped, and none ends early as passed. No case is expected to fail in a checkout in which the workspace builds: cases 19, 20 and 47 assert the state of the pages that they find, built or not, and each state has statements of its own. That the pages are built in the check is demanded by the line of `scripts/check.sh` (case 86).
 - No test sends a request body of more than `MAX_REQUEST_BYTES + 1` bytes. The largest answer is 16 777 216 bytes, in case 41.
+- Nothing of this task has run on Linux. The expectations that rest on the system are named in case 87, which the first run of the check on Linux proves.
 
 ## Conventions
 
@@ -48,7 +50,7 @@ The acceptance target is `dashboard_ui`: `cargo test -p pero-acceptance --test d
   - “`raw.rest()` is one answer” means that the bytes are exactly one HTTP answer: a status line, headers, an empty line, and a body of as many bytes as `content-length` says, with nothing after it. The case names its status and its body.
   - “`raw.rest()` is empty” means that no byte came.
 - A request written out as bytes uses `\r\n` line ends. `head(method, target, extra)` is `<method> <target> HTTP/1.1\r\nHost: <H>\r\n<extra>\r\n`, where `extra` is zero or more header lines, each with its `\r\n`. `wait_request` is `head("POST", "/<S>/api/v1/daemon_status", "Content-Length: 4\r\n")` followed by `wait`.
-- `logs` is every record that the process has logged so far, as a level and a text. `main.rs` of the target installs one logger for the process, once, at the level `trace`, which keeps the records in memory. A case looks only for texts that hold a value of its own.
+- `logs` is every record that the process has logged so far, as a level and a text. `main.rs` of the target installs one logger for the process, once, at the level `trace`, which keeps the records in memory. A case looks only for texts that hold a value of its own, such as the port of its `ui`; case 47 also looks for one text that no `ui` logs while the pages are built.
 - “The port is gone” means: `TcpStream::connect((Ipv4Addr::LOCALHOST, p))` fails with “connection refused”; or it succeeds, because another program has bound the port since, and `GET /<S>/` on that connection is not answered with the status 200.
 - `INDEX` is the entry of `page_files()` with the path `index.html`.
 
@@ -57,7 +59,7 @@ The acceptance target is `dashboard_ui`: `cargo test -p pero-acceptance --test d
 | # | Start | Action | Expected | Statements |
 | --- | --- | --- | --- | --- |
 | 1 | `sb`; `ui`; nothing at `SOCK` | `o1 = ui.output()`; `a = get("/<S>/")`; `b = get("/")`; `c = get("/<K>")`; `o2 = ui.output()` | `o1` is exactly `http://127.0.0.1:<p>/<K>` and one line feed, where `<p>` is decimal digits without a leading zero and names a number from 1 to 65535; `ui.link()` is `o1` without the line feed. The statuses are 200, 403 and 303. `o2` equals `o1`: nothing else was written. `ui.ended()` is `None` | C1, C3, C5, K1, HU1, HU2, HU3 |
-| 2 | `sb`. Up to 20 tries: a `TcpListener` of the test is bound to `127.0.0.1:0`, its port `q` is read and the listener is dropped; `u = ServedUi::start(sb.socket(), q, E(2), clock.clone(), UiLimits::default())`. A try whose `u.ended()` is `Some(Err(_))` goes on to the next; twenty such tries fail the case | `u.output()`; `get("/<S>/")` on the port `q` | The output is `http://127.0.0.1:<q>/<K>` and a line feed. The answer is 200 | C1, C3 |
+| 2 | `sb`. Up to 20 tries: a `TcpListener` of the test is bound to `127.0.0.1:0`, its port `q` is read and the listener is dropped; `u = ServedUi::start(sb.socket(), q, E(2), clock.clone(), UiLimits::default())`. A try whose `u.ended()` is `Some(Err(text))` with a `text` that starts with `cannot listen on 127.0.0.1:<q>: ` lost its port and goes on to the next; any other error fails the case, and so do twenty lost tries | `u.output()`; `get("/<S>/")` on the port `q` | The output is `http://127.0.0.1:<q>/<K>` and a line feed. The answer is 200 | C1, C3 |
 | 3 | `sb`; `held` is a `std::net::TcpListener` bound to `127.0.0.1:0`, and `q` its port | `u = ServedUi::start(sb.socket(), q, E(3), clock.clone(), UiLimits::default())`; `o = u.output()`; `r = u.wait_end()` | `o` is empty. `r` is `Err(text)`, and `text` starts with `cannot listen on 127.0.0.1:<q>: `. `held`, set to non-blocking, gives “would block” on `accept` | C2, 5.1, HU5, HU6 |
 | 4 | None | `k = Keys::from_entropy(e)` for `e` of the bytes `0x00` to `0x1f` in order; for `E(4)`; and for `E(4)` with its byte 0 changed | For the first: `k.link()` is `000102030405060708090a0b0c0d0e0f` and `k.session()` is `101112131415161718191a1b1c1d1e1f`. For every one: both keys have 32 characters, each of `0` to `9` and `a` to `f`, and `format!("{k:?}")` holds neither key. The second and the third differ in the link key and agree in the session key | K1, K2, 5.1 |
 | 5 | None | The constants of 5.1 and `UiLimits::default()` | `ENTROPY_BYTES` is 32, `KEY_CHARS` 32, `MAX_CONNECTIONS` 32, `MAX_HEAD_BYTES` 16 384, `REQUEST_TIMEOUT` and `ANSWER_TIMEOUT` 30 seconds, `ACCEPT_PAUSE` 1 second, `MAX_PAGE_FILES` 256, `MAX_PAGES_BYTES` 2 097 152. The default limits are `MAX_CONNECTIONS`, `REQUEST_TIMEOUT` and `ANSWER_TIMEOUT` | 5.1 |
@@ -66,14 +68,14 @@ The acceptance target is `dashboard_ui`: `cargo test -p pero-acceptance --test d
 
 | # | Start | Action | Expected | Statements |
 | --- | --- | --- | --- | --- |
-| 6 | `sb`; `daemon`; `ui`. The case first asserts that `S` holds a letter | `get` of each of: `/`, `/favicon.ico`, `/index.html`, `/assets/x.js`, `/api/v1/daemon_status`, `/<S>`, `/<S>x/`, `/x/<S>/`, `/<S in upper case>/`, `/`, the percent-encoding of the first character of `S` (for `5` that is `%35`), the rest of `S` and `/`, `/<a text of 32 digits 0>/`, `/<K>/`, `/<K>?x=1`, `/<K>/index.html`, `/<K in upper case>`. Then `req("POST", "/v1/daemon_status", &[], b"{}")` and `req("POST", "/api/v1/daemon_status", &[], b"{}")`. Then `get("/<K>")` | Every answer but the last is `refused(a, KEY_TEXT)` and `fixed(a)`, and all of them have the same body. The last is 303: none of the requests spent the link key. `started` is 0 | G4, G5, K3, D5 |
+| 6 | `sb`; `daemon`; `ui`. The case first asserts that `S` holds a letter | `get` of each of: `/`, `/favicon.ico`, `/index.html`, `/assets/x.js`, `/api/v1/daemon_status`, `/<S>`, `/<S>x/`, `/x/<S>/`, `/<S in upper case>/`, `/`, the percent-encoding of the first character of `S` (for `5` that is `%35`), the rest of `S` and `/`, `/<a text of 32 digits 0>/`, `/<K>/`, `/<K>?x=1`, `/<K>/index.html`, `/<K in upper case>`. Then `req("POST", "/v1/daemon_status", &[], b"{}")` and `req("POST", "/api/v1/daemon_status", &[], b"{}")`. Then `get("/<K>")` | Every answer but the last is `refused(a, KEY_TEXT)` and `fixed(a)`, and all of them are one and the same answer: the same status, the same headers with the same values in the same order, and the same body. The last is 303: none of the requests spent the link key. `started` is 0 | G4, G5, G6, K3, D5 |
 | 7 | `sb`; `daemon`; `ui` | `a = req("POST", "/v1/daemon_status", &[], body)` and `b = req("POST", "/<S>x/api/v1/daemon_status", &[], body)`, each with a body of `MAX_REQUEST_BYTES + 1` spaces | Both are `refused(…, KEY_TEXT)`: the answer came although the body was beyond the limit, because it was read first. `started` is 0 | B1, G4 |
 
 ## The link works once (A)
 
 | # | Start | Action | Expected | Statements |
 | --- | --- | --- | --- | --- |
-| 8 | `sb`; `ui` | `z = get("/<S>/")`; `a = get("/<K>")`; `b = get("/<K>")`; `c = get("/<S>/")` | `z` is 200: the session key is valid before the link is opened. `a` has the status 303, the `location` `/<S>/`, the `content-type` `text/plain; charset=utf-8` and an empty body, and `fixed(a)`. `b` is `refused(b, KEY_TEXT)`. `c` is 200 with the bytes of `INDEX` | G5, K4, 5.2 |
+| 8 | `sb`; `ui` | `z = get("/<S>/")`; `a = get("/<K>")`; `b = get("/<K>")`; `n = get("/")`; `c = get("/<S>/")` | `z` is 200: the session key is valid before the link is opened. `a` has the status 303, the `location` `/<S>/`, the `content-type` `text/plain; charset=utf-8` and an empty body, and `fixed(a)`. `b` is `refused(b, KEY_TEXT)`, and `b` and `n` are one and the same answer, in the status, the headers with their values and the body: the spent link is refused as an address without a key is. `c` is 200 with the bytes of `INDEX` | G5, G6, K4, 5.2 |
 | 9 | `sb`; `ui` | (a) `req` of `/<K>` with each of the methods `POST`, `PUT`, `DELETE`, `OPTIONS` and `HEAD`. (b) `x = raw`; `x.send` of `head("GET", "/<K>", "Content-Length: 5\r\n")` followed by `ab`; `drop(x)`. (c) `get("/<K>")`. (d) `req("POST", "/<K>", &[], b"")` | (a) Each is 405 with `allow` `GET` and `fixed`; each but `HEAD` is `plain(…, 405, METHOD_TEXT)`, and the answer to `HEAD` has an empty body and the `content-length` of `METHOD_TEXT`. (c) is 303: neither another method nor a request that never became whole spent the key. (d) is `refused(…, KEY_TEXT)`: once the key is spent, the method no longer matters | G5, M2, H3 |
 | 10 | `sb`; `ui` | Eight threads of the test, each `get("/<K>")`, started together and joined | Exactly one answer has the status 303, with the `location` `/<S>/`. The seven others are `refused(…, KEY_TEXT)` | G5 |
 | 11 | `sb`; `ui` | (a) `tcp_request(p, "GET", "/<K>", &[("Host", "example.com")], b"")`. (b) `req("GET", "/<K>", &[("Origin", "http://example.com")], b"")`. (c) `tcp_request(p, "GET", "/<K>", &[("Host", "localhost:<p>")], b"")` | (a) is `refused(…, HOST_TEXT)`. (b) is `refused(…, ORIGIN_TEXT)`. (c) is 303, so neither refusal spent the key, and its `location` is exactly `/<S>/`: no scheme and no host | G1, G2, G3, G5 |
@@ -94,8 +96,8 @@ The acceptance target is `dashboard_ui`: `cargo test -p pero-acceptance --test d
 
 | # | Start | Action | Expected | Statements |
 | --- | --- | --- | --- | --- |
-| 19 | None. `DIR` is the folder `crates/pero-dashboard/pages/dist`, found from the manifest folder of the acceptance crate | `pages_built()`; `page_files()`; the files below `DIR` | `pages_built()` is true. When it is false the case fails with the line `the dashboard pages are not built into this test binary: run "bun install --frozen-lockfile" and "bun run build" in crates/pero-dashboard/ui, or scripts/check.sh, and run the tests again`. The pairs of path and bytes of `page_files()` are exactly those of the regular files below `DIR` whose path has no part that starts with `.`, with `/` between the parts. The paths are strictly ascending by their bytes. One path is `index.html`. There are at most `MAX_PAGE_FILES` entries with at most `MAX_PAGES_BYTES` bytes together. Every `content_type` is the one that the table of 5.4 gives for the path | E2, E3, E4, E7, 5.4 |
-| 20 | `sb`; `ui`. The case fails as case 19 does when `pages_built()` is false | Every value of an attribute `src="…"` or `href="…"` in the text of `INDEX`, other than a value that starts with `data:` or with `#`; for each such value `v`, `get("/<S>/" + v without its first two characters)` | There is at least one value, and one ends with `.js`. Every value starts with `./`, and what follows is a path of `page_files()`. Every answer is 200 with the bytes and the content type of that file. No value starts with `/` or holds `://` | E9, P1, P4 |
+| 19 | None. `PAGES` is the folder `crates/pero-dashboard/pages`, found from the manifest folder of the acceptance crate. `built` says whether `PAGES/dist/index.html` is a regular file when the test runs, a symbolic link followed, as `Path::is_file` says | `pages_built()`; `page_files()`; the files below `PAGES` | `pages_built()` equals `built`. When `built`: the pairs of path and bytes of `page_files()` are exactly those of the regular files below `PAGES/dist` whose path has no part that starts with `.`, with `/` between the parts. When not `built`: `page_files()` is exactly one entry, with the path `index.html`, the content type `text/html; charset=utf-8` and the bytes of `PAGES/not-built.html`. In both states: the paths are strictly ascending by their bytes; one path is `index.html`; there are at most `MAX_PAGE_FILES` entries with at most `MAX_PAGES_BYTES` bytes together; every `content_type` is the one that the table of 5.4 gives for the path. The case asserts the state that it finds and is expected to fail in neither | E2, E3, E4, E5, E7, 5.4 |
+| 20 | `sb`; `ui`. `V` is every value of an attribute `src="…"` or `href="…"` in the text of `INDEX`, other than a value that starts with `data:` or with `#` | For each `v` of `V`: `get("/<S>/" + v without its first two characters)`. Then `g = get("/<S>/")` | In both states of the pages: every `v` starts with `./`, and what follows is a path of `page_files()`; every answer is 200 with the bytes and the content type of that file; no `v` starts with `/` or holds `://`; `g` is 200 with the bytes of `INDEX`. When `pages_built()` is true: `V` has at least one value, and one ends with `.js`. When it is false: `V` is empty, and the text of `INDEX` holds the sentence of E8 | E9, E8, E5, P1, P4, P6 |
 | 21 | `sb`; `ui` | For every `f` of `page_files()`: `a = get("/<S>/" + f.path)`. Then `b = get("/<S>/")` | Every `a` has the status 200, the body `f.bytes` and the `content-type` `f.content_type`, and `fixed(a)`. `b` has the body and the content type of `INDEX`. The case passes with the built pages and with the one page of E5 | P1, P4, P6, H1 |
 | 22 | `sb`; `ui` | `get` of `/<S>/` followed by each of: `nope`, `index.htm`, `INDEX.HTML`, `index.html/`, `/`, `/index.html`, `./index.html`, `../<S>/index.html`, `%69ndex.html`, `index.html%00`, `?x=1`, `index.html?v=1`, `api`, `apix`, `runs/1`, `assets`, `assets/`. Then `req("POST", "/<S>/nope", &[], b"{}")` and `req("HEAD", "/<S>/nope", &[], b"")` | Every `get` and the `POST` are `plain(…, 404, PAGE_TEXT)` and `fixed`. The answer to `HEAD` is 404 with an empty body. If a path of the list is a path of `page_files()`, the case fails and names it | P1, P2, P3 |
 | 23 | `sb`; `ui` | `req` with each of the methods `POST`, `PUT`, `DELETE`, `OPTIONS` and `HEAD`, for the targets `/<S>/` and `/<S>/index.html` | Each is 405 with `allow` `GET` and `fixed`; each but `HEAD` is `plain(…, 405, METHOD_TEXT)`, and the answer to `HEAD` has an empty body | P5, H3 |
@@ -131,7 +133,7 @@ The acceptance target is `dashboard_ui`: `cargo test -p pero-acceptance --test d
 | 38 | `sb`; `ui` | At once: `clock.pending_sleeps()`. Then `get("/<S>/")`; `wait_for` `clock.pending_sleeps() == 0` | The first count is 0: an idle server holds no sleep. The wait ends: a connection that has ended holds none | L1, T5 |
 | 39 | `sb`; `ui`; `c = raw`, which sends nothing; `wait_for` `clock.next_deadline() == Some(T(30))` | `clock.advance(29 seconds)`; at this moment `clock.pending_sleeps()` is 1; `c.send(head("GET", "/<S>/", ""))`; `c.rest()`. Then `wait_for` `clock.pending_sleeps() == 0`; `d = raw`; `d.send` of `GET /<S>/ HTTP/1.1\r\nHost: 127`; `wait_for` `clock.next_deadline() == Some(T(59))`; `clock.advance(30 seconds)`; `d.rest()` | `c.rest()` is one answer, 200. `d.rest()` is empty: the request of `d` had until `T(59)` and was closed without an answer | T1, T2, T5 |
 | 40 | `sb`; `daemon`; `ui`; `x = raw`; `x.send(wait_request)`; `wait_for` `started == 1` | At this moment `clock.pending_sleeps()`. Then `clock.advance(86 400 seconds)`; `script.open()`; `x.rest()`; `wait_for` `clock.pending_sleeps() == 0` | The count is 0: the sleep of the request is dropped before `post` is called, and a forward holds none. `x.rest()` is one answer, 200 with `{}`: a day on the clock closed nothing | T2, T3, T5 |
-| 41 | `sb`; `daemon`; `ui` with `UiLimits { answer_timeout: 20 seconds, ..UiLimits::default() }`; `x = raw`; `x.send` of `head("POST", "/<S>/api/v1/daemon_status", "Content-Length: 5\r\n")` followed by `big16`; nothing is read; `wait_for` `clock.next_deadline() == Some(T(20))` | `clock.advance(20 seconds)`; `bytes = x.rest()`; `g = get("/<S>/")` | `bytes` has fewer than 16 777 216 bytes: the answer was cut. `finished` is 1. `g` is 200. On a system whose loopback connection takes 16 MiB without a reader the first wait does not end, and the case fails | T4 |
+| 41 | `sb`; `daemon`; `ui` with `UiLimits { answer_timeout: 20 seconds, ..UiLimits::default() }`; `x = raw`; `x.send` of `head("POST", "/<S>/api/v1/daemon_status", "Content-Length: 5\r\n")` followed by `big16`; nothing is read; `wait_for` `clock.next_deadline() == Some(T(20))` | `clock.advance(20 seconds)`; `bytes = x.rest()`; `g = get("/<S>/")` | `bytes` has fewer than 16 777 216 bytes: the answer was cut. `finished` is 1. `g` is 200. The case rests on one fact of the system: a loopback connection without a reader takes less than 16 MiB. On macOS that was measured, 637 988 bytes. On Linux it was not: the expectation there is unverified until case 87 has run. Where the fact does not hold, the first wait does not end and the case fails; it cannot pass | T4 |
 | 42 | `sb`; `daemon`; `ui` with `UiLimits { max_connections: 2, answer_timeout: 20 seconds, ..UiLimits::default() }`; `x1` and `x2`, each a `raw` that sends `wait_request`; `wait_for` `in_flight == 2`; at this moment `clock.pending_sleeps()` is 0; `x3 = raw`, which sends nothing | `clock.advance(30 seconds)`; `script.open()`; `x1.rest()`; `x2.rest()`; `wait_for` `clock.next_deadline() == Some(T(60))`; `x3.send(head("GET", "/<S>/", ""))`; `x3.rest()` | `x1.rest()` and `x2.rest()` are each one answer, 200 with `{}`. The wait ends: the third connection was accepted only after one of the two had ended, at `T(30)`, so its request has until `T(60)`. A server without the limit accepts it at `t0()` and closes it when the clock moves. `x3.rest()` is one answer, 200. `logs` holds a record of the level `warn` with the text `the limit of 2 open connections is reached, further connections wait`; no other case of the target uses a limit of 2 | N4, T1, 5.3 |
 | 43 | `sb`; `ui` with `UiLimits { max_connections: 0, ..UiLimits::default() }` | `a = get("/<S>/")`; `b = get("/<S>/")` | Both are 200: a limit of 0 is taken as 1 | N4, 5.1 |
 
@@ -142,7 +144,14 @@ The acceptance target is `dashboard_ui`: `cargo test -p pero-acceptance --test d
 | 44 | `sb`; `ui`; `get("/<S>/")` is 200 | `o = ui.output()`; `r = ui.stop()` | `r` is `Ok(())`. The port is gone. `clock.pending_sleeps()` is 0. `o` is the one line of case 1 | Z2, Z3, C5, 5.6, HU4, HU6 |
 | 45 | `sb`; `daemon`; `ui`; `x = raw`; `x.send(wait_request)`; `wait_for` `started == 1`; `h = raw`; `h.send` of `GET /<S>/ HTTP/1.1\r\nHost: 127`; `wait_for` `clock.pending_sleeps() == 1` | `ui.begin_stop()`; `wait_for` `ui.ended() == Some(Ok(()))`, with the clock not moved and the script not opened; `x.rest()`; `h.rest()`. Then `script.open()`; `wait_for` `finished == 1` | The first wait ends: the stop waits for nothing. `x.rest()` and `h.rest()` are empty. `clock.pending_sleeps()` is 0, and the port is gone. The last wait ends: the daemon finished its command by itself | Z2, Z3, D11 |
 | 46 | `sb`; `upstream`; `ui` | `upstream.idle()` at once; then `get("/<S>/")`, `get("/")`, `get("/<K>")` and `api("run_start", b"{}")`; then `upstream.idle()` | Both times no connection waits at the socket: `ui` opens none at its start, and none for a page, a refusal, the entry or a command that it refuses itself | C6, F3 |
-| 47 | `sb`; `daemon`; `ui`. A second sandbox with nothing at its socket and `ui2` on it, with the entropy `E(147)`, the keys `K2` and `S2` | On `ui`: `get("/<K>")`; `get("/<K>")`; `get("/wrong-47")`; `get("/<S>/")`; `get("/<S>/nope-47")`; `req("POST", "/<S>/api/v1/daemon_status", &[("X-Case", "header-47")], b"body-47")`; `api("run_start", b"body-47")`; `tcp_request(p, "GET", "/<S>/", &[("Host", "host-47.example")], b"")`; `req("GET", "/<S>/", &[("Origin", "http://origin-47.example")], b"")`. On `ui2`: `get("/<K2>")` and `api("daemon_status", b"body-47")` with `S2`. Then both are stopped | No record of `logs` holds `K`, `S`, `K2`, `S2`, `wrong-47`, `nope-47`, `header-47`, `body-47`, `host-47` or `origin-47`. `logs` holds a record of the level `info` with the text `serving the dashboard on 127.0.0.1:<p> until this command is stopped` | L4, K5, D15, 5.3 |
+| 47 | `sb`; `daemon`; `ui`. A second sandbox with nothing at its socket and `ui2` on it, with the entropy `E(147)`, the keys `K2` and `S2` | On `ui`: `get("/<K>")`; `get("/<K>")`; `get("/wrong-47")`; `get("/<S>/")`; `get("/<S>/nope-47")`; `req("POST", "/<S>/api/v1/daemon_status", &[("X-Case", "header-47")], b"body-47")`; `api("run_start", b"body-47")`; `tcp_request(p, "GET", "/<S>/", &[("Host", "host-47.example")], b"")`; `req("GET", "/<S>/", &[("Origin", "http://origin-47.example")], b"")`. On `ui2`: `get("/<K2>")` and `api("daemon_status", b"body-47")` with `S2`. Then both are stopped | No record of `logs` holds `K`, `S`, `K2`, `S2`, `wrong-47`, `nope-47`, `header-47`, `body-47`, `host-47` or `origin-47`. `logs` holds a record of the level `info` with the text `serving the dashboard on 127.0.0.1:<p> until this command is stopped; the link opens once, and it stays valid until it is opened or the command stops`, and a record of the level `warn` with the text `the link of the dashboard on 127.0.0.1:<p> was asked for again after it was opened, and refused; if you opened it only once and your browser was refused, someone else has the dashboard: stop this command`. `logs` holds a record of the level `warn` with the text `the dashboard pages are not built into this binary: pero ui serves a page that says so` exactly when `pages_built()` is false | L4, K5, D15, G5, C3, E5, 5.3 |
+
+## Added in iteration 2 (A)
+
+| # | Start | Action | Expected | Statements |
+| --- | --- | --- | --- | --- |
+| 48 | `sb`; `daemon`; `ui`. `WS` is the four headers `Connection: Upgrade`, `Upgrade: websocket`, `Sec-WebSocket-Version: 13` and `Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==` | (a) `req("GET", "/<S>/api/v1/run_list", WS and ("Origin", "http://example.com"), b"")`. (b) The same with `Origin: http://<H>`. (c) `req("GET", "/<S>/", WS and ("Origin", "http://<H>"), b"")`. (d) `req("GET", "/", WS, b"")` | (a) is `refused(…, ORIGIN_TEXT)`. (b) is `route_err("GET", "/v1/run_list")`, 405 with `allow` `POST`. (c) is 200 with the bytes of `INDEX`. (d) is `refused(…, KEY_TEXT)`. Every answer is `fixed`, so its `connection` is `close`; none has the status 101, and none has a header `upgrade`. `started` is 0 | N6, G3, F2 |
+| 49 | `sb`; `upstream`; `ui` | Three times, each on a second thread that is joined: `a = api("daemon_status", b"{}")`; `c = upstream.take()`; `c.read_request()`; `c` writes one answer and is dropped. The answers: (a) `HTTP/1.1 642 X\r\ncontent-length: 2\r\n\r\n{}`; (b) the same with the status 999; (c) the same with the status line `HTTP/1.1 1000 X` | (a) is `err(Internal, "the daemon answered daemon_status with the status 642, which is not from 200 to 599")`, and (b) the same with 999. (c) has the status 503 and the code `unavailable`, and a message that starts with `the daemon on the socket <SOCK> did not answer the request /v1/daemon_status`. `logs` holds a record of the level `warn` with the message of (a); no other case of the target uses the status 642. Then `get("/<S>/")` is 200 | F7, F8, 5.2, 5.3 |
 
 ## Unit tests (U)
 
@@ -150,17 +159,17 @@ In `crates/pero-dashboard/src/`. A test that needs a port binds `127.0.0.1:0`; a
 
 | # | Start | Action | Expected | Statements |
 | --- | --- | --- | --- | --- |
-| 60 | A free port `q`, found as in case 2. Two writers of the test: one fails every `write`, one accepts every `write` and fails `flush` | `ui(UiArgs { port: q }, …, &mut writer)` with a `shutdown` that never completes, for each writer | Each call returns `Err(UiError::Output(_))`, whose text with its source starts with `cannot write the link of the dashboard: `. Afterwards the test binds `127.0.0.1:<q>` itself: the listener was closed | C4 |
+| 60 | Two writers of the test. The first keeps the bytes of every call of `write` and returns an error from it. The second keeps the bytes and accepts them, and returns an error from `flush` | `ui(UiArgs { port: 0 }, …, &mut writer)` with a `shutdown` that never completes, for each writer | Each call returns `Err(UiError::Output(_))`, whose text with its source starts with `cannot write the link of the dashboard: `. The bytes that the writer kept are one line of the form of C3, handed over in one call. The port that this line names is gone, in the sense of the conventions: the listener was closed. No port is looked for beforehand, so nothing races | C3, C4 |
 | 61 | A `clap` parser of the test that flattens `UiArgs` | The arguments: none; `--port 8123`; `--port=0`; `--port 65535`; `--port 65536`; `--port -1`; `--port x`; `8123`; `--address 0.0.0.0`; `--help` | The ports are 0, 8123, 0 and 65535. The next five are errors of `clap`. The help names `--port` and the default 0 | C8, 5.1 |
 | 62 | A writer that collects | `ui(UiArgs { port: 0 }, …, std::future::ready(()), &mut out)` | It returns `Ok(())`. `out` is one line of the form of C3. The port of that line is gone, in the sense of the conventions | Z1 |
-| 63 | The serving loop on a source of connections of the test that gives errors and connections in an order that the test sets; a `ManualClock` | Three errors in a row, then a connection; an error while one connection is open, which then ends | One `warn` record for the three errors, with the text of 5.3. After an error the clock holds one sleep with the deadline `f + ACCEPT_PAUSE`; `accept` is called again when the clock reaches it, and also at once when the open connection ends. The loop does not end | X1, X2, T5 |
-| 64 | A Unix listener of the test in place of the daemon, which answers `HTTP/1.1 600 X\r\ncontent-length: 2\r\n\r\n{}`, and one that answers with the status 999 | A forward of `daemon_status` to each | The answer is `err(Internal, "the daemon answered daemon_status with the status 600, which is not from 200 to 599")`, and the same with 999. One `warn` record with that text each | F7, 5.3 |
-| 65 | None | The content type of: `index.html`, `a/b.js`, `x.mjs`, `s.css`, `m.json`, `app.js.map`, `i.svg`, `p.png`, `favicon.ico`, `f.woff2`, `robots.txt`, `LICENSE`, `a.JS`, `archive.tar.gz`, `x.` | The rows of 5.4; the last four are `application/octet-stream` | 5.4, E3 |
+| 63 | The serving loop on a source of connections of the test that gives errors and connections in an order that the test sets; a `ManualClock` | Three errors in a row, then a connection; an error while one connection is open, which then ends | One `warn` record for the three errors, with the text of 5.3. After an error the clock holds one sleep with the deadline `f + ACCEPT_PAUSE`; `accept` is called again when the clock reaches it, and also at once when the open connection ends. The loop does not end | X1, X2, T5, 5.3 |
+| 65 | None | The content type of: `index.html`, `a/b.js`, `x.mjs`, `s.css`, `m.json`, `app.js.map`, `i.svg`, `p.png`, `favicon.ico`, `f.woff2`, `robots.txt`, `photo.jpg`, `photo.jpeg`, `a.gif`, `a.webp`, `f.woff`, `f.ttf`, `m.wasm`, `site.webmanifest`, `LICENSE`, `a.JS`, `archive.tar.gz`, `x.` | The rows of 5.4; the last four are `application/octet-stream` | 5.4, E3 |
 | 66 | Folders of the test, each a `pages` with `not-built.html`: (a) no `dist`; (b) an empty `dist`; (c) `dist` with `app.js` and no `index.html`; (d) `dist/index.html` is a folder | The rule function of E6 on each | Each is “not built” with exactly one entry: the path `index.html`, the content type `text/html; charset=utf-8`, and the file `not-built.html` as its source | E2, E5, E6 |
 | 67 | A `pages` whose `dist` holds `index.html`, `assets/app-1.js`, `assets/app-1.css`, `assets/deep/x.svg`, `a-b.txt`, `a/b.txt`, an empty folder `empty`, a file `.DS_Store`, and a folder `.vite` with `manifest.json` | The rule function | “Built”, with the six files that are in no part that starts with `.`, in ascending order of the bytes of their paths, each with the content type of 5.4 | E3, E6 |
-| 68 | A built `pages` as in case 67 and, one at a time: a symbolic link `dist/link.js` to a file; a symbolic link `dist/dir` to a folder; a file `dist/my file.js`; a file `dist/ü.js`; a file `dist/api`; a file `dist/api/x.js`; 257 files; two files of 2 097 153 bytes together. And the two limits met exactly: 256 files, and files of 2 097 152 bytes together. And the check of a name on the bytes 0x66 0xFF, which no test needs to create as a file | The rule function | Each of the eight is an error that names the path below `pages`; the two exact limits are “built”. The name of the two bytes is refused as not UTF-8 | E4, E6 |
+| 68 | A built `pages` as in case 67 and, one at a time: `dist/index.html` replaced by a symbolic link to a file; a symbolic link `dist/link.js` to a file; a symbolic link `dist/dir` to a folder; a file `dist/my file.js`; a file `dist/ü.js`; a file `dist/api`; a file `dist/api/x.js`; 257 files; two files of 2 097 153 bytes together. And the two limits met exactly: 256 files, and files of 2 097 152 bytes together. And the check of a name on the bytes 0x66 0xFF, which no test needs to create as a file | The rule function | Each of the nine is an error whose text names the path below `pages`, or for the two limits the folder `dist` and the limit, and holds no line feed; the line that the build script prints for it is `cargo::error=the dashboard pages cannot be embedded: ` followed by that text. The two exact limits are “built”. The name of the two bytes is refused as not UTF-8 | E2, E4, E6 |
 | 69 | None | The comparison of a key with: itself; a text that differs in one byte, for each of the 32 positions; a shorter text; a longer text; the key in upper case; the empty text | True for the first, false for every other | K3 |
 | 70 | The text of `pages/not-built.html` | Its length; its content | At most 2 048 bytes, all ASCII. It holds `<!DOCTYPE html>` or `<!doctype html>`, the sentence of E8, `bun install --frozen-lockfile`, `bun run build` and `crates/pero-dashboard/ui`. It holds none of `<script`, `<link`, `src=` and `href=` | E8 |
+| 71 | The state of the link key that the gate uses, with the key spent by one `GET` | Three more entries: a `GET`, a `POST` and a `GET` | Each is refused. The first asks for the `warn` record of G5, with the port of the listener in its text, and the two others ask for none. Before the key was spent no entry asked for it | G5, 5.3 |
 
 ## Commands, reading and the integration (C, R, I)
 
@@ -168,13 +177,15 @@ In `crates/pero-dashboard/src/`. A test that needs a port binds `127.0.0.1:0`; a
 | --- | --- | --- | --- | --- |
 | 80 | C | `git diff main -- Cargo.lock` | No new `[[package]]` entry. Only the dependency lists of `pero-dashboard` and `pero-acceptance` changed | Section 8 |
 | 81 | C | `git diff --stat main` | Only the files of section 9 of the specification | Section 9 |
-| 82 | C | After `scripts/check.sh`: `find crates/pero-dashboard/pages/dist -type f` with the count and the sum of the sizes; `ls crates/pero-dashboard/ui/dist`; `git status --short` | The count and the sum are written into the review; they are at most 256 and 2 097 152. `ui/dist` does not exist. No file is untracked and no tracked file changed | E9, E4, D17 |
+| 82 | C | After `scripts/check.sh`: `find crates/pero-dashboard/pages/dist -type f` with the count and the sum of the sizes; `git status --short` | The count and the sum are written into the review; they are at most 256 and 2 097 152. No file is untracked and no tracked file changed. Whether a folder `ui/dist` exists says nothing: a check that ran before the setting of E9 may have left one, and nobody removes it | E9, E4, D17 |
 | 83 | C | `grep -rn` over `crates/pero-dashboard/src` and `crates/pero-dashboard/build.rs` for `unsafe`, `SystemTime`, `Instant`, `tokio::time`, `println!`, `eprintln!`, `set_cookie`, `Set-Cookie`, `Access-Control` | No match outside a comment | H2, H4, `CLAUDE.md` |
 | 84 | C | `cargo tree -p pero-dashboard -e normal --depth 1` and the same with `-e build` | The crates of section 8 and no other; no build dependency | Section 8, E1 |
-| 85 | C, by the developer | Before the dashboard is built in the task worktree for the first time, where `pages/dist` does not exist: `cargo build --workspace`, `cargo test -p pero-dashboard`, and `cargo test -p pero-acceptance --test dashboard_ui` | The build and the unit tests pass. Of the acceptance target exactly cases 19 and 20 fail, each with the line of case 19. The result is written into `notes.md`. This state cannot be reached again without removing files, so no later role repeats the case | E5, P6 |
+| 85 | C, by the developer | Before the dashboard is built in the task worktree for the first time, where `pages/dist` does not exist: `cargo build --workspace`, `cargo test -p pero-dashboard`, and `cargo test -p pero-acceptance --test dashboard_ui` | All three pass, with every case of the acceptance target: cases 19, 20 and 47 then hold for the unbuilt pages, with `pages_built()` false. The result is written into `notes.md`. In this worktree the state cannot be reached again without removing files; every new worktree of a later task starts in it, and there the same cases run again | E5, E8, P6 |
+| 86 | C | `git diff main -- scripts/check.sh`; `git diff --stat main -- .github`; and `(cd target && bash -c "$(sed -n '23p' ../scripts/check.sh)"; echo "exit $?")`, which runs the line in the folder `target` of the worktree, where its path names nothing | The diff adds exactly one line, the line of section 9 byte for byte, as line 23, directly below `(cd "$ui" && bun run check)`, and removes none. No workflow file changed. The last command prints the message of SC1 and then `exit 1`, and creates nothing | SC1, SC2, SC3 |
+| 87 | C, by the developer who publishes the task | The job `check (ubuntu-latest)` of the pull request | Green, and its log shows the target `dashboard_ui` with every case passed. Until this run three expectations are unverified on Linux, because nothing of this task ran there: that a loopback connection without a reader takes less than the 16 MiB of case 41; that a second bind of a held port fails, in case 3; and that `hyper` hands on and refuses what the prototypes saw on macOS, in cases 14, 36, 37, 48 and 49. A red run is a finding, as `CLAUDE.md`, “Push once per task”, says; a number or a byte of a frozen case changes only through specification review | T4, C2, G1, M1, N1, N6, F7 |
 | 90 | R | Where the listener is bound | One bind, to `Ipv4Addr::LOCALHOST` and `args.port`. No other bind and no lookup of a name anywhere in the crate | C1, D3 |
-| 91 | R | Every use of the two keys | A key is compared, written into the line of C3 or into the `Location` of G5, and nothing else: it is in no log record, no error, no `Debug` text and no answer body. The comparison has no early return | K2, K3, K5 |
-| 92 | R | Every call of the `log` macros of the crate | The texts of 5.3. None takes a target, a header value, a body or a key. The `warn` record of the unbuilt pages is there; no test of a checkout with built pages can see it | L4, C3, 5.3 |
+| 91 | R | Every use of the two keys | A key is compared, written into the line of C3 or into the `Location` of G5, and nothing else: it is in no log record, no error, no `Debug` text and no answer body. `Keys` has no `PartialEq`. The comparison has the form of K3: the lengths first, then one pass over all bytes that collects their differences, such as an OR over the XOR of each pair; no `==` of slices or of texts, and no early return | K2, K3, K5 |
+| 92 | R | Every call of the `log` macros of the crate | The texts of 5.3. None takes a target, a header value, a body or a key. The record of a spent link is written once. A connection that is closed without a byte logs nothing above `debug` | L4, M3, G5, C3, 5.3 |
 | 93 | R | The reading of a request body | It ends at the first byte beyond the limit. The bytes are kept only for a request that F5 will forward | B1, N5 |
 | 94 | R | The table of the pages and the answer with a page | `page_files()` and `pages_built()` return constants. No value of the crate is built before `ui` is called. A page answer borrows the static bytes | L3, E7 |
 | 95 | R | `build.rs` | No dependency; the three watched paths of E1 and no other; no process is started; nothing is written outside the output folder of Cargo; the rule function is the one that the unit tests call | E1, E6 |
@@ -188,8 +199,8 @@ In `crates/pero-dashboard/src/`. A test that needs a port binds `127.0.0.1:0`; a
 | Statements | Cases |
 | --- | --- |
 | C1 | 1, 2, 90 |
-| C2 | 3 |
-| C3 | 1, 2, 47, 92 |
+| C2 | 3, 87 |
+| C3 | 1, 2, 47, 60, 92 |
 | C4 | 60 |
 | C5 | 1, 44 |
 | C6 | 32, 46, 96 |
@@ -201,44 +212,46 @@ In `crates/pero-dashboard/src/`. A test that needs a port binds `127.0.0.1:0`; a
 | K4 | 8 |
 | K5 | 47, 91 |
 | B1 | 7, 28, 93 |
-| G1 | 11, 14, 17 |
+| G1 | 11, 14, 17, 87 |
 | G2 | 11, 12, 13, 14, 15 |
-| G3 | 11, 15, 16, 18 |
+| G3 | 11, 15, 16, 18, 48 |
 | G4 | 6, 7 |
-| G5 | 6, 8, 9, 10, 11 |
+| G5 | 6, 8, 9, 10, 11, 47, 71, 92 |
+| G6 | 6, 8 |
 | P1 | 20, 21, 22 |
 | P2 | 22 |
 | P3 | 22 |
 | P4 | 20, 21 |
 | P5 | 23 |
-| P6 | 21, 85 |
+| P6 | 20, 21, 85 |
 | F1 | 26, 27 |
-| F2 | 18, 26 |
+| F2 | 18, 26, 48 |
 | F3 | 25, 30, 32, 46 |
 | F4 | 28 |
 | F5 | 25, 27, 30 |
 | F6 | 25, 27, 29, 30, 31 |
-| F7 | 64 |
-| F8 | 32, 33 |
+| F7 | 49, 87 |
+| F8 | 32, 33, 49 |
 | F9 | 26, 28 |
 | F10 | 27 |
 | H1 | 21, 24 |
 | H2 | 18, 24, 83 |
 | H3 | 9, 23 |
 | H4 | 83, 97; `ServedUi` runs without a timer of Tokio (HU1) |
-| M1 | 36 |
+| M1 | 36, 87 |
 | M2 | 9, 36 |
-| M3 | 36 |
+| M3 | 36, 92 |
 | M4 | 36 |
-| N1 | 24, 37 |
+| N1 | 24, 37, 87 |
 | N2 | 34 |
 | N3 | 35 |
 | N4 | 35, 42, 43 |
 | N5 | 93 |
+| N6 | 48, 87 |
 | T1 | 39, 42 |
 | T2 | 39, 40 |
 | T3 | 40 |
-| T4 | 41 |
+| T4 | 41, 87 |
 | T5 | 38, 39, 40, 63, 97 |
 | X1, X2 | 63 |
 | Z1 | 62, 97 |
@@ -249,17 +262,19 @@ In `crates/pero-dashboard/src/`. A test that needs a port binds `127.0.0.1:0`; a
 | L3 | 94 |
 | L4 | 47, 92 |
 | E1 | 84, 95 |
-| E2 | 19, 66 |
+| E2 | 19, 66, 68 |
 | E3 | 19, 65, 67 |
 | E4 | 19, 68, 82 |
-| E5 | 66, 85 |
+| E5 | 19, 20, 47, 66, 85 |
 | E6 | 66, 67, 68, 95 |
 | E7 | 19, 94 |
-| E8 | 70 |
+| E8 | 20, 70, 85 |
 | E9 | 20, 82 |
-| HU1 to HU10 | Every case from 1 to 47 that starts `ui` uses them; 3 for HU5 and HU6 with an error |
+| HU1 to HU10 | Every case from 1 to 49 that starts `ui` uses them; 3 for HU5 and HU6 with an error |
+| SC1, SC2, SC3 | 86 |
 | 5.1 | 3, 4, 5, 43, 61 |
-| 5.2 | 8, 24, and every case that names a text |
-| 5.3 | 42, 47, 63, 64, 92 |
+| 5.2 | 8, 24, 49, and every case that names a text |
+| 5.3 | 42, 47, 49, 63, 71, 92 |
 | 5.4 | 19, 65 |
 | 5.6 | 44 |
+| The expectations on Linux | 87 |
