@@ -1,6 +1,6 @@
 # 019-contracts-step-log-state: test cases
 
-Design pass 1, iteration 1. The statement tags (I, V, W, R, S, M, F, Q, K) refer to `spec.md`, section 5. X1 and X2 are the examples of its section 6; E4, C10, C11 and C12 are the step result examples of `tasks/012-contracts-state/spec.md`, section 7.
+Design pass 1, iteration 2; what changed after design review 1 is listed in `notes.md`, section “Design 2”. The statement tags (I, V, W, R, S, M, F, Q, K) refer to `spec.md`, section 5. X1 and X2 are the examples of its section 6; E4, C10, C11 and C12 are the step result examples of `tasks/012-contracts-state/spec.md`, section 7.
 
 Kinds, as in 012 and 021:
 
@@ -13,7 +13,7 @@ There is no case of kind B: the member has no backend to answer for it. What its
 
 Every expected value of the cases of kind A was measured with the throwaway copy of the type that `notes.md` describes.
 
-**The acceptance step is two things.** The author writes the new target, and makes the seven lines of section 9.1 of the specification in three frozen files of 012, 020 and 110, exactly as that table gives them. The author repeats the search of section 9.4 first; a complete `StepResult` literal that main has gained since gets the same line. Under “Acceptance tests” in `notes.md` the author lists the files of the new folder and the three changed files, for the freeze check of the main session.
+**The acceptance step is two things.** The author writes the new target, and makes the seven lines of section 9.1 of the specification in three frozen files of 012, 020 and 110, exactly as that table gives them. The author repeats the search of section 9.4 first; a complete `StepResult` literal that main has gained since gets the same line. At c022798 the search has 25 hits, of which 11 are complete literals; the compiler is the last word, because a literal that the search misses fails with a missing field as soon as the member exists. Under “Acceptance tests” in `notes.md` the author lists the files of the new folder and the three changed files, for the freeze check of the main session, and records line 1 of section 9.1 as what it is: the expected set of optional members of case 44 of 012 for `StepResult`.
 
 Conventions for the tests:
 
@@ -25,6 +25,7 @@ Conventions for the tests:
 - “`Invalid`” means `Err(ReadError::Invalid { kind, .. })` with `kind` equal to `step result`, and “`Unsupported`” means `Err(ReadError::Unsupported { kind, source })` with that `kind`. Errors are matched with `matches!`, because `ReadError` has no `PartialEq`.
 - “Valid” means that the validator which `jsonschema::validator_for` builds from the schema, taken as a `serde_json::Value`, accepts the document.
 - No test gives an object in the place of the string of `log_stop` (specification, V2).
+- No test has a `match` on `LogStopCause`; a value is compared with `==`. A second cause may be added before task 300-assembly is merged (specification, section 7) and would break a `match` that names every variant, and a wildcard arm does not pass the linter while the enum has one variant.
 - The tests need no async runtime, no clock and no files.
 
 ## Skeleton
@@ -88,11 +89,11 @@ Conventions for the tests:
 | 25 | The same diff | Look for any other changed type | None: `Attempt`, `StepState`, `Exit`, `StopCause` and every other type of `state` are as on main, and no file of `src/api/`, `src/workflow/` or `src/step_log/` and no base file is in the diff | I4 | R |
 | 26 | The three comments in `step.rs` | Hold them against M1 to M5 of the specification | They say that the member is present when the wrapper gave the log up, with the cause, and absent otherwise and when there is no log. No comment names a file or a folder of the data root, the cap, or a feature of a later wave, and none says that anything checks the member | M1, M2, M3, M4, M5 | R |
 | 27 | The local diff of `crates/` outside `crates/pero-contracts/` | Read every hunk | Each hunk adds one line `log_stop: None,` directly after the line of the `stop` member of a complete `StepResult` literal: in `crates/pero-wrapper/src/command.rs`, `crates/pero-wrapper/src/tests/real.rs`, `crates/pero-wrapper/src/tests/listeners.rs` and `crates/pero/src/engine.rs`, and in every further literal that the search of section 9.4 finds. Nothing else changes. `command.rs` does not name `LogStopCause`: the wrapper sets nothing | K2, M6 | R |
-| 28 | `tasks/012-contracts-state/spec.md` in the task worktree, and its local diff | Read the eleven places of section 8 of the specification | T1 to T11 stand at their places, character for character: the pointer line directly under line 3, with an empty line before and after it; the five rows and items T2, T3, T4, T9, T10 and T11 with their marks; the eleven lines of T5 and the five of T6 in the code block of section 5.5, T6 indented by four spaces; the line of T7 between the block and the heading of 5.6; the paragraph of T8 between the table of V1 and V2. The first sentence of V1 and its table, the examples of section 7 and every other line are as on main. `tasks/012-contracts-state/test-cases.md` is not in the diff | Q1, Q2 | R |
-| 29 | The local diff of `tests/acceptance/` | Read it | The new folder `tests/acceptance/tests/contracts_step_log_state/`, and the seven lines of section 9.1 in `contracts_state/examples.rs`, `skeleton/harness.rs` and `state_runs/support.rs`, each `log_stop: None,` directly after the `stop` line of its literal, with its indentation. Further lines only by section 9.4, for a literal that main gained. No expected value of a frozen case is changed. `tests/acceptance/Cargo.toml` is not in the diff | K3 | R |
+| 28 | `tasks/012-contracts-state/spec.md` in the task worktree, and its local diff | Read the twelve places of section 8 of the specification | T1 to T12 stand at their places, character for character: the pointer line directly under line 3, with an empty line before and after it; the seven rows and items T2, T12, T3, T4, T9, T10 and T11 with their marks; the eleven lines of T5 and the five of T6 in the code block of section 5.5, T6 indented by four spaces; the line of T7 between the block and the heading of 5.6; the paragraph of T8 between the table of V1 and V2. T2 names the merge of task 300-assembly into main as the end of what it allows, the nine kinds of document, the condition “when every document written before the addition still reads, as the same value”, and the file `tasks/300-assembly/spec.md`. The first sentence of V1 and its table, the examples of section 7 and every other line are as on main. `tasks/012-contracts-state/test-cases.md` is not in the diff | Q1, Q2, F2 | R |
+| 29 | The local diff of `tests/acceptance/` | Read it | The new folder `tests/acceptance/tests/contracts_step_log_state/`, and the seven lines of section 9.1 in `contracts_state/examples.rs`, `skeleton/harness.rs` and `state_runs/support.rs`: at line 110 of `examples.rs` one removed line `    ["stop"]` and one added line `    ["stop", "log_stop"]`, and six added lines `        log_stop: None,`, each directly after the `stop` line of its literal, with its indentation. Further lines only by section 9.4, for a literal that main gained. One expected value of a frozen case is changed, by the line of the list: the set of optional members that case 44 of 012 expects for `StepResult` gains `log_stop`, as T9 amends D1 of 012. The six literal lines change no expected value. `tests/acceptance/Cargo.toml` is not in the diff | K3 | R |
 | 30 | The local diff of `step.rs` | Look at the comments and attributes of the members of `StepResult` other than `log_stop`, and of `Exit` and `StopCause` | None is changed. So the schema of `StepResult` differs from that of main by the property `log_stop` and the definition `LogStopCause` only, as the design measured (`notes.md`), and no schema of another type changes | S4 | R |
-| 31 | The specification, section 7, and `notes.md` of the design | Read what a build from before this task does with X1 | The design measured it with the type of main: `Invalid`, with a source that names the unknown field `log_stop`; E4 reads. The diff of this task adds no second version and no code that reads one | F2, F3 | R |
-| 32 | The new acceptance target | Read how it builds its values | One complete `StepResult` literal, in one helper. No test gives an object for `log_stop`. No test asserts that `Attempt` or an API type lacks a member named `log_stop`, so that the task of section 12 changes no line of this target | Conventions above; specification, section 12 | R |
+| 31 | The specification, section 7, and `notes.md` of the design | Read what a build from before this task does with X1, and what ends the window of S2 of 012 | The design measured the first with the type of main: `Invalid`, with a source that names the unknown field `log_stop`; E4 reads. The diff of this task adds no second version and no code that reads one. The window ends with the merge of task 300-assembly into main, an event that case 39 checks; the task branch holds no folder `tasks/300-assembly/` | F2, F3 | R |
+| 32 | The new acceptance target | Read how it builds its values | One complete `StepResult` literal, in one helper. No test gives an object for `log_stop`. No test has a `match` on `LogStopCause`. No test asserts that `Attempt` or an API type lacks a member named `log_stop`, so that the task of section 12 changes no line of this target | Conventions above; specification, section 12 | R |
 
 ## Commands
 
@@ -102,10 +103,11 @@ Conventions for the tests:
 | 34 | The same | `cargo test -p pero-acceptance --test contracts_step_log_state --test contracts_state --test skeleton --test state_runs` | All four targets pass: the new one, and the three whose frozen files gained a line | K3, W1 | C |
 | 35 | The same | `git diff -U0 main...HEAD -- crates ':!crates/pero-contracts' \| grep -E '^[+-]' \| grep -vE '^(\+\+\+\|---) ' \| grep -vE '^\+[[:space:]]+log_stop: None,$'`; then the same without the last `grep`, counted with `grep -c .` | The first prints nothing. The second prints 4, or the number of complete `StepResult` literals that `grep -rn "StepResult {" crates --include="*.rs"` finds outside `crates/pero-contracts/` when main has gained one | K2 | C |
 | 36 | The same | `git diff -U0 main...HEAD -- tests/acceptance ':!tests/acceptance/tests/contracts_step_log_state' \| grep -E '^[+-]' \| grep -vE '^(\+\+\+\|---) '` | One line `-    ["stop"]`, one line `+    ["stop", "log_stop"]`, and six lines `+        log_stop: None,`; one more of the last for each literal that main gained in a frozen file | K3 | C |
-| 37 | The same | `git diff -U0 main...HEAD -- tasks/012-contracts-state/spec.md \| grep -c '^@@'`; `git diff --numstat main...HEAD -- tasks/012-contracts-state/spec.md`; `git diff --quiet main...HEAD -- tasks/012-contracts-state/test-cases.md` | 11; 28 added and 6 removed lines; the last command exits with 0 | Q1, Q2 | C |
+| 37 | The same | `git diff -U0 main...HEAD -- tasks/012-contracts-state/spec.md \| grep -c '^@@'`; `git diff --numstat main...HEAD -- tasks/012-contracts-state/spec.md`; `git diff --quiet main...HEAD -- tasks/012-contracts-state/test-cases.md` | 11; 29 added and 7 removed lines; the last command exits with 0 | Q1, Q2 | C |
 | 38 | The same | `git diff --stat main...HEAD`; `git diff --quiet main...HEAD -- Cargo.toml Cargo.lock 'crates/*/Cargo.toml' tests/acceptance/Cargo.toml CLAUDE.md docs/concept.md docs/later.md` | Only the files of section 11 of the specification; the second command exits with 0 | K1, K5 | C |
+| 39 | The same | `git cat-file -e main:tasks/300-assembly/spec.md`; `git cat-file -e HEAD:tasks/300-assembly/spec.md` | Each exits with a status that is not 0, and git says that the path does not exist. So task 300-assembly is not merged, and 019 is merged inside the window that T2 gives S2 of 012 | F2 | C |
 
-In the commands of cases 35 and 36 a `\|` stands for the pipe or for the bar of the pattern; the table needs the backslash, the shell does not.
+In the commands of cases 35, 36 and 37 a `\|` stands for the pipe or for the bar of the pattern; the table needs the backslash, the shell does not.
 
 ## Coverage
 
@@ -132,7 +134,8 @@ In the commands of cases 35 and 36 a `\|` stands for the pipe or for the bar of 
 | M6 | 27 |
 | M7, L1, L2 | None: they say what is not known and what is not built |
 | F1 | 2, 9, 15, 24 |
-| F2, F3 | 31 |
+| F2 | 28, 31, 39 |
+| F3 | 31 |
 | Q1, Q2 | 28, 37 |
 | K1, K5 | 24, 38 |
 | K2 | 27, 35 |
@@ -141,4 +144,4 @@ In the commands of cases 35 and 36 a `\|` stands for the pipe or for the bar of 
 
 ## Counts
 
-38 cases: 20 of kind A (1 to 20), 3 of kind U (21 to 23), 9 of kind R (24 to 32), 6 of kind C (33 to 38).
+39 cases: 20 of kind A (1 to 20), 3 of kind U (21 to 23), 9 of kind R (24 to 32), 7 of kind C (33 to 39).
