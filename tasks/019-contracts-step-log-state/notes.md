@@ -355,7 +355,7 @@ Developer (contracts owner), step 3, iteration 1, on the branch `task/019-contra
 
 | File | Lines (`git diff --numstat main...HEAD`) | What |
 | --- | --- | --- |
-| `crates/pero-contracts/src/state/step.rs` | 58 added, 0 removed | The enum `LogStopCause` with its `enum_text!`, directly after `StopCause` and its `enum_text!` (lines 238 to 246); the member `log_stop`, declared last in `StepResult`, with the comment and the attribute of section 4 (lines 269 to 274); the unit tests below |
+| `crates/pero-contracts/src/state/step.rs` | 58 added, 0 removed | The enum `LogStopCause` with its `enum_text!`, directly after `StopCause` and its `enum_text!` (lines 238 to 246); the member `log_stop`, declared last in `StepResult`, with the comment and the attribute of section 4 (lines 270 to 275); the unit tests below |
 | `crates/pero-contracts/src/state/mod.rs` | 2 added, 2 removed | `LogStopCause` among the names re-exported from `step`; the formatter rewrapped the two lines of the list |
 | `crates/pero-wrapper/src/command.rs` | 1 added | `log_stop: None,` at line 215, in the literal that begins at line 206, the function that builds the result |
 | `crates/pero-wrapper/src/tests/real.rs` | 1 added | The same line at line 52, in the literal that begins at line 43 |
