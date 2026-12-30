@@ -412,3 +412,51 @@ Also not run: the 20 runs of case 52 through `cargo test`, which are the integra
 - The test binary and `scripts/check.sh` ran with the temporary folder of the system, as the check always does, because case 14 needs a short path for its socket. The tests removed their folders: after the runs no folder `.tmp*` there is younger than the start of this step.
 - The build output of the worktree in `target/` grew by the builds above; `cargo clean` was not run. The scratch of the design and of the three reviews under `target/` was not touched.
 - Processes: after the runs and after the check, `pgrep -fl "platform_open|scripts/check.sh"` printed nothing. Nothing was killed, and no `rm` was run.
+
+## Development 1
+
+Development, iteration 1, on the head 7cb68e3 (main 18f3b9d). No line of code was changed, no test was touched and nothing was added to a manifest. There was no departure from the specification.
+
+### The files
+
+| File | Added | Removed | What |
+| --- | --- | --- | --- |
+| `crates/pero-platform/src/open.rs` | 15 | 3 | The two places of section 5, in the documentation comment of `open_regular` |
+| `tasks/135-config-secrets-open/spec.md` | 15 | 12 | Section 8.1, (a) to (n): twelve lines replaced; the pointer paragraph with its empty line, and the new point of (i), inserted |
+| `tasks/135-config-secrets-open/test-cases.md` | 22 | 18 | Section 8.2, (a) to (m): eighteen lines replaced; the pointer paragraph with its empty line, the new point of (d) and the row of case 44, inserted |
+
+`draft-136.md` is not amended, as the specification says. This file got this section.
+
+### How the texts were applied and compared
+
+Not by hand. Three scripts in `target/dev1-026/` take the texts from the code blocks of the sections 5, 8.1 and 8.2 of `spec.md` as it is at 7cb68e3 (4, 26 and 37 blocks), so no text was typed again; only the one pair of 8.2 (i), which the specification gives in a sentence, and the anchors of the five insertions stand in `texts.py`.
+
+- `apply.py` first counted, in each file at 7cb68e3: every old text, and every anchor of an insertion, stands exactly once, and no new text was there already (`apply-check.txt`, 37 lines, all `1` and `0`). Only then it wrote.
+- `verify.py` (`verify.txt`) compared afterwards, in three ways. Every new text stands exactly once in its file. Every old text is gone; in three places, 8.1 (g), (h) and (k), the old text is still found once, because the new text begins with it and only adds sentences. And the way back: with every new text put back to its old one and every inserted text taken out, each of the three files is the file of 7cb68e3 byte for byte, so no other line differs (F1, M1, M2). Result: `all texts are those of the specification`.
+- Where an insertion stands: the pointer paragraph of 8.1 (a) under the line `Design iteration 2.` and that of 8.2 (a) under the paragraph that begins `Design iteration 2. The statement numbers refer to`, each with an empty line before and after; the point of 8.1 (i) as the line directly after the point on the kind in an error, which (m) changed; the point of 8.2 (d) directly after the point “Whenever the case fails”; the row of case 44 directly after the row of case 43.
+
+### That nothing else changed
+
+- `open.rs`: all 18 changed lines begin with `///`; with every comment line taken out, the file is the same before and after; the longest added line has 94 characters; no added line holds `unsafe`, `target_os` or `libc::`; “never affected” and “never touched” stand nowhere in the file.
+- The specification of 135: `never touched`, `is affected` and “the one that the path named at the open” are found only inside the marks “(Text of 026: …)” of K5 (line 181), of the point of section 12 (line 337) and of C1 (line 230), which quote the old words (case 48).
+- `git diff --exit-code 7cb68e3 -- tests/ Cargo.toml Cargo.lock '*.toml'` prints nothing; under `crates/` only `open.rs` differs. The freeze check `git diff --exit-code 7cb68e3 HEAD -- tests/acceptance/` prints nothing.
+
+### What ran
+
+On this Mac, with a check of another task (151) running beside it; every command under a time limit, the outputs in `target/dev1-026/`.
+
+- **Case 53**, `scripts/check.sh` on the tree with the change: exit 0, `all checks passed`; 61 test results, **2 869 passed, 0 failed**. In it `platform_open` ended with `30 passed; 0 failed`, and the unit tests of `pero-platform` with `74 passed; 0 failed` (`check-1.txt`). The target wrote its four lines of numbers, each with `2 of 2 rounds passed`, the cases 24 and 25 with `0 times (c)`, and no line of the system.
+- **Case 45**, `cargo test -p pero-platform --locked`: 74 passed, among them `open::tests::look_refuses_a_folder_handle_when_the_path_names_a_regular_file`, unchanged (`unit-platform.txt`).
+- `cargo doc -p pero-platform --no-deps --locked`, and the same with `RUSTDOCFLAGS="-D warnings"`: exit 0 both, no warning (`doc-1.txt`, `doc-2.txt`). The link [`EntryKind::Folder`] of the new text resolves.
+- **Case 54**, `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit 0, no warning (`clippy-linux.txt`).
+- **Case 52**, `cargo test -p pero-acceptance --test platform_open --locked`, 20 times in a row: 20 of 20 runs `30 passed; 0 failed`, every exit 0 (`runs/`, `rest.exit`). Every run wrote exactly the four lines of the cases 24, 25, 43 and 44, each with `2 of 2 rounds passed`; the lines of the cases 24 and 25 end with `0 times (c) on Linux only: NotRegular(Folder) with the path t/p` in all runs, the line of case 44 names two answers, and no run wrote a line that begins with `platform_open: the system`. In sum, 160 rounds: 800 000 calls each in the cases 24, 25 and 44, with 146 297, 146 729 and 47 724 moves; case 43, 8 515 268 calls and 80 286 moves. No answer that is not allowed came, and no run met its limit or the watchdog. The integration tester runs this case again in its own step.
+- **Case 55**: `git diff --stat main...HEAD` and the names of the working tree against main list only files of W1; the second command, with every folder and file under `tests/acceptance/tests/` other than `platform_open`, exit 0 and no output (`case55.txt`).
+
+### What did not run
+
+The branch for Linux, in any form: nothing here runs Linux, and I built no stand-in. The third answer, the 20 rounds, the line of the system and case 44 as a strict case on Linux wait for the one Linux run of the pull request (the cases 56 and 57, which belong to the publish). Only the lint for `x86_64-unknown-linux-gnu` looked at the Linux side. Nothing ran as the user 0.
+
+### Scratch and leftovers
+
+- `target/dev1-026/`, ignored by git: `texts.py`, `apply.py`, `verify.py`, `run-rest.sh` and the outputs named above, with `runs/` (20 pairs of files). Left in place; it goes with the worktree. `cargo clean` was not run, and the scratch of the earlier steps under `target/` was not touched; `cargo doc` added `target/doc/`.
+- Processes: after the last command no process of this worktree was left. The processes that `pgrep` showed belong to the check of the worktree of 151, another session. Nothing was killed, and no `rm` was run.
