@@ -1,6 +1,6 @@
 --- a/tests/acceptance/tests/platform_open/main.rs
 +++ b/tests/acceptance/tests/platform_open/main.rs
-@@ -5,7 +5,7 @@
+@@ -5,10 +5,12 @@
  //! types `OpenedFile`, `LastLink`, `EntryKind` and `OpenError`.
  //!
  //! The number in a test name is the number of the test case it covers. Every case of kind A
@@ -8,8 +8,27 @@
 +//! has one test: the cases 1 to 26, 43 and 44. A case with several parts is one test that walks
  //! its parts and names the failing part in its message. The other cases are unit tests of the
  //! crate, points of the code review, commands of the integration tester and the pull request
- //! check.
-@@ -25,9 +25,11 @@
+-//! check.
++//! check. Two tests more are the cases 58 and 59 of
++//! `tasks/026-platform-open-swap-answer/test-cases.md`: they give built values to the support
++//! of the swap cases, do not call the function under test and open nothing.
+ //!
+ //! The rules T1 to T7 of the specification (section 7) hold for every module:
+ //!
+@@ -17,7 +19,11 @@
+ //!   and `/bin/sh` (case 6) for reading, through the function under test, and reads no byte
+ //!   of either. No test names `/dev/zero`, `/dev/random`, a terminal or a file of a user, and
+ //!   no path comes from an argument, from the environment or from the current directory.
+-//!   Case 26 only reads the source text of the crate (T1).
++//!   Case 26 only reads the source text of the crate. On Linux the support of the swap cases
++//!   reads, once in a run of the target, what the system says of itself in
++//!   `/proc/sys/kernel/osrelease` and `/proc/self/mountinfo`, and resolves the links in the
++//!   path of one folder of a round, for one line of its output; no verdict depends on that
++//!   line (T1).
+ //! - No test opens a named pipe itself or writes to one. A named pipe is made with the
+ //!   command `mkfifo`, which ends at once; no other process is started, and no test sends a
+ //!   signal (T2).
+@@ -25,9 +31,11 @@
  //!   names or may name a named pipe runs on a thread that is never joined, and the test waits
  //!   through `pero_acceptance::wait_for`, whose watchdog only ends a failing test: the calls
  //!   on a pipe in the cases 10, 11 and 16 through `support::threaded`, and the reader of the
@@ -24,7 +43,7 @@
  //! - A case that cannot establish what it needs fails with a message that names what is
  //!   missing: `mkfifo` that cannot be run, a volume that does not keep a mode (every mode is
  //!   read back after it was set), a `/bin/sh` that does not belong to the user 0, a hard link
-@@ -43,7 +45,7 @@
+@@ -43,7 +51,7 @@
  //!   system; the cases 18 and 43 compare the number of the system with one that the test
  //!   learned from the system itself (T7).
  //!
@@ -51,25 +70,27 @@
 -//!   moment. The entries themselves are never changed.
 +//!   in the place of the old one in one step, so the name is one of the two at every moment.
 +//!   The entries themselves are never changed. What the system opens through a symbolic link
-+//!   that is being replaced is another matter: Linux was seen to open a folder (task 026).
-+//!   So the cases 24 and 25, which move two links, allow that answer on Linux, and case 44
-+//!   moves two hard links and allows no third answer anywhere.
++//!   that is being replaced is another matter: on Linux such a call was seen to be answered
++//!   as a folder (task 026). So the cases 24 and 25, which move two links, allow that answer
++//!   on Linux, and case 44 moves two hard links and allows no third answer anywhere.
  //! - The reader calls `open_regular(t/p, …)` and decides for every answer at once whether the
  //!   case allows it; for an `Ok` it reads the file through `take(64)` first. It ends at the
  //!   first of: an answer that is not allowed; the swapper has ended; or all three of at least
-@@ -29,6 +33,11 @@
+@@ -29,6 +33,13 @@
  //!   temporary folder removed: [`Round`] owns the folder, and its `Drop` runs before its
  //!   fields are dropped. The swapper never waits on anything, so the join cannot hold a test.
  //!
 +//! A case is several rounds, one after the other, each in a temporary folder of its own and
 +//! with a wait of its own (task 026): [`rounds`] runs them and writes the numbers of the case
 +//! directly to standard error, so that the output of every run says how often each answer
-+//! came.
++//! came. On Linux, where one answer more is allowed, the first round of a run also writes one
++//! line with what those numbers are read against: the kernel, the processors and the mount
++//! that holds the folder of the round ([`system_line`]).
 +//!
  //! Nothing here sleeps or reads the time, and nothing asserts how long a round takes.
  
  use std::fs;
-@@ -40,30 +49,32 @@
+@@ -40,30 +51,41 @@
  use std::thread::JoinHandle;
  
  use pero_acceptance::wait_for;
@@ -90,6 +111,15 @@
 +/// The rounds of a case on macOS: more than one, so that every run walks from one round to
 +/// the next.
 +pub const ROUNDS_ON_MACOS: u64 = 2;
++
++/// The text of Linux with the release of the kernel.
++const KERNEL_RELEASE: &str = "/proc/sys/kernel/osrelease";
++
++/// The text of Linux with the mounts that this process sees (proc(5), `mountinfo`).
++const MOUNTS: &str = "/proc/self/mountinfo";
++
++/// Whether this run of the target has written the line of the system.
++static SYSTEM_WRITTEN: AtomicBool = AtomicBool::new(false);
 +
  /// How an entry comes under the name `t/p`.
  pub enum Entry {
@@ -112,7 +142,7 @@
      /// Makes `next` for this entry.
      fn put(&self, next: &Path) -> Result<(), String> {
          match self {
-@@ -185,7 +196,7 @@
+@@ -185,7 +207,7 @@
      pub last_link: LastLink,
      pub one: Entry,
      pub other: Entry,
@@ -121,7 +151,7 @@
      pub moves_floor: u64,
      /// The allowed answers, as texts. The first two are the answers (a) and (b), which the
      /// reader must both have seen before it ends by its floors.
-@@ -234,6 +245,86 @@
+@@ -234,8 +256,159 @@
      SwapperEnded,
      /// The floors of calls and of moves were reached and both entries were seen.
      Floors,
@@ -136,8 +166,8 @@
 +    moves: u64,
 +    /// How often each allowed answer came, in the order of `answers`.
 +    times: Vec<u64>,
-+}
-+
+ }
+ 
 +impl Counts {
 +    fn add(&mut self, more: &Counts) {
 +        self.rounds += more.rounds;
@@ -176,11 +206,9 @@
 +            .zip(&sum.times)
 +            .map(|(answer, times)| format!("{times} times {answer}"))
 +            .collect();
-+        // No panic here: the value may be dropped while a failed test unwinds.
-+        let _ = writeln!(
-+            io::stderr(),
++        let line = format!(
 +            "platform_open: case {}: {} of {} rounds passed; the numbers of the reader: {} calls \
-+             returned, {} moves, {}",
++             returned, {} moves, {}\n",
 +            sum.case,
 +            sum.rounds,
 +            self.of,
@@ -188,6 +216,9 @@
 +            sum.moves,
 +            counts.join(", ")
 +        );
++        // One write, so that no other output lands inside the line. No panic here: the value
++        // may be dropped while a failed test unwinds.
++        let _ = io::stderr().write_all(line.as_bytes());
 +    }
 +}
 +
@@ -205,10 +236,82 @@
 +            None => passed.sum = Some(counts),
 +        }
 +    }
- }
- 
++}
++
++/// On Linux, and once in a run of the target, writes [`system_line`] for the folder of a
++/// round directly to `std::io::stderr()` (task 026). The numbers of a swap case are read
++/// against it: the answer that only Linux gives was seen on one runner, and its logs said
++/// nothing of the kernel, of the processors or of the file system of the folder. No verdict
++/// depends on the line: what cannot be read is written as its error, and nothing fails.
++fn write_the_system(folder: &Path) {
++    if Platform::current() != Platform::Linux || SYSTEM_WRITTEN.swap(true, Ordering::Relaxed) {
++        return;
++    }
++    let line = system_line(
++        fs::read_to_string(KERNEL_RELEASE),
++        std::thread::available_parallelism().map(|processors| processors.get()),
++        folder.canonicalize(),
++        fs::read_to_string(MOUNTS),
++    );
++    let _ = io::stderr().write_all(line.as_bytes());
++}
++
++/// The line of the system, from what was read: the release of the kernel, the processors,
++/// the folder of a round with its links resolved, and the text of `mountinfo`. A part that
++/// could not be read is written as `not read:` and its error.
++pub fn system_line(
++    release: io::Result<String>,
++    processors: io::Result<usize>,
++    folder: io::Result<PathBuf>,
++    mounts: io::Result<String>,
++) -> String {
++    let not_read = |error: io::Error| format!("not read: {error}");
++    let mount = match (&folder, mounts) {
++        (Ok(folder), Ok(mounts)) => mount_of(&mounts, folder),
++        (Ok(_), Err(error)) => not_read(error),
++        (Err(_), _) => "not looked for".to_owned(),
++    };
++    format!(
++        "platform_open: the system: kernel {}; processors {}; the folder of a round {}; its \
++         mount {mount}\n",
++        release.map_or_else(not_read, |release| release.trim().to_owned()),
++        processors.map_or_else(not_read, |processors| processors.to_string()),
++        folder.map_or_else(not_read, |folder| folder.display().to_string()),
++    )
++}
++
++/// The mount that holds `folder`, from the text of `mountinfo`: of the lines whose mount
++/// point is the folder or a folder above it, the one with the longest mount point, and of
++/// several such the last, which lies over the others. A mount point with a space or a
++/// backslash in its name, which the text writes as a number, is not matched.
++fn mount_of(mounts: &str, folder: &Path) -> String {
++    let mut found: Option<(usize, String)> = None;
++    for line in mounts.lines() {
++        // A line: two ids, the device, the root, the mount point, the options, optional
++        // fields up to a `-`, the type, the source, the options of the file system.
++        let mut fields = line.split(' ');
++        let (Some(point), Some(options)) = (fields.nth(4), fields.next()) else {
++            continue;
++        };
++        let mut rest = fields.skip_while(|field| *field != "-").skip(1);
++        let (Some(kind), Some(source), Some(more)) = (rest.next(), rest.next(), rest.next()) else {
++            continue;
++        };
++        let longest = found.as_ref().map_or(0, |(length, _)| *length);
++        if folder.starts_with(point) && point.len() >= longest {
++            found = Some((
++                point.len(),
++                format!("{point}, type {kind}, source {source}, options {options} and {more}"),
++            ));
++        }
++    }
++    found.map_or_else(|| "not found".to_owned(), |(_, mount)| mount)
++}
++
  /// The guard of a round. Dropping it sets the stop flag and joins the swapper; when the test
-@@ -400,8 +491,8 @@
+ /// is failing, it then writes the numbers of the reader to standard error. The temporary
+ /// folder is a field, so it is removed only after that.
+@@ -400,8 +573,8 @@
  /// Runs one round in the temporary folder `t`, in which the case has made its entries, and
  /// fails the test unless the reader ended by its floors and the swapper ran to the end
  /// without an error. The folder is removed when the round is over, after the swapper has been
@@ -219,12 +322,13 @@
      let Plan {
          case,
          last_link,
-@@ -417,8 +508,10 @@
+@@ -417,8 +590,11 @@
      );
      let name = at(&t, "p");
      let next = at(&t, "next");
 -    // At the start the name is a symbolic link to `other`.
 -    link(&name, other.path());
++    write_the_system(t.path());
 +    // At the start the name is `other`, brought under it as the case says.
 +    if let Err(error) = other.put(&name) {
 +        panic!("case {case}: the start of the round: {error}");
@@ -232,7 +336,7 @@
  
      let numbers = Arc::new(Numbers {
          calls: AtomicU64::new(0),
-@@ -472,6 +565,15 @@
+@@ -472,6 +648,15 @@
          (_, Some(Err(error))) => panic!("case {case}: the swapper ended with an error: {error}"),
          (Outcome::SwapperEnded, _) => panic!("case {case}: the swapper ended before the reader"),
          (Outcome::Floors, None) => panic!("case {case}: the swapper was joined twice"),
@@ -257,28 +361,34 @@
  //! (specification, V4, C1, O2, O3, O6, O7, N1, L2, K5, and section 7, “From the handle”,
  //! point 3).
  //!
-@@ -6,10 +6,18 @@
+@@ -6,22 +6,58 @@
  //! the entries are never changed, only the name moves, and a rename is one step. A function
  //! that asks the path and then opens it, or opens it and then asks the path, fails these
  //! cases by number. The round, its floors and its ends are in `support::swap`.
 +//!
 +//! One answer is allowed since task 026 that is not of the function: on Linux, and only
 +//! there, the cases 24 and 25 allow `NotRegular` with `Folder`. In both the name is a symbolic
-+//! link that is replaced while it is followed, and Linux was seen to open a folder then (K5).
-+//! In case 44 the name is the file itself, by a hard link, and no such answer is allowed on
-+//! either system.
++//! link that is replaced while it is followed, and on Linux such a call was seen to be
++//! answered as a folder (K5). In case 44 the name is the file itself, by a hard link, and no
++//! such answer is allowed on either system.
++//!
++//! The cases 58 and 59 are of task 026 as well. They do not call the function under test:
++//! they give built values to the judge of that answer and to the line that the support
++//! writes of the system.
  
 -use pero_platform::{EntryKind, OpenError};
-+use std::path::Path;
++use std::io;
++use std::path::{Path, PathBuf};
  
 -use crate::support::swap::{Entry, Plan, round};
+-use crate::support::{F, R, at, file, me, number_of_a_circle, pipe, same_path, temp};
 +use pero_platform::{EntryKind, OpenError, Platform};
-+
-+use crate::support::swap::{Counts, Entry, Plan, Seen, round, rounds};
- use crate::support::{F, R, at, file, me, number_of_a_circle, pipe, same_path, temp};
  
++use crate::support::swap::{Counts, Entry, Plan, Seen, round, rounds, system_line};
++use crate::support::{F, KINDS, R, at, file, me, number_of_a_circle, pipe, same_path, temp};
++
  /// The content of `t/x`: ten bytes `x`.
-@@ -17,11 +25,34 @@
+ const X: [u8; 10] = [b'x'; 10];
  /// The content of `t/y`: twenty bytes `y`.
  const Y: [u8; 20] = [b'y'; 20];
  
@@ -314,7 +424,7 @@
      let t = temp();
      let (x, y) = (at(&t, "x"), at(&t, "y"));
      file(&x, &X, 0o600);
-@@ -39,25 +70,31 @@
+@@ -39,25 +75,31 @@
              answers: &[
                  "(a) Ok(0600, me, 10) whose file gives ten bytes x",
                  "(b) Ok(0640, me, 20) whose file gives twenty bytes y",
@@ -350,7 +460,7 @@
      let t = temp();
      let (x, q) = (at(&t, "x"), at(&t, "q"));
      file(&x, &X, 0o600);
-@@ -75,6 +112,7 @@
+@@ -75,6 +117,7 @@
              answers: &[
                  "(a) Ok(0600, me, 10) whose file gives ten bytes x",
                  "(b) NotRegular(NamedPipe) with the path t/p",
@@ -358,7 +468,7 @@
              ],
              judge: Box::new(move |seen, name| {
                  if seen.is_file(0o600, me, 10, &X) {
-@@ -85,11 +123,11 @@
+@@ -85,11 +128,11 @@
                          path,
                          kind: EntryKind::NamedPipe,
                      }) if same_path(path, name) => Some(1),
@@ -372,7 +482,7 @@
  }
  
  /// Case 43: with `Refuse`, the name is in turn the file `y` itself, by a hard link, and a
-@@ -99,6 +137,11 @@
+@@ -99,6 +142,11 @@
  /// third answer need not come.
  #[test]
  fn case_43_a_file_and_a_link_under_one_name_never_give_the_file_behind_the_link() {
@@ -384,13 +494,12 @@
      let t = temp();
      let (x, y) = (at(&t, "x"), at(&t, "y"));
      file(&x, &X, 0o600);
-@@ -139,5 +182,47 @@
+@@ -139,5 +187,166 @@
                  }
              }),
          },
--    );
 +    )
- }
++}
 +
 +/// Case 44: the name is one of two files in turn, each by a hard link, so the name is the
 +/// file itself and no symbolic link is followed. Every answer is the mode, the size and the
@@ -432,4 +541,123 @@
 +            }),
 +        },
 +    )
++}
++
++/// Case 58 of task 026: the third answer of the cases 24 and 25 is one shape, `NotRegular`
++/// with `Folder` and the path `t/p`, and it is allowed on Linux only. The judge is given
++/// answers that the test builds, so its branch for Linux runs in every run on Linux, whether
++/// or not the system gives the answer.
++#[test]
++fn case_58_the_third_answer_is_one_shape_and_is_allowed_on_linux_only() {
++    let name = Path::new("/t/p");
++    let not_regular = |path: &str, kind: EntryKind| {
++        Seen::Refused(OpenError::NotRegular {
++            path: PathBuf::from(path),
++            kind,
++        })
++    };
++    let on_linux = match Platform::current() {
++        Platform::Linux => Some(2),
++        Platform::Macos => None,
++    };
++
++    let folder = not_regular("/t/p", EntryKind::Folder);
++    assert_eq!(
++        folder_on_linux(&folder, name, 2),
++        on_linux,
++        "case 58: the answer (c)"
+     );
++    for (kind, text) in KINDS {
++        if kind != EntryKind::Folder {
++            let other = not_regular("/t/p", kind);
++            assert_eq!(folder_on_linux(&other, name, 2), None, "case 58: {text}");
++        }
++    }
++    for path in ["/t", "/", "/t/p/", "/t/q"] {
++        let other = not_regular(path, EntryKind::Folder);
++        assert_eq!(
++            folder_on_linux(&other, name, 2),
++            None,
++            "case 58: a folder with the path {path}"
++        );
++    }
++    let io = Seen::Refused(OpenError::Io {
++        path: PathBuf::from("/t/p"),
++        source: io::Error::other("an error that the test made"),
++    });
++    assert_eq!(folder_on_linux(&io, name, 2), None, "case 58: an Io");
++    let file = Seen::File {
++        mode: 0o600,
++        owner: 0,
++        size: 10,
++        bytes: Ok(X.to_vec()),
++    };
++    assert_eq!(folder_on_linux(&file, name, 2), None, "case 58: an Ok");
+ }
++
++/// Case 59 of task 026: the line that the support writes of the system on Linux, from texts
++/// that the test gives: the mount that holds the folder of a round is the one with the
++/// longest mount point that is the folder or a folder above it, and a part that could not be
++/// read is written as its error. Nothing of the system is read here.
++#[test]
++fn case_59_the_line_of_the_system_names_the_mount_that_holds_the_folder() {
++    // Lines as proc(5) gives them. `/t` and `/tmpfs` begin as the folder does and are no
++    // folder above it; `/mnt` has two optional fields, and a second mount lies over it.
++    let mounts = "\
++22 28 0:21 / /proc rw,nosuid,nodev,noexec,relatime shared:13 - proc proc rw
++28 1 8:1 / / rw,relatime shared:1 - ext4 /dev/root rw,discard,errors=remount-ro
++31 28 0:26 / /t rw,nosuid shared:5 - tmpfs tmpfs rw,size=1024k
++32 28 0:27 / /tmpfs rw,nosuid shared:6 - tmpfs tmpfs rw,size=2048k
++35 28 8:16 / /mnt rw,noatime shared:9 master:2 - ext4 /dev/sdb1 rw
++36 35 8:32 / /mnt rw,relatime - xfs /dev/sdc1 rw,attr2
++not a line of mounts
++";
++    let line = |folder: &str, mounts: io::Result<String>| {
++        system_line(
++            Ok("7.0.0-1024-azure\n".to_owned()),
++            Ok(4),
++            Ok(PathBuf::from(folder)),
++            mounts,
++        )
++    };
++    let start = "platform_open: the system: kernel 7.0.0-1024-azure; processors 4; the folder of \
++                 a round";
++
++    assert_eq!(
++        line("/tmp/.tmpAbCdEf", Ok(mounts.to_owned())),
++        format!(
++            "{start} /tmp/.tmpAbCdEf; its mount /, type ext4, source /dev/root, options \
++             rw,relatime and rw,discard,errors=remount-ro\n"
++        ),
++        "case 59: a folder on the root"
++    );
++    assert_eq!(
++        line("/mnt/work/.tmpAbCdEf", Ok(mounts.to_owned())),
++        format!(
++            "{start} /mnt/work/.tmpAbCdEf; its mount /mnt, type xfs, source /dev/sdc1, options \
++             rw,relatime and rw,attr2\n"
++        ),
++        "case 59: the last of two mounts at one place"
++    );
++    assert_eq!(
++        line("/tmp/.tmpAbCdEf", Ok(String::new())),
++        format!("{start} /tmp/.tmpAbCdEf; its mount not found\n"),
++        "case 59: no line holds the folder"
++    );
++    assert_eq!(
++        line("/tmp/.tmpAbCdEf", Err(io::Error::other("no mounts"))),
++        format!("{start} /tmp/.tmpAbCdEf; its mount not read: no mounts\n"),
++        "case 59: the mounts cannot be read"
++    );
++    assert_eq!(
++        system_line(
++            Err(io::Error::other("no release")),
++            Err(io::Error::other("no count")),
++            Err(io::Error::other("no folder")),
++            Ok(mounts.to_owned()),
++        ),
++        "platform_open: the system: kernel not read: no release; processors not read: no \
++         count; the folder of a round not read: no folder; its mount not looked for\n",
++        "case 59: nothing can be read"
++    );
 +}

@@ -1,16 +1,17 @@
 # 026-platform-open-swap-answer: specification
 
-Design iteration 1.
+Design iteration 2. Design review 1 asked for changes in twelve findings; `notes.md`, “Design 2”, says for each what changed and where. The numbers of the statements and of the test cases of iteration 1 are kept; what is new has new numbers.
 
-**The cause is not established.** Nothing in this loop runs Linux, and the logs of the failing run print neither the kernel nor the file system of `/tmp` nor the number of processors. This design rests on three things and says where each ends:
+**The cause is not established by a run.** Nothing in this loop runs Linux, and the logs of the failing run print neither the kernel nor the file system of `/tmp` nor the number of processors. This design rests on four things and says where each ends:
 
-1. **Reading.** In `open_regular` the answer `Folder` can arise only where the system calls a handle or a path a directory (3.1). The test support never puts a directory at or behind the name (3.2).
+1. **Reading the function.** In `open_regular` the answer `Folder` can arise only where the system calls a handle or a path a directory (3.1). The test support never puts a directory at or behind the name (3.2).
 2. **Elimination.** Of the three suspects, the function, the test support and the system, only the system is left. This is not a reproduction.
 3. **The one failing run.** Both failures came in the two cases that follow a symbolic link while it is replaced.
+4. **Reading the sources of Linux.** Design review 1 read the kernel sources at the tag v7.0 and at the master of that day, and they show a mechanism that gives this answer for this test and no other (3.4). The files are in the worktree, and the lines that 3.4 names were read again for this iteration. This is reading, not a run: nothing was reproduced, and the kernel that Ubuntu builds for the runner was not read.
 
-It does not rest on the mechanism of 3.4, which is written from memory of the kernel sources and was not checked. The decision is chosen so that it stays right whether or not that mechanism is the true one: the frozen expectation is widened by exactly the answer that was seen, and by nothing that the mechanism only predicts. Section 3.6 says what would prove or refute the inference on a Linux host, section 9.3 what happens when the next Linux run gives yet another answer, and section 13 what the person could provide.
+Every text that this task writes into the contract of `open_regular` keeps two things apart (D10). **Seen**, in one run: the last part of the path is a symbolic link that is followed and is replaced during the call, and the call is `NotRegular` with `Folder`; nothing is handed out. **Read from the sources and not seen**: when the replaced link stands for a folder above the last part of the path, the call can be `Io` with `NotFound`, another refusal, or an `Ok` of another file, and the function cannot tell. The frozen expectation is widened by exactly the answer that was seen, and by nothing that the sources only predict.
 
-Two questions are put to the design review in so many words: whether the verdict of D1 is carried by what section 3 shows, and whether a third allowed answer on Linux agrees with the rule of 135 and with the concept (section 4, “Agreement”).
+Section 3.6 says what would prove or refute the inference on a Linux host, section 9.3 what happens when the next Linux run gives yet another answer, and section 13 what is for the person.
 
 ## 1. Scope
 
@@ -20,6 +21,7 @@ In scope:
 
 - The verdict on the cause, with what is known, inferred and unknown (section 3).
 - A change of the frozen expectation of the cases 24 and 25, a new strict case 44, and rounds that make a rare answer visible in one run (section 6).
+- One line that the swap support writes on Linux, once in a run of the target, with the facts that the logs lacked: the kernel, the processors, and the mount that holds the folder of a round (D11, section 6). Two small tests of the support, the cases 58 and 59 (D12).
 - The documentation comment of `pero_platform::open_regular` (section 5).
 - Amendments of the closed specification and test cases of 135, which hold from the merge of 026 (section 8).
 
@@ -27,7 +29,8 @@ Out of scope:
 
 - Any change of the behaviour of `open_regular` (D2).
 - The callers: 136-config-open, 115-state-log-open, and 018-platform-mode-nofollow. They get notes (section 10), no code.
-- A step of the check job that prints the kernel and the file system of the runner. It is a change of CI, which is the main session’s (section 13).
+- Any change of CI. The facts of the runner are printed by the test itself (D11), so `.github/workflows/check.yml` stays as it is.
+- What a caller does when a symbolic link on the path of a secrets file or of a source is replaced while the daemon runs. That is a decision of 136 and of the person (section 10; section 13).
 
 ## 2. What happened
 
@@ -37,7 +40,7 @@ Run 52703623407, attempt 1, of the job `check (ubuntu-latest)`, on a branch that
 - Case 25 (a regular file and a named pipe under one name, each by a symbolic link): `case 25: call 14897 of the reader gave an answer that is not allowed: NotRegular { path: "/tmp/.tmpnotOX7/p", kind: Folder }`. The numbers: 14 897 calls returned, 4 052 moves, 6 418 times (a), 8 478 times (b).
 - Case 43 (`Refuse`; the file itself by a hard link, and a symbolic link, in turn) passed. The other 24 tests passed. `test result: FAILED. 25 passed; 2 failed`, finished in 0.17 s.
 
-The main session reports six runs of the same job before it on the same day that passed `platform_open` with 27 of 27; the logs of two of them are in `target/evidence-026/`. On macOS the reviews of 135 made about 11 million calls and this design 240 rounds more, and the answer never came.
+The main session reports six runs of the same job before it on the same day that passed `platform_open` with 27 of 27; the logs of two of them are in `target/evidence-026/`. On macOS the reviews of 135 made about 11 million calls and the two iterations of this design several hundred rounds more, and the answer never came.
 
 What the three logs print about the runner, in the groups at the top of each log:
 
@@ -89,20 +92,31 @@ Ruled out by reading.
 - Both failing cases call with `Follow` on a name that is a symbolic link and is replaced by another symbolic link.
 - Both failures came in one run, on the slowest of the three runners whose logs were read; the image, the provisioner and the toolchain were the same as in the passing runs.
 
-### 3.4 Inferred, not shown
+### 3.4 Inferred, and read from the sources of Linux
+
+Nothing in this section was seen in a run. The first three points are inferences; the fourth is what the sources of Linux say, with the files and the lines; the fifth is what of it is not verified.
 
 - **That the answer is a wrong expectation on Linux and not a fault of the function.** By elimination (3.2).
-- **That it needs a symbolic link that is followed.** Case 43 passed in the same run, and it never follows the link at the last component (`O_NOFOLLOW`, and `symlink_metadata` after a failed open). This is weak by itself: one round of case 43 that passes says little when the answer came in 2 of 14 rounds that did follow a link. It is an inference from how a path is resolved, not from the count.
-- **That it was place A.**
-- **A mechanism, from memory of the kernel sources and not checked** (no network, no Linux and no kernel sources on this machine). The fast path walk of Linux (`fs/namei.c`, `pick_link`) checks that the directory entry of a link is still valid and then reads the body of the link from the inode, without holding the inode. For a short link, ext4 keeps the body in the inode itself, and `ext4_evict_inode` (`fs/ext4/inode.c`) erases it when the inode of a removed link is given up. A rename over the link removes the old link. A reader that is delayed between the check and the read, by an interrupt or because the host took its processor away, then reads an empty or a cut body. An empty body resolves to the folder of the link, which is `t`; a body cut at the end of a name resolves to a folder on the way to the target, `/`, `/tmp` or `t` again; a body cut inside a name finds nothing in the cache and falls back to the careful walk, which starts again and is right. On this reading a wrong resolution is always a prefix of the body of the old link, and in the folder of a round every prefix that exists is a folder. That fits what was seen: a folder and nothing else, only with `Follow`, rarely, on a slow host, never on macOS. Fitting is not showing.
+- **That it needs a symbolic link that is followed.** Case 43 passed in the same run, and it never follows the link at the last part of the path (`O_NOFOLLOW`, and `symlink_metadata` after a failed open). This is weak by itself: one round of case 43 that passes says little when the answer came in 2 of 14 rounds that did follow a link. It is an inference from how a path is resolved, not from the count.
+- **That it was place A.** By the sources, below: both wrong ends of the walk are folders that the open opens.
+- **A mechanism, read from the sources of Linux.** Design review 1 fetched the sources at the tag v7.0 and at the master of that day (7.4) and found the same in both. The files of v7.0 are in the worktree, in `target/dr1-026/kernel-v7.0/` (ignored by git, the scratch of the review and no part of the task), and the lines named here were read again for this iteration. The line numbers are those of v7.0.
+  1. `fs/namei.c`, `pick_link` (lines 2004 to 2084). The lockless path walk checks the directory entry of the link (line 2013), takes the text of the link with `res = READ_ONCE(inode->i_link)` (line 2055) and then reads it byte by byte, with no hold on the inode. A text that is empty ends at `all_done: // pure jump` (line 2081): no link is followed, and the walk stays where it stands, which is the folder that holds the link. A text that is `/` and then nothing has moved the walk to the root before it ends there.
+  2. `fs/ext4/namei.c`, `ext4_symlink` (from line 3354): a link text of up to 59 bytes is kept in the inode itself, in `i_data`, and `i_link` points at it. `fs/ext4/inode.c`, `ext4_evict_inode` (lines 255 to 263): when the inode of such a link is given up, `memset(EXT4_I(inode)->i_data, 0, …)` erases the text, under the comment “Erase i_data so that it becomes a valid empty block map”. `fs/dcache.c`, `dentry_unlink_inode` (line 450): the inode of a link that a rename replaced is given up at once; only its memory is freed after the readers have left.
+  3. So a reader that has checked the entry of the old link and is then delayed, by an interrupt or because the host took its processor away, can read a text that was erased meanwhile.
+  4. A link at the last part of the path. With an empty text `pick_link` itself puts the link away (line 2082) and gives no link to follow; with a text that is erased after its first bytes were read, `open_last_lookups` puts it away before the last step (lines 4554 and 4622). Nothing checks the link after that: `try_to_unlazy` (lines 930 to 957) checks the links that are still held (`legitimize_links`, lines 882 to 897) and the place where the walk stands, which is a folder that exists. The open then succeeds on the folder that holds the link, or on the root. In the test the name `t/p` is the link, so the wrong ends are `t` and `/`. Both are folders, the function is told “directory” by the handle (place A), and `Folder` is the only wrong answer that this layout can give.
+  5. A link that stands for a folder above the last part of the path. `link_path_walk` (from line 2575; the branch at line 2658) gets no link to follow and goes on with the rest of the path from where it stands. The rest of the path is then looked up under the folder that holds the link, or under `/`. No test of this task has that layout, and nothing of the kind was seen. What a caller would get is in 3.5.
+  6. `mm/shmem.c`, `shmem_symlink` (from line 4104): tmpfs keeps the text of a link in memory of its own, which is freed only after the readers. On tmpfs the answer would not come.
+
+  This fits what was seen: a folder and nothing else, only with `Follow`, rarely, on the slowest of the three runners, never on macOS.
+- **What of it is not verified.** Nothing was reproduced. Ubuntu builds its kernel from 7.0 with patches of its own, which nobody read. By the files of the runner image that the review fetched (the readme and `configure-environment.sh` of `actions/runner-images` at the tag `ubuntu26/20261214.36`), the kernel of the image is `7.0.0-1024-azure`, on AWS `7.0.0-1021-aws`, and its build masks `tmp.mount` under the comment “Keep /tmp on the root disk like earlier images”; that the root disk is ext4 is usual for these images and is printed nowhere that was read. That the erasing runs from the front to the back is a reading of one `memset` of 60 bytes: with another order a text that is cut at the end of a name is thinkable, and a link at the last part would then be opened as a folder on the way to its target, which is a folder too. Whether the defect is known upstream was not looked up. The line of D11 prints the kernel and the file system in the one Linux run of this task.
 
 ### 3.5 Unknown
 
-- The file system of `/tmp` on the runner, the kernel and how it preempts.
-- Whether it was place A or place B, and which folder was opened.
+- The file system of `/tmp` on the runner and the kernel as Ubuntu builds it. The line of D11 prints both from the next Linux run on.
+- Which folder was opened. By the sources, `t` or `/`.
 - Whether the answer is a chance of every run or a property of the host that a run gets: both failures were in the same run.
-- Whether `Folder` is the only wrong answer. In the folder of a round nothing else can be reached by a prefix of a link body. Elsewhere it could: if the mechanism of 3.4 is right, a link whose target path, cut short, is the path of another regular file could be opened as that other file in the instant in which the link is replaced. Not observed. `open_regular` could not tell: its values and its bytes would be those of the file that the system opened (V4 of 135), and no open in user space can exclude it other than by not following links.
-- Whether the answer can come without any symbolic link on the path. Case 44 watches this (D4).
+- Whether `Folder` is the only wrong answer of the system. For the layout of the test it is, by the sources (3.4, point 4). For another layout it is not, by the same sources (3.4, point 5): when a link that stands for a folder above the last part of the path is replaced during the call, the rest of the path is looked up under the folder that holds the link, or under `/`. The call is then `Io` with `NotFound`, when nothing has that name there; another refusal, when what has that name is no regular file or may not be opened; or an `Ok` of the file that has that name there. None of this was seen, and no test of this task has the layout. `open_regular` could not tell: its values and its bytes are those of the file that the system opened (V4 of 135), and no open in user space excludes it other than by following no link at all. Iteration 1 described the wrong file as “the target path of the link, cut short”; that was wrong. Through a link at the last part only a folder is reached, never another file; the other file is the rest of the path under another folder.
+- Whether the answer can come without any symbolic link on the path. By the sources it cannot: a hard link has no text to read, and the lockless walk checks the entry where it stands once more before the open (`try_to_unlazy`, line 943), which a rename over that entry fails. Case 44 watches it (D4).
 
 ### 3.6 What would prove or refute it on a Linux host
 
@@ -110,39 +124,44 @@ Each is minutes of work on a Linux machine, a virtual machine or a container; no
 
 | Check | Supports the inference | Refutes it |
 | --- | --- | --- |
-| The file system of `/tmp` on the runner (`findmnt -T /tmp`) | ext4 | tmpfs, or any file system that frees the body of a link only after the readers have left: then the mechanism of 3.4 is wrong, and only the elimination of 3.2 stands |
+| The file system that holds the folder of a round on the runner: the line of D11, in every run on Linux | ext4 | tmpfs, or any file system that frees the text of a link only after the readers have left: then the mechanism of 3.4 is not the cause, and only the elimination of 3.2 stands |
 | The round of case 24 many times on ext4 and on tmpfs of the same machine | `Folder` comes on ext4 and never on tmpfs | It comes on both, or on neither |
 | The same round, with a second hard link kept to every link that is replaced, so that its inode is not given up | `Folder` no longer comes | It still comes |
-| The same round, with link targets longer than 59 bytes, which ext4 keeps outside the inode | `Folder` no longer comes, or comes differently | No difference |
-| A raw `open` and `fstat` in the reader, comparing a folder that was opened with `t`, `/tmp` and `/` | The folder is one of the three, mostly `t` | Another folder, or the open fails and a `stat` answers (place B) |
+| The same round, with link targets of 60 bytes and more, which ext4 keeps outside the inode | `Folder` no longer comes | No difference |
+| A raw `open` and `fstat` in the reader, comparing a folder that was opened with `t` and `/` | The folder is one of the two | Another folder, or the open fails and a `stat` answers (place B) |
 | The round of case 44, hard links only, many times | Never a third answer | A third answer: the answer needs no link, and D1 falls (9.3) |
-| The kernel sources: `pick_link` and `ext4_evict_inode` | The body is read without a hold on the inode, and eviction erases the body of a short link | Either is not so in the kernel of the runner |
+| A link above the last part: `t/d/f` read while `t/d`, a link to a folder, is replaced by a link to another folder, with a file `t/f` in place | `Ok` of `t/f` comes now and then, and without `t/f` an `Io` with `NotFound` | Neither comes: then point 5 of 3.4 is read wrongly, and the texts of D10 say more than is true |
+| The kernel sources of the runner: Ubuntu’s `7.0.0-1024-azure` | The lines of 3.4 are in it unchanged | A patch changes `pick_link` or `ext4_evict_inode` |
 
-The first row can be had without a Linux machine: one step in the check job (section 13, point 2). If it is in place when 026 is published, the one Linux run of the publish answers it.
+The first row needs no Linux machine and no change of CI: the swap support prints the kernel, the processors and the mount of the folder of a round in every run on Linux (D11), so the one Linux run of the publish answers it. The last row of iteration 1, the sources of Linux themselves, is done: design review 1 read them (3.4).
 
 ## 4. Decisions
 
-- **D1. The verdict: a wrong expectation on Linux, not a fault of the function.** The specification of 135 listed, in section 14 (“Unverified”), what it expected of Linux without having run it, and one row says: “A symbolic link, and a hard link, can be renamed over another entry in one step, and a lookup of the name never fails meanwhile”, from `rename(2)`, first run by the cases 24, 25 and 43. Run 52703623407 showed that row wrong for a symbolic link that is followed while it is replaced. The same section says what follows: “A wrong expectation in a frozen test is then a change through specification review.” The verdict rests on 3.1 to 3.3 and stays an assumption (A1) until a Linux host shows the cause.
+- **D1. The verdict: a wrong expectation on Linux, not a fault of the function.** The specification of 135 listed, in section 14 (“Unverified”), what it expected of Linux without having run it, and one row says: “A symbolic link, and a hard link, can be renamed over another entry in one step, and a lookup of the name never fails meanwhile”, from `rename(2)`, first run by the cases 24, 25 and 43. Run 52703623407 showed that row wrong for a symbolic link that is followed while it is replaced. The same section says what follows: “A wrong expectation in a frozen test is then a change through specification review.” The verdict rests on 3.1 to 3.3. The sources of Linux support it (3.4) and do not show it, so it stays an assumption (A1) until a Linux host shows the cause.
 - **D2. The behaviour of `open_regular` does not change.** What a caller sees stays as 135 has it: the values and the bytes are of the handle (V4), a named pipe does not hold the call (N1), the one question about the path only chooses an error (O7), and one call is one open (O8). `NotRegular` with `Folder` is a refusal: no file is handed out, so no wrong grant follows from it. Three changes were considered and rejected:
-  - *Open again when the handle is a folder and the caller said `Follow`.* It breaks O8. It builds an unproven cause into the function. It lowers a chance and promises nothing: the second open can meet the same instant. A caller that names a real folder would pay for a second open on every call. And it does nothing for the unknown of 3.5, a wrong regular file.
+  - *Open again when the handle is a folder and the caller said `Follow`.* It breaks O8. It builds an unproven cause into the function. It lowers a chance and promises nothing: the second open can meet the same instant. And it does nothing for a replaced link above the last part of the path (3.5), where the answer need not be a folder at all.
   - *Compare the handle with a question about the path.* That is the question that a swap can turn into a wrong answer, which 135 removed (D2 of 135).
   - *Resolve links in user space.* A new feature, and a new place for the same race.
 - **D3. The expectation is widened only as far as the system was seen to force it.** In the cases 24 and 25, and on Linux only, a third answer is allowed: `NotRegular` with `Folder` and the path `t/p`. It need not come. macOS keeps the two answers of 135. Case 43 is not widened. No answer that the mechanism of 3.4 only predicts is allowed.
 - **D4. A new strict case 44.** Two regular files take the name in turn by hard links, the call is with `Follow`, and only the two answers of case 24 are allowed, on both systems. The name is the file itself and no symbolic link is followed, so what `rename(2)` promises is all the case needs. It does two things: it keeps a strict check of V4 and C1 of 135 on Linux, which the cases 24 and 25 no longer are for the one answer `Folder`; and it is the watch for “the answer comes without a link” (3.5).
 - **D5. Every swap case is several rounds, by the system.** 20 on Linux and 2 on macOS, chosen by `pero_platform::Platform::current()`; each round has a temporary folder and a wait of its own. The number is a count of rounds, not a time, and nothing asserts how long a round takes (`CLAUDE.md`, “Tests and time”). Why by the system: the answer was seen only on Linux, and a round costs about 0.1 s there and 0.45 to 0.7 s on macOS, where `scripts/check.sh` runs in every iteration of every task. Why the acceptance crate may ask: `CLAUDE.md`, “Platform module” (other crates ask which system they run on and get a value, so both branches are compiled on both systems).
-- **D6. Every run prints the numbers of each swap case.** One line per case on standard error, for a passing case too, so that the one Linux run of the publish and every later check say how often each answer came.
+- **D6. Every run prints the numbers of each swap case.** One line per case on standard error, for a passing case too, so that the one Linux run of the publish and every later check say how often each answer came. The line is built whole and written with one write, so that no line of the test runner lands inside it in a log that joins both outputs.
 - **D7. A round starts with `other` under the name in the way of the case** (`other.put(&name)`), so that a case of hard links starts with a hard link. For the cases 24, 25 and 43 nothing changes: their `other` is a symbolic link.
 - **D8. The amendments of 135 hold from the merge of 026**, in the way 021 amended 013 and 019 amended 012: one pointer paragraph under the iteration line, the new text in place with a short mark, and statements here that the closed files hold exactly the new texts (section 8). The developer applies them; the designer writes no file of another task’s folder.
 - **D9. No new unit test.** What the function answers when the system hands it a folder for a path that names a regular file is exactly the unit test of case 28 of 135, `look_refuses_a_folder_handle_when_the_path_names_a_regular_file` in `crates/pero-platform/src/open.rs`: `look` gets a handle of a folder whose path names a regular file by then, and answers `NotRegular` with `Folder`. That is the test double for place A, and it exists. Place B cannot be forced without a seam in the function, which D2 does not add; the acceptance case 12 (b) of 135 holds its mapping.
+- **D10. Every text keeps apart what was seen and what was read.** The documentation comment (section 5), the amended texts of 135 (section 8) and the notes for other tasks (section 10) say two things and mark each. *Seen*: the last part of the path is a symbolic link that is followed and is replaced during the call; the answer is `NotRegular` with `Folder`; nothing is handed out. *Not seen, read from the sources of Linux*: a replaced link that stands for a folder above the last part can give `Io` with `NotFound`, another refusal, or an `Ok` of the file that has the rest of the path under the folder that holds the link or under `/`; the function reports the file that the system opened and cannot tell. No text says “never a grant” or “the next call is right” beyond the first case, and K5 no longer says that an `Ok` is never touched. What a caller needs follows as a condition on the operator and not as a promise of the function: no symbolic link on the path of a file that must not be misread is replaced while the daemon runs; the file itself is replaced by a rename (section 10).
+- **D11. The swap support prints the facts of the system itself.** On Linux, once in a run of the target, the first round writes one line directly to standard error: the release of the kernel (`/proc/sys/kernel/osrelease`), the processors (`std::thread::available_parallelism()`), and the mount that holds the folder of that round, with its mount point, its file system type, its source and its options (`/proc/self/mountinfo`). Only `std`, no `cfg`, no new dependency, no change of CI. A part that cannot be read is written as its error, and no verdict depends on the line. Why: whether the folder is on ext4 decides whether the mechanism of 3.4 can be the cause at all, and the kernel and the processors decide how the counts are read; this task gets one Linux run, and a second design pass must not start as blind as this one. Why on Linux only: the two texts exist only there, and the answer was seen only there. Why it may read outside its folder: the two texts are what the system says of itself, they are read with `std` and never through the function under test, and T1 of 135 and the header of `main.rs` say so in one sentence each (sections 6.1 and 8.1 (k)).
+- **D12. Two tests of the support, the cases 58 and 59.** Neither calls the function under test or opens anything. Case 58 gives the judge of the third answer built answers, so the branch of `folder_on_linux` for Linux runs in every run on Linux, whether or not the system gives the answer; on macOS it holds that the answer is never allowed. Case 59 gives the line of D11 built texts, so the choice of the mount and the wording of a failed read are tested on both systems, although the line is written only on Linux. They are cases of this task, in the target `platform_open`, because that is where the support lives.
 
 **Agreement with the rule of 135 and with the concept.**
 
-- *The rule of 135.* The rule forbids calling such a failure flaky and rerunning it; it names two verdicts, and section 14 of 135 names the way for the second one, a change through specification review. This task takes that way. What the reviewer has to weigh is only whether the second verdict is the right one of the two (D1).
-- *The concept, “Secrets”* (“an env file per space, separate from workflows, readable only by the daemon’s user”), and the purpose of 135, an open that a swap cannot turn into a wrong grant or into a daemon that waits. A refusal of the moment breaks neither: nothing is read, nothing is handed out, and the daemon is not held. What it costs is that a secrets file which is a symbolic link can be refused once, with a message that calls it a folder, in the instant in which that link is replaced; section 10 says what 136 does with it. The open point for the concept is not the answer that is allowed here but the unknown of 3.5, and it is listed for the person (section 13, point 5).
+- *The rule of 135.* The rule forbids calling such a failure flaky and rerunning it; it names two verdicts, and section 14 of 135 names the way for the second one, a change through specification review. This task takes that way. Design review 1 weighed whether the second verdict is the right one of the two (D1) and found that it is.
+- *The concept, “Secrets”* (“an env file per space, separate from workflows, readable only by the daemon’s user”), and the purpose of 135, an open that a swap cannot turn into a wrong grant or into a daemon that waits. The answer that is allowed here breaks neither: it is a refusal, nothing is read, nothing is handed out, and the daemon is not held. What it costs is that a secrets file which is itself a symbolic link can be refused once, with a message that calls it a folder, in the instant in which that link is replaced.
+- *What stays open for the concept* is not the answer that is allowed here but what the sources say of a link above the last part of the path (3.5): one read that misses the file, or meets another file. The function cannot see it and cannot guard against it without refusing every link on the path. Three things bound it, and none removes it: whoever can replace that link can point it at any file by intent, so the instant gives nobody a file they could not already name; the checks of the owner and of the mode in 136 are made on the handle, so they hold for whatever was opened; and the concept already says, in a known limitation of “Access to spaces”, that “developers who share one daemon therefore trust each other”. This task states the case exactly in every text (D10), hands it to 136, 232 and 302 as a condition on the operator (section 10), and lists the decision for the person (section 13).
 
 ## 5. The function
 
-No behaviour, no signature and no type changes. In `crates/pero-platform/src/open.rs` only the documentation comment of `open_regular` changes: line 165 at main 18f3b9d, and four lines after line 172.
+No behaviour, no signature and no type changes. In `crates/pero-platform/src/open.rs` only the documentation comment of `open_regular` changes: line 165 at main 18f3b9d, and ten lines after line 172. The new point keeps apart what was seen and what was read from the sources (D10).
 
 Old, lines 164 to 172:
 
@@ -171,9 +190,15 @@ New:
 ///   close still happens: a writer that waited for a reader of a named pipe goes on, and a
 ///   device does what its driver does.
 /// - On Linux, a symbolic link on the path that is replaced by another during the call can
-///   be answered as a folder: the system was seen to open a folder then, and the call is
-///   `NotRegular` with [`EntryKind::Folder`] although the path names no folder before or
-///   after. Nothing is handed out, and the next call is right.
+///   lead the system astray for that one call. Seen: when the last part of the path is such
+///   a link and is followed, the call can be `NotRegular` with [`EntryKind::Folder`] although
+///   the path names no folder before or after; nothing is handed out then. Not seen, and
+///   read from the sources of Linux: when such a link stands for a folder above the last
+///   part, the system can look the rest of the path up from the folder that holds the link
+///   or from `/`, and the call is then an `Io` of the kind `NotFound`, another refusal, or
+///   an `Ok` of the file that has that name there. The function cannot tell: it reports the
+///   file that the system opened. Replacing the file itself by a rename, and no link on
+///   its path, meets none of this.
 ```
 
 The new lines hold none of the texts that the frozen case 26 of 135 searches the file for (`unsafe`, `target_os`, `libc::`).
@@ -182,15 +207,37 @@ The new lines hold none of the texts that the frozen case 26 of 135 searches the
 
 Everything under `tests/acceptance/` is frozen. The changes below are approved by the design review of this task and made by the acceptance test author in step 2a; the main session then records the new commit of the three files. No other file under `tests/acceptance/` changes.
 
-**What binds.** Every line of the three files that is changed or removed is listed here with its number at main 18f3b9d, its old text, its new text and the reason. What is added is bound by the interface and the behaviour written here and by the statements of section 7. The whole change also exists as one unified diff against 18f3b9d, `frozen-change.diff` in this folder: it applies with `git apply` from the root of the worktree (`git apply --check` passed), and it is the text with which every measurement of section 9 was made. The author applies it, or writes the same; an author who departs from it in an added line says so in `notes.md`.
+**What binds.** Every line of the three files that is changed or removed is listed here with its number at main 18f3b9d, its old text, its new text and the reason. What is added is bound by the interface and the behaviour written here and by the statements of section 7. The whole change also exists as one unified diff against 18f3b9d, `frozen-change.diff` in this folder: it applies with `git apply` from the root of the worktree (`git apply --check` passed), and it is the text with which the measurements of iteration 2 in section 9 were made. The author applies it, or writes the same; an author who departs from it in an added line says so in `notes.md`.
+
+**What iteration 2 changed in it**, on the findings 2, 4, 6 and 9 of design review 1: the line of the system (main-5; in swap-3, swap-6, swap-10 and swap-12), the two tests of the support (main-4, swapped-3, swapped-10, swapped-11), the one write of the line of a case (swap-10), and the words “was seen to be answered as a folder” in place of “was seen to open a folder” (swap-2, swapped-2). The changes keep their numbers; main-4, main-5, swapped-10 and swapped-11 are new.
 
 ### 6.1 `tests/acceptance/tests/platform_open/main.rs`
 
 | Change | Lines | Old | New | Why it cannot be avoided |
 | --- | --- | --- | --- | --- |
 | main-1 | 8 | `//! has one test: the cases 1 to 26 and 43. A case with several parts is one test that walks` | `//! has one test: the cases 1 to 26, 43 and 44. A case with several parts is one test that walks` | The header lists the cases of kind A, and case 44 is one |
+| main-4 | 11 | `//! check.` | Three lines, below | The header says which tests the target holds. The cases 58 and 59 are tests of it and stand in no list of 135 |
+| main-5 | 20 | `//!   Case 26 only reads the source text of the crate (T1).` | Five lines, below | The point states T1: what a test touches outside its folder. The line of D11 reads two texts of the system, so the rule says so where it is stated |
 | main-2 | 28 to 30 | See below | See below | Line 28 lists the swap cases. Lines 29 and 30 state T4, “no case expects different things of them”, which D3 and D5 make false as it stands |
 | main-3 | 46 | `//! The cases 24, 25 and 43 give a name to one of two entries in turn while they call; their` | `//! The cases 24, 25, 43 and 44 give a name to one of two entries in turn while they call; their` | As main-1 |
+
+main-4, new:
+
+```text
+//! check. Two tests more are the cases 58 and 59 of
+//! `tasks/026-platform-open-swap-answer/test-cases.md`: they give built values to the support
+//! of the swap cases, do not call the function under test and open nothing.
+```
+
+main-5, new:
+
+```text
+//!   Case 26 only reads the source text of the crate. On Linux the support of the swap cases
+//!   reads, once in a run of the target, what the system says of itself in
+//!   `/proc/sys/kernel/osrelease` and `/proc/self/mountinfo`, and resolves the links in the
+//!   path of one folder of a round, for one line of its output; no verdict depends on that
+//!   line (T1).
+```
 
 main-2, old:
 
@@ -218,16 +265,16 @@ The lines 46 to 51, which hold the standing rule, keep their words but for the l
 | --- | --- | --- | --- |
 | swap-1 | 1 | `cases 24, 25 and 43:` becomes `cases 24, 25, 43 and 44:` | The header names the cases of the module |
 | swap-2 | 6 to 10 | The header says how a round starts and that the name “leads to one of the two at every moment”. New text below | Line 6 is false for case 44 (D7). Lines 9 and 10 are the expectation that the run showed wrong for a link, and a reader of the frozen file must find the reason for the third answer where the round is described |
-| swap-3 | after 31 | A paragraph on the rounds. Text below | The header describes a round; D5 and D6 add what a case is |
-| swap-4 | 43 | `use pero_platform::{LastLink, OpenError, open_regular};` becomes `use pero_platform::{LastLink, OpenError, Platform, open_regular};` | `rounds_of_a_case` asks the system (D5) |
+| swap-3 | after 31 | A paragraph on the rounds and on the line of the system. Text below | The header describes a round; D5, D6 and D11 add what a case is and what a run writes |
+| swap-4 | 43 | `use pero_platform::{LastLink, OpenError, open_regular};` becomes `use pero_platform::{LastLink, OpenError, Platform, open_regular};` | `rounds_of_a_case` and the line of the system ask the system (D5, D11) |
 | swap-5 | 46 | `use super::{Answer, at, link};` becomes `use super::{Answer, at};` | After swap-12 nothing here calls `link`, and an unused import fails the linter |
-| swap-6 | after 50 | Two constants. Text below | D5 |
+| swap-6 | after 50 | Two constants of the rounds; two constants and one flag of the line of the system. Text below | D5, D11 |
 | swap-7 | 55 to 56 | The documentation of `Entry::HardLink`. Text below | It says “Only `one` of case 43”, which case 44 makes false |
 | swap-8 | 61 to 66 | Removed: `fn path(&self) -> &Path { match self { Entry::Link(path) \| Entry::HardLink(path) => path, } }` and the empty line after it | After swap-12 nothing calls it, and dead code fails the linter |
 | swap-9 | 188 | `/// The floor of moves: 3 000 in the cases 24 and 25, 2 000 in case 43.` becomes `/// The floor of moves: 3 000 in the cases 24 and 25, 2 000 in case 43, 1 000 in case 44.` | The floor of case 44 |
-| swap-10 | after 238 | New items: `Counts`, `rounds_of_a_case`, a private guard, `rounds`. Interface below | D5, D6 |
+| swap-10 | after 238 | New items: `Counts`, `rounds_of_a_case`, a private guard, `rounds`; `write_the_system`, `system_line` and a private `mount_of`. Interface below | D5, D6, D11 |
 | swap-11 | 403 to 404 | `/// joined.` and `pub fn round(t: TempDir, plan: Plan) {` become `/// joined. A round that passed returns its numbers.` and `pub fn round(t: TempDir, plan: Plan) -> Counts {` | The numbers of a round that passed must reach the line of D6 |
-| swap-12 | 420 to 421 | The start of a round. Text below | D7: `link(&name, other.path())` makes a symbolic link whatever the entry is, so case 44 would start with a link |
+| swap-12 | 420 to 421 | The start of a round. Text below | D7: `link(&name, other.path())` makes a symbolic link whatever the entry is, so case 44 would start with a link. D11: the round knows its folder, so it is the place that writes the line of the system |
 | swap-13 | 475 | `(Outcome::Floors, Some(Ok(()))) => {}` becomes an arm that returns the `Counts` of the round. Text below | As swap-11 |
 
 swap-2, old:
@@ -249,9 +296,9 @@ swap-2, new:
 //!   `other`, until a flag tells it to stop, and counts its moves. A rename puts the new entry
 //!   in the place of the old one in one step, so the name is one of the two at every moment.
 //!   The entries themselves are never changed. What the system opens through a symbolic link
-//!   that is being replaced is another matter: Linux was seen to open a folder (task 026).
-//!   So the cases 24 and 25, which move two links, allow that answer on Linux, and case 44
-//!   moves two hard links and allows no third answer anywhere.
+//!   that is being replaced is another matter: on Linux such a call was seen to be answered
+//!   as a folder (task 026). So the cases 24 and 25, which move two links, allow that answer
+//!   on Linux, and case 44 moves two hard links and allows no third answer anywhere.
 ```
 
 swap-3, inserted before the line `//! Nothing here sleeps or reads the time, and nothing asserts how long a round takes.`:
@@ -260,7 +307,9 @@ swap-3, inserted before the line `//! Nothing here sleeps or reads the time, and
 //! A case is several rounds, one after the other, each in a temporary folder of its own and
 //! with a wait of its own (task 026): [`rounds`] runs them and writes the numbers of the case
 //! directly to standard error, so that the output of every run says how often each answer
-//! came.
+//! came. On Linux, where one answer more is allowed, the first round of a run also writes one
+//! line with what those numbers are read against: the kernel, the processors and the mount
+//! that holds the folder of the round ([`system_line`]).
 //!
 ```
 
@@ -274,6 +323,15 @@ pub const ROUNDS_ON_LINUX: u64 = 20;
 /// The rounds of a case on macOS: more than one, so that every run walks from one round to
 /// the next.
 pub const ROUNDS_ON_MACOS: u64 = 2;
+
+/// The text of Linux with the release of the kernel.
+const KERNEL_RELEASE: &str = "/proc/sys/kernel/osrelease";
+
+/// The text of Linux with the mounts that this process sees (proc(5), `mountinfo`).
+const MOUNTS: &str = "/proc/self/mountinfo";
+
+/// Whether this run of the target has written the line of the system.
+static SYSTEM_WRITTEN: AtomicBool = AtomicBool::new(false);
 ```
 
 swap-7, old and new:
@@ -302,15 +360,38 @@ pub fn rounds_of_a_case() -> u64;
 /// A case: `rounds_of_a_case()` rounds, one after the other. `one_round` makes the temporary
 /// folder and the entries of the case and runs one `round` in them.
 pub fn rounds(one_round: impl FnMut() -> Counts);
+
+/// The line of the system, from what was read: the release of the kernel, the processors,
+/// the folder of a round with its links resolved, and the text of `mountinfo`.
+pub fn system_line(
+    release: std::io::Result<String>,
+    processors: std::io::Result<usize>,
+    folder: std::io::Result<std::path::PathBuf>,
+    mounts: std::io::Result<String>,
+) -> String;
 ```
 
-`rounds` keeps the sum of the `Counts` of the rounds that passed in a private guard. When the guard is dropped, which is when the case has ended and also while a later round fails, and at least one round has passed, it writes one line with `writeln!` directly to `std::io::stderr()`, which the test runner does not hold back for a passing test, and ignores an error of the write:
+**The line of a case.** `rounds` keeps the sum of the `Counts` of the rounds that passed in a private guard. When the guard is dropped, which is when the case has ended and also while a later round fails, and at least one round has passed, it builds the line below with its line feed as one text and writes it with one `write_all` directly to `std::io::stderr()`, which the test runner does not hold back for a passing test; it ignores an error of the write:
 
 ```text
 platform_open: case {N}: {P} of {R} rounds passed; the numbers of the reader: {C} calls returned, {M} moves, {K} times {answer}, {K} times {answer}
 ```
 
 `N` is the number of the case, `P` the rounds that passed, `R` is `rounds_of_a_case()`, `C` and `M` are the sums of the calls and of the moves of those rounds, and there is one `{K} times {answer}` for each text of `Plan::answers`, in their order, joined by a comma and a space. When no round passed, nothing is written; the failing round writes its own lines, as before.
+
+**The line of the system.** `system_line` returns this text and one line feed after it:
+
+```text
+platform_open: the system: kernel {K}; processors {P}; the folder of a round {F}; its mount {M}
+```
+
+1. `{K}` is `release` without the white space at its ends, `{P}` is the number, and `{F}` is the path as `Path::display` writes it. Each of the three that is an `Err` is written as `not read: {error}`, with the error as its `Display` writes it.
+2. `{M}` is `not looked for` when `folder` is an `Err`, and `not read: {error}` when `folder` is an `Ok` and `mounts` is an `Err`.
+3. Otherwise `{M}` is taken from the lines of `mounts`, which are those of `/proc/self/mountinfo` (proc(5)). The fields of a line are separated by one space. The fifth is the mount point and the sixth the mount options; after any number of optional fields comes a field that is `-`, and after it the file system type, the source and the options of the file system. A line without these fields is passed over.
+4. The line that is chosen: of the lines whose mount point is the folder or a folder above it, compared part by part as `Path::starts_with` compares, the one with the longest mount point; of several of the same length, the last in the text, which is the mount that lies over the others. A mount point that only begins with the same letters, as `/t` and `/tmpfs` do for the folder `/tmp/a`, is not one. A mount point with a space or a backslash in its name, which the text writes as a number, is not matched.
+5. For the chosen line `{M}` is `{mount point}, type {type}, source {source}, options {mount options} and {options of the file system}`. When no line is chosen, `{M}` is `not found`.
+
+`write_the_system(folder: &Path)` is private. Where `Platform::current()` is `Linux`, and if no earlier call in this process has done so, it writes `system_line(std::fs::read_to_string("/proc/sys/kernel/osrelease"), std::thread::available_parallelism() as a number, folder.canonicalize(), std::fs::read_to_string("/proc/self/mountinfo"))` with one `write_all` directly to `std::io::stderr()` and ignores an error of the write. Where it is `Macos` it reads nothing and writes nothing. It cannot panic, and no test reads what it wrote. `round` calls it with the path of its temporary folder before it brings `other` under the name, so before the swapper and the reader of the round exist. The flag is one `AtomicBool` of the process, so the swap cases, which run side by side, write the line once between them.
 
 swap-12, old and new:
 
@@ -320,6 +401,7 @@ swap-12, old and new:
 ```
 
 ```text
+    write_the_system(t.path());
     // At the start the name is `other`, brought under it as the case says.
     if let Err(error) = other.put(&name) {
         panic!("case {case}: the start of the round: {error}");
@@ -348,14 +430,16 @@ Nothing else of the file changes: the floors, the three ends of the reader, `See
 | Change | Lines | What | Why it cannot be avoided |
 | --- | --- | --- | --- |
 | swapped-1 | 1 | `//! Cases 24, 25 and 43:` becomes `//! Cases 24, 25, 43 and 44:` | The header names the cases of the module |
-| swapped-2 | after 8 | A paragraph on the third answer. Text below | The header says “A correct function gives no answer that is not allowed”; a reader must find here which answer is allowed since 026 and why it is not the function’s |
-| swapped-3 | 10 to 12 | The imports. Text below | `folder_on_linux` takes a `&Path` and a `&Seen` and asks `Platform`; the cases call `rounds` and return `Counts` |
+| swapped-2 | after 8 | Two paragraphs: on the third answer, and on the cases 58 and 59. Text below | The header says “A correct function gives no answer that is not allowed”; a reader must find here which answer is allowed since 026 and why it is not the function’s, and that two tests of the module call no function under test |
+| swapped-3 | 10 to 13 | The imports. Text below | `folder_on_linux` takes a `&Path` and a `&Seen` and asks `Platform`; the cases call `rounds` and return `Counts`; the cases 58 and 59 build an `io::Error` and a `PathBuf`, walk `KINDS` and call `system_line` |
 | swapped-4 | after 18 | `FOLDER_ON_LINUX` and `folder_on_linux`. Text below | D3 |
 | swapped-5 | 22 to 25 | Case 24: one sentence more in its comment, and the test function becomes `rounds(round_of_case_24);` with its old body in `fn round_of_case_24() -> Counts` | D5; the comment says “no error” |
 | swapped-6 | 41 to 53 | Case 24: `FOLDER_ON_LINUX,` after line 41; line 43 `judge: Box::new(move \|seen, _name\| {` becomes `judge: Box::new(move \|seen, name\| {`; line 49 `None` becomes `folder_on_linux(seen, name, 2)`; line 53 `);` becomes `)` | D3: the judge is the frozen expectation that the run showed wrong; the last line returns the numbers |
 | swapped-7 | 58 to 61, 77 to 92 | Case 25: one sentence more in its comment; the test function becomes `rounds(round_of_case_25);` with its old body in `fn round_of_case_25() -> Counts`; `FOLDER_ON_LINUX,` after line 77; line 88 `_ => None,` becomes `_ => folder_on_linux(seen, name, 2),`; line 92 `);` becomes `)` | As swapped-5 and swapped-6 |
 | swapped-8 | 101 to 102, 142 | Case 43: the test function becomes `rounds(round_of_case_43);` with its old body in `fn round_of_case_43() -> Counts`; line 142 `);` becomes `)` | D5. Its plan, its answers and its judge are unchanged |
 | swapped-9 | after 143 | Case 44. Plan below | D4 |
+| swapped-10 | after case 44 | Case 58. Below | D12: the branch of `folder_on_linux` for Linux is otherwise run only when the rare answer comes |
+| swapped-11 | after case 58 | Case 59. Below | D12: the line of D11 is written only on Linux, and its text is otherwise seen by nobody before the one Linux run |
 
 swapped-2, inserted after line 8:
 
@@ -363,9 +447,13 @@ swapped-2, inserted after line 8:
 //!
 //! One answer is allowed since task 026 that is not of the function: on Linux, and only
 //! there, the cases 24 and 25 allow `NotRegular` with `Folder`. In both the name is a symbolic
-//! link that is replaced while it is followed, and Linux was seen to open a folder then (K5).
-//! In case 44 the name is the file itself, by a hard link, and no such answer is allowed on
-//! either system.
+//! link that is replaced while it is followed, and on Linux such a call was seen to be
+//! answered as a folder (K5). In case 44 the name is the file itself, by a hard link, and no
+//! such answer is allowed on either system.
+//!
+//! The cases 58 and 59 are of task 026 as well. They do not call the function under test:
+//! they give built values to the judge of that answer and to the line that the support
+//! writes of the system.
 ```
 
 swapped-3, old and new:
@@ -374,14 +462,17 @@ swapped-3, old and new:
 use pero_platform::{EntryKind, OpenError};
 
 use crate::support::swap::{Entry, Plan, round};
+use crate::support::{F, R, at, file, me, number_of_a_circle, pipe, same_path, temp};
 ```
 
 ```text
-use std::path::Path;
+use std::io;
+use std::path::{Path, PathBuf};
 
 use pero_platform::{EntryKind, OpenError, Platform};
 
-use crate::support::swap::{Counts, Entry, Plan, Seen, round, rounds};
+use crate::support::swap::{Counts, Entry, Plan, Seen, round, rounds, system_line};
+use crate::support::{F, KINDS, R, at, file, me, number_of_a_circle, pipe, same_path, temp};
 ```
 
 swapped-4, inserted after the constant `Y`:
@@ -427,11 +518,37 @@ Plan {
 
 The cases 24 and 25 keep `Entry::Link` for both entries and their floor of 3 000 moves. The floor of case 44 is 1 000, because every move needs a new hard link, which is slow to make on macOS (0.56 ms a move on APFS, measured).
 
+swapped-10, case 58, the test `case_58_the_third_answer_is_one_shape_and_is_allowed_on_linux_only`. It makes no file and calls `folder_on_linux(&seen, Path::new("/t/p"), 2)` with answers that it builds:
+
+| The built answer | Expected |
+| --- | --- |
+| `Seen::Refused(OpenError::NotRegular { path: "/t/p", kind: EntryKind::Folder })` | `Some(2)` where `Platform::current()` is `Linux`, `None` where it is `Macos` |
+| The same with each of the five other kinds of `KINDS` | `None` |
+| `NotRegular` with `Folder` and each of the paths `/t`, `/`, `/t/p/` and `/t/q` | `None` |
+| `Seen::Refused(OpenError::Io { path: "/t/p", source })`, with a `source` that the test makes with `io::Error::other` | `None` |
+| `Seen::File { mode: 0o600, owner: 0, size: 10, bytes: Ok(ten bytes x) }` | `None` |
+
+Every expectation but the first is the same on both systems. A message of a failing check begins with `case 58:` and names the built answer.
+
+swapped-11, case 59, the test `case_59_the_line_of_the_system_names_the_mount_that_holds_the_folder`. It reads nothing of the system and calls `system_line` with texts that it builds. The text of the mounts has seven lines: a mount of `proc` at `/proc`; the mount `/` of the type `ext4`, source `/dev/root`, options `rw,relatime` and `rw,discard,errors=remount-ro`; a `tmpfs` at `/t` and one at `/tmpfs`; two mounts at `/mnt`, first an `ext4` with two optional fields and then an `xfs`, source `/dev/sdc1`, options `rw,relatime` and `rw,attr2`, with no optional field; and a line that is no line of mounts. With the release `7.0.0-1024-azure` and a line feed, and 4 processors:
+
+| Given | The returned line, after `platform_open: the system: kernel 7.0.0-1024-azure; processors 4; the folder of a round ` |
+| --- | --- |
+| The folder `/tmp/.tmpAbCdEf`, the mounts | `/tmp/.tmpAbCdEf; its mount /, type ext4, source /dev/root, options rw,relatime and rw,discard,errors=remount-ro` |
+| The folder `/mnt/work/.tmpAbCdEf`, the mounts | `/mnt/work/.tmpAbCdEf; its mount /mnt, type xfs, source /dev/sdc1, options rw,relatime and rw,attr2` |
+| The folder `/tmp/.tmpAbCdEf`, an empty text of mounts | `/tmp/.tmpAbCdEf; its mount not found` |
+| The folder `/tmp/.tmpAbCdEf`, mounts that are `Err(io::Error::other("no mounts"))` | `/tmp/.tmpAbCdEf; its mount not read: no mounts` |
+
+and with all of the release, the processors and the folder an `Err` made with `io::Error::other`, with the texts `no release`, `no count` and `no folder`, the whole line is `platform_open: the system: kernel not read: no release; processors not read: no count; the folder of a round not read: no folder; its mount not looked for`. Every returned text is compared whole, with its one line feed at the end. A message of a failing check begins with `case 59:`.
+
 ### 6.4 Why not otherwise
 
 - **Not the cases 24 and 25 by hard links, with a new case for links.** Tried first and measured on macOS. A round of hard links is bound by its moves, and the wrong shape “open without waiting, look at the handle, then take the values from the path” was first caught by the hard-link form of case 25 only at call 48 871 in one of ten runs: it would pass one round of 20 000 calls. With links the same shape is caught within the first hundred calls. Two files by hard links (case 44) catch it within the first thousand.
 - **Not a test that hides the answer**, for instance by keeping the inode of every replaced link alive. That would build the unchecked mechanism of 3.4 into a frozen test; if the mechanism is wrong, the one Linux run of the publish fails again.
 - **Not the same number of rounds on both systems.** With 10 rounds the four cases took 16.3 s together on macOS, against 3.0 s with 2 rounds and 1.1 s today.
+- **Not a step of CI for the facts of the runner.** Iteration 1 left them to a step of the check job, which is a file of the main session and would have had to change before the one Linux run of this task. The test prints them itself (D11).
+- **Not the line of the system on macOS.** Neither text of `/proc` is there, so the line would hold two errors in every local run and say nothing. Case 59 runs the text of the line on both systems instead.
+- **Not a cap on the count of (c) in a test.** How often the system gives the answer is unknown and may be a property of the host (3.5); a cap would turn an answer of the system into a failing test on some host. A function that answered `Folder` now and then for a followed link, on Linux only, would pass the cases 24 and 25; nothing in `open.rs` can do that, since the file has no choice by system, and case 44 fails it for a path without a link. Statement P4 and section 9.3 make a count far above that of the failing run a finding, by the eyes of the session that reads the lines.
 
 ## 7. Statements
 
@@ -452,9 +569,13 @@ The swap cases:
 - **S5.** The answer (c) is that one shape and nothing wider: the variant `NotRegular`, the kind `Folder`, the path equal to `t/p` byte for byte. Every other answer that 135 did not allow fails its case on both systems, and (c) fails the cases 24 and 25 on macOS and the cases 43 and 44 everywhere.
 - **S6.** A swap case is `rounds_of_a_case()` rounds, one after the other: 20 where `Platform::current()` is `Linux`, 2 where it is `Macos`. Each round makes its own temporary folder and its own entries and waits with its own call of `wait_for`. The first round that fails fails the test, and no later round runs.
 - **S7.** A round ends as in 135: by the first answer that is not allowed; when the swapper has ended; or by its floors, which are at least 20 000 calls, at least the floor of moves of the case, and each of (a) and (b) seen at least once. A failing round writes the lines that it wrote before.
-- **S8.** A swap case of which at least one round passed writes the line of section 6.2 to standard error once, whether the test then passes or fails.
+- **S8.** A swap case of which at least one round passed writes the line of a case (section 6.2) to standard error once, whether the test then passes or fails.
 - **S9.** At the start of a round the name is `other`, brought under it by `Entry::put`: a symbolic link in the cases 24, 25 and 43, a hard link in case 44.
 - **S10.** Nothing in the target sleeps, reads the time or asserts how long something took. The acceptance crate has no `cfg(target_os)` and no `unsafe`; the system is asked only through `pero_platform::Platform::current()`.
+- **S11.** The line of a case is built whole, with its line feed, and written with one `write_all` directly to `std::io::stderr()`.
+- **S12.** On Linux a run of the target in which at least one round of a swap case starts writes exactly one line that begins with `platform_open: the system: `, directly to `std::io::stderr()` and with one write, before the swapper of that round is started. On macOS no such line is written, and neither text of `/proc` is read. A part that cannot be read stands in the line as `not read:` and its error. No test fails, and none changes its verdict, by what the line holds or by an error of its write. Outside its temporary folders the target reads for this line `/proc/sys/kernel/osrelease` and `/proc/self/mountinfo`, with `std` and never through the function under test, and it resolves the links in the path of one temporary folder; T1 of 135 names both from the merge of 026 (8.1 (k)).
+- **S13.** `system_line` returns the text that section 6.2 defines under “The line of the system”, points 1 to 5, on both systems.
+- **S14.** The cases 58 and 59 do not call `open_regular`, make no file and read nothing of the system. Case 58 holds S5 for built answers, on the system that runs it; case 59 holds S13.
 
 The texts of 135:
 
@@ -464,13 +585,14 @@ The texts of 135:
 
 Proof and publish:
 
-- **P1.** On macOS the target `platform_open` passes with 28 tests, 20 times in a row, and every run prints the four lines of S8 with `2 of 2 rounds passed`.
-- **P2.** In the check of the pull request on Linux the target passes with 28 tests and prints the four lines with `20 of 20 rounds passed`. The developer session that publishes the task copies the four lines into `notes.md` and into its report, with the number of times (c) came in the cases 24 and 25.
-- **P3.** A failure of a swap case that names an answer, in that run or in any later one, is a finding and is not rerun. Section 9.3 says for each answer what it means and what follows.
+- **P1.** On macOS the target `platform_open` passes with 30 tests, 20 times in a row, and every run prints the four lines of S8 with `2 of 2 rounds passed` and no line of S12.
+- **P2.** In the check of the pull request on Linux the target passes with 30 tests and prints the four lines of S8 with `20 of 20 rounds passed` and the one line of S12. The developer session that publishes the task copies these five lines into its report, with the number of times (c) came in the cases 24 and 25, and the main session records them on the board. No file is changed and nothing is committed after the push for this: `notes.md` is not where the lines go.
+- **P3.** A failure of a swap case that names an answer, in that run or in any later one, is a finding and is not rerun. Section 9.3 says for each answer what it means and what follows. A round that fails in its own setup names no answer; it is not rerun to make it pass either, and section 9.3 has its row.
+- **P4.** A run in which (c) came more often than once in a thousand calls of a case passes its tests and is a finding all the same: that is more than ten times the rate of the failing run, which was one in about 14 000 calls. The session that reads the lines reports the count, and section 9.3 says what follows.
 
 The workspace:
 
-- **W1.** The task changes these files and no other: the three files of section 6; `crates/pero-platform/src/open.rs`; `tasks/135-config-secrets-open/spec.md` and `test-cases.md`; this task folder; and the section `## 026-platform-open-swap-answer` of `docs/open-questions.md`, which the design wrote. `Cargo.toml`, `Cargo.lock`, the manifests of the crates and `CLAUDE.md` are unchanged. If the main session adds the step of section 13, point 2, to `.github/workflows/check.yml` on this branch, that step is the only difference of that file.
+- **W1.** The task changes these files and no other: the three files of section 6; `crates/pero-platform/src/open.rs`; `tasks/135-config-secrets-open/spec.md` and `test-cases.md`; this task folder; and the section `## 026-platform-open-swap-answer` of `docs/open-questions.md`, which the design wrote. `Cargo.toml`, `Cargo.lock`, the manifests of the crates, `CLAUDE.md` and everything under `.github/` are unchanged.
 - **W2.** `scripts/check.sh` passes, and the lint for the target of the other system passes (case 38 of 135). Every acceptance target other than `platform_open` is unchanged.
 
 ## 8. Amendments of 135
@@ -484,10 +606,10 @@ The developer makes these changes and no other in the two files. A code block ho
 **(a) The pointer paragraph.** A new paragraph directly under the line `Design iteration 2.` (line 3), with an empty line before and after it:
 
 ```text
-Task 026-platform-open-swap-answer changed statements of this specification after the first failure of the target `platform_open` on Linux (run 52703623407 of the pull request check, the cases 24 and 25), without a change of the function, of a type or of a signature. Changed: K5; W5; in section 7, point 3 of “From the handle”, the first paragraph of “What the count shows” and T4; in section 11, the notes for 136 and for 115; one new point in section 12; and the row of `rename(2)` in section 14. The old and the new text of each stand in section 8 of `tasks/026-platform-open-swap-answer/spec.md`. This file holds the new text, and it holds from the merge of 026.
+Task 026-platform-open-swap-answer changed statements of this specification after the first failure of the target `platform_open` on Linux (run 52703623407 of the pull request check, the cases 24 and 25), without a change of the function, of a type or of a signature. Changed: K5; W5; in section 7, point 3 of “From the handle”, the first paragraph of “What the count shows”, one sentence of “Load”, T1 and T4; in section 11, the notes for 136 and for 115; one new point in section 12; and the row of `rename(2)` in section 14. The old and the new text of each stand in section 8 of `tasks/026-platform-open-swap-answer/spec.md`. This file holds the new text, and it holds from the merge of 026.
 ```
 
-**(b) K5** (line 179). Old:
+**(b) K5** (line 179). The new text names three instances and marks which were seen (D10). Old:
 
 ```text
 - K5. When the path comes to name something else during the call, an error may be the one of the entry before or of the entry after, and for a failed open the kind in `NotRegular` may be that of an entry that was not the one the open met. One instance has a case (43): with `Refuse`, when the open meets a link and the question of O7 then meets a regular file, the call is `Io` with the error of the open. That is the error of the system for a link that may not be followed, and it has the number that the system gives for a link in a circle. An `Ok` is never touched by any of this (V4, L2).
@@ -496,7 +618,7 @@ Task 026-platform-open-swap-answer changed statements of this specification afte
 New:
 
 ```text
-- K5. When the path comes to name something else during the call, an error may be the one of the entry before or of the entry after, and for a failed open the kind in `NotRegular` may be that of an entry that was not the one the open met. One instance has a case (43): with `Refuse`, when the open meets a link and the question of O7 then meets a regular file, the call is `Io` with the error of the open. That is the error of the system for a link that may not be followed, and it has the number that the system gives for a link in a circle. A second instance has cases (24 and 25), and it is the answer of neither entry: on Linux, when a symbolic link that the system follows on the path is replaced by another during the call, the system can open a folder, and the call is then `NotRegular` with `Folder` although the path names no folder before or after. It was seen in run 52703623407 of the pull request check and is not explained (026, section 3). Where no symbolic link on the path is replaced during the call, an error is the one of the entry before or of the entry after (case 44). An `Ok` is never touched by any of this (V4, L2). (Text of 026: the second instance and the sentence on a path without such a link.)
+- K5. When the path comes to name something else during the call, an error may be the one of the entry before or of the entry after, and for a failed open the kind in `NotRegular` may be that of an entry that was not the one the open met. One instance has a case (43): with `Refuse`, when the open meets a link and the question of O7 then meets a regular file, the call is `Io` with the error of the open. That is the error of the system for a link that may not be followed, and it has the number that the system gives for a link in a circle. A second instance has cases (24 and 25), and it is the answer of neither entry: on Linux, when the last part of the path is a symbolic link that is followed, and that link is replaced by another during the call, the call can be `NotRegular` with `Folder` although the path names no folder before or after. This was seen, in run 52703623407 of the pull request check, and nothing is handed out then. A third instance was not seen and has no case; it is read from the sources of Linux (026, section 3.4): when a symbolic link that stands for a folder above the last part of the path is replaced during the call, the system can look the rest of the path up from the folder that holds the link, or from `/`, and the call is then `Io` of the kind `NotFound`, another refusal, or an `Ok` of the file that has that name there. Where no symbolic link on the path is replaced during the call, an error is the one of the entry before or of the entry after (case 44). An `Ok` is always the file that the system opened, with the values and the bytes of that one file (V4, L2); which file that is through a link that is being replaced is the answer of the system, and the function cannot tell. (Text of 026: the second and the third instance, the sentence on a path without such a link, and the last sentence, which stands in the place of “An `Ok` is never touched by any of this (V4, L2).”)
 ```
 
 **(c) W5** (line 222). Old:
@@ -532,7 +654,7 @@ New:
 New, in their place:
 
 ```text
-**What the count shows.** A round of a swap ends when the reader has made 20 000 calls, the name was moved 3 000 times and the reader has seen both entries; in case 43 the floor is 2 000 moves, because every second move needs a new hard link, which is slow to make, and in case 44, where every move needs one, it is 1 000. A round ends at once at the first answer that is not allowed. A case is several such rounds, one after the other, each in a temporary folder of its own and with a wait of its own: 20 on Linux and 2 on macOS, as `pero_platform::Platform::current()` says; and a case writes the numbers of the rounds that passed in one line to standard error. (Text of 026: the floor of case 44 and the two clauses on the rounds. What follows, and the table, are of iteration 2 and of single rounds on macOS; what was measured with the rounds is in section 9 of the specification of 026.)
+**What the count shows.** A round of a swap ends when the reader has made 20 000 calls, the name was moved 3 000 times and the reader has seen both entries; in case 43 the floor is 2 000 moves, because every second move needs a new hard link, which is slow to make, and in case 44, where every move needs one, it is 1 000. A round ends at once at the first answer that is not allowed. A case is several such rounds, one after the other, each in a temporary folder of its own and with a wait of its own: 20 on Linux and 2 on macOS, as `pero_platform::Platform::current()` says; and a case writes the numbers of the rounds that passed in one line to standard error. On Linux the first round of a run of the target also writes one line with the kernel, the processors and the mount that holds its folder, against which those numbers are read. (Text of 026: the floor of case 44, the two clauses on the rounds and the sentence on the line of Linux. What follows, and the table, are of iteration 2 and of single rounds on macOS; what was measured with the rounds is in section 9 of the specification of 026.)
 ```
 
 **(f) T4** (line 276). Old:
@@ -556,7 +678,7 @@ New:
 New:
 
 ```text
-- **136-config-open.** Section 10, and `draft-136.md` for its designer. With `Follow`, a secrets file or a workflow file that is a symbolic link, or that lies behind one, can on Linux be answered `NotRegular` with `Folder` in the instant in which that link is replaced (K5). A caller reports it as the refusal it is and keeps nothing of it; its next read is right. The draft cases 105 to 107 move a link under a reader and allow two answers: on Linux they can meet this answer, so 136 allows it there, as the cases 24 and 25 do, or moves the files themselves by hard links, as case 44 does. (Text of 026: everything after the first sentence.)
+- **136-config-open.** Section 10, and `draft-136.md` for its designer. K5 names two things for a path with a symbolic link that is replaced while the daemon reads, on Linux, and 136 takes in both. Seen: when the secrets file or the workflow file is itself the link, a read with `Follow` can be answered `NotRegular` with `Folder`; nothing is handed out, and a caller reports the refusal and keeps nothing of it. Not seen, read from the sources of Linux: when the link stands for a folder above the file, as the `current` link of a deploy does, one read can be `Io` with `NotFound`, another refusal, or an `Ok` of the file of the same name under the folder that holds the link or under `/`; `open_regular` cannot tell, and the checks of the owner and of the mode hold for the file that was opened, whichever it is. What a caller does with a `NotFound` or a refusal that one reload gets, and whether a path may lead through a link that is replaced while the daemon runs, is for 136 to decide; the condition that this specification can give is that no symbolic link on such a path is replaced while the daemon runs (section 12; 026, section 10). The draft cases 105 to 107 move a link at the last part of the path under a reader and allow two answers: on Linux they can meet the answer that was seen, so 136 allows it there, as the cases 24 and 25 do, or moves the files themselves by hard links, as case 44 does. (Text of 026: everything after the first sentence.)
 ```
 
 **(h) Section 11, the note for 115, its second point** (line 320). Old:
@@ -568,13 +690,13 @@ New:
 New:
 
 ```text
-  - A link at the place of a log is not always `NotRegular` with `Link`. When the path is given to another entry during the call, a link can be `Io` with the error of the system for a link that may not be followed (K5, case 43). So 115 takes only an `Io` of the kind `NotFound` as “the log is missing”, and every other `Io` as an error. The second instance of K5, a folder for a link that is replaced, cannot come from the place of the log itself, because `Refuse` never follows a link there; links in the folders above are followed (L3), and nothing replaces one of those while the daemon runs. (Text of 026: the last sentence.)
+  - A link at the place of a log is not always `NotRegular` with `Link`. When the path is given to another entry during the call, a link can be `Io` with the error of the system for a link that may not be followed (K5, case 43). So 115 takes only an `Io` of the kind `NotFound` as “the log is missing”, and every other `Io` as an error. The second instance of K5, a folder for a link that is replaced, cannot come from the place of the log itself, because `Refuse` never follows a link there. Links in the folders above are followed (L3), and for those the third instance of K5 holds: one read can then take a log that is there as missing, or meet another file. 115 rests on a condition that the function cannot check: no symbolic link on the path of the data root is replaced while the daemon runs (section 12). (Text of 026: the last three sentences.)
 ```
 
 **(i) Section 12, a new point** directly after the point that begins “**The kind in an error can be that of another entry**” (line 335):
 
 ```text
-- **On Linux a link that is replaced while it is followed can be answered as a folder.** While a symbolic link on the path is being replaced by another, the system was seen to open a folder, and the call is then `NotRegular` with `Folder` although the path names no folder before or after (K5; the cases 24 and 25). It was seen twice in one run of the pull request check, in about 28 000 calls, and never on macOS; the cause is not established (026, section 3). It is a refusal: nothing is handed out, and the next call is right. Whether the system can in that instant open another regular file than the one the link leads to is not known: no test met it, and the function could not tell, because C1 is about the file that the system opened. Who replaces the file itself by a rename, and not a link to it, meets none of this (case 44). (Text of 026.)
+- **On Linux a symbolic link that is replaced during the call can lead the system astray for that call.** Two things, and only the first was seen. Seen (K5; the cases 24 and 25): when the last part of the path is a link that is followed and is replaced by another, the call can be `NotRegular` with `Folder` although the path names no folder before or after. It came twice in one run of the pull request check, in about 28 000 calls, and never on macOS. It is a refusal: nothing is handed out. Not seen, and read from the sources of Linux and not from a run (026, section 3.4): the system reads the text of a link while the link is given up; when the link stands for a folder above the last part of the path, the rest of the path is then looked up from the folder that holds the link, or from `/`, and the call is `Io` with `NotFound`, another refusal, or an `Ok` of the file that has that name there. The function cannot tell and cannot guard: C1 is about the file that the system opened, and only an open that follows no link at all would exclude it. Who replaces the file itself by a rename, and no link on its path, meets none of this (case 44). So the condition for a path that must not be misread is one on the operator: no symbolic link on it is replaced while the daemon runs. (Text of 026.)
 ```
 
 **(j) Section 14, the row of `rename(2)`** (line 367). Old:
@@ -586,7 +708,31 @@ New:
 New:
 
 ```text
-| A symbolic link, and a hard link, can be renamed over another entry in one step, and a lookup of the name never fails meanwhile. (Text of 026: run 52703623407 showed this wrong for a symbolic link that is followed while it is replaced: the open gave a folder in the cases 24 and 25. The row stands for a link that is not followed and for a hard link.) | `rename(2)` | 24, 25, 43; for hard links alone, 44 |
+| A symbolic link, and a hard link, can be renamed over another entry in one step, and a lookup of the name never fails meanwhile. (Text of 026: run 52703623407 showed this wrong for a symbolic link that is followed while it is replaced: the call was answered as a folder in the cases 24 and 25. The row stands for a link that is not followed and for a hard link.) | `rename(2)` | 24, 25, 43; for hard links alone, 44 |
+```
+
+**(k) Section 7, T1** (line 273). Old:
+
+```text
+- T1. Every test works in a new `tempfile::tempdir()`. Outside it a test opens `/dev/null` and `/bin/sh` for reading, through the function under test, and reads no byte of either. No test names `/dev/zero`, `/dev/random`, a terminal or any file of a user.
+```
+
+New:
+
+```text
+- T1. Every test works in a new `tempfile::tempdir()`. Outside it a test opens `/dev/null` and `/bin/sh` for reading, through the function under test, and reads no byte of either. No test names `/dev/zero`, `/dev/random`, a terminal or any file of a user. On Linux the support of the swap cases reads, once in a run of the target and with `std`, what the system says of itself in `/proc/sys/kernel/osrelease` and `/proc/self/mountinfo`, and resolves the links in the path of one folder of a round, for one line of its output; no verdict depends on that line. (Text of 026: the last sentence.)
+```
+
+**(l) Section 7, “Load”** (line 267). One sentence of the point changes; the rest of the point stays. Old:
+
+```text
+The three cases may run at the same time, as the test runner starts them; in one process a round then took 1.0 to 1.1 seconds.
+```
+
+New:
+
+```text
+The four cases may run at the same time, as the test runner starts them; with the three cases of iteration 2 in one process a round then took 1.0 to 1.1 seconds. (Text of 026: “four”, and the words on the three cases of iteration 2.)
 ```
 
 ### 8.2 `tasks/135-config-secrets-open/test-cases.md`
@@ -594,7 +740,7 @@ New:
 **(a) The pointer paragraph.** A new paragraph directly under the paragraph that begins `Design iteration 2. The statement numbers refer to` (line 3), with an empty line before and after it:
 
 ```text
-Task 026-platform-open-swap-answer changed cases of this file after the first failure of the target `platform_open` on Linux: the sentence on the cases of kind A below, the short form of T4, the convention “The swap”, the cases 24 and 25, a new case 44 of kind A, case 39, and the sections “What only one system can check”, “Coverage” and “Count”. The old and the new text of each stand in section 8 of `tasks/026-platform-open-swap-answer/spec.md`. This file holds the new text, and it holds from the merge of 026.
+Task 026-platform-open-swap-answer changed cases of this file after the first failure of the target `platform_open` on Linux: the sentence on the cases of kind A below, the short forms of T1 and of T4, the convention “The swap”, the cases 24 and 25, a new case 44 of kind A, case 39, and the sections “What only one system can check”, “Coverage” and “Count”. The old and the new text of each stand in section 8 of `tasks/026-platform-open-swap-answer/spec.md`. This file holds the new text, and it holds from the merge of 026.
 ```
 
 **(b) The cases of kind A** (line 5). The third sentence of the paragraph. Old:
@@ -676,7 +822,7 @@ The floor is 3 000 moves in the cases 24 and 25, 2 000 in case 43, where a hard 
 A new point directly after the point that begins “Whenever the case fails, its output names the numbers of the reader” (line 51):
 
 ```text
-  - A case is `rounds_of_a_case()` rounds of this kind, one after the other: 20 on Linux and 2 on macOS, as `pero_platform::Platform::current()` says. Each round has a `t`, entries and a wait of its own, and the first round that fails fails the case. When the case ends, by passing or by a round that fails, and at least one round has passed, it writes one line directly to `std::io::stderr()`: `platform_open: case N: P of R rounds passed; the numbers of the reader: C calls returned, M moves, K times <answer>, …`, with the sums over the rounds that passed and one count for each allowed answer of the case.
+  - A case is `rounds_of_a_case()` rounds of this kind, one after the other: 20 on Linux and 2 on macOS, as `pero_platform::Platform::current()` says. Each round has a `t`, entries and a wait of its own, and the first round that fails fails the case. When the case ends, by passing or by a round that fails, and at least one round has passed, it writes one line directly to `std::io::stderr()`, with one write: `platform_open: case N: P of R rounds passed; the numbers of the reader: C calls returned, M moves, K times <answer>, …`, with the sums over the rounds that passed and one count for each allowed answer of the case. On Linux the first round of a run of the target writes one line more before it starts, `platform_open: the system: kernel …; processors …; the folder of a round …; its mount …`, from `/proc/sys/kernel/osrelease`, `std::thread::available_parallelism()` and `/proc/self/mountinfo`; what cannot be read is written as its error, and no verdict depends on the line.
 ```
 
 **(e) The paragraph under “A path that is given to another entry while it is opened”** (line 104). Old:
@@ -732,7 +878,7 @@ Nothing. Every case runs on both systems and expects the same of both (T4). What
 New:
 
 ```text
-One answer: (c) of the cases 24 and 25 is allowed on Linux only, so only a run on Linux can meet it, and it need not come (text of 026). Apart from it every case runs on both systems and expects the same of both (T4). What differs besides is the number of rounds of a swap case, 20 on Linux and 2 on macOS, and who runs the tests: the cases 6, 11, 12 (b), 22 and 23 give their verdict for an ordinary user only, and say so when they are run as the user 0 (T5). Every run of this loop is a run of an ordinary user, on both systems.
+One answer: (c) of the cases 24 and 25 is allowed on Linux only, so only a run on Linux can meet it, and it need not come (text of 026). Apart from it every case runs on both systems and expects the same of both (T4). What differs besides is the number of rounds of a swap case, 20 on Linux and 2 on macOS, the line of the system, which only Linux writes, and who runs the tests: the cases 6, 11, 12 (b), 22 and 23 give their verdict for an ordinary user only, and say so when they are run as the user 0 (T5). Every run of this loop is a run of an ordinary user, on both systems.
 ```
 
 **(k) “Coverage”.** Four rows, each old and then new.
@@ -750,7 +896,7 @@ One answer: (c) of the cases 24 and 25 is allowed on Linux only, so only a run o
 ```
 
 ```text
-| K5 | 43 for the instance with `Refuse`; 24 and 25 allow the answer of Linux for a link that is replaced, and 44 holds that a path without such a link gets no third answer (026); the rest is stated as a limit |
+| K5 | 43 for the instance with `Refuse`; 24 and 25 allow the answer of Linux for a link at the last part that is replaced, and 44 holds that a path without such a link gets no third answer (026); the third instance, a replaced link above the last part, was not seen and has no case; the rest is stated as a limit |
 ```
 
 ```text
@@ -778,27 +924,42 @@ One answer: (c) of the cases 24 and 25 is allowed on Linux only, so only a run o
 New:
 
 ```text
-44 cases: 28 of kind A (1 to 26, 43 and 44), 3 of kind U (27 to 29), 7 of kind R (30 to 36), 5 of kind C (37 to 41), 1 of kind I (42). Case 44 is of 026, whose own cases, from 45 on, are in `tasks/026-platform-open-swap-answer/test-cases.md`.
+44 cases: 28 of kind A (1 to 26, 43 and 44), 3 of kind U (27 to 29), 7 of kind R (30 to 36), 5 of kind C (37 to 41), 1 of kind I (42). Case 44 is of 026, whose own cases, from 45 on, are in `tasks/026-platform-open-swap-answer/test-cases.md`; two of those, 58 and 59, are tests of the target `platform_open` too, which so has 30 tests.
+```
+
+**(m) The short form of T1** (line 21). Old:
+
+```text
+- A test works in a new temporary folder. Outside it, it opens `/dev/null` and `/bin/sh` through the function under test and reads no byte of them (T1).
+```
+
+New:
+
+```text
+- A test works in a new temporary folder. Outside it, it opens `/dev/null` and `/bin/sh` through the function under test and reads no byte of them. On Linux the support of the swap cases reads two texts of the system about itself, once in a run, for one line of its output (T1; the last sentence is of 026).
 ```
 
 ## 9. How the fix is proven
 
 ### 9.1 On macOS, in this design
 
-All on this Mac, in a scratch workspace under `target/design1-026/` that builds the frozen target with `frozen-change.diff` applied, against a stand-in of `pero_platform` that calls the real `open_regular` or, on request, a wrong shape of it. The numbers are in `notes.md`.
+All on this Mac, in scratch workspaces under `target/design1-026/` (iteration 1) and `target/design2-026/` (iteration 2). Each builds the frozen target with the `frozen-change.diff` of its iteration applied, against a stand-in of `pero_platform` that calls the real `open_regular` or, on request, a wrong shape of it. The stand-in of iteration 2 can also be told to answer `Linux` or `Macos` to `Platform::current()`, so that the branch of the tests for Linux runs here. The numbers are in `notes.md`. What follows was run with the text of `frozen-change.diff` as it now stands, unless it says iteration 1.
 
-- The changed target builds without a warning and is clean under `cargo clippy --all-targets -- -D warnings` with the `clippy.toml` of the worktree and under `rustfmt --check`.
-- With the real function the four swap cases passed 30 of 30 runs side by side (240 rounds), in 2.9 to 4.2 s a run, and again in 5 of 5 runs of the whole target (40 rounds more); the answer (c) was counted 0 times, as it must be on macOS, where it is not allowed. In the scratch layout two other tests of the target cannot pass, for reasons of that layout alone: case 14, because the path of its socket under the scratch folder is longer than a socket path may be, and case 26, because it reads the source of the crate by a path from the real acceptance crate. Neither file is changed. The whole target in its place is case 52.
-- Wrong shapes of the function still fail, by an answer and in the first round, in every one of ten runs each: a function that takes its values from a second look at the path, with or without a wait in the open, fails the cases 24 and 44; one that never asks the handle fails 24, 25 and 44. A shape that may wait in the open of a pipe fails case 25 by the watchdog. A shape that may wait but takes its values from the handle passes 24 and 44, as it must: only case 25 can fail it.
-- What macOS cannot show: the answer of Linux, its absence in case 44 there, and the branch of `folder_on_linux` that answers `Some`. That branch is held by reading (case 49) and by the one Linux run.
+- The changed target builds without a warning. It is clean under `cargo clippy --all-targets -- -D warnings` with the `clippy.toml` of the worktree, for this host and for `x86_64-unknown-linux-gnu`, and under `rustfmt --check`.
+- With the real function and the real answer of `Platform`, the four swap cases and the cases 58 and 59 passed 20 of 20 runs side by side (160 rounds), in 3.0 to 3.7 s a run, and again in 3 of 3 runs of the whole target. Every run printed the four lines of the cases with `2 of 2 rounds passed`; the answer (c) was counted 0 times, as it must be on macOS, where it is not allowed; and no run printed a line of the system. In the scratch layout two other tests of the target cannot pass, for reasons of that layout alone: case 14, because the path of its socket under the scratch folder is longer than a socket path may be, and case 26, because it reads the source of the crate by a path from the real acceptance crate. Neither file is changed. The whole target in its place is case 52.
+- **The branch for Linux, on this Mac.** With the stand-in answering `Linux`, the six tests passed 3 of 3 runs, in 32 to 36 s: every case printed `20 of 20 rounds passed`, case 58 took the branch that answers `Some(2)`, and each run printed exactly one line of the system. Neither text of `/proc` exists here, so that line shows what a failed read looks like and that nothing fails by it: `platform_open: the system: kernel not read: No such file or directory (os error 2); processors 12; the folder of a round <the scratch folder>/.tmpB6PkBO; its mount not read: No such file or directory (os error 2)`.
+- **The two tests of the support fail a wrong support.** Six wrong forms were staged in the scratch copy, one at a time. A judge that allows the answer on macOS too fails case 58 on the branch for macOS. A judge that takes a folder above `t/p` for `t/p`, and one that takes any kind for `Folder`, fail it on the branch for Linux. A choice of the first of two mounts at one place, a comparison of the mount point by letters and not by parts, and a release that keeps its line feed fail case 59 on both branches.
+- Wrong shapes of the function still fail, by an answer and in the first round. Iteration 1, ten runs each: a function that takes its values from a second look at the path, with or without a wait in the open, fails the cases 24 and 44; one that never asks the handle fails 24, 25 and 44; a shape that may wait in the open of a pipe fails case 25 by the watchdog; a shape that may wait but takes its values from the handle passes 24 and 44, as it must, since only case 25 can fail it. Iteration 2, three runs each with the text of the diff as it stands: the second look fails 24 at the calls 9 to 94 and 44 at the calls 1 to 501; the shape that never asks the handle fails 24, 25 and 44 at the calls 5 to 67; the shape whose values are of the handle passes 24 and 44.
+- What macOS cannot show: the answer of Linux, its absence in case 44 there, and the two reads of `/proc` with what a real kernel puts into them. The branch of `folder_on_linux` for Linux is run here by case 58 through the stand-in, and on Linux by case 58 itself in every run. The text of the line of the system is held by case 59 on both systems; that the two paths, the flag and the one write are right is held by reading (case 60) and by the line in the log of the one Linux run (case 56).
 
 ### 9.2 In the one Linux run of the publish
 
-- `platform_open` passes with 28 tests (P2).
+- `platform_open` passes with 30 tests (P2).
 - The four lines say `20 of 20 rounds passed` and how often (c) came in the cases 24 and 25. Case 44 has passed 20 strict rounds, and case 43 its 20.
-- If the step of section 13, point 2, is in the check by then, the same run prints the kernel, the file system of `/tmp` and the number of processors, and so answers the first row of 3.6.
+- The line of the system names the kernel, the processors and the mount of the folder of a round, and so answers the first row of 3.6: on ext4 the mechanism of 3.4 can be the cause, on tmpfs it cannot.
+- Case 58 has run the branch of the judge for Linux, whether or not the system gave the answer.
 
-How a rare answer is made visible in one run. In the seven runs of that day the answer came in 2 of 14 rounds that follow a link. If every such round has the same chance, about 0.14, the 40 rounds of the cases 24 and 25 show (c) at least once with a chance of about 99.8 %, and the 20 strict rounds of case 44 would catch an answer that needs no link with a chance of about 95 %. If the answer is instead a property of the host that a run gets, 1 run in 7, no number of rounds makes it visible in one run. Which of the two holds is unknown (3.5), so a run without (c) proves nothing and a run with it proves that the answer recurs.
+How a rare answer is made visible in one run, and what the number 20 is. It is a number of the budget and not of a chance: a round took about 0.1 s on these runners, so the four cases side by side grow to 2 to 4 s, in a job with a limit of 30 minutes, and each round keeps its own watchdog of 60 s. What it buys depends on something unknown (3.5). In the seven runs of that day the answer came in 2 of 14 rounds that follow a link, and both in one run, which speaks for a rate that depends on the host more than for an equal chance of every round. If the rate of the failing run holds, one answer in about 14 000 calls, the 40 rounds of the cases 24 and 25, which are at least 800 000 calls, meet (c) about 57 times. On a quiet host they may meet it never. So a run without (c) proves nothing, and a run with it proves that the answer recurs. For the same reason nothing is claimed about the chance with which the 20 strict rounds of case 44 would catch an answer that needs no link.
 
 ### 9.3 What follows from the next Linux run
 
@@ -806,35 +967,43 @@ This holds for the run of the publish and for every later check. By the standing
 
 | The run shows | What it means | What follows |
 | --- | --- | --- |
-| 28 passed; (c) came in case 24 or 25; case 44 strict | The answer recurs and is not one fault of one host. Consistent with D1 | Merge. The counts are in `notes.md` and in the report |
-| 28 passed; (c) never came | Neither proof nor refutation (9.2) | Merge. The lines of every later check are the watch |
+| 30 passed; (c) came in case 24 or 25; case 44 strict | The answer recurs and is not one fault of one host. Consistent with D1 | Merge. The five lines and the counts are in the report of the publishing session, and the main session records them on the board |
+| 30 passed; (c) never came | Neither proof nor refutation (9.2) | Merge, with the five lines in the report and on the board in the same way. The lines of every later check are the watch |
+| 30 passed; (c) came more often than once in a thousand calls of a case | More than ten times the rate of the failing run. The system on a busier host, or a function that answers `Folder` now and then for a followed link (P4) | Merge is not held by this alone. The count goes into the report as a finding, and the main session opens a task that reads it against the line of the system and against `open.rs` |
+| The line of the system names a file system that keeps the text of a link until the readers have left, such as tmpfs, and (c) came | The mechanism of 3.4 is not the cause. The elimination of 3.2 still stands, and so does the allowed answer, which was seen | Merge is not held by this. The main session opens a task that reads the texts of D10 again, because what they mark as read from the sources then has no ground for this runner |
 | Case 44 fails with `Folder`, or with any third answer | The answer needs no symbolic link. The inference of 3.4 is refuted, `rename(2)` does not hold for a hard link either or the function is at fault, and D1 is open again. The state store and the log read, which replace regular files by a rename, are then exposed (section 10) | Not merged, not rerun. The task goes back to design with the output of the run as the finding; the notes of section 10 on merged code become findings of their own |
 | Case 24 or 25 fails with an error other than (c), such as `Io` with `NotFound` or `NotRegular` with another kind | A second wrong answer of the system, or a fault of the function. Nothing here predicts it for the folder of a round | Not merged, not rerun. Back to design. The expectation is not widened again without a new verdict |
 | A swap case fails with an `Ok` that is not (a) or (b): the mode of one file with the bytes of the other, or a file that is neither | V4 or C1 of 135 is broken. A P0 finding against the function until shown otherwise | Not merged, not rerun. Back to design and development |
 | Case 43 fails with an answer that is none of its three | The inference that a link which is not followed is safe is refuted | As for case 44 |
 | (c) on macOS, in a local run or in the nightly run | The answer is not allowed there: the case fails. Either the function, or a new behaviour of macOS | A finding; a top-priority fix task |
+| A round fails in its own setup and names no answer: `the start of the round`, `the swapper ended with an error`, `the swapper ended before the reader`, a `mkfifo` that cannot be run, a link that cannot be made | The test support or the runner could not do what a round needs. The standing rule does not cover it, because no answer is named | Not rerun to make it pass. A finding against the test support, with the error text and the line of the system; back to design if the support is at fault |
+| Case 58 or case 59 fails | The judge of the third answer, or the text of the line of the system, is not what section 6 says. Neither calls the function | A finding against the test support; back to the acceptance test author through design |
 | A round ends by the watchdog and its output shows the calls stopped | A call was held: N1 of 135 is broken | A P0 finding against the function |
 | A round ends by the watchdog and its output shows all numbers still rising | The machine was too slow for the floors; the one failure that 135 allows to be rerun | Rerun once, and recorded, as `CLAUDE.md` says of a flaky test |
 
 ### 9.4 Unproven after the merge, and who watches
 
-- Unproven: the cause; that the answer needs a link that is followed (by inference, and by 20 strict rounds a run); that `Folder` is the only wrong answer; that the system never opens another regular file (3.5).
-- The watch: every later run of the check prints the four lines. The developer session that publishes a task reads them when a check is red. A failure that names an answer is a finding by the standing rule, with section 9.3 as the table of what it means. The first run after the merge in which (c) is counted is worth a line in the report of the main session, because it settles the first row of 9.3.
+- Unproven: the cause, which is read from sources and was not reproduced; that the answer needs a link that is followed (by inference, by the sources, and by 20 strict rounds a run); that `Folder` is the only wrong answer for a link at the last part; and everything that the sources say of a link above the last part (3.5), which no test of this task stages.
+- The watch: every later run of the check prints the four lines of the cases and the line of the system. The developer session that publishes a task reads them when a check is red, and the main session records on the board the first run after the merge in which (c) is counted, because it settles the first row of 9.3. A failure that names an answer is a finding by the standing rule, with section 9.3 as the table of what it means.
+- A bound for the answer that is allowed: (c) has no cap in a test (6.4). A count of more than one in a thousand calls of a case is a finding by P4, whoever reads the lines.
 
 ## 10. Notes for other tasks
 
-Notes, not scope. Nothing here is built by this task.
+Notes, not scope. Nothing here is built by this task. Every note keeps apart what was seen and what was read from the sources (D10).
 
-- **Merged code that reads a name which a rename replaces.** The state store and `write_atomic` replace regular files by a rename, and the log read of 112 reads a regular file that is appended to. No symbolic link is replaced, so what they rest on is the promise of `rename(2)` for the file itself, which case 44 now runs on Linux in every check. If case 44 ever gets a third answer, these are exposed (9.3).
-- **`pero-config` as merged: the secrets read of 132 and `WorkflowFile::read` of 134.** Both look at the path with links followed and then open it. When the path is a symbolic link, or lies behind one, and that link is replaced in that instant, the look or the open can on Linux meet a folder: a refusal of that one read, never a grant. A clone that a `git checkout` rewrites is not read atomically in any case, and the reload keeps the last valid version.
-- **136-config-open.** The interface of `open_regular` does not change, so the design of 136 may start before 026 is merged. Its acceptance tests (step 2a) are written only after the merge, because the texts of 135 they are written against change with it. What its design must take in:
-  - `NotRegular` with `Folder` for a secrets file or a workflow file can be the answer of Linux for a link that is being replaced. It is reported as the refusal it is, nothing of it is kept, and the next read is right. Whether the caller calls once more after such an answer is its decision; the function does not (D2).
-  - Its draft swap cases 105 to 107 (`tasks/135-config-secrets-open/draft-136.md`) move a link, `EF(prod)` or `pero/a.yaml`, under a reader and allow two answers. On Linux they can meet the third. They allow it there, as the cases 24 and 25 do, or they move the files themselves by hard links, as case 44 does; a wrong shape is caught faster with links (6.4).
-  - The unknown of 3.5 is about a secrets file that is a link: if the path of what the link leads to, cut short, is the path of another file that the daemon’s user owns with a mode that passes, that file could be read in the instant in which the link is replaced. The owner check and the mode check of 136 are made on the handle, so they hold for whatever file the system opened. What the documentation of 232 and 302 should say: replace the secrets file itself by a rename, and do not replace a link to it while the daemon runs.
-- **115-state-log-open.** With `Refuse` the link at the last component is never followed, so the answer cannot come from the place of the log. Links in the folders above are followed; nothing replaces one of those under a running daemon. The new sentence of 8.1 (h) says so.
-- **018-platform-mode-nofollow.** It opens nothing and follows no link at the last component. If it writes a test that replaces an entry under a call, it replaces the entry itself, by a hard link or a regular file, and not a link that is followed.
-- **Every later task that tests a swap.** A name that is a followed symbolic link and is replaced by a rename can be a folder for an instant on Linux. A strict test moves the entries themselves.
-- **The main session.** The three files of section 6 are frozen files of 135; after step 2a of this task their recorded commit is that of 026.
+- **The condition that follows for whoever runs a daemon.** No symbolic link on the path of a secrets file, of a source or of the data root is replaced while the daemon runs; the file itself is replaced by a rename. Where that holds, nothing of K5’s second and third instance can come. It is a condition on the operator and not a promise of `open_regular`, which cannot check it. The usual layout that breaks it is a `current` link that a deploy moves from one release folder to the next, with the source or the secrets file below it.
+- **Merged code that reads a name which a rename replaces.** The state store and `write_atomic` replace regular files by a rename, and the log read of 112 reads a regular file that is appended to. No symbolic link is replaced, so what they rest on is the promise of `rename(2)` for the file itself, which case 44 now runs on Linux in every check. If case 44 ever gets a third answer, these are exposed (9.3). Design review 1 found no merged product code that replaces a symbolic link itself.
+- **`pero-config` as merged: the secrets read of 132 and `WorkflowFile::read` of 134.** Both look at the path with links followed and then open it. What was seen for an open holds by the same sources for a look: when the last part of the path is a link that is replaced in that instant, either can meet a folder on Linux, which is a refusal of that one read. Not seen, by the sources: for a link above the last part, the look and the open can each miss the file or meet the file of the same name under the folder that holds the link or under `/`. A clone that a `git checkout` rewrites is not read atomically in any case, and the reload keeps the last valid version; a `NotFound` that one reload gets for a workflow that is there is what 136 has to look at.
+- **136-config-open.** The interface of `open_regular` does not change, so the design of 136 may start before 026 is merged. Its acceptance tests (step 2a) are written only after the merge, because the texts of 135 they are written against change with it. Until the merge those texts, and these notes, are on no branch but this one: the main session gives this specification to a designer of 136 who starts earlier (finding 12 of design review 1; it is on the board). What its design must take in:
+  - Seen: `NotRegular` with `Folder` for a secrets file or a workflow file that is itself a symbolic link can be the answer of Linux while that link is replaced. It is a refusal, nothing of it is kept, and whether the caller calls once more after it is its decision; the function does not (D2).
+  - Not seen, by the sources: when a link that stands for a folder above the file is replaced, one read can be `Io` with `NotFound`, another refusal, or an `Ok` of the file of the same name under the folder that holds the link or under `/`. `open_regular` cannot tell. The owner check and the mode check of 136 are made on the handle, so they hold for whatever file the system opened; they do not say that it is the file that was meant.
+  - So 136 decides two things, with the person where it wants to: what its callers do with a `NotFound` or a refusal that one reload gets for a file that is there (keeping the last valid version is what the concept says of a workflow; for a secrets file 136 has to say it), and whether a secrets file or a source may lie behind a link that is replaced while the daemon runs, or whether the condition above is stated as a requirement.
+  - Its draft swap cases 105 to 107 (`tasks/135-config-secrets-open/draft-136.md`) move a link at the last part of the path, `EF(prod)` or `pero/a.yaml`, under a reader and allow two answers. On Linux they can meet the answer that was seen. They allow it there, as the cases 24 and 25 do, or they move the files themselves by hard links, as case 44 does; a wrong shape is caught faster with links (6.4). A case that moves a link above the last part would stage the third instance of K5 and could not be strict on Linux.
+- **232-ops-install and 302-readme.** What they write for the operator is the condition above, as a condition and not as advice: no symbolic link on the path of a secrets file, of a source or of the data root is replaced while the daemon runs; a secrets file is replaced by a rename of the file itself. If the person decides that a `current` link must be supported (section 13), that is a new task for 136 or after it, not a sentence in a readme.
+- **115-state-log-open.** With `Refuse` the link at the last part is never followed, so the answer that was seen cannot come from the place of the log. Links in the folders above are followed, and for those the third instance of K5 holds: 115 rests on the condition above for the path of the data root. The new sentences of 8.1 (h) say so, as a condition.
+- **018-platform-mode-nofollow.** It opens nothing and follows no link at the last part. If it writes a test that replaces an entry under a call, it replaces the entry itself, by a hard link or a regular file, and not a link that is followed.
+- **Every later task that tests a swap.** A name that is a followed symbolic link and is replaced by a rename can be answered as a folder on Linux. A strict test moves the entries themselves.
+- **The main session.** The three files of section 6 are frozen files of 135; after step 2a of this task their recorded commit is that of 026. The five lines of the Linux run go on the board from the report of the publishing session (P2).
 
 ## 11. Files
 
@@ -842,19 +1011,20 @@ Notes, not scope. Nothing here is built by this task.
 | --- | --- |
 | The acceptance test author, step 2a | `tests/acceptance/tests/platform_open/main.rs`, `support/swap.rs`, `swapped.rs`, with the changes of section 6; the list of the tests in `notes.md` |
 | The developer, step 3 | `crates/pero-platform/src/open.rs`, the comment of section 5; `tasks/135-config-secrets-open/spec.md` and `test-cases.md`, the texts of section 8; `notes.md` |
+| The developer session that publishes | No file. Its report holds the five lines of the Linux run (P2) |
 | The design | `spec.md`, `test-cases.md`, `frozen-change.diff`, `notes.md` in this folder; the section `## 026-platform-open-swap-answer` of `docs/open-questions.md` |
 
 The crate that the task owns is `pero-platform`. The acceptance target `platform_open` is the target of that crate’s open.
 
 ## 12. Dependencies and split
 
-No new dependency: the acceptance crate already depends on `pero-platform` and on `tempfile`. No split: 225 added and 36 removed lines of test code, 5 lines of a comment in the crate, and the texts of 135, in one pull request.
+No new dependency: the acceptance crate already depends on `pero-platform` and on `tempfile`, and the line of the system uses `std` alone. No split: 440 added and 38 removed lines of test code (`main.rs` 15 and 7, `support/swap.rs` 205 and 20, `swapped.rs` 220 and 11), 11 added lines and 1 removed line of a comment in the crate, and the texts of 135, in one pull request. Iteration 2 added 215 of the lines of test code: the line of the system with its test, and the test of the judge.
 
 ## 13. Assumptions, and what is for the person
 
 Each is also in `docs/open-questions.md`, under `## 026-platform-open-swap-answer`.
 
-- A1. The answer `Folder` is an answer of Linux for a symbolic link that is replaced while it is followed, and not a fault of the function (D1). By reading and elimination; not reproduced.
+- A1. The answer `Folder` is an answer of Linux for a symbolic link at the last part of the path that is replaced while it is followed, and not a fault of the function (D1). By reading and elimination, and supported by the sources of Linux; not reproduced.
 - A2. The function does not change; in particular it does not open a second time (D2).
 - A3. The cases 24 and 25 allow the third answer on Linux only, and exactly that answer (D3).
 - A4. A new strict case 44 moves two files by hard links (D4).
@@ -862,11 +1032,14 @@ Each is also in `docs/open-questions.md`, under `## 026-platform-open-swap-answe
 - A6. No new unit test: the unit test of case 28 of 135 is the double for a folder handle (D9).
 - A7. The amendments of 135 hold from the merge of 026 (D8).
 - A8. The design of 136 may start before the merge of 026; its acceptance tests may not (section 10).
+- A9. What the sources of Linux say of a replaced link above the last part of the path is written into the texts as read and not seen, and no test stages it (D10). The condition on the operator follows from it and from A1.
+- A10. On Linux the swap support reads two texts of the system about itself and writes one line with the kernel, the processors and the mount of a folder of a round; T1 of 135 is amended by one sentence for it (D11).
+- A11. Two tests of the test support, the cases 58 and 59, are cases of this task in the target of 135 (D12).
 
 For the person:
 
-1. **A Linux host settles the cause in minutes.** A Linux machine, a virtual machine or a running container tool, on which the checks of 3.6 can be run. Or one approved push of a branch that only measures.
-2. **A step in the check job that prints the runner.** For the main session, which owns CI: before `scripts/check.sh`, a step that runs `uname -sr`, `nproc` and `findmnt -T /tmp`. The logs lack all three, and the file system alone answers the first row of 3.6. It is most useful on the branch of 026 before the publish, because that run is the one Linux run this task gets; W1 allows it.
-3. **Whether the function should open again after a `Folder` answer through a link.** Rejected here (D2). It would make the refusal rarer and would not remove it.
-4. **A check of the kernel sources named in 3.4**, by someone who has them: whether `pick_link` reads the body of a link without a hold on the inode, and whether `ext4_evict_inode` erases the body of a short link.
-5. **The unknown of 3.5 for a secrets file that is a link.** If the mechanism is right, a link that is replaced under a running daemon could for an instant be read as another file whose path is a prefix of the link’s target. Whether a secrets file may be a symbolic link at all (132, D7 says yes) is a decision of 136 and of the person; this task changes nothing about it.
+1. **This looks like a defect of the kernel, worth a report upstream.** By the sources at v7.0 and at the master of the day of the review, ext4 erases the text of a short symbolic link when its inode is given up, while a lockless path walk may still read it. Nobody here looked whether it is known, and nobody reproduced it. A report needs a reproduction on a Linux host first (point 3).
+2. **May a secrets file or a source lie behind a symbolic link that is replaced while the daemon runs**, such as the `current` link of a deploy? By the sources, on Linux one read can then miss the file or meet another file of the same name, and `open_regular` cannot guard against it. This design answers with a condition on the operator (section 10). The other answer, to support such a layout, is a decision for 136, 232 and 302 and needs a design of its own.
+3. **A Linux host still settles the cause in minutes**, and the prediction is now sharp: on ext4 the folder that is opened is `t` or `/`; on tmpfs, or with link targets of 60 bytes and more, the answer never comes; and the layout of 3.6 with a link above the last part shows whether the third instance of K5 is real. A Linux machine, a virtual machine or a running container tool would do.
+4. **No step in CI is needed any more.** The test prints the kernel, the processors and the mount itself (D11). Point 2 of iteration 1 is withdrawn.
+5. **Whether the function should open again after a `Folder` answer through a link.** Rejected here (D2), and design review 1 agreed. It would make the refusal rarer, would not remove it, and does nothing for a link above the last part.
