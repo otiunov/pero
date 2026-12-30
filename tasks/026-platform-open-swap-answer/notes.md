@@ -293,3 +293,122 @@ All on this Mac (Darwin 27.3, arm64), as an ordinary user, in `target/design3-02
 - `target/design3-026/`, 88 MB, ignored by git: `check3.py`; `orig/` and `patched/` (the ten frozen files at 18f3b9d, and the same with the diff applied); `doc-check/` (the stand-in crate with its build output); `open-18f3b9d.rs`; `out/` (the outputs); an empty `tmp/`. Outside the build output of the stand-in it is 55 files. Left in place; it goes with the worktree.
 - `target/design1-026/` (290 MB) and `target/design2-026/` (427 MB) are unchanged. `target/dr1-026/` (441 MB), `target/dr2-026/` (457 MB) and `target/evidence-026/` (1.2 MB) were only read.
 - Processes: after the last command, `pgrep -fl "design3-026|doc-check"` printed nothing. Nothing was killed, and no `rm` was run.
+
+## Acceptance tests
+
+Step 2a. This is no new set of tests: it is the change of frozen tests of 135 that design review 3 approved, made by the acceptance test author. Before it the branch stood at b205a74, on main 18f3b9d.
+
+### The files
+
+`git apply tasks/026-platform-open-swap-answer/frozen-change.diff` from the root of the worktree, exit 0, and nothing edited after it. So there is no departure from the diff in any line, added or removed.
+
+| File | Added | Removed |
+| --- | --- | --- |
+| `tests/acceptance/tests/platform_open/main.rs` | 15 | 7 |
+| `tests/acceptance/tests/platform_open/support/swap.rs` | 205 | 20 |
+| `tests/acceptance/tests/platform_open/swapped.rs` | 220 | 11 |
+
+`git diff --numstat` names these three files with these counts and no other file. Under `tests/acceptance/` nothing else differs from the head or from main: not `Cargo.toml`, not `src/`, not another target, and not the seven other files of `platform_open`.
+
+### The comparison with section 6
+
+By a script, `target/acc-026/compare.py`, with its output in `target/acc-026/compare-3.txt`: **221 checks, none failed.** The script compares the working tree with the head, so it was run before these notes were written and before the commit: `compare-4.txt` is the same run after the notes, and its one failing check names this file as a fourth changed file. After the commit the counts are those of `git diff --numstat b205a74 HEAD -- tests/acceptance`. The script takes every old and new text from `spec.md` itself (the 21 fenced blocks of section 6 and the inline texts of the 29 rows), the old files from `git show HEAD:<file>`, and the new files from the working tree. What it holds:
+
+- The three files and their counts, against the head and against main.
+- The hunks of `frozen-change.diff`, applied in memory to the files at main, give the files of the working tree line for line.
+- Every line that the approved diff removes has a number that a row of section 6 lists. The lines of main that no row lists (53 of the 60 of `main.rs`, 455 of the 477 of `swap.rs`, 98 of the 143 of `swapped.rs`) all stand in the new files, in their order; this check does not depend on how a diff pairs equal lines.
+- Every old text of section 6 stood where its row says, exactly once, and is gone. Every literal new text stands exactly once, did not stand at main, and stands in the place of its old text or at the place its row names (before the line `//! Nothing here sleeps …`, after `CALLS_FLOOR`, after line 8, after the constant `Y`).
+- The bodies of `round_of_case_24`, `round_of_case_25` and `round_of_case_43` are the old bodies of the three tests with exactly the edits of swapped-5 to swapped-8, and the three tests are one call of `rounds` each. The plan, the answers and the judge of case 43 are unchanged. Case 44 holds every line of the plan of swapped-9, and its judge is the judge of case 24 as it is at main. `folder_on_linux(seen, name, 2)` is called twice, in the cases 24 and 25, and `FOLDER_ON_LINUX` is the third text of both lists.
+- The signatures of swap-10, the two formats of 6.2, the two `write_all`, the built answers of case 58, and the five expected lines of case 59, each taken from the table of swapped-11.
+- No added line of code holds `sleep`, `Instant`, `SystemTime`, `Duration`, `elapsed`, `unsafe`, `cfg(target_os`, `unwrap`, `expect(`, `eprintln!`, `println!`, `dbg!`, `todo!`, `unimplemented!`, `unreachable!`, `Command` or a removal of a file. The cases 58 and 59 call neither `open_regular` nor a function of `std::fs`.
+
+**The diff and section 6 agree.** Three things that the script showed and that are no disagreement, written down so that nobody has to find them again:
+
+1. *The comments in the interface block of swap-10.* That block is a sketch of the interface and not a literal text: `Counts` stands in it as `{ /* private: … */ }` and the functions end with `;`. Its signatures stand in the file as written, with `io::Result` and `PathBuf` for `std::io::Result` and `std::path::PathBuf`, which the imports make the same types. Three of its four comments are worded otherwise in the diff: that of `rounds_of_a_case` is the first half sentence only (“The rounds of a case on the system that runs the tests.”); that of `rounds` writes ``[`rounds_of_a_case`]`` and ``[`round`]`` as links; that of `system_line` has one sentence more (“A part that could not be read is written as `not read:` and its error.”). Section 6, “What binds”, binds what is added by the interface and the behaviour and names the diff as the text, so I took the diff. If the main session reads the block as a literal text, this is the one place where the two differ.
+2. *How the diff writes swapped-8.* The row says that line 142, `);`, becomes `)`. The approved diff marks neither line 142 nor the lines 101 and 102 as removed: it pairs the old `    );` and `}` of the lines 142 and 143 with the last two lines of the new file and writes the `    )` and `}` that end `round_of_case_43` as added lines. The file that results is the one the row describes, and the comparison of the bodies holds it. A diff that git makes of the tree pairs a few equal lines otherwise again (`target/acc-026/diff-vs-frozen.txt`); the counts are the same.
+3. *Rows that name more lines than change.* swap-2 names the lines 6 to 10 and two of them, 7 and 8, are the same in the old and the new text; swapped-3 names the empty line 11; the rows swapped-5 to swapped-8 name the lines between which the new function begins. All of these lines are kept, as the texts of the rows say.
+
+### The tests of the target, by case
+
+30 tests, one for each case of kind A. Unchanged, in files that this task does not touch: the cases 1 and 2 (`interface.rs`), 3 to 9 (`regular.rs`), 10 to 14 (`kinds.rs`), 15 to 19 (`links.rs`), 20 to 23 (`refused.rs`) and 26 (`source.rs`), 24 tests. In `swapped.rs`:
+
+| Case | Test | What changed |
+| --- | --- | --- |
+| 24 | `case_24_two_files_under_one_name_give_the_values_and_the_bytes_of_one_file` | Rounds; on Linux the answer (c) is allowed |
+| 25 | `case_25_a_file_and_a_named_pipe_under_one_name_never_hold_the_call` | Rounds; on Linux the answer (c) is allowed |
+| 43 | `case_43_a_file_and_a_link_under_one_name_never_give_the_file_behind_the_link` | Rounds only |
+| 44 | `case_44_two_files_themselves_under_one_name_give_one_file_and_no_error` | New |
+| 58 | `case_58_the_third_answer_is_one_shape_and_is_allowed_on_linux_only` | New |
+| 59 | `case_59_the_line_of_the_system_names_the_mount_that_holds_the_folder` | New |
+
+`support/swap.rs` holds what the four swap cases share: `rounds`, `rounds_of_a_case`, `Counts`, the guard that writes the line of a case, `write_the_system`, `system_line` and `mount_of`. `main.rs` changed in its header alone.
+
+### Read as the author
+
+I read the three files whole after the change, with `support.rs` and `pero_acceptance::wait_for` beside them. **I found no fault that has to go back through specification review.** What I looked for and found right:
+
+- The judges of the cases 24 and 25 call `folder_on_linux` as their last branch with the index 2, and (c) is the third text of their answers, so `numbers.answers[2]` exists. The reader still ends by its floors only when (a) and (b) were both seen; (c) does not count for that. The judges of the cases 43 and 44 have no such branch.
+- `folder_on_linux` answers `None` before it looks at anything where the system is not Linux; on Linux it takes `NotRegular`, `Folder` and a path that is `t/p` byte for byte, and nothing else.
+- `rounds` stops at the first round that fails, because that round panics. The guard `Passed` then writes the sum of the rounds before it, after the lines of the failing round, and writes nothing when no round passed. Its `drop` has nothing that can panic.
+- `round` calls `write_the_system` and then `other.put(&name)`, both before the numbers, the swapper and the reader exist. In case 44 every move puts the other of two files under the name, so a `rename` never meets two links of one file, which Linux would leave as they are.
+- `write_the_system` returns before any read where the system is not Linux. Its flag is asked and set in one step. Nothing in it can fail a test, and no test reads the line.
+- `mount_of` against proc(5): the fifth and the sixth field, everything up to the first `-`, then three fields; a line without them is passed over; `Path::starts_with` compares whole parts; `>=` lets the later of two mounts at one place win.
+- Every expected text of case 59 is the one of the table of swapped-11, and the built text of the mounts has seven lines. Every message of the cases 58 and 59 begins with `case 58:` or `case 59:` and says which check failed.
+- Nothing sleeps, reads the time or asserts a duration. No path comes from an argument, the environment or the current directory; the two paths under `/proc` are constants and are read only on Linux.
+
+Four remarks, none of which asks for a change:
+
+1. *The words of the convention in `test-cases.md`.* It says that the line of the system is written “before the first round of the run starts its swapper”. S12 says “before the swapper of that round is started”, and the code does that. The swap cases run side by side, so a round of another case, which finds the flag set and returns at once, can start its swapper before the line is out. No verdict and no count depends on it; it is a matter of the words of the convention (P3).
+2. *Case 58 on macOS.* There only its first check can fail: the function has returned `None` before it looks at the answer, so the checks (2) to (5) hold whatever the rest of the function says. That is what `test-cases.md` says under “What only one system can check”, and it is not a case that did not run: the case states what each system must answer and checks it on the system of the run. No line `did not run` belongs here.
+3. *The three findings that section 14 keeps* (case 59 does not hold the longest mount point against the last matching line; the index of the judges is held by reading alone; three layouts in which the line of the system names another mount) are as the reviews describe them. I add nothing to them.
+4. *A message on macOS.* If (c) ever came on macOS, the failing round would write “Allowed are: …; (c) on Linux only: NotRegular(Folder) with the path t/p”. The text of the answer carries the words “on Linux only”, so the message stays true.
+
+I staged no wrong form of the function or of the support, in the worktree or in a scratch copy. That the cases fail a wrong function and a wrong support rests on what the design and design review 2 staged (“Design 2” above; `design-review-2.md`, “The frozen change”).
+
+### What ran
+
+All on this Mac (macOS 27.3.1, arm64, 12 processors, the user id 502, Rust 1.101.0), with other sessions building and testing beside it (load average 5 to 14). Every command under a time limit, the outputs in `target/acc-026/`. Nothing on Linux, nothing as the user 0, no network, no process signalled.
+
+- **The build**: `cargo test -p pero-acceptance --test platform_open --no-run --locked`, exit 0, no warning (`build-1.txt`).
+- **The test binary**, `target/debug/build/pero-acceptance/ce308899e287c12a/out/platform_open-ce308899e287c12a`, each run under `perl -e 'alarm shift; exec @ARGV' 300`, without `--nocapture`: one run, then ten in a row, then three rounds of four copies at once. **23 runs, 23 times `30 passed; 0 failed`**, every exit 0; 2.76 to 2.87 s a run alone and 12.7 to 15.8 s with four at once. No run met its alarm or the watchdog.
+- **The lines of numbers** (`runs/*.err`, read by a script): every run wrote exactly four lines to standard error and nothing else, one for each of the cases 24, 25, 43 and 44, each with `2 of 2 rounds passed`. **No run wrote a line that begins with `platform_open: the system`.** The lines of the cases 24 and 25 end with `0 times (c) on Linux only: NotRegular(Folder) with the path t/p` in all 23 runs, and the line of case 44 names two answers. In sum, 184 rounds: case 24, 920 000 calls and 175 833 moves, 459 965 times (a) and 460 035 times (b); case 25, 920 000 calls and 174 768 moves, 459 652 and 460 348; case 44, 920 000 calls and 72 652 moves, 457 888 and 462 112; case 43, 10 764 796 calls and 92 232 moves, 164 750 times (a), 10 586 919 times (b) and 13 127 times its own (c). No answer that is not allowed came.
+- `cargo fmt --all -- --check`: exit 0, no output.
+- `cargo clippy --workspace --all-targets --locked -- -D warnings`: exit 0.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit 0. The target is installed, so the exception of case 83 of 014 does not apply.
+- `scripts/check.sh` on the tree with the change: exit 0, `all checks passed`; 64 test results, **2 869 passed, 0 failed**, which is the 2 866 of main and the three new tests. In it `platform_open` ended with `30 passed; 0 failed`, with its four lines and no line of the system (`check-1.txt`).
+
+The lines of one run, the first of the ten (`runs/seq-01.err`), whole:
+
+```text
+platform_open: case 24: 2 of 2 rounds passed; the numbers of the reader: 40000 calls returned, 7249 moves, 20036 times (a) Ok(0600, me, 10) whose file gives ten bytes x, 19964 times (b) Ok(0640, me, 20) whose file gives twenty bytes y, 0 times (c) on Linux only: NotRegular(Folder) with the path t/p
+platform_open: case 25: 2 of 2 rounds passed; the numbers of the reader: 40000 calls returned, 7291 moves, 20017 times (a) Ok(0600, me, 10) whose file gives ten bytes x, 19983 times (b) NotRegular(NamedPipe) with the path t/p, 0 times (c) on Linux only: NotRegular(Folder) with the path t/p
+platform_open: case 44: 2 of 2 rounds passed; the numbers of the reader: 40000 calls returned, 2465 moves, 20087 times (a) Ok(0600, me, 10) whose file gives ten bytes x, 19913 times (b) Ok(0640, me, 20) whose file gives twenty bytes y
+platform_open: case 43: 2 of 2 rounds passed; the numbers of the reader: 404799 calls returned, 4018 moves, 6956 times (a) Ok(0640, me, 20) whose file gives twenty bytes y: the name was the file, 397127 times (b) NotRegular(Link) with the path t/p: the name was the link, 716 times (c) Io with the path t/p whose source has the number of a link in a circle
+```
+
+### What did not run
+
+**The branch for Linux did not run in this step, in any form.** Nothing here runs Linux, and I built no stand-in that answers `Linux`. So these have not run in the place of the target, and the first three have never run with a real kernel behind them:
+
+- the third answer of the cases 24 and 25, which only Linux can give, and the branch of `folder_on_linux` that allows it;
+- the 20 rounds of a swap case;
+- `write_the_system` past its first line: the two reads under `/proc`, the `canonicalize`, and the one write of the line of the system;
+- case 44 as a strict case on Linux: that it gets no third answer there.
+
+What holds each until the one Linux run of the pull request:
+
+- *It compiles for Linux.* The acceptance crate has no `cfg`, so both branches are compiled on both systems, and the lint for `x86_64-unknown-linux-gnu` is clean.
+- *The judge.* Case 58 runs the branch of `folder_on_linux` for Linux in every run on Linux, whether or not the system gives the answer. How the two judges call it is held by reading, here and in case 49.
+- *The rounds.* `rounds_of_a_case` is one `match` on two constants; the loop that walks from one round to the next ran here 2 times in every case. The reading of the cases 47 and 51 holds the rest, and the words `20 of 20 rounds passed` in the log of the Linux run show it (case 56).
+- *The line of the system.* Its text is held on both systems by case 59. The function that reads and writes is held by the reading of case 60 and by the one line in the log of the Linux run. A read that fails is written as its error and fails nothing.
+- *Runs of the Linux branch on this Mac by others,* through a stand-in of `pero_platform` that answers `Linux` and calls the real `open_regular`, with this very text of the diff: the design, 3 of 3 runs with `20 of 20 rounds passed` and one line of the system (“Design 2” above); design review 2, 2 of 2 runs, and the answer forced, which the cases 24 and 25 then counted as (c) and passed (`design-review-2.md`). I did not repeat them.
+- *The Linux run itself* is case 56, the check of the pull request, and section 9.3 of the specification says for each thing it can show what follows. A failure there that names an answer is not rerun (case 57).
+
+Also not run: the 20 runs of case 52 through `cargo test`, which are the integration tester’s; anything as the user 0.
+
+### Scratch and leftovers
+
+- `target/acc-026/`, 0.6 MB, ignored by git: `compare.py` and its three outputs; the three files as they were at main (`old-*.rs`); `diff-vs-frozen.txt`; the outputs of the build, of the formatter, of the two lints and of `scripts/check.sh`; `runs/` with the standard output and the standard error of the 23 runs and their exits. Left in place; it goes with the worktree.
+- The test binary and `scripts/check.sh` ran with the temporary folder of the system, as the check always does, because case 14 needs a short path for its socket. The tests removed their folders: after the runs no folder `.tmp*` there is younger than the start of this step.
+- The build output of the worktree in `target/` grew by the builds above; `cargo clean` was not run. The scratch of the design and of the three reviews under `target/` was not touched.
+- Processes: after the runs and after the check, `pgrep -fl "platform_open|scripts/check.sh"` printed nothing. Nothing was killed, and no `rm` was run.
