@@ -1,16 +1,20 @@
 //! The shell of a step: the one child of the wrapper, held until it is collected.
 //!
-//! This module is the only place that calls `try_wait` on the shell and the only place that
-//! builds a target that is a process group. The wrapper holds the shell as a child it has not
+//! This module is the only place that calls `try_wait` on the shell, the only place that
+//! builds a target that is a process group, and the only place that asks the system whether
+//! the process group of the shell has a member. The wrapper holds the shell as a child it has not
 //! collected for as long as it may signal: until then the system keeps the process id of the
 //! shell, and with it the id of its process group, away from every other process. So the
 //! `Child` value is never dropped before the shell is collected, nothing waits for "any
-//! child", and from the collection on nothing is sent, whoever asks.
+//! child", and from the collection on nothing is sent and nothing is asked about the group,
+//! whoever asks.
 
 use std::process::{ExitStatus, Stdio};
 
 use pero_contracts::state::StepKey;
-use pero_platform::{Pid, ProcessError, Signal, SignalError, SignalTarget, process_start};
+use pero_platform::{
+    Pid, ProcessError, ProcessGroupError, Signal, SignalError, SignalTarget, process_start,
+};
 use tokio::process::{Child, ChildStderr, ChildStdout, Command};
 
 use crate::document::Document;
@@ -53,9 +57,25 @@ pub(crate) enum LookError {
     System(#[source] ProcessError),
 }
 
-/// The decision "may a signal be sent for this shell": it has a usable id and it is not
-/// collected. It is built over the id that the start of the shell gave, once, and is the
-/// only way a signal for a shell reaches the sender.
+/// Why the group of a shell was not looked at, or what the system answered in the place of
+/// an answer. Each of them means "cannot tell", and never "no member".
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum GroupLookError {
+    /// The start of the shell gave no id that is a process id.
+    #[error("the shell has no usable process id")]
+    NoUsableId,
+    /// The shell is collected: its id is free and may name any process group.
+    #[error("the shell is collected")]
+    Collected,
+    /// The system cannot tell whether the group has a member.
+    #[error("the system cannot tell whether the process group of the shell has a member")]
+    System(#[source] ProcessGroupError),
+}
+
+/// The decision "may a signal be sent for this shell, and may its group be looked at": it
+/// has a usable id and it is not collected. It is built over the id that the start of the
+/// shell gave, once, and is the only way a signal for a shell reaches the sender and the
+/// only source of the id of a look at its group.
 #[derive(Debug)]
 pub(crate) struct SignalGate {
     pid: Option<Pid>,
@@ -83,6 +103,15 @@ impl SignalGate {
         self.collected = true;
     }
 
+    /// The process group that may be looked at: the group that the shell leads, while the
+    /// shell has a usable id and is not collected. Nothing is asked of the system here.
+    pub(crate) fn group_to_look_at(&self) -> Result<Pid, GroupLookError> {
+        if self.collected {
+            return Err(GroupLookError::Collected);
+        }
+        self.pid.ok_or(GroupLookError::NoUsableId)
+    }
+
     /// Sends the signal when it may be sent. The outcome of a signal that was sent is not
     /// passed on: nothing is decided by it.
     pub(crate) fn send(&self, to: To, signal: Signal) -> Result<(), NotSent> {
@@ -103,11 +132,15 @@ impl SignalGate {
     }
 }
 
-/// The three abilities the wait and the stop sequence need of a shell. The sequence is
+/// The four abilities the wait and the stop sequence need of a shell. The sequence is
 /// written against this interface, so tests drive it with a scripted shell.
 pub(crate) trait Shell {
     /// Whether the shell has ended, without collecting it.
     fn has_ended(&mut self) -> Result<bool, LookError>;
+
+    /// Whether the process group that the shell leads has a member: a process that has not
+    /// ended. The ended shell itself is none. An error means "cannot tell", never "no".
+    fn group_has_member(&mut self) -> Result<bool, GroupLookError>;
 
     /// Collects the shell when it has ended: `Ok(None)` means that it has not ended yet.
     /// A status or an error means that the shell is collected.
@@ -183,6 +216,14 @@ impl Shell for HeldShell {
             Ok(Some(_)) => Ok(false),
             Err(error) => Err(LookError::System(error)),
         }
+    }
+
+    fn group_has_member(&mut self) -> Result<bool, GroupLookError> {
+        // The gate refuses for a collected shell and for a shell without a usable id, so the
+        // system is asked only about the group of the shell that is held: while it is held,
+        // its id names no other group. The look only reads.
+        let group = self.gate.group_to_look_at()?;
+        pero_platform::process_group_has_members(group).map_err(GroupLookError::System)
     }
 
     fn try_collect(&mut self) -> std::io::Result<Option<ExitStatus>> {
