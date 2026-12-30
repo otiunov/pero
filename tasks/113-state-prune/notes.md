@@ -438,3 +438,77 @@ On macOS (Apple silicon, APFS), toolchain as pinned. Logs are in `target/dev1-11
 
 - `target/dev1-113/` in the worktree, ignored by git: the logs of the builds and runs, the lists of the temp directory, and `mut/` with the script of the seeded faults, the saved copy of `prune.rs` and one log for each fault. It goes with `cargo clean` or with the worktree.
 - Nothing in the system temp directory, no process left running, and `rm` was not run.
+
+## Development 2
+
+Development, iteration 2, after `code-review-1.md` (changes requested: one P2, seven P3). Changed: `crates/pero-state/src/prune_store.rs` (documentation, 204 to 219 lines), `crates/pero-state/src/file/prune/tests.rs` (2 224 to 2 488 lines, 43 to 49 tests) and this file. No product code changed: no method answers differently, and no count of operations moved. No new test showed the code wrong.
+
+### F1 (P2): closed
+
+The section “Links, and the one limit” of the documentation of `PruneStore` no longer states the bound as a fact. It now ends:
+
+> What is left is bounded by the rule on the owner, and only under two premises, which the store does not check:
+>
+> - the owner of the data root is the user the daemon runs as;
+> - the folders of the layout keep the modes the daemon gave them, so that nobody but that user can write below the data root.
+>
+> Under both, whoever can make such a swap has the rights of the owner of the data root already, and the cleanup removes nothing that this user could not remove with a call of its own. Where one of them fails, the bound does not hold. With a top folder that another user made, a mount point or a folder made as root for example, the three methods refuse the daemon's user and pass for that other user, and a process with the rights of the daemon can then lead a removal that runs with the rights of that other user. Whoever sets up the data root and whoever decides as which user the cleanup runs has to keep the two premises.
+
+One sentence before it says what the review's section 1 found for a file: there are no repeated looks, and the time runs from the look or the listing that last showed the folder above it. Development 1 had missed the instruction of design review 2 for the developer; that was the fault.
+
+### The P3 findings
+
+| Finding | What was done |
+| --- | --- |
+| F2, the count of refusals of a sweep | Three tests on the start of case 64: `a_refused_listing_of_runs_or_of_a_space_folder_is_counted_and_the_sweep_goes_on` (operations 4 and 5), `a_refusal_in_active_is_counted` (18, 19 and 20, with `ListFolder`, `Inspect` and `Remove`, and the file still there), `the_first_of_several_refusals_is_kept_and_all_are_counted` (everything from 11 on fails: `failed` 3, `RemoveFolder` of the first parked folder) |
+| F3, the look before the removal of a file | `a_log_that_is_no_regular_file_at_its_look_is_left` and `a_temporary_marker_file_that_is_no_regular_file_at_its_look_is_left`: an action directly before the look moves the file aside and puts a link to a file of `OUT`, or a folder, at its name. The entry is as the action left it, nothing is counted, there is no failure, no removal follows the look, and `OUT` is unchanged |
+| F4, dot names for `old_runs` | `a_name_with_a_dot_in_runs_and_in_a_space_folder_is_passed_over`: a file `.x` and a folder `.hidden`, with what would be runs inside, in `RUNS`, in the space folder and in the workflow folder; a clean answer after one look and three listings |
+| F5, the kind seen by the weighing | **Left.** Both halves of the closer change an answer: `remove_parked` would pass over what it removes today, and `remove_run` would answer `Kept(Blocked { DIR(r), NotAFolder })` where PR4 names no such answer. It needs a sentence in PR4 first, so it is for the designer; nothing outside the data root is reached either way |
+| F6, saturation | `the_sums_of_a_weight_saturate`, for each of the three fields |
+| F6, an entry gone in the middle of a walk | **Left, by reading**, as the test cases say: the action of L4 runs before a file operation, and a walk is one. A second thread that races the walk would be a test that depends on timing |
+| F6, `on_disk` of folders and links | **Waits for Linux**: case 65 and the frozen case 85 |
+| F6, PG7 “following links” | **Left**: a link and what it leads to have the same owner for the user of a test |
+| F7, the record | Corrected here: `remove_file` has eight callers, three in `src/file.rs` and five in `src/file/workflows.rs`, not nine as “Development 1” says. The sentences of the specification are listed below for the designer |
+| F8, the comment of `a_damaged_run_with_a_marker_is_marked_and_kept` | Corrected: it speaks of a damaged run state alone |
+| F8, the near copy of the frozen case 47 | Removed: `a_temporary_marker_file_goes_exactly_when_its_run_id_is_old`. The frozen case 47 holds the boundary |
+| F8, the two notes | For the designer, below |
+
+### For the designer, when the specification is next touched
+
+- Section 3, item 3, and section 4: “113 adds five” helpers and “one private function of the same module”. The code has a sixth function, `remove_file_found`, and `Io::user` is `pub(crate)`; code review 1 accepted both. Case 95 has the same sentence.
+- PR4: what `remove_run` answers when the look of the weighing shows no folder at `DIR(r)` (F5). S3 for the sweep in the same case.
+- PK5, third case, “nothing outside is touched” when the last part of a path is swapped: exact for the rename and the removals; the read of `run.json` and every listing follow a link there and then read or list outside, and remove nothing (F8).
+- A file system that does not tell upper case from lower case: a folder whose name differs from a run id in case alone is foreign to `old_runs` and is found by `remove_run` with that run id (F8).
+- Test cases, coverage of PZ3: the size is one call of *weigh*, not several.
+
+### The reviewer's nine faults that passed
+
+Run from `target/dev2-113/seed.py`, a copy of `target/cr1-113/seed.py` that writes its logs under `target/dev2-113/`: one fault at a time on a clean tree, the unit tests of `pero-state` and the target `state_prune`, restored with `git checkout`, and `git status --porcelain` empty after each (`target/dev2-113/seed-summary.log`).
+
+| Fault | Now |
+| --- | --- |
+| g1, the last refusal kept | Caught: `the_first_of_several_refusals_is_kept_and_all_are_counted` |
+| g4, refusals in `ACTIVE` not counted | Caught: `a_refusal_in_active_is_counted`, and the test of g1 |
+| g5, a refused listing of `RUNS` or a space folder not counted | Caught: `a_refused_listing_of_runs_or_of_a_space_folder_is_counted_and_the_sweep_goes_on` |
+| g3, the look decides nothing | Caught: both tests of F3 |
+| g2, g2b, a dot name counted as foreign | Caught: `a_name_with_a_dot_in_runs_and_in_a_space_folder_is_passed_over` |
+| g9, `entries` wraps | Caught: `the_sums_of_a_weight_saturate` |
+| g7, an entry gone in a walk ends it | Still passes: by reading |
+| g6, `on_disk` of files alone | Still passes on APFS: the first Linux run |
+
+Seven of the nine fail now. With g3 seeded the product unlinked the link that the test had put at the name of the file, inside the data root of the test; `OUT` was not touched.
+
+### What was run
+
+On macOS, logs in `target/dev2-113/`.
+
+- `scripts/check.sh` on the final tree: green, 2 724 passed, none failed, none ignored (2 718 before: one test removed, seven added). Unit tests of `pero-state` 138; `state_prune` 73.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: clean.
+- The freeze: no difference against 38dd93b for `tests/acceptance/tests/state_prune`, and against origin/main only the ten added files under `tests/acceptance/`.
+- The system temp directory: 342 entries before the check and 342 after, the same names. No temporary folder is left.
+
+Not run: nothing on Linux, nothing as root or as another user, as in “Development 1”. Case 92 gave no verdict again. No scratch program called a removal function.
+
+### Left behind
+
+`target/dev2-113/` in the worktree, ignored by git: the logs, the copy of the seeding script and the lists of the temp directory. No process is left, and `rm` was not run.
