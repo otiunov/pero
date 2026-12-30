@@ -495,3 +495,14 @@ None found. No file under `tests/acceptance/` was changed.
 - The Docker volume `pero-linux-target-136` holds one more folder, `dev1-136`: the build output of this step on Linux. It is the person’s to remove with the volume.
 - The volume `pero-linux-ext4`: the run emptied its folder `/e/dev1-136` at its start and removed it with `rmdir` at its end; its log ends with that line.
 - No container of this step is left, no image was built or pulled, nothing was removed on the Mac, and no process was ended with a signal.
+
+## Code review 1
+
+The findings, the runs and what was not run are in `code-review-1.md`. This section only lists what the step left behind, by the rule of “Cleanup” in `CLAUDE.md`.
+
+### Leftovers
+
+- `target/cr1-136/` in the task worktree, ignored by git, 208 MB. It can only be removed with `rm`, so it stays: the scripts and the logs of every run (`check-mac.log`, `linux/`, `mac/`), the probe (`linux/probe/main.rs`, and `mac/probe-case/main.rs` with one more spelling), the fault driver with one folder for each seeded fault (`faults/`), two extractions of main's `crates/pero-config` for the control runs (`linux/pm/crates/`, `mac/pm/crates/`), the committed text of four source files (`head/`), and 205 MB of build output of the probe on the Mac (`mac/tgt-b`, `mac/tgt-m`). No `cargo clean` was run in the worktree.
+- The Docker volume `pero-linux-target-136` holds one more folder, `cr1-136`: the build output of this step on Linux. It is the person's to remove with the volume.
+- The volume `pero-linux-ext4` holds nothing of this step: each of the three containers emptied its folder `/e/cr1-136` at its start and removed it with `rmdir` at its end, and each log (`target/cr1-136/linux/run1.log`, `run2.log`, `run3.log`) has that line.
+- No container of this step is left (`pero-linux-136c-1`, `-2` and `-3` ran with `--rm` and a time limit and ended by themselves), no image was built or pulled, and no process was ended with a signal. No tracked file was changed: every seeded fault was put back with `git checkout -- <file>`.
