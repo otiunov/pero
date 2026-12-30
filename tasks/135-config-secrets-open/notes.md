@@ -408,3 +408,54 @@ All below `target/acc-135/` of the worktree, ignored by git, left for the person
 - `next/`: an empty folder. The wrong shape that puts a folder in the way of the swapper made it in the folder the run was started from, when case 20 gave it the empty path. It is a fault of the stand-in, not of a test: no test creates anything outside its temporary folder.
 
 What the design and the reviews left under `target/design1-135/`, `target/design2-135/`, `target/dr1-135/` and `target/dr2-135/` is still there. Nothing is left in the system temp directory, and no process.
+
+## Development 1
+
+Development, iteration 1. On top of 6bd35df, the commit of the frozen acceptance tests.
+
+### Files
+
+| File | Lines | What |
+| --- | --- | --- |
+| `crates/pero-platform/src/open.rs` | 303, new: about 230 of code and documentation, 70 of unit tests | `LastLink`, `EntryKind` with its `Display`, `OpenedFile`, `OpenError`, `open_regular`, the private `look`, and two private helpers: `EntryKind::of` (K2, from a `std::fs::FileType`) and `not_regular` (`None` for a regular file, else the kind), used by `look` and by the question of O7 |
+| `crates/pero-platform/src/lib.rs` | +5 −2 | `mod open;`, the re-exports, the sentence of the crate documentation |
+| `crates/pero-platform/src/sys/mod.rs` | +31 | `open_flags` (R1) and its unit test |
+
+No other file is changed. `crates/pero-platform/Cargo.toml`, the root `Cargo.toml`, `Cargo.lock`, `tests/acceptance/Cargo.toml` and `CLAUDE.md` are as on main. `signal.rs`, the gate and everything about signals are untouched; no test sends a signal.
+
+### Departures from the specification
+
+None in the interface or in the behaviour. Three things a reviewer may want to know:
+
+- **Size.** `open.rs` is 303 lines where section 15 estimates 170. The difference is documentation (W5, case 36) and the two helpers.
+- **The shape of R4 and R5.** `open_regular` is the open with `OpenOptions::new().read(true).custom_flags(sys::open_flags(refuse))`, then `look` for a file, and for an error `std::fs::symlink_metadata` (`Refuse`) or `std::fs::metadata` (`Follow`). That question is the only one about a path, and its answer only chooses between `NotRegular` and `Io` with the error of the open. `look` asks `file.metadata()` once and is the only place that builds an `OpenedFile`.
+- **One unit test beyond the cases 27 to 29**: `the_kind_of_a_folder_and_of_a_link_is_named`, on `not_regular` (a folder through a link, the link itself, a regular file). `Other` and the device and socket branches of `EntryKind::of` are covered by the acceptance cases 13 and 14 or by reading only (case 33).
+
+### Unit tests (kind U)
+
+- Case 27: `open::tests::look_answers_for_the_handle_when_the_path_names_another_file`.
+- Case 28: `open::tests::look_refuses_a_folder_handle_when_the_path_names_a_regular_file`. It removes the folder `d` with `std::fs::remove_dir` inside its own `TempDir`, as the case asks.
+- Case 29: `sys::tests::the_open_flags_ask_not_to_wait_and_follow_no_link_only_when_asked`. It also asserts that `libc::O_NOFOLLOW` is not 0.
+
+Every test works in a `tempfile::TempDir` it created; none makes a pipe, a socket or a thread, and none opens a device.
+
+### What was run
+
+macOS only (Darwin 27.3, arm64), as an ordinary user. Output under `target/dev1-135/`.
+
+- `cargo test -p pero-platform --locked`: 74 unit tests passed (4 new).
+- The acceptance target `platform_open`, built with `cargo test --no-run` and started ten times under `perl -e 'alarm shift; exec @ARGV' 300`: 27 passed, 0 failed, in every run. The slowest run took 1.42 s (the first), the others 1.11 to 1.14 s.
+- The three swap cases 24, 25 and 43 (filter `swapped`), a further twenty times under the same alarm: 3 passed in every run; the slowest took 1.13 s. No run named an answer that is not allowed, none met the watchdog, none reached the alarm.
+- `scripts/check.sh`: exit 0, “all checks passed”; 57 test results, 2633 tests passed, 0 failed, 0 ignored. Its output holds no line with `unused` (case 41).
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit 0 (case 38). The target is installed. This compiles the Linux side and runs nothing.
+- The freeze: `git diff --exit-code 6bd35df HEAD -- tests/acceptance/tests/platform_open` prints nothing; `git diff --name-status origin/main...HEAD -- tests/acceptance/` shows the ten added files of the target and nothing else. `git diff --exit-code origin/main -- Cargo.toml Cargo.lock CLAUDE.md crates/pero-platform/Cargo.toml tests/acceptance/Cargo.toml tests/acceptance/tests/platform tests/acceptance/tests/platform_group_members` prints nothing (case 40).
+- W2: the lines added below `crates/pero-platform/src` hold none of `unsafe`, `allow(unsafe_code)`, `cfg(target_os` and `fcntl`; `open.rs` holds none of `unsafe`, `target_os` and `libc::`.
+- After the runs `pgrep -fl "platform_open|pero-acceptance"` found no process, and the system temp directory held no folder of `tempfile`.
+
+### What was not run
+
+Nothing ran on Linux, nothing as the user id 0, nothing on a machine with one processor, and no run under a staged heavy load (the machine was in use by other sessions, no more). `aarch64-unknown-linux-gnu` is not installed and was not checked. The first Linux run is the check of the pull request (case 42). What that run proves first is the table “First to look at if the pull request check fails on Linux” above and section 14 of the specification; in short: the open of a named pipe without a writer returns at once (10, 11, 16, 25); a folder can be opened with these flags (12); the open of a socket fails and the question of O7 names it (14); `O_NOFOLLOW` fails on a link, also one that leads nowhere or in a circle, with the number that `std::fs::metadata` gets for a circle (15 to 18, 43); a path that ends in `/` is resolved through a link (15, 16); `NotADirectory` for a path through a file (21); the set-user-id bit is kept (4); `/bin/sh` is a regular file of the user 0 (6); renames in one step (24, 25, 43); and the unit test 29 with the constants of that system.
+
+### Left under `target/`
+
+`target/dev1-135/` in the worktree, ignored by git: about 35 small text files with the output of the builds and runs. `cargo clean` removes it with the build output. Nothing is left elsewhere, and no process.
