@@ -96,3 +96,151 @@ Nothing in the source tree. These cannot be removed without `rm`, which no sessi
 - Docker: the build volume `pero-linux-target-124`, which the runs created, and the empty folder `/e/design1-124` on the volume `pero-linux-ext4` (the prototype removed its own work folder there). No container and no image was left or changed.
 
 No process of this session is left: `pgrep -fl design1-124` and `docker ps` showed nothing at the end.
+
+## Acceptance tests
+
+Written by the acceptance test author on 2026-12-30, step 2a, from `spec.md` and `test-cases.md` as design review 1 approved them, without reading the code of `pero-wrapper`. The branch was first updated with main `a3b1d79` (the merge of 230; no conflict).
+
+### Files
+
+All new. No file under `tests/acceptance/` that exists on main is changed: no frozen test, no line of the harness, and not `tests/acceptance/Cargo.toml` (Cargo finds both targets by their `main.rs`).
+
+- `tests/acceptance/tests/wrapper_links_pure/main.rs`
+- `tests/acceptance/tests/wrapper_links_pure/support.rs`
+- `tests/acceptance/tests/wrapper_links_pure/creation.rs`
+- `tests/acceptance/tests/wrapper_links_pure/drop.rs`
+- `tests/acceptance/tests/wrapper_links/main.rs`
+- `tests/acceptance/tests/wrapper_links/support.rs`
+- `tests/acceptance/tests/wrapper_links/staged.rs`
+- `tests/acceptance/tests/wrapper_links/planted.rs`
+- `tests/acceptance/tests/wrapper_links/failures.rs`
+
+### The tests, by case
+
+All 26 cases of kind A are covered. A case with parts has one test for each part, so that a run names the part that fails: 38 tests, 22 without a `pero` process and 16 with a real wrapper. “Main” is the product code of main `a3b1d79`, which this branch holds unchanged.
+
+Target `wrapper_links_pure`, cases 1 to 17:
+
+| Case | Test | On main |
+| --- | --- | --- |
+| 1 (a) | `creation::case_01a_a_leftover_at_the_temporary_name_is_removed_and_never_opened` | fails |
+| 1 (b) | `creation::case_01b_a_leftover_that_may_not_be_written_is_removed_and_never_opened` | fails |
+| 2 | `creation::case_02_a_symbolic_link_to_a_file_at_the_temporary_name_is_removed` | fails |
+| 3 | `creation::case_03_a_dangling_symbolic_link_at_the_temporary_name_creates_nothing_where_it_leads` | fails |
+| 4 | `creation::case_04_a_symbolic_link_to_a_folder_at_the_temporary_name_is_removed` | fails |
+| 5 | `creation::case_05_a_hard_link_at_the_temporary_name_is_removed_and_the_file_keeps_its_bytes` | fails |
+| 6 | `creation::case_06_a_named_pipe_at_the_temporary_name_is_removed_without_an_open` | fails |
+| 7 (a) | `creation::case_07a_a_folder_at_the_temporary_name_fails_create_and_stays` | passes |
+| 7 (b) | `creation::case_07b_a_folder_at_the_temporary_name_fails_with_cap_and_stays` | passes |
+| 8, S | `creation::case_08_s_a_symbolic_link_to_a_file_at_the_name_of_the_log_is_replaced` | passes |
+| 8, D | `creation::case_08_d_a_dangling_symbolic_link_at_the_name_of_the_log_is_replaced` | passes |
+| 8, F | `creation::case_08_f_a_symbolic_link_to_a_folder_at_the_name_of_the_log_is_replaced` | passes |
+| 8, H | `creation::case_08_h_a_hard_link_at_the_name_of_the_log_is_replaced` | passes |
+| 9 | `drop::case_09_a_leftover_at_the_temporary_name_is_removed_by_a_drop_and_never_opened` | fails |
+| 10 | `drop::case_10_a_symbolic_link_to_a_file_at_the_temporary_name_is_removed_by_a_drop` | fails |
+| 11 | `drop::case_11_a_dangling_symbolic_link_at_the_temporary_name_is_removed_by_a_drop` | fails |
+| 12 | `drop::case_12_a_symbolic_link_to_a_folder_at_the_temporary_name_is_removed_by_a_drop` | fails |
+| 13 | `drop::case_13_a_hard_link_at_the_temporary_name_is_removed_by_a_drop` | fails |
+| 14 | `drop::case_14_a_folder_with_a_file_at_the_temporary_name_fails_the_drop_and_stays` | passes |
+| 15 | `drop::case_15_a_drop_whose_rename_fails_removes_its_file_and_has_written_through_no_link` | fails |
+| 16 | `drop::case_16_entries_go_through_the_handle_and_a_drop_replaces_a_link_at_the_name_of_the_log` | passes |
+| 17 | `drop::case_17_every_drop_removes_what_has_the_temporary_name` | fails |
+
+Target `wrapper_links`, cases 20 to 28:
+
+| Case | Test | On main |
+| --- | --- | --- |
+| 20, S | `staged::case_20_s_symbolic_links_to_files_at_both_temporary_names_are_removed` | fails |
+| 20, D | `staged::case_20_d_dangling_symbolic_links_at_both_temporary_names_create_nothing` | fails |
+| 20, F | `staged::case_20_f_symbolic_links_to_a_folder_at_both_temporary_names_are_removed` | fails |
+| 20, H | `staged::case_20_h_hard_links_at_both_temporary_names_are_removed` | fails |
+| 20, Z | `staged::case_20_z_leftovers_of_a_killed_wrapper_are_removed_and_never_opened` | fails |
+| 21, S | `staged::case_21_s_symbolic_links_to_files_at_both_final_names_are_replaced` | passes |
+| 21, D | `staged::case_21_d_dangling_symbolic_links_at_both_final_names_are_replaced` | passes |
+| 21, F | `staged::case_21_f_symbolic_links_to_a_folder_at_both_final_names_are_replaced` | passes |
+| 21, H | `staged::case_21_h_hard_links_at_both_final_names_are_replaced` | passes |
+| 22 | `planted::case_22_a_step_that_plants_symbolic_links_to_files_writes_through_none` | fails |
+| 23 | `planted::case_23_a_step_that_plants_dangling_symbolic_links_creates_nothing_where_they_lead` | fails |
+| 24 | `planted::case_24_a_step_that_plants_hard_links_writes_into_no_file_with_another_name` | fails |
+| 25 | `failures::case_25_a_folder_at_the_temporary_name_of_the_result_fails_the_result_and_stays` | passes |
+| 26 | `failures::case_26_a_result_whose_rename_fails_removes_its_file_and_has_written_through_no_link` | fails |
+| 27 | `failures::case_27_a_result_in_a_folder_that_does_not_exist_is_not_written_and_creates_no_folder` | passes |
+| 28 | `failures::case_28_a_folder_at_the_temporary_name_of_the_log_stops_the_step_before_it_starts` | passes |
+
+**Exactly the cases that `test-cases.md` marks fail on main, and no other**: 1 to 6, 9 to 13, 15 and 17; 20, 22, 23, 24 and 26. The guards pass: 7, 8, 14, 16; 21, 25, 27, 28. That is 23 failing tests and 15 passing ones, the same on macOS and on Linux. Each failing test fails for the reason that `test-cases.md` gives: the name of the log or of the result is a link, a second name or the pipe; the leftover was emptied and written (the held handle reads the header, the new version, the log of `hello`); the creation or the drop fails for a link to a folder, and in case 1 (b) for the leftover that may not be written; in cases 15 and 26 the file behind the link holds the new version or the result. In cases 22 to 24 the command itself ended with 0, so its links were made and the one for the result was still there at its end.
+
+So until the development is done, `cargo test --workspace` and `scripts/check.sh` are red on this branch at these 23 tests, and only there.
+
+### Names that the developer must provide
+
+None. The tests use only what main already has: `LogFile::create`, `LogFile::with_cap`, `LogFile::append`, the three variants of `LogFileError` with their fields `path` and `source`, `StepStart::new`, `env`, `log_file` and `log_cap`, `Launcher::start`, `StartedStep`, and of the harness `launcher`, `wait_wrapper`, `Sandbox`, `t0` and `STEP_PATH`. Both targets compile on main.
+
+### How the tests keep the rules
+
+- Every folder, file, link and pipe of a test is inside its own temporary folder or its own sandbox, and every link, also a dangling one and also those that the commands PLANT make, leads into the folder `outside` of that test. A helper refuses to stage at a name that is not in the attempt folder of its case. The picture of `outside` (every entry, its kind, its bytes, its number of names, the text of a link) is taken before anything is staged and compared at the end.
+- One named pipe, in case 6, made with `mkfifo` and held open by the test for reading and writing from before `LogFile::create` until the end of the test (XN7). Nothing of case 6 can wait: on main, where the pipe is opened by the product, the test ended at once with “is a named pipe”. No pipe with a real wrapper, none in front of a drop.
+- A look with `symlink_metadata` before every read (XN8): `is_plain_file_with` and `read_plain_file` in the two `support.rs`.
+- No case can end as passed without having run, so no test writes `did not run`: an entry that cannot be staged is a panic that says so.
+- No sleep, no clock, no timeout, no stop request, no signal, no network; a real wrapper only through `pero_acceptance::launcher` and `wait_wrapper`; the test waits for the end of the wrapper before it looks at any name and never waits for the result file by its name. The pure target names nothing of the harness.
+
+### What was verified, and how
+
+Every run wrote to a file under `target/acc-124/out/` or `target/acc-124/linux-out/`. macOS is Darwin 27.3.0, arm64, APFS. Linux is `ubuntu:26.04` in Docker (Linux 7.0.12-linuxkit, aarch64, rustc 1.101.0), as the ordinary user `pero` (uid 1001), with the temporary folders of the tests on ext4 and, in a second run of each, on tmpfs.
+
+| What | macOS | Linux |
+| --- | --- | --- |
+| `wrapper_links_pure` on main | 8 passed, 14 failed: exactly the marked ones | The same, on ext4 and on tmpfs |
+| `wrapper_links` on main | 7 passed, 9 failed: exactly the marked ones | The same, on ext4 and on tmpfs |
+| `wrapper_links_pure` against a model of `LogFile` | 22 passed | 22 passed, on ext4 and on tmpfs |
+| Seven scratch variants of the cases 20 to 28 on main | 7 passed | 7 passed (ext4) |
+| `cargo fmt --all -- --check`; `cargo clippy -p pero-acceptance --all-targets --locked -- -D warnings` | clean | not run |
+
+**The model** (`target/acc-124/model/`, never committed) is a `LogFile` of my own, written from the specifications of 121, 123 and 124 alone: the opener of NF1 to NF5 and the drop of 123 CF2 to CF4, kept as a list in memory. The 22 tests are compiled against it unchanged, through a scratch crate whose test target is the committed `main.rs`. It is pure (XN12). Faults seeded into it, and the tests that catch them:
+
+| Fault in the model | Caught by |
+| --- | --- |
+| The merged open: create or empty | 1 to 6, 9 to 13, 15, 17: the same 14 as main |
+| Fail when anything has the temporary name | 1 to 7, 9 to 15, 17 |
+| A regular leftover is opened and emptied, everything else removed | 1, 5, 9, 13, 17 |
+| A folder at the temporary name is removed | 7, 14 |
+| A folder gives `AlreadyExists` | 7, 14 |
+| No look after the removal that failed: the error of the system | 7, 14 on macOS; **none on Linux**, where the system already answers `IsADirectory` |
+| The name of the log is opened and not given by a rename | 1 to 8 |
+| Entries are appended by the name of the log, not through the handle | 16 |
+| The file of a drop whose rename failed is left | 15 |
+| Remove first, then create or empty | **none** |
+
+The last row and the Linux half of the sixth are the two gaps that design review 1 names in its section 1.6. They are confirmed here by running. They stay with command case 66, review case 50 and the macOS run of the check. They are no flaw of the tests: no test without a second process can see either.
+
+**The scratch variants** (`target/acc-124/real/`, never committed) are a test target of their own that includes the committed `wrapper_links/support.rs` and starts the merged wrapper through the harness, with nothing at a temporary name of the wrapper. They show what the failing cases cannot show on main:
+
+- `PLANT_LOG` is right with a real capture. The loop of the commands PLANT alone, under the cap 65 536, gives a log that is `PLANT_LOG` byte for byte, 45 273 bytes, on both systems. That closes NU2 of the specification for the bytes of the log.
+- The three commands PLANT run in the environment of a step (`PATH` of `STEP_PATH`, `A`, `O`). With their two links moved to two other names of the attempt folder each ends with 0 and its log is `PLANT_LOG`. With a name taken the command leaves with 7.
+- The whole check of case 20 passes when nothing is staged, and the whole check of case 26 passes without its link.
+
+**On running a real wrapper before the development.** The note “For the acceptance test author” above says that the target with a real wrapper must not be run before the developer's pure commands are green, and names XN3. The main session asked for a run of the tests against the code as it is. XN3 speaks of “a tree with a mutant, a changed condition or code that its developer has not finished”. The tree of these runs held none of them: its product code is main `a3b1d79` byte for byte (`git status` showed only the two new test folders), which is the code that every run of the check already starts. So I ran the target, after the pure target had shown exactly the marked failures. No case sets a timeout or asks for a stop, so no wrapper had a reason to signal; no pipe was in an attempt folder; every wrapper ended with its command. After every run `pgrep -fl "pero wrapper"`, `pgrep -fl "pero daemon"`, `pgrep -fl wrapper_links` and `pgrep -fl "scratch-"` found nothing, on the Mac and in the container. No test binary was interrupted; each run that started a wrapper had a time limit of fifteen minutes or more around it and ended by itself within seconds. The developer keeps XN3 as it stands: once `logfile.rs` or `command.rs` is changed, `wrapper_links` waits for the four pure commands.
+
+### What was not verified
+
+- **That the cases 20, 22, 23, 24 and 26 pass against a product that is right.** They need the opener inside a real wrapper, which is the developer's code; I do not read or change `pero-wrapper`. What is shown instead: their helpers and their expected bytes pass on main as soon as nothing has a temporary name (the scratch variants), the same staging passes at the final names (case 21), and the same kinds of entries pass against the model at the temporary name of the log (cases 1 to 5 and 9 to 13). The first green run of `wrapper_links` is the developer's, after the four pure commands.
+- **The model is mine and not the product.** A fault that the model and the tests share would not show. The numbers do not rest on it: `BEFORE`, `AFTER` and the file of case 7 of 123 are fixed by `test-cases.md` and by the frozen cases of 123, and the guards 14 and 16 compare the first two with the merged `LogFile`.
+- `scripts/check.sh` as a whole: it is red on this branch by design, at the 23 tests above. Formatting and the linter were run for the acceptance crate with all its targets.
+- Linux on x86-64, which is the runner of the pull request check, and a run as root.
+
+### For the designer
+
+No flaw was found that stops a test: every case of kind A could be written as it stands, and every number of `test-cases.md` that a test uses was met by a run. Three remarks, none of which asks for a change of a test:
+
+1. **`notes.md`, “For the acceptance test author”, last point, against XN3.** The note forbids a run of `wrapper_links` before the development; XN3 by its letter forbids it only on a tree with unfinished code. See “On running a real wrapper before the development” above. If the stricter reading is meant, XN3 should say it.
+2. **Section 9.5 of the specification, last paragraph but one:** “Three frozen texts describe the old way in words … If the acceptance test author opens these files for another reason, the three can be reworded then.” I opened none of them for writing; the three texts stay as they are.
+3. **`test-cases.md` counts cases, the targets count parts.** The cases 1, 7, 8, 20 and 21 have parts “in folders of its own”. I made one test for each part (22 and 16 tests) and kept the case number first in every name, so command case 71 can still name a flaky case by its number.
+
+### Leftovers
+
+Nothing in the source tree but the nine new files. No process and no container of this session is left. These cannot be removed without `rm`, which no session runs:
+
+- `target/acc-124/` in this worktree, about 0.5 MiB, ignored by git: the model (`model/`), the scratch variants (`real/`), the script of the container run (`linux/run.sh`) and the outputs of every run (`out/`, `linux-out/`). The build output of the two scratch crates was removed with `cargo clean`. No named pipe, socket or link is in it: every test removed its own temporary folder.
+- `target/debug/` in this worktree: the ordinary build output of the test runs, of main's product code.
+- Docker: on the volume `pero-linux-target-124` the folder `/acc-124` (builds of main's product code and of the model, no probe); on the volume `pero-linux-ext4` the folder `/acc-124/run-1798668943` with four empty folders, which the tests left empty themselves. The containers `pero-linux-124a-1`, `-2`, `-look1` and `-look2` ran with `--rm` and are gone.
+
+**One mistake of mine, without an effect.** The first two containers, `pero-linux-124a-1` and `pero-linux-124a-look1`, were started with the mount written as `-v $W:$W:ro` in zsh, which reads `:r` behind a variable as a modifier. So the worktree was mounted without `ro`, at a path that ends in `linkso`. Neither container wrote anything: the first ran only `bash` on a script path that did not exist there and ended with 127, the second ran `ls`. `git status` was unchanged afterwards and no folder of that name exists on the Mac. Every later container had the mount as `"${W}:${W}:ro"`, and `touch` inside was refused.
