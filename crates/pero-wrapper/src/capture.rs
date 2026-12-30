@@ -75,8 +75,17 @@ pub(crate) struct Capture<'a, O, E, K> {
     pub(crate) step: &'a StepKey,
 }
 
+/// What the capture returns.
+pub(crate) struct Captured<T> {
+    /// What the wait for the shell returned.
+    pub(crate) shell: T,
+    /// Whether the log was given up: an append to the sink returned an error.
+    pub(crate) log_given_up: bool,
+}
+
 /// Runs the capture next to `shell`, the future that waits for the shell of the step and
-/// stops it, and returns what that future returned, once the capture has ended too.
+/// stops it, and returns what that future returned, once the capture has ended too, and
+/// whether the log was given up.
 ///
 /// `collected_at` reads from that value the moment at which the shell was collected. From
 /// that moment the capture goes on for at most [`LOG_DRAIN`] on the clock. `None` means
@@ -89,7 +98,7 @@ pub(crate) async fn run<O, E, K, F, T>(
     capture: Capture<'_, O, E, K>,
     shell: F,
     collected_at: impl Fn(&T) -> Option<Timestamp>,
-) -> T
+) -> Captured<T>
 where
     O: AsyncRead + Unpin,
     E: AsyncRead + Unpin,
@@ -188,11 +197,17 @@ where
     // The capture has ended: nothing more is read or appended, and the pipes, the log and
     // the sleep on the clock are closed and dropped.
     drop(bound_sleep);
+    // The sink is gone exactly when an append has failed.
+    let log_given_up = writer.sink.is_none();
     drop(writer);
-    match outcome {
+    let shell = match outcome {
         Some(value) => value,
         // Both streams ended while the shell still runs.
         None => shell.await,
+    };
+    Captured {
+        shell,
+        log_given_up,
     }
 }
 
@@ -311,8 +326,9 @@ impl<K: Sink> Writer<'_, K> {
         if let Some(sink) = self.sink.as_mut()
             && let Err(error) = sink.append(&self.entries)
         {
-            let (LogFileError::Create { source, .. } | LogFileError::Append { source, .. }) =
-                &error;
+            let (LogFileError::Create { source, .. }
+            | LogFileError::Append { source, .. }
+            | LogFileError::Replace { source, .. }) = &error;
             log::warn!(
                 "{error}: {source}; the log of the step {} is given up, and its command goes on",
                 self.step

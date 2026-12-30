@@ -314,6 +314,9 @@ async fn the_two_outputs_of_a_command_are_written_to_its_log() {
 
     assert_eq!(folders.result().exit, Exit::Exited { code: 0 });
     assert_eq!(folders.result().ended_at, t0());
+    // Case 46 of 123-wrapper-log-cap (CS2, CK5): a document without a cap, and a log that
+    // was not given up.
+    assert_eq!(folders.result().log_stop, None);
     let mut lines = log_lines(&log);
     lines.sort_by_key(|line| line.0 == LogStream::Err);
     assert_eq!(
