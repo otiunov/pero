@@ -244,3 +244,90 @@ Nothing in the source tree but the nine new files. No process and no container o
 - Docker: on the volume `pero-linux-target-124` the folder `/acc-124` (builds of main's product code and of the model, no probe); on the volume `pero-linux-ext4` the folder `/acc-124/run-1798668943` with four empty folders, which the tests left empty themselves. The containers `pero-linux-124a-1`, `-2`, `-look1` and `-look2` ran with `--rm` and are gone.
 
 **One mistake of mine, without an effect.** The first two containers, `pero-linux-124a-1` and `pero-linux-124a-look1`, were started with the mount written as `-v $W:$W:ro` in zsh, which reads `:r` behind a variable as a modifier. So the worktree was mounted without `ro`, at a path that ends in `linkso`. Neither container wrote anything: the first ran only `bash` on a script path that did not exist there and ended with 127, the second ran `ls`. `git status` was unchanged afterwards and no folder of that name exists on the Mac. Every later container had the mount as `"${W}:${W}:ro"`, and `touch` inside was refused.
+
+## Development 1
+
+Development, iteration 1. Commits on `task/124-wrapper-links`, local only: `ef5767c` (the product code), `b33b1e5` (the unit tests), `0c47a99` (the amendments), and the commit of these notes.
+
+### What was built, and where
+
+- **`crates/pero-wrapper/src/newfile.rs`, new, private.** `open_new(temporary)` is the opener (NF1 to NF5, NF7): one closure with `OpenOptions` `read(true)`, `write(true)`, `create_new(true)` and nothing else; only `AlreadyExists` leads on; one `remove_file`, where `Ok` and `NotFound` both lead to the second creation, whose result is returned whatever it is; after a removal that failed otherwise one `symlink_metadata`, and a folder gives the made error of the kind `IsADirectory` with the text `a folder has the temporary name <path>`, anything else (a failed look included) the error of the removal. No loop, no third creation, no second removal, nothing asked before the first creation. `write_result(path, bytes)` is the result writer (NS1): the file name first (`NoFileName`), the opener (`Create`), `write_all` (`Write`, then the file of the call is removed), the handle closed, one rename (`Rename`, then the file of the call is removed). The temporary path is built as `write_atomic` builds it. Nothing is flushed and no folder is created.
+- **`logfile.rs`.** `open_temporary` is gone; the creation and the drop call `open_new`. The comments and the documentation of `LogFile::create` no longer speak of emptying. Nothing else of the file changed: the two renames, the two removals after a failure, the copy.
+- **`command.rs`.** `write` calls `write_result` in the place of `write_atomic`; `AtomicWriteError` stays imported for the type of `WrapperError::Write`. No other line changed.
+- **`lib.rs`.** `mod newfile;` and the paragraph of NY9, under the heading “What the wrapper writes”.
+- Nothing public changed, no dependency, no manifest, `Cargo.lock` as it was. The files of NY6 are untouched (command case 65: no difference).
+
+Product code: 33 lines added and 23 removed in the three files, and the new module of 113 lines with its comments.
+
+### Departures from the specification
+
+None in behaviour. Two choices that the specification leaves open are recorded in `docs/open-questions.md` under `## 124-wrapper-links` (the module and the names; how the mode is asserted).
+
+### The unit tests (kind U)
+
+- `src/tests/newfile.rs`, new: cases 40, 41, 42, 43 and 44, and one more test for finding 3 of design review 1 (below). It holds the helpers that the other two modules use: `Place` (the folders `attempt` and `outside`, the picture of `outside` taken at its making and compared by `assert_outside_unchanged`), `stage`, `plain_file` (the look first, then the read), `assert_nothing`, `assert_staged_folder`, `read_through`.
+- `src/tests/logfile.rs`: case 45, a leftover with a held handle at the creation and in front of a drop. The unit tests of 121 and 123 are unchanged and pass.
+- `src/tests/real.rs`: cases 46 and 47, with the command `echo out`.
+- The named pipe of case 41 is made with `mkfifo` and held open by the test for reading and writing from before the code runs to the end of the test; the code writes 0 and 100 bytes; no pipe is staged for a real wrapper or in front of a drop (XN7). Every link leads into the temporary folder of its test (XN9), and `stage` refuses a name that is not in `attempt`.
+
+The unit tests of the crate: 137 before, 146 now (9 new tests; 133 without `real::`).
+
+### Design review 1, the P3 findings
+
+- **Finding 3, taken.** Cases 40 and 43 compare the permission bits of the opener's file and of the result file with those of a file that the test creates itself in the same folder. The test `the_result_file_has_the_mode_of_a_newly_created_file` adds: no bit beyond 0o666; the number 0o644 when the comparison file has it (the mask 022; it had it in every run here, on macOS and on Linux); and a leftover with the mode 0o600 does not give its mode to the new file. An opener with the mode 0o600 fails these.
+- **Finding 4, for the code reviewer.** The ten amendments of section 7.1 are applied word for word, by a script that takes the old and the new texts from the code blocks of `spec.md` itself (`target/dev1-124/amend.py`): each old line stood exactly once, each anchor once. Command case 67 gives 1, 5 and 1. As the finding says, and unchanged because the approved specification gives these words: (a), (c) and (d) say “is removed first” and (b) “after it has removed what had that name”, which reads as the order “remove, then create” that section 2 rejects, while the code creates first and removes only when the name is taken (ND3); and 121 G3 (“the error of the system”) and section 4.7 of 120 (“written with `pero_platform::write_atomic`”) are not amended and hold only as the table of 7.2 says. Nothing beyond the ten was changed in the three files, and their `test-cases.md` are untouched.
+- **Findings 1, 2 and 7:** limits and a question for the person. Nothing was built for them.
+- **Findings 5 and 6:** texts of the specification and the ruling on 029; not the developer's.
+
+### What ran
+
+Order of XN3: until the four commands were green nothing else was run. All output is under `target/dev1-124/`. Counts are the sums of the lines `test result: ok. N passed`.
+
+macOS (Darwin 27.3.0, arm64, APFS):
+
+| Command | Result |
+| --- | --- |
+| `cargo test -p pero-wrapper --lib -- --skip real::` | 133 passed |
+| `--test wrapper_logs_pure` | 49 passed, 4 runs |
+| `--test wrapper_log_cap_pure` | 22 passed, 4 runs |
+| `--test wrapper_links_pure` | 22 passed, 4 runs |
+| `cargo test -p pero-wrapper` | 146 passed |
+| `--test wrapper_links` | 16 passed, 4 runs, the first alone and under a time limit |
+| `--test wrapper_run` | 22 passed, 3 runs |
+| `--test wrapper_logs` | 25 passed, 3 runs |
+| `--test wrapper_grace_group` | 5 passed, 3 runs |
+| `--test wrapper_log_cap` | 7 passed, 3 runs |
+| `--test state_logs`, `platform`, `skeleton` | 67, 64 and 43 passed, 3 runs each |
+| `scripts/check.sh` | green: 3 374 tests passed in 69 result lines, none failed |
+| `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | clean |
+| Command cases 65, 66 and 67 | 65: no difference. 66 (a): the one line `.create_new(true)` in `newfile.rs`; (b): nothing; (c): the one line with `symlink_metadata` and its `.is_dir()`; (d): nothing. 67: 1, 5, 1 |
+
+All 38 tests of the two new targets pass, and no frozen file was touched: `git diff --name-only main...HEAD -- tests/acceptance` prints only the nine files of the acceptance test author.
+
+Linux (7.0.12, aarch64, `ubuntu:26.04`, one container `pero-linux-124d-tests1` with `--rm` and a time limit, the worktree mounted read-only, the tests as the user `pero`, the build in `/dev1` of the volume `pero-linux-target-124`):
+
+| Command | `TMPDIR` on ext4 | `TMPDIR` on tmpfs |
+| --- | --- | --- |
+| `cargo test -p pero-wrapper --lib -- --skip real::` | 133 passed | — |
+| `--test wrapper_logs_pure`, `wrapper_log_cap_pure` | 49 and 22 passed | — |
+| `--test wrapper_links_pure` | 22 passed | 22 passed |
+| `cargo test -p pero-wrapper` | 146 passed | 146 passed |
+| `--test wrapper_links` | 16 passed, twice | 16 passed |
+
+### What did not run
+
+- On Linux: the frozen targets with a real wrapper (`wrapper_run`, `wrapper_logs`, `wrapper_grace_group`, `wrapper_log_cap`), `scripts/check.sh` and the linter natively. The linter ran from the Mac for the target `x86_64-unknown-linux-gnu`. Linux on x86-64 runs first in the pull request check.
+- Nothing as root (NU5), no network file system (NM8).
+- The paths that no test stages (specification 9.3): the second creation that fails, a removal that fails for another reason than a folder, a failed write to the temporary file. They are for review cases 50 and 52.
+- No fault was seeded into the code, so no test was shown to fail against a faulty opener by this session; the acceptance tests failed on main's code as the acceptance test author recorded.
+
+### Processes and leftovers
+
+After every run with a real wrapper, `pgrep -fl "pero wrapper"`, `pgrep -fl "pero daemon"`, `pgrep -fl pero_wrapper-` and `pgrep -fl wrapper_links` found nothing, on the Mac and in the container. No signal was sent and no test binary was interrupted. No run wrote, emptied or removed anything outside a temporary folder of a test: every picture of `outside` was unchanged.
+
+Nothing is left in the source tree. These cannot be removed without `rm`:
+
+- `target/dev1-124/` in this worktree, under 1 MiB, ignored by git: the outputs of the runs, `amend.py`, and `linux/` with the script and the outputs of the container. No link, pipe or socket is in it.
+- `target/debug/` (4.6 GiB) and `target/x86_64-unknown-linux-gnu/` (364 MiB): ordinary build output.
+- Docker: the folder `/dev1` on the volume `pero-linux-target-124` (a build of the committed code of this branch at `0c47a99`) and the empty folder `/dev1-124` on the volume `pero-linux-ext4`. The container is gone.
+
