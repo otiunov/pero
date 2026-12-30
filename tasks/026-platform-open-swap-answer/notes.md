@@ -460,3 +460,40 @@ The branch for Linux, in any form: nothing here runs Linux, and I built no stand
 
 - `target/dev1-026/`, ignored by git: `texts.py`, `apply.py`, `verify.py`, `run-rest.sh` and the outputs named above, with `runs/` (20 pairs of files). Left in place; it goes with the worktree. `cargo clean` was not run, and the scratch of the earlier steps under `target/` was not touched; `cargo doc` added `target/doc/`.
 - Processes: after the last command no process of this worktree was left. The processes that `pgrep` showed belong to the check of the worktree of 151, another session. Nothing was killed, and no `rm` was run.
+
+## Publish
+
+Attempt 1, by the developer session that publishes. No code and no test was changed.
+
+### The head that is pushed
+
+The commit that adds this section, on `task/026-platform-open-swap-answer`; its parent is 9569274 (integration 1). It is the last commit of the task before the push, and it changes this file alone, so everything below ran on the tree of 9569274. A commit cannot name its own hash: the report of the publish names it.
+
+### Step 1: main
+
+`git fetch origin`: `origin/main` is 18f3b9d, which the branch already holds (`git merge-base --is-ancestor origin/main HEAD`). No merge was needed and none was made.
+
+### Step 2: the check, on this Mac
+
+Outputs in `target/publish-026/` (`check.out`, `check.err`, `clippy-linux.txt`, `build.txt`).
+
+- `scripts/check.sh`: exit 0, `all checks passed`; 64 lines of test results, **2 869 passed, 0 failed**. The target `platform_open` ended with `30 passed; 0 failed` in 3.27 s.
+- The lines of `platform_open` on standard error: exactly four, for the cases 24, 25, 43 and 44, each with `2 of 2 rounds passed`, and no line of the system, as on macOS. Case 24: 40 000 calls, 7 590 moves, 20 023 times (a), 19 977 times (b), 0 times (c). Case 25: 40 000 calls, 7 556 moves, 19 836 times (a), 20 164 times (b), 0 times (c). Case 43: 461 166 calls, 4 008 moves, 5 905 times (a), 454 557 times (b), 704 times (c). Case 44: 40 000 calls, 2 636 moves, 19 936 times (a), 20 064 times (b).
+- No swap case failed, so nothing named an answer and nothing was rerun.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit 0, no warning.
+- `cargo build --workspace --locked`: exit 0.
+
+### Step 3: the freeze
+
+- `git diff --exit-code 7cb68e3 HEAD -- tests/acceptance/`: no output, exit 0.
+- `git diff --name-status origin/main...HEAD -- tests/acceptance/`: exactly three files, all modified: `tests/acceptance/tests/platform_open/main.rs` (15 added, 7 removed), `support/swap.rs` (205 added, 20 removed) and `swapped.rs` (220 added, 11 removed).
+- No commit of the branch has a `Co-Authored-By` line, and the task had no pull request before this publish.
+
+### The Linux run
+
+The check of the pull request is the first Linux run of the change. Its five lines of `platform_open`, the counts of (c) in the cases 24 and 25 and its result go into the report of the publish and onto the board, not into this file: nothing is committed after the push (statement P2, as amended; test case 56).
+
+### Scratch and leftovers
+
+- `target/publish-026/`, ignored by git: the outputs named above, and after the push the body of the pull request and the log of the Linux check. Left in place; it goes with the worktree.
+- Nothing was killed, no `rm` was run, and `cargo clean` was not run.
