@@ -77,3 +77,101 @@ The frozen lines that section 3.5 of the specification names were printed and re
 ### Leftovers
 
 `target/design1-023/` in the task worktree. The build output of the probe, about 600 MB, was removed with `cargo clean` in `target/design1-023/probe`; the rest is small text. `cargo clean` in the worktree removes all of it. Nothing was left outside the worktree, and no process was left running.
+
+## Acceptance tests
+
+Acceptance test author session, step 2a, iteration 1, at the head 3f877b0 (design review 1, approved). The branch stands on main 29ab853; main is 18f3b9d. Read: `CLAUDE.md`, `.claude/agents/acceptance-tester.md`, `spec.md` (sections 1 to 3, 5 and 7 to 13), `test-cases.md`, `design-review-1.md`, this file, and the frozen tests under `tests/acceptance/` that the searches name. No file under `crates/` was opened; the two sources appear only as the lines that search 1 prints.
+
+### The result
+
+- **Tests added: none. Tests changed: none.**
+- **Files added or changed under `tests/acceptance/`: none. The list for the freeze check is empty.**
+- No manifest, no `Cargo.lock`, no specification and no source file was changed. This section is the only change of the step.
+
+### Why no test is written
+
+`test-cases.md` has 53 rows and none of kind A or U. Counted from the last column of every row: kind R 29 (the cases 1 to 29), kind C 7 (30 to 36), kind B 17 (205 to 221); `grep -n -E '\| (A|U) \|$' tasks/023-contracts-reload-faults/test-cases.md` prints nothing. That agrees with the specification: decision D16, section 9, and the line “The acceptance step” of section 11 (“No test is written”); design review 1, point 1, ruled the same.
+
+- The kind R cases are read by the code reviewer and the kind C cases are commands of the integration tester.
+- The kind B cases fix what B38 to B41 mean for a backend. No function of `pero-contracts` runs a reload, so no test of this task can run them; 155 owes each as a test of its stub and 222 as a test of the daemon.
+- The task changes comments and no type. A test that held a new sentence, in a source or as a `description` of a schema, would freeze prose.
+
+### The searches
+
+All run in the task worktree at 3f877b0; the outputs are under `target/acc-023/`. The four commands are those of `test-cases.md`, as typed there.
+
+1. **Search 1, the fourteen pieces of the old texts in `crates tests scripts .github`**: exit code 0, 14 lines, 9 in `crates/pero-contracts/src/api/daemon.rs` (lines 183, 204, 210, 211, 235, 236, 242, 265, 266) and 5 in `crates/pero-contracts/src/api/mod.rs` (lines 189, 195, 199, 201, 203). Every line is a `///` or a `//!` comment. No line under `tests/`, `scripts/` or `.github/`. As the specification says (section 9, point 1).
+2. **Search 2, `description` in the two schema files**: 7 lines in `tests/acceptance/tests/contracts_api/schemas.rs` and 7 in `tests/acceptance/tests/contracts_api_workflows_daemon/schemas.rs`: in each the helper `is_a_text` (“a string with at least one character”), its two callers in `is_the_schema_of_a_request`, and the name of one test. No line compares a description with a text. As section 9, point 2.
+3. **Search 3, the files that name the reload**: 12 files, two of `access` (`command.rs`, `support.rs`) and ten of `contracts_api_workflows_daemon` (`backend.rs`, `commands.rs`, `daemon.rs`, `forms.rs`, `general.rs`, `long_lists.rs`, `requests.rs`, `schemas.rs`, `skeleton.rs`, `support.rs`). I read all 140 lines that name the reload, and in full the tests of the order and of the schemas (cases 137, 138, 154 to 158, 172 and 173) and the places where a test backend answers (cases 109 and 112). The two of `access` build `DaemonReloadRequest` values and read the name `daemon_reload` in an `AccessError`; they read no answer. The ten check forms: the members and the strict reading, the three texts of `ReloadOutcome`, the order of M4 (cases 137, 172 and 173), the examples `Ex23` and `Ex27`, the schemas, and test backends that answer with no files. None holds a rule of B38 to B41, old or new. As section 9, point 3.
+4. **Search 4, the reload in `api_stub`, `api_server`, `skeleton` and `tests/acceptance/src`**: no output, exit code 1. As section 9, point 4.
+
+The same on main 18f3b9d, with `git grep … main --`, because the branch is updated with main before it is published: search 1 gives the same 14 lines in the same two files; search 3 gives the same twelve files; search 4, with the five targets that main has and the branch has not (`api_stub_apply`, `platform_open`, `state_prune`, `wrapper_grace_group`, `contracts_step_log_state`), gives no output. `git diff --stat HEAD main -- tests/acceptance/tests/contracts_api tests/acceptance/tests/contracts_api_workflows_daemon tests/acceptance/tests/access crates/pero-contracts/src/api` prints nothing: the frozen files of 013 and 016, those of `access` and the sources of the API contract are the same on both.
+
+Two more searches, for points 2 and 6 of section 9:
+
+5. `grep -rn -i -F 'description' tests/acceptance`: 135 lines in 29 files. All but those below are the member `description` of a workflow, of a parameter or of a workflow summary, in YAML, in JSON or as a member of a value, or the `description` of the manifest of the acceptance crate.
+6. `grep -rn -e 'CARGO_MANIFEST_DIR' -e 'include_str!' -e 'include_bytes!' tests/acceptance`, and the uses of each hit: see “Files of the repository that a test reads”.
+
+### Which frozen tests read a `description` of a schema, and of which types
+
+| Test | Types | What it asks |
+| --- | --- | --- |
+| 016, case 154 (`contracts_api_workflows_daemon/schemas.rs`, `case_154_the_schema_of_a_request_is_a_closed_object_with_descriptions`) | The twelve request types of 016, `DaemonReloadRequest` among them: the root and every property | A string that is not empty |
+| 013, case 78 (`contracts_api/schemas.rs`) | The seven request types of 013; none of the reload | A string that is not empty |
+| 011, cases 69 and 70 (`contracts_workflow/schema.rs`) and case 31 (`contracts_workflow/params.rs`) | The workflow schema, with its root, its properties and its definitions, and `ParamValue` | A string that holds a character that is no white space |
+
+- Of the six `description` texts that the task changes (specification, section 10), **one is read by a frozen test**: the root of the schema of `DaemonReloadRequest` (RC1), by case 154, which asks that it is a string that is not empty. The description of its member `space`, which case 154 reads too, does not change.
+- **The other five are read by no frozen test**: `ReloadOutcome`, its value `rejected`, `ReloadedFile`, `file` of `ReloadedFile` and `files` of `DaemonReloadResponse` stand in the schema of an answer, and no frozen test reads a `description` in the schema of an answer.
+- Three frozen tests compare a whole schema with a schema, and both sides are generated from the same type in the same build, so a comment cannot make them differ: 013, case 10, and 016, case 105 (`CommandInfo` against `schema_for!`), and 011, case 66.
+- 016, case 158, searches the text of the schema of `ReloadOutcome` for the three texts in quotes (`names_the_texts`); it takes the texts from `enum` and `const` and asks that each is found, so more words in a description change nothing.
+
+### The freeze check, for the main session
+
+- `git diff --name-status origin/main...HEAD -- tests/acceptance/` prints nothing, exit code 0.
+- `git diff --exit-code main...HEAD -- tests/acceptance` prints nothing, exit code 0.
+- `git diff --name-only 29ab853 HEAD -- tests/acceptance` and `git status --short -- tests/acceptance` print nothing.
+- **No file under `tests/acceptance/` differs between main and the branch, and the freeze list of 023 is empty.** The check before the merge is `git diff --exit-code main...HEAD -- tests/acceptance` alone (specification, section 12, “The main session”, point 2), with three dots. With two dots, `git diff --name-only origin/main HEAD -- tests/acceptance` lists 46 files today: they are what main got after 29ab853 and no change of the branch.
+
+### A scratch program
+
+`target/acc-023/probe/`: a throwaway program with a path dependency on `crates/pero-contracts` as it is at this head; no source of the crate was copied, changed or opened. `cargo run --offline` there ended with the exit code 0 (`target/acc-023/probe-out.txt`). It is no test and nothing under `tests/acceptance/`. It showed:
+
+- `DaemonReloadResponse::new` puts a text before a longer text that starts with it, for `space` and for `file`, whatever order the entries are given in: `/srv/pero/spaces/team`, `…/team/portal`, `…/team/portal-eu/pero/report.yaml`, `…/team/portal/pero`, `…/team/portal/pero/nightly.yaml` in the space `team`, then the entry of the space `team-eu`.
+- The example of section 7 of the specification, taken from `spec.md` by the program, is `to_string_pretty` of `DaemonReloadResponse::new` of its four entries in the order that section 7 names, and reads back as an equal value (two of the four checks of statement Z14).
+- The six `description` texts that change have today 174, 41, 158, 162, 100 and 172 bytes, which are the old sizes of section 10 of the specification.
+
+### For specification review: one statement, and one small correction
+
+No test was written for either.
+
+1. **The order of a text and a longer text that starts with it is held by no frozen test.** The specification, section 3.2 (“The order of the answer”): “A folder stands before every path below it. Because `-` is less than `/`, `S/portal` stands before `S/portal-eu/pero/report.yaml`”; the setting of the kind B cases says the same (“`P` is before every path under `P2`”), and the cases 214 and 220 and the example of section 7 (`team` before `team-eu`) rest on it. It is a property of `DaemonReloadResponse::new`, a function of `pero-contracts`, so a test of the crate could hold it today, and the scratch program shows that it holds. The frozen tests of 016 that call the function (cases 137, 138, 172 and 173) hold the order of texts that differ at a byte (`/z/B.yaml`, `/z/a-b.yaml`, `/z/a.yaml`, `/z/a/b.yaml`), of the spaces `a` and `b`, and of equal files; in none of them is one `file` the start of another `file` or one `space` the start of another `space`. 013 has no reload and 021 has no test. Design review 1 (point 1) says that every property of the example is already frozen by 016, “the byte order of case 137” among them; that holds for `-` before `/` and not for `team` before `team-eu`.
+   - Against a test: the property is M4 of 016 (“compared as texts, byte by byte”), which 023 lists under “What does not change”; it follows from the usual comparison of two strings; and a test would make the freeze list of a task of words not empty.
+   - For a test: 023 is the task with which such pairs become ordinary. Until now a `file` was a workflow file; with 023 it can be a source root or the folder of a space (case 214), and two backends owe that order.
+   - My reading: P3 at most. It blocks nothing of the development of 023, which copies texts.
+2. **Section 9, point 6, of the specification names fewer tests than read files of the repository; its conclusion stands.** It names 013, cases 90 and 91 (the root `Cargo.toml`, `CLAUDE.md`) and 010, case 81 (the sources of every crate but `pero-platform`, for the texts `unsafe_code` and `target_os`). See the next part for the others. None of them reads a file that this task edits.
+
+### Files of the repository that a test reads
+
+From search 6, at this head and with `git grep` on main 18f3b9d:
+
+| Test | Reads | Touched by 023 |
+| --- | --- | --- |
+| 010, `contracts_foundation/workspace.rs` | The root `Cargo.toml`, `clippy.toml`, `CLAUDE.md`, every `Cargo.toml` under `crates/` and that of the acceptance crate; case 81: every `.rs` file under `crates/*/src` but `pero-platform`, for the texts `unsafe_code` and `target_os` | Only case 81 reads the two edited sources. No new text of sections 5.1 and 5.2 of the specification holds `unsafe_code` or `target_os` |
+| 013, `contracts_api/workspace.rs`, cases 90 and 91 | The root `Cargo.toml`, `CLAUDE.md` | No |
+| 014, `platform/workspace.rs` | The root `Cargo.toml`, `CLAUDE.md`, `crates/pero-platform` | No |
+| 017, `platform_group_members/source.rs` | `crates/pero-platform/src` | No |
+| 130, `config_main/general.rs` | `crates/pero-config/src` | No |
+| On main only: `platform_open/source.rs` | `crates/pero-platform/src` | No |
+| The harness, `tests/acceptance/src/exe.rs` | The path of the workspace, to find the built `pero` | No |
+
+No test reads a file under `tasks/` or `docs/`.
+
+### What was not run
+
+- `scripts/check.sh` and the tests of the workspace: the step changes no source file and no test.
+- The other two checks of statement Z14 (valid against the schema; `encode_response` and `decode_response`): the designer and design review 1 ran them, and the program of this step needs no `jsonschema` for what it had to show.
+- Nothing on Linux.
+
+### Leftovers
+
+`target/acc-023/` in the task worktree, 128 KB of text, under `target/`, which git ignores: the outputs of the searches (`search1.txt` to `search4.txt`, `search1-main.txt`, `search3-main.txt`, `search4-main.txt`, `search3-lines.txt`, `search6.txt`, `search6-uses.txt`, `desc-all.txt`, `schema-gen.txt`, `reload-schema-uses.txt`, `two-dot.txt`, `kinds.txt`), `probe-out.txt`, `probe-err.txt`, `probe-exit.txt`, and `probe/` with its manifest, its lock file and one source file. The build output of the probe, 216 MiB, was removed with `cargo clean` in `target/acc-023/probe`. `cargo clean` at the root of the worktree removes the rest. No `rm` was run, nothing was left outside the worktree, and no process was left running. `target/design1-023/` and `target/dr1-023/` are as I found them.
