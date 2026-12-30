@@ -1,7 +1,8 @@
 //! Unit tests of the stub engine: the cases 60 to 63 of 154-api-stub, the first three of them
-//! as case 50 of 156-api-stub-apply rewrites them, the statements of the specification of 154
+//! as case 40 of 151-api-runs rewrites them, the statements of the specification of 154
 //! that the frozen acceptance tests leave open, and the cases 39 to 49 of 156-api-stub-apply,
-//! which hold what the stub only shows.
+//! which hold what the stub only shows. Of 151-api-runs they hold the cases 40, 41, 42 and 59;
+//! its other unit cases are in `stub_runs.rs`.
 //!
 //! They wait for nothing (154, T5; 156, UT4): a command is polled once and must be complete.
 //! No test uses a socket, a file or a runtime. Every name of a secret is made up, and no test
@@ -18,19 +19,19 @@ use std::task::{Context, Poll, Waker};
 
 use pero_access::{AccessMapError, Subject};
 use pero_contracts::api::{
-    AccessLevel, COMMANDS, Caller, ErrorCode, ManagedBy, StepLoad, command_path, route,
+    AccessLevel, COMMANDS, Caller, ErrorCode, ManagedBy, RunRef, StepLoad, command_path, route,
 };
-use pero_contracts::state::{AcceptedThrough, AcceptedWorkflow, Actor, PausedState};
+use pero_contracts::state::{AcceptedThrough, AcceptedWorkflow, Actor, PausedState, RunStatus};
 use pero_contracts::workflow::{PoolName, SecretName, VarName};
 use pero_contracts::{
-    Clock, ContentHash, Duration, FormatVersion, ManualClock, Sleep, SpaceName, StepId, Timestamp,
-    WorkflowName,
+    Clock, ContentHash, Duration, FormatVersion, Interval, ManualClock, Sleep, SpaceName, StepId,
+    Timestamp, WorkflowName,
 };
 use serde_json::Value;
 
 use super::{err, t0};
 use crate::server::{Commands, Dispatch};
-use crate::stub::{APPS_ROOT, DEFAULT_STEPS, DEFAULT_VERSION, Seed, SeedError, Stub};
+use crate::stub::{APPS_ROOT, DEFAULT_STEPS, DEFAULT_VERSION, RunSeed, Seed, SeedError, Stub};
 
 const ALICE: u32 = 1001;
 const BOB: u32 = 1002;
@@ -54,9 +55,9 @@ const RUN: &str =
 /// A request of `workflow_check` and of `workflow_apply` that reads: `YM2` in `sandbox`.
 const FILE: &str = r#"{"space":"sandbox","yaml":"format: 1\nname: adhoc-report\nsteps:\n  - id: report\n    run: uv run report.py\n    timeout: 5m\n"}"#;
 
-/// The eight commands that the stub does not serve (154, N1; 156, GE1), each with a request
+/// The six commands that the stub does not serve (154, N1; 151, RG1), each with a request
 /// that reads.
-const NOT_SERVED: [(&str, &str); 8] = [
+const NOT_SERVED: [(&str, &str); 6] = [
     ("run_start", R),
     (
         "run_rerun",
@@ -64,8 +65,6 @@ const NOT_SERVED: [(&str, &str); 8] = [
     ),
     ("run_resume", RUN),
     ("run_cancel", RUN),
-    ("run_list", "{}"),
-    ("run_show", RUN),
     (
         "run_log",
         r#"{"space":"team","workflow":"portal-export","run_id":"2026-12-25T03-00-00Z_k7f2","step":"fetch"}"#,
@@ -73,10 +72,13 @@ const NOT_SERVED: [(&str, &str); 8] = [
     ("daemon_reload", "{}"),
 ];
 
-/// The eleven commands that the stub serves, each with a request that reads and is answered
-/// 200 for an administrator of `BASE`. The delete names a workflow that no later request of
-/// the list names.
-const SERVED: [(&str, &str); 11] = [
+/// The thirteen commands that the stub serves, each with a request that reads and is answered
+/// 200 for an administrator of `with_a_run(full())`. The delete names a workflow that no later
+/// request of the list names, and the request of `run_show` names the run of that seed. The
+/// order is the one of the table of the commands.
+const SERVED: [(&str, &str); 13] = [
+    ("run_list", "{}"),
+    ("run_show", RUN),
     ("workflow_list", "{}"),
     ("workflow_show", R),
     ("workflow_schema", "{}"),
@@ -92,6 +94,21 @@ const SERVED: [(&str, &str); 11] = [
     ("secret_names", r#"{"space":"team"}"#),
     ("space_vars", r#"{"space":"team"}"#),
 ];
+
+/// The seed with the run that `RUN` names: a queued run of `portal-export` in `team`.
+fn with_a_run(seed: Seed) -> Seed {
+    let address = RunRef {
+        space: space("team"),
+        workflow: workflow("portal-export"),
+        run_id: "2026-12-25T03-00-00Z_k7f2".parse().unwrap(),
+    };
+    let day = Interval::new(
+        "2026-12-24T00:00:00.000Z".parse().unwrap(),
+        "2026-12-25T00:00:00.000Z".parse().unwrap(),
+    )
+    .unwrap();
+    seed.run(RunSeed::new(&address, 1, PORTAL, RunStatus::Queued, day))
+}
 
 fn space(name: &str) -> SpaceName {
     SpaceName::new(name).unwrap()
@@ -170,11 +187,11 @@ fn call(stub: &Stub, uid: u32, name: &str, body: &str) -> (u16, Vec<u8>) {
     }
 }
 
-/// 154, case 60 (N1, N2, G3, G5), as 156, case 50 rewrites it: eight commands, at the first
+/// 154, case 60 (N1, N2, G3, G5), as 151, case 40 rewrites it: six commands, at the first
 /// poll.
 #[test]
 fn a_command_that_is_not_served_is_unavailable_for_every_caller() {
-    let stub = start(full());
+    let stub = start(with_a_run(full()));
     for (name, body) in NOT_SERVED {
         let expected = err(
             ErrorCode::Unavailable,
@@ -184,13 +201,13 @@ fn a_command_that_is_not_served_is_unavailable_for_every_caller() {
         assert_eq!(call(&stub, ALICE, name, body), expected, "{name}");
         assert_eq!(call(&stub, NOBODY, name, body), expected, "{name}");
     }
-    assert_eq!(stub.snapshot(), full());
+    assert_eq!(stub.snapshot(), with_a_run(full()));
 }
 
-/// 154, case 61 (N2, G2), as 156, case 50 rewrites it.
+/// 154, case 61 (N2, G2), as 151, case 40 rewrites it.
 #[test]
 fn a_command_that_is_not_served_still_reads_its_request_first() {
-    let stub = start(full());
+    let stub = start(with_a_run(full()));
     for (name, _) in NOT_SERVED {
         let expected = err(
             ErrorCode::BadRequest,
@@ -198,14 +215,15 @@ fn a_command_that_is_not_served_still_reads_its_request_first() {
         );
         assert_eq!(call(&stub, ALICE, name, "[]"), expected, "{name}");
     }
-    assert_eq!(stub.snapshot(), full());
+    assert_eq!(stub.snapshot(), with_a_run(full()));
 }
 
-/// 154, case 62 (G1, N1), as 156, case 50 rewrites it (GE1): a walk over the table as an
-/// administrator. A task that serves one more command changes the two lists.
+/// 154, case 62 (G1, N1), as 151, case 40 rewrites it (RG1): a walk over the table as an
+/// administrator, with no answer of the status 500. A task that serves one more command
+/// changes the two lists.
 #[test]
 fn the_table_of_commands_is_the_served_and_the_unserved_commands() {
-    let stub = start(full());
+    let stub = start(with_a_run(full()));
     let mut served = Vec::new();
     let mut unserved = Vec::new();
     for info in COMMANDS {
@@ -223,18 +241,21 @@ fn the_table_of_commands_is_the_served_and_the_unserved_commands() {
     }
     assert_eq!(served, SERVED.map(|(name, _)| name));
     assert_eq!(unserved, NOT_SERVED.map(|(name, _)| name));
-    assert_eq!((served.len(), unserved.len()), (11, 8));
+    assert_eq!((served.len(), unserved.len()), (13, 6));
 }
 
-/// Case 63 (5.3): the message of every variant, and which of them have a source.
+/// Case 63 (5.3) with the two variants of 151 (its case 42; RU4, 5.4): the message of every
+/// variant, and which of them have a source.
 #[test]
 fn the_messages_of_a_refused_seed() {
     let team = space("team");
     let parse = pero_workflow::parse(BROKEN).unwrap_err();
     let parse_text = parse.to_string();
+    let copy = pero_workflow::parse(BROKEN).unwrap_err();
+    let run_id: pero_contracts::RunId = "2026-12-09T02-00-01Z_aaaa".parse().unwrap();
     let recorded = ContentHash::of(b"a");
     let found = ContentHash::of(b"b");
-    let cases: [(SeedError, String, Option<String>); 7] = [
+    let cases: [(SeedError, String, Option<String>); 9] = [
         (
             SeedError::NoSpace {
                 space: team.clone(),
@@ -272,7 +293,7 @@ fn the_messages_of_a_refused_seed() {
             },
             "the file seeded for the workflow adhoc-report of the space team does not read"
                 .to_owned(),
-            Some(parse_text),
+            Some(parse_text.clone()),
         ),
         (
             SeedError::Hash {
@@ -288,11 +309,33 @@ fn the_messages_of_a_refused_seed() {
         ),
         (
             SeedError::Name {
-                space: team,
+                space: team.clone(),
                 workflow: workflow("adhoc-report"),
                 found: workflow("other-name"),
             },
             "the record seeded for the workflow adhoc-report of the space team has a file that names the workflow other-name"
+                .to_owned(),
+            None,
+        ),
+        (
+            SeedError::RunCopy {
+                space: team.clone(),
+                workflow: workflow("portal-export"),
+                run_id: run_id.clone(),
+                source: Box::new(copy),
+            },
+            "the copy seeded for the run 2026-12-09T02-00-01Z_aaaa of the workflow portal-export of the space team does not read"
+                .to_owned(),
+            Some(parse_text.clone()),
+        ),
+        (
+            SeedError::RunName {
+                space: team,
+                workflow: workflow("portal-export"),
+                run_id,
+                found: workflow("adhoc-report"),
+            },
+            "the copy seeded for the run 2026-12-09T02-00-01Z_aaaa of the workflow portal-export of the space team names the workflow adhoc-report"
                 .to_owned(),
             None,
         ),
@@ -301,6 +344,20 @@ fn the_messages_of_a_refused_seed() {
         assert_eq!(error.to_string(), message);
         assert_eq!(error.source().map(ToString::to_string), source, "{message}");
     }
+}
+
+/// 151, case 59 (RU5, 5.4, D19): the type stays below the size at which the linter reports
+/// every function that returns it, in this crate and in every crate that names it. This test
+/// is the one place of the code that writes the number.
+#[test]
+fn a_refused_seed_stays_below_the_size_that_the_linter_reports() {
+    let size = std::mem::size_of::<SeedError>();
+    assert!(
+        size < 128,
+        "SeedError has {size} bytes, and at 128 bytes clippy::result_large_err reports every \
+         function that returns it: put the large member of the new variant behind a Box, as \
+         RunCopy does with its source"
+    );
 }
 
 /// The messages of case 63 as `Stub::new` gives them, each from a seed.
@@ -1119,20 +1176,53 @@ fn every_missing_secret_of_a_command_is_a_finding_in_the_order_of_the_file() {
     assert_eq!(stub.snapshot(), full());
 }
 
-/// GE6, as far as a test can hold it (case 58 is the reading): the source of the module of
-/// the stub names nothing that reads a file, an environment variable or the time, starts
-/// nothing and opens nothing; it reads the clock in two places, the pause of 154 and the apply
-/// that records a new version; and it calls `check_bytes` in one place and `parse` in one.
+/// The lines of a source that are code: a line whose first characters after its indentation
+/// are `//` is a comment line and is left out (151, RU3, point 1).
+fn code_of(source: &str) -> String {
+    source
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("//"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// 151, case 41, the filter itself: a comment line is not searched, with any indentation, and
+/// a line of code with a comment at its end is.
+#[test]
+fn the_search_of_the_source_leaves_out_comment_lines_and_nothing_else() {
+    let source = "// std::fs one\n    /// std::fs two\n\t//! std::fs three\nlet a = 1; // std::env\n  let b = \"//\";\n";
+    let code = code_of(source);
+    assert!(!code.contains("std::fs"), "{code}");
+    assert_eq!(code, "let a = 1; // std::env\n  let b = \"//\";");
+    assert_eq!(code_of(""), "");
+    assert_eq!(code_of("a\n//b\nc"), "a\nc");
+}
+
+/// GE6 of 156 and RG7 of 151, as far as a test can hold them (the reading of the reviewer is
+/// the check): the code of the module of the stub, without its comment lines, names nothing
+/// that reads a file, an environment variable or the time, starts nothing and opens nothing;
+/// it reads the clock in two places, the pause of 154 and the apply that records a new
+/// version; it calls `check_bytes` in one place; and every `await` is the one on `admit`.
+/// The list of files is the folder `stub/` (151, case 52 compares it with `ls`).
 #[test]
 fn the_source_of_the_stub_names_nothing_that_reads_beyond_its_state_and_its_clock() {
     let sources = [
-        ("mod.rs", include_str!("../stub/mod.rs")),
-        ("check.rs", include_str!("../stub/check.rs")),
-        ("change.rs", include_str!("../stub/change.rs")),
+        ("mod.rs", code_of(include_str!("../stub/mod.rs"))),
+        ("check.rs", code_of(include_str!("../stub/check.rs"))),
+        ("change.rs", code_of(include_str!("../stub/change.rs"))),
+        ("list.rs", code_of(include_str!("../stub/list.rs"))),
+        ("runs.rs", code_of(include_str!("../stub/runs.rs"))),
     ];
     let count = |text: &str| -> usize {
         sources
             .iter()
+            .map(|(_, source)| source.matches(text).count())
+            .sum()
+    };
+    let count_in = |file: &str, text: &str| -> usize {
+        sources
+            .iter()
+            .filter(|(name, _)| *name == file)
             .map(|(_, source)| source.matches(text).count())
             .sum()
     };
@@ -1155,19 +1245,32 @@ fn the_source_of_the_stub_names_nothing_that_reads_beyond_its_state_and_its_cloc
         "Timetable",
         "validate(",
     ] {
-        for (file, source) in sources {
+        for (file, source) in &sources {
             assert!(!source.contains(forbidden), "{file} names {forbidden}");
         }
     }
+    // The clock: the pause of 154 in `mod.rs` and the apply of 156 in `change.rs`. The runs
+    // of 151 add no read of it (RG5, RV5).
     assert_eq!(count(".now()"), 2);
     assert_eq!(count("clock.now()"), 2);
+    assert_eq!(count_in("list.rs", "clock"), 0);
+    assert_eq!(count_in("runs.rs", "clock"), 0);
     assert_eq!(count("check_bytes("), 1);
-    assert_eq!(sources[1].1.matches("check_bytes(").count(), 1);
-    assert_eq!(count("pero_workflow::parse("), 1);
-    assert_eq!(count("parse("), 1);
-    // Every `await` of the module is the one on `admit`, before the state is taken.
-    assert_eq!(count(".await"), 12);
-    assert_eq!(count("self.admit(caller, &request).await?"), 11);
+    assert_eq!(count_in("check.rs", "check_bytes("), 1);
+    // `pero_workflow::parse(` stands in the places that read a text of the seed or of an
+    // argument of `set_run`, both in `mod.rs`:
+    // 1. `Seed::check`, step 5: the text of every workflow of the seed;
+    // 2. `read_copy`: the copy of a run, for `Stub::new` and for `set_run` alike.
+    let parses = ["Seed::check", "read_copy"];
+    assert_eq!(count("pero_workflow::parse("), parses.len());
+    assert_eq!(count_in("mod.rs", "pero_workflow::parse("), parses.len());
+    assert_eq!(count("parse("), parses.len());
+    // Every `await` of the module is the one on `admit`, before the state is taken: one for
+    // every served command, and the one inside `admit`. The number comes from the list of the
+    // served commands, so a task that serves one more command writes no number here.
+    let admitted = count("self.admit(caller, &request).await?");
+    assert_eq!(admitted, SERVED.len());
+    assert_eq!(count(".await"), admitted + 1);
 }
 
 /// Case 41 (CK7, 5.4): the finding of a probe, and the codes that are not read.

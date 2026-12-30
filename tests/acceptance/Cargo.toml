@@ -11,6 +11,7 @@ publish.workspace = true
 [dependencies]
 pero-api = { workspace = true }
 pero-contracts = { workspace = true }
+pero-dashboard = { workspace = true }
 pero-platform = { workspace = true }
 pero-wrapper = { workspace = true }
 serde_json = { workspace = true }
@@ -24,6 +25,7 @@ jsonschema = { workspace = true }
 log = { workspace = true }
 pero-access = { workspace = true }
 pero-config = { workspace = true }
+pero-preflight = { workspace = true }
 pero-state = { workspace = true }
 pero-workflow = { workspace = true }
 schemars = { workspace = true }
