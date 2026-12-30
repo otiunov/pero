@@ -1,4 +1,8 @@
-//! Probe of the design of 136-config-open. Scratch, not product code.
+//! The probe of the design of 136-config-open: the program whose output, in `../out/`, is
+//! what section 2 of the specification of 136 measured. It is a record. It is no part of the
+//! workspace, no check builds it, and it is not the code of the task: the developer writes
+//! `crates/pero-config/src/links.rs` from the specification and not from this file, which
+//! has `unwrap` in it and is checked by nothing.
 //!
 //! `probe136 <mode> <base> <calls> [flags]` makes a layout in a new folder below `<base>`,
 //! starts a swapper thread and a reader, and prints one line of numbers.
@@ -9,13 +13,31 @@
 //!   `r1` and to `r2` in turn; the reader asks for `cur/f`.
 //! - `gone`: as `above`, but every move makes a new folder, gives the link to it and then
 //!   removes the folder that the link left.
+//! - `hard`: the name `p` is the entry itself, by hard links: `x` and `y` in turn; with
+//!   `--pipe` the file `x` and a named pipe; with `--link` the file `x` and a symbolic link
+//!   to `y`.
+//! - `twice` (design 2): the path crosses the replaced link two times. `r1/s` is a link with
+//!   the text `../cur/a` and `r2/s` one with the text `../cur/b`; the link `cur` is given to
+//!   `r1` and to `r2` in turn; the reader asks for `cur/s`. Right are `r1/a` and `r2/b`;
+//!   `r1/b` and `r2/a` are files that the path named at no moment.
+//! - `pipe`, `chain`, `fixed`: no swap; a writer on a named pipe, a chain of links, and
+//!   fixed paths with the answer of the system beside that of the walk.
+//! - `sticky <path> 0` (design 2): no layout is made; the path is asked as it is, by the
+//!   system, by the walk of design 1 and by the walk.
+//! - `unreadable` (design 2): a link whose mode is taken away with `chmod -h 000`.
 //!
 //! Readers (`--reader`): `open` (`open_regular` with `Follow`, as merged), `stat`
 //! (`std::fs::metadata`), `list` (`std::fs::read_dir` of `cur`), `readlink`
 //! (`std::fs::read_link` of the link), `raw` (an open with `std` and a look at what folder
 //! came), `walk` (the remedy: links read in user space, then `open_regular` with `Refuse`),
 //! `walk1` (the remedy without its second look), `compare` (open, then ask the path again
-//! and compare the file).
+//! and compare the file). Design 2: `walk` keeps the text of every link for one attempt and
+//! holds the rule for a link of another user in a sticky folder, for a link at the last
+//! part of what is still to go, as Linux does; `walk-rule-all` holds that rule for every
+//! link, which is what `walk` did up to the run 7 on Linux; `walk-d1` is the walk as
+//! design 1 had it, without the two; `walk-look-other`, `walk-open-other` and
+//! `walk-open-follow` are the remedy with one fault each, for the layout `hard --link`.
+//! `--sticky` gives the folder that holds the link the mode 1777.
 
 use std::ffi::OsStr;
 use std::fs;
@@ -50,22 +72,71 @@ enum Refusal {
     NotRegular(EntryKind),
     /// More links than the bound.
     TooManyLinks,
+    /// A symbolic link stood where the walk had found none.
+    OutOfDate,
+    /// A link of another user in a folder that every user may write and that has the sticky
+    /// bit: the rule of `fs.protected_symlinks` of Linux.
+    ForeignLink,
+    /// A link whose text the user may not read, which only macOS has.
+    UnreadableLink,
+}
+
+/// Which read is run: the remedy, or the remedy with one thing left out or done wrong.
+#[derive(Clone, Copy)]
+struct Shape {
+    /// The text of a link is kept for the attempt and used again (design 2).
+    keep: bool,
+    /// The rule for a link of another user in a sticky folder (design 2).
+    rule: bool,
+    /// That rule for every link, and not only for one at the last part.
+    rule_all: bool,
+    /// The look in front of the open.
+    look: bool,
+    /// The second attempt.
+    second: bool,
+    /// A fault: the look files a link under "not a file".
+    look_other: bool,
+    /// A fault: a link at the open is taken for "not a file".
+    open_other: bool,
+    /// A fault: the open of the walked path follows a link at its last part.
+    open_follow: bool,
+}
+
+impl Shape {
+    const REMEDY: Shape = Shape {
+        keep: true,
+        rule: true,
+        rule_all: false,
+        look: true,
+        second: true,
+        look_other: false,
+        open_other: false,
+        open_follow: false,
+    };
+    const DESIGN_1: Shape = Shape { keep: false, rule: false, ..Shape::REMEDY };
+    const RULE_ALL: Shape = Shape { rule_all: true, ..Shape::REMEDY };
+}
+
+fn path_of(bytes: &[u8]) -> &Path {
+    Path::new(OsStr::from_bytes(bytes))
 }
 
 /// Resolves every symbolic link of the absolute path `path` without asking the system to
 /// follow one: every part is asked with `read_link`, which holds the link while it reads.
-fn walk(path: &[u8]) -> Result<Walked, Refusal> {
+fn walk(path: &[u8], shape: Shape) -> Result<Walked, Refusal> {
     let mut pending: Vec<Vec<u8>> = parts(path);
     pending.reverse();
     let mut resolved: Vec<u8> = Vec::with_capacity(path.len() + 16);
     let mut links = 0u32;
+    // The links that this walk read: the walked path of each, and its text.
+    let mut kept: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
     while let Some(part) = pending.pop() {
         if part == b"." || part == b".." {
             // What stands in front must be a folder that may be searched: the system says so.
             if !resolved.is_empty() {
                 let mut asked = resolved.clone();
                 asked.extend_from_slice(b"/.");
-                match fs::read_link(Path::new(OsStr::from_bytes(&asked))) {
+                match fs::read_link(path_of(&asked)) {
                     Err(error) if error.kind() != io::ErrorKind::InvalidInput => return Err(Refusal::Io(error)),
                     _ => {}
                 }
@@ -78,33 +149,66 @@ fn walk(path: &[u8]) -> Result<Walked, Refusal> {
             }
             continue;
         }
-        let kept = resolved.len();
+        let before = resolved.len();
         resolved.push(b'/');
         resolved.extend_from_slice(&part);
-        match fs::read_link(Path::new(OsStr::from_bytes(&resolved))) {
-            Ok(text) => {
-                links += 1;
-                if links > MAX_LINKS {
-                    return Err(Refusal::TooManyLinks);
+        // The last part of what is still to go, or only the folder mark follows it: the
+        // one place where Linux asks whose link it is.
+        let trailing = pending.is_empty() || (pending.len() == 1 && pending[0] == b".");
+        let remembered = kept.iter().find(|(link, _)| *link == resolved).map(|(_, text)| text.clone());
+        let fresh = remembered.is_none();
+        let text = match remembered {
+            Some(text) => text,
+            None => match fs::read_link(path_of(&resolved)) {
+                Ok(text) => {
+                    let text = text.into_os_string().as_bytes().to_vec();
+                    if shape.keep {
+                        kept.push((resolved.clone(), text.clone()));
+                    }
+                    text
                 }
-                let text = text.into_os_string();
-                let text = text.as_bytes();
-                if text.is_empty() {
-                    return Err(Refusal::Io(io::Error::from(io::ErrorKind::NotFound)));
+                // Not a link: the part stays.
+                Err(error) if error.kind() == io::ErrorKind::InvalidInput => continue,
+                Err(error) if error.kind() == io::ErrorKind::PermissionDenied && shape.rule => {
+                    return match fs::symlink_metadata(path_of(&resolved)) {
+                        Ok(about) if about.file_type().is_symlink() => Err(Refusal::UnreadableLink),
+                        _ => Err(Refusal::Io(error)),
+                    };
                 }
-                if text.first() == Some(&b'/') {
-                    resolved.clear();
-                } else {
-                    resolved.truncate(kept);
+                Err(error) => return Err(Refusal::Io(error)),
+            },
+        };
+        // The rule for a link of another user: asked for a link at the last part, also when
+        // its text was kept from an earlier part of the same walk.
+        if shape.rule && (trailing || (shape.rule_all && fresh)) {
+            let folder = if before == 0 { &b"/"[..] } else { &resolved[..before] };
+            let folder = fs::symlink_metadata(path_of(folder)).map_err(Refusal::Io)?;
+            if folder.mode() & 0o1002 == 0o1002 {
+                let link = fs::symlink_metadata(path_of(&resolved)).map_err(Refusal::Io)?;
+                if !link.file_type().is_symlink() {
+                    return Err(Refusal::OutOfDate);
                 }
-                let mut more = parts(text);
-                more.reverse();
-                pending.extend(more);
+                if link.uid() != pero_platform::current_uid() && link.uid() != folder.uid() {
+                    return Err(Refusal::ForeignLink);
+                }
             }
-            // Not a link: the part stays.
-            Err(error) if error.kind() == io::ErrorKind::InvalidInput => {}
-            Err(error) => return Err(Refusal::Io(error)),
         }
+        // A text that is used again counts like one that is read.
+        links += 1;
+        if links > MAX_LINKS {
+            return Err(Refusal::TooManyLinks);
+        }
+        if text.is_empty() {
+            return Err(Refusal::Io(io::Error::from(io::ErrorKind::NotFound)));
+        }
+        if text.first() == Some(&b'/') {
+            resolved.clear();
+        } else {
+            resolved.truncate(before);
+        }
+        let mut more = parts(&text);
+        more.reverse();
+        pending.extend(more);
     }
     if resolved.is_empty() {
         resolved.push(b'/');
@@ -131,18 +235,19 @@ fn parts(text: &[u8]) -> Vec<Vec<u8>> {
 }
 
 /// One attempt: the walk, the look at what the walked path names, and the open.
-fn attempt(path: &[u8], look: bool) -> (Result<OpenedFile, Refusal>, u32) {
-    let walked = match walk(path) {
+fn attempt(path: &[u8], shape: Shape) -> (Result<OpenedFile, Refusal>, u32) {
+    let walked = match walk(path, shape) {
         Ok(walked) => walked,
         Err(refusal) => return (Err(refusal), 1),
     };
-    if look {
+    if shape.look {
         match fs::symlink_metadata(&walked.path) {
             Err(error) => return (Err(Refusal::Io(error)), walked.links),
             Ok(named) => {
                 let kind = named.file_type();
                 if kind.is_symlink() {
-                    return (Err(Refusal::NotRegular(EntryKind::Link)), walked.links);
+                    let refusal = if shape.look_other { Refusal::NotRegular(EntryKind::Other) } else { Refusal::OutOfDate };
+                    return (Err(refusal), walked.links);
                 }
                 if kind.is_dir() {
                     return (Err(Refusal::NotRegular(EntryKind::Folder)), walked.links);
@@ -153,28 +258,44 @@ fn attempt(path: &[u8], look: bool) -> (Result<OpenedFile, Refusal>, u32) {
             }
         }
     }
-    let opened = match open_regular(&walked.path, LastLink::Refuse) {
+    let last = if shape.open_follow { LastLink::Follow } else { LastLink::Refuse };
+    let opened = match open_regular(&walked.path, last) {
         Ok(opened) => Ok(opened),
         Err(OpenError::Io { source, .. }) => Err(Refusal::Io(source)),
+        Err(OpenError::NotRegular { kind: EntryKind::Link, .. }) if !shape.open_other => Err(Refusal::OutOfDate),
         Err(OpenError::NotRegular { kind, .. }) => Err(Refusal::NotRegular(kind)),
     };
     (opened, walked.links)
 }
 
+/// How often a second attempt was made, by its reason.
+#[derive(Default)]
+struct Seconds {
+    out_of_date: AtomicU64,
+    not_found: AtomicU64,
+}
+
+impl Seconds {
+    fn sum(&self) -> u64 {
+        self.out_of_date.load(Ordering::Relaxed) + self.not_found.load(Ordering::Relaxed)
+    }
+}
+
 /// The read of the specification: one attempt, and one more when the first met a link that
 /// had come where none was, or found nothing after it had read a link.
-fn read_through(path: &[u8], look: bool, second: bool, seconds: &AtomicU64) -> Result<OpenedFile, Refusal> {
-    let (first, links) = attempt(path, look);
+fn read_through(path: &[u8], shape: Shape, seconds: &Seconds) -> Result<OpenedFile, Refusal> {
+    let (first, links) = attempt(path, shape);
     let again = match &first {
-        Err(Refusal::NotRegular(EntryKind::Link)) => true,
-        Err(Refusal::Io(error)) => links > 0 && error.kind() == io::ErrorKind::NotFound,
-        _ => false,
+        Err(Refusal::OutOfDate) => Some(&seconds.out_of_date),
+        Err(Refusal::Io(error)) if links > 0 && error.kind() == io::ErrorKind::NotFound => Some(&seconds.not_found),
+        _ => None,
     };
-    if again && second {
-        seconds.fetch_add(1, Ordering::Relaxed);
-        attempt(path, look).0
-    } else {
-        first
+    match again {
+        Some(counter) if shape.second => {
+            counter.fetch_add(1, Ordering::Relaxed);
+            attempt(path, shape).0
+        }
+        _ => first,
     }
 }
 
@@ -206,6 +327,8 @@ fn classify(mode: u32, size: u64, bytes: &[u8]) -> String {
         (Some(b'e'), 31, 0o644) => "decoy-one-folder-up",
         (Some(b'g'), 32, 0o644) => "decoy-two-folders-up",
         (Some(b'n'), 12, 0o600) => "N",
+        (Some(b'p'), 33, 0o644) => "THIRD-FILE-r1/b",
+        (Some(b'q'), 34, 0o644) => "THIRD-FILE-r2/a",
         _ => "",
     };
     if !named.is_empty() && same && size as usize == bytes.len() {
@@ -220,6 +343,9 @@ fn refusal_name(refusal: &Refusal) -> String {
         Refusal::Io(error) => format!("Io:{:?}", error.kind()),
         Refusal::NotRegular(kind) => format!("NotRegular:{kind:?}"),
         Refusal::TooManyLinks => "TooManyLinks".to_owned(),
+        Refusal::OutOfDate => "OutOfDate-twice".to_owned(),
+        Refusal::ForeignLink => "ForeignLink".to_owned(),
+        Refusal::UnreadableLink => "UnreadableLink".to_owned(),
     }
 }
 
@@ -268,9 +394,13 @@ struct Options {
     no_delete: bool,
     /// The layout hard: the name is given to a named pipe and to the file `x` in turn.
     pipe: bool,
+    /// The layout hard: the name is given to a symbolic link to `y` and to the file `x` in turn.
+    link: bool,
     /// The layout gone without a removal: the folder that the link left is moved away, and
     /// moved back when it is the turn of its name again.
     move_away: bool,
+    /// The folder that holds the link gets the mode 1777.
+    sticky: bool,
 }
 
 fn options() -> Options {
@@ -294,6 +424,8 @@ fn options() -> Options {
         no_delete: flag("--no-delete"),
         move_away: flag("--move-away"),
         pipe: flag("--pipe"),
+        link: flag("--link"),
+        sticky: flag("--sticky"),
     }
 }
 
@@ -315,6 +447,14 @@ fn main() {
         fixed_mode(&options);
         return;
     }
+    if options.mode == "sticky" {
+        sticky_mode(&options);
+        return;
+    }
+    if options.mode == "unreadable" {
+        unreadable_mode(&options);
+        return;
+    }
     // A folder of this run: three levels, so that decoys can lie one and two folders up.
     let top = options.base.join(format!("probe136-{}", std::process::id()));
     let middle = top.join(if options.long { "m".repeat(70) } else { "m".to_owned() });
@@ -324,7 +464,7 @@ fn main() {
     let moves = Arc::new(AtomicU64::new(0));
     let done_calls = Arc::new(AtomicU64::new(0));
     let stop = Arc::new(AtomicBool::new(false));
-    let seconds = AtomicU64::new(0);
+    let seconds = Seconds::default();
 
     let (link, asked): (PathBuf, PathBuf) = match options.mode.as_str() {
         "last" => {
@@ -359,14 +499,34 @@ fn main() {
             }
             (t.join("cur"), t.join("cur").join("f"))
         }
+        "twice" => {
+            // The path `cur/s` crosses the link `cur` two times: `s` leads back through it.
+            for folder in ["r1", "r2"] {
+                fs::create_dir(t.join(folder)).unwrap();
+            }
+            file(&t.join("r1").join("a"), b'a', 10, 0o600);
+            file(&t.join("r2").join("b"), b'b', 20, 0o640);
+            file(&t.join("r1").join("b"), b'p', 33, 0o644);
+            file(&t.join("r2").join("a"), b'q', 34, 0o644);
+            for (folder, name) in [("r1", "a"), ("r2", "b")] {
+                let text = if options.absolute { t.join("cur").join(name) } else { PathBuf::from("../cur").join(name) };
+                symlink(&text, t.join(folder).join("s")).unwrap();
+            }
+            (t.join("cur"), t.join("cur").join("s"))
+        }
         other => panic!("unknown mode {other}"),
     };
     let targets: [PathBuf; 2] = match (options.mode.as_str(), options.absolute) {
         ("last", _) => [t.join("y"), t.join("x")],
+        ("hard", _) if options.link => [if options.absolute { t.join("y") } else { PathBuf::from("y") }, t.join("x")],
         ("hard", _) => [t.join(if options.pipe { "q" } else { "y" }), t.join("x")],
         (_, true) => [t.join("r2"), t.join("r1")],
         (_, false) => [PathBuf::from("r2"), PathBuf::from("r1")],
     };
+    if options.sticky {
+        fs::set_permissions(&t, fs::Permissions::from_mode(0o1777)).unwrap();
+        assert_eq!(fs::symlink_metadata(&t).unwrap().mode() & 0o7777, 0o1777, "the mode of the folder");
+    }
     let hard = options.mode == "hard";
     if hard {
         fs::hard_link(&targets[1], &link).unwrap();
@@ -381,6 +541,7 @@ fn main() {
         let (gone, paced, absolute, no_swap) =
             (options.mode == "gone", options.paced, options.absolute, options.no_swap);
         let move_away = options.move_away;
+        let link_turns = options.link;
         thread::spawn(move || {
             if no_swap {
                 return;
@@ -427,6 +588,11 @@ fn main() {
                         fs::remove_file(old.join("f")).unwrap();
                         fs::remove_dir(&old).unwrap();
                     }
+                } else if hard && link_turns && turn % 2 == 0 {
+                    // The name becomes a symbolic link to `y`; at the next turn the file `x`.
+                    symlink(&targets[0], &next).unwrap();
+                    fs::rename(&next, &link).unwrap();
+                    turn += 1;
                 } else if hard {
                     fs::hard_link(&targets[turn % 2], &next).unwrap();
                     fs::rename(&next, &link).unwrap();
@@ -500,10 +666,21 @@ fn main() {
                 Ok(_) => "another-kind".to_owned(),
                 Err(error) => format!("Io:{:?}", error.kind()),
             },
-            "walk" | "walk1" | "walk-nolook" => {
-                let look = options.reader != "walk-nolook";
-                let second = options.reader != "walk1" && !options.no_second;
-                match read_through(&asked_bytes, look, second, &seconds) {
+            "walk" | "walk1" | "walk-nolook" | "walk-d1" | "walk-rule-all" | "walk-look-other" | "walk-open-other" | "walk-open-follow" => {
+                let base = match options.reader.as_str() {
+                    "walk-d1" => Shape::DESIGN_1,
+                    "walk-rule-all" => Shape::RULE_ALL,
+                    _ => Shape::REMEDY,
+                };
+                let shape = Shape {
+                    look: options.reader != "walk-nolook",
+                    second: options.reader != "walk1" && !options.no_second,
+                    look_other: options.reader == "walk-look-other",
+                    open_other: options.reader == "walk-open-other",
+                    open_follow: options.reader == "walk-open-follow",
+                    ..base
+                };
+                match read_through(&asked_bytes, shape, &seconds) {
                     Ok(opened) => name_of(opened),
                     Err(refusal) => refusal_name(&refusal),
                 }
@@ -511,7 +688,7 @@ fn main() {
             "look-values" => {
                 // The fault S2 of 135, code review 1, in a caller: the mode and the size are
                 // those of the look, and the bytes those of the open.
-                match walk(&asked_bytes) {
+                match walk(&asked_bytes, Shape::REMEDY) {
                     Err(refusal) => refusal_name(&refusal),
                     Ok(walked) => match fs::symlink_metadata(&walked.path) {
                         Err(error) => format!("Io:{:?}", error.kind()),
@@ -533,7 +710,7 @@ fn main() {
                 match fs::metadata(&asked) {
                     Err(error) => format!("LOOK:Io:{:?}", error.kind()),
                     Ok(about) if !about.is_file() => "LOOK:not-a-file".to_owned(),
-                    Ok(_) => match read_through(&asked_bytes, true, true, &seconds) {
+                    Ok(_) => match read_through(&asked_bytes, Shape::REMEDY, &seconds) {
                         Ok(opened) => name_of(opened),
                         Err(refusal) => refusal_name(&refusal),
                     },
@@ -588,8 +765,10 @@ fn main() {
 
     let mount = mount_of(&t);
     println!(
-        "mode={} reader={} decoy={}{} absolute={} paced={} second-look={} swap={} | link text of {} bytes | calls={} moves={} | {:.0} ns a call | second looks={} | compare: rejects={} most attempts={} | answers: {} | mount: {}",
+        "mode={}{}{} reader={} decoy={}{} absolute={} paced={} second-look={} swap={} | link text of {} bytes | calls={} moves={} | {:.0} ns a call | second looks={} (out of date {}, not found {}) | compare: rejects={} most attempts={} | answers: {} | mount: {}",
         options.mode,
+        if options.link { " (a file and a link in turn)" } else if options.pipe { " (a file and a pipe in turn)" } else { "" },
+        if options.sticky { " (in a folder of the mode 1777)" } else { "" },
         options.reader,
         options.decoy,
         if options.decoy_folder { " (folders)" } else { "" },
@@ -601,7 +780,9 @@ fn main() {
         options.calls,
         moves.load(Ordering::Relaxed),
         took.as_nanos() as f64 / options.calls as f64,
-        seconds.load(Ordering::Relaxed),
+        seconds.sum(),
+        seconds.out_of_date.load(Ordering::Relaxed),
+        seconds.not_found.load(Ordering::Relaxed),
         compare_rejects,
         compare_attempts_max,
         tally.line(),
@@ -677,7 +858,7 @@ fn pipe_mode(options: &Options) {
     let top = options.base.join(format!("probe136-{}", std::process::id()));
     let t = top.join("m").join("t");
     fs::create_dir_all(&t).unwrap();
-    let seconds = AtomicU64::new(0);
+    let seconds = Seconds::default();
 
     // Control 1: an open of a pipe does let a waiting writer through, here.
     let control = t.join("c1");
@@ -707,8 +888,8 @@ fn pipe_mode(options: &Options) {
                 Err(error) => open_error_name(&error),
             },
             "walk" | "walk-nolook" => {
-                let look = options.reader != "walk-nolook";
-                match read_through(&bytes, look, true, &seconds) {
+                let shape = Shape { look: options.reader != "walk-nolook", ..Shape::REMEDY };
+                match read_through(&bytes, shape, &seconds) {
                     Ok(opened) => name_of(opened),
                     Err(refusal) => refusal_name(&refusal),
                 }
@@ -762,7 +943,7 @@ fn chain_mode(options: &Options) {
         symlink(&text, t.join(format!("l{number}"))).unwrap();
     }
     let asked = t.join("l1");
-    let seconds = AtomicU64::new(0);
+    let seconds = Seconds::default();
     let by_system = match open_regular(&asked, LastLink::Follow) {
         Ok(opened) => name_of(opened),
         Err(error) => open_error_name(&error),
@@ -771,7 +952,7 @@ fn chain_mode(options: &Options) {
         Ok(about) => format!("file-of-{}-bytes", about.len()),
         Err(error) => format!("Io:{:?} (number {:?})", error.kind(), error.raw_os_error()),
     };
-    let by_walk = match read_through(asked.as_os_str().as_bytes(), true, true, &seconds) {
+    let by_walk = match read_through(asked.as_os_str().as_bytes(), Shape::REMEDY, &seconds) {
         Ok(opened) => name_of(opened),
         Err(refusal) => refusal_name(&refusal),
     };
@@ -822,6 +1003,8 @@ fn fixed_mode(options: &Options) {
         ("l_pipe", "pipe".to_owned()),
         ("l_two", "l_rel".to_owned()),
         ("l_noperm", "noperm/x3".to_owned()),
+        ("l_closed", "noperm".to_owned()),
+        ("l_closed_slash", "noperm/".to_owned()),
         ("l_through_file", "x/y".to_owned()),
         ("l_double", "d//x2".to_owned()),
     ] {
@@ -840,11 +1023,12 @@ fn fixed_mode(options: &Options) {
         "l_two", "l_two/", "noperm/x3", "noperm/../x", "noperm", "l_noperm", "l_through_file",
         "l_double", "d/l_updir", "d/l_parent/x", "d/l_parent/d/x2", "x000", long.as_str(),
         "d/../../t/x", "d/../../../../../../../../../../../../..",
+        "noperm/", "noperm/.", "l_closed", "l_closed/", "l_closed_slash",
     ]
     .iter()
     .map(|name| if *name == "/x" { format!("{}//x", t.display()) } else { format!("{}/{}", t.display(), name) })
     .collect();
-    let seconds = AtomicU64::new(0);
+    let seconds = Seconds::default();
     let mut different = 0u32;
     let mut lines = Vec::new();
     for path in asked.iter().map(String::as_str).chain(["/", "/.", "/..", "//", "/dev/null"]) {
@@ -852,7 +1036,7 @@ fn fixed_mode(options: &Options) {
             Ok(opened) => name_of(opened),
             Err(error) => open_error_name(&error),
         });
-        let by_walk = short(match read_through(path.as_bytes(), true, true, &seconds) {
+        let by_walk = short(match read_through(path.as_bytes(), Shape::REMEDY, &seconds) {
             Ok(opened) => name_of(opened),
             Err(refusal) => refusal_name(&refusal),
         });
@@ -866,6 +1050,100 @@ fn fixed_mode(options: &Options) {
     println!("mode=fixed | {} paths, {different} with another answer | mount: {}", lines.len(), mount_of(&t));
     for line in lines {
         println!("  {line}");
+    }
+    if !options.no_delete {
+        let _ = fs::remove_dir_all(&top);
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// Design 2: a link of another user in a sticky folder, and a link that may not be read.
+// ---------------------------------------------------------------------------------------
+
+fn answer(path: &Path, shape: Shape) -> String {
+    match read_through(path.as_os_str().as_bytes(), shape, &Seconds::default()) {
+        Ok(opened) => name_of(opened),
+        Err(refusal) => refusal_name(&refusal),
+    }
+}
+
+fn by_system(path: &Path) -> String {
+    match open_regular(path, LastLink::Follow) {
+        Ok(opened) => name_of(opened),
+        Err(error) => open_error_name(&error),
+    }
+}
+
+/// Asks one path that somebody else laid out: the system, the walk of design 1, the walk.
+fn sticky_mode(options: &Options) {
+    let asked = &options.base;
+    let me = pero_platform::current_uid();
+    let about = |path: &Path| match fs::symlink_metadata(path) {
+        Ok(about) => format!("mode {:o}, owner {}", about.mode() & 0o7777, about.uid()),
+        Err(error) => format!("{:?}", error.kind()),
+    };
+    println!(
+        "mode=sticky path={} | the user {me} | the system: {} | the walk of design 1: {} | the walk with the rule for every link: {} | the walk: {} | mount: {}",
+        asked.display(),
+        by_system(asked),
+        answer(asked, Shape::DESIGN_1),
+        answer(asked, Shape::RULE_ALL),
+        answer(asked, Shape::REMEDY),
+        mount_of(asked.parent().unwrap()),
+    );
+    let mut folder = asked.clone();
+    while folder.pop() {
+        if folder.as_os_str() == "/" {
+            break;
+        }
+        println!("  {} : {}", folder.display(), about(&folder));
+    }
+    println!("  {} : {}", asked.display(), about(asked));
+}
+
+/// A link whose permissions are taken away: macOS keeps a mode for a link, Linux does not.
+fn unreadable_mode(options: &Options) {
+    let top = options.base.join(format!("probe136-{}", std::process::id()));
+    let t = top.join("m").join("t");
+    fs::create_dir_all(t.join("r1")).unwrap();
+    file(&t.join("r1").join("f"), b'a', 10, 0o600);
+    symlink("r1", t.join("cur")).unwrap();
+    symlink("r1/f", t.join("last")).unwrap();
+    let mode = |name: &str| fs::symlink_metadata(t.join(name)).map(|about| about.mode() & 0o7777).unwrap();
+    let before = (mode("cur"), mode("last"));
+    let mut commands = Vec::new();
+    for name in ["cur", "last"] {
+        let status = std::process::Command::new("chmod").arg("-h").arg("000").arg(t.join(name)).output();
+        commands.push(match status {
+            Ok(output) => format!("exit {:?}, {}", output.status.code(), String::from_utf8_lossy(&output.stderr).trim()),
+            Err(error) => format!("{:?}", error.kind()),
+        });
+    }
+    println!(
+        "mode=unreadable | the user {} | the modes of the two links before {:o} and {:o}, after `chmod -h 000` {:o} and {:o} | the command: {} | mount: {}",
+        pero_platform::current_uid(),
+        before.0,
+        before.1,
+        mode("cur"),
+        mode("last"),
+        commands.join("; "),
+        mount_of(&t),
+    );
+    for (what, path) in [("the link above the file", t.join("cur").join("f")), ("the link at the last part", t.join("last"))] {
+        println!(
+            "  {what} | std::fs::read_link of the link: {} | the system: {} | the walk of design 1: {} | the walk: {}",
+            match fs::read_link(if what.contains("above") { t.join("cur") } else { t.join("last") }) {
+                Ok(_) => "a text".to_owned(),
+                Err(error) => format!("Io:{:?}", error.kind()),
+            },
+            by_system(&path),
+            answer(&path, Shape::DESIGN_1),
+            answer(&path, Shape::REMEDY),
+        );
+    }
+    // The modes go back, so that the folder of the run can be removed by whoever removes it.
+    for name in ["cur", "last"] {
+        let _ = std::process::Command::new("chmod").arg("-h").arg("755").arg(t.join(name)).output();
     }
     if !options.no_delete {
         let _ = fs::remove_dir_all(&top);
