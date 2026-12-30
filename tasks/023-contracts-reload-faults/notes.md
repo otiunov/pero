@@ -248,3 +248,14 @@ Also open, from the acceptance step: no frozen test holds the order of a text an
 ### Leftovers
 
 `target/dev1-023/` in the task worktree, small text files: `apply.py`, `apply-out.txt`, `verify-out.txt`, `cases.txt`, `check.txt`, `doc.txt`, `clippy-linux.txt`. The build output of the check, of `cargo doc` and of the Linux lint is in `target/`; `cargo clean` removes all of it. No `rm` was run, nothing was written outside the worktree, and no process was left running.
+
+## Publish
+
+Developer session, step publish, attempt 1. No product code, no test and no specification was changed.
+
+- **Merge.** `git fetch origin`, then `git merge origin/main` (5385f89) into the branch at 0c24d6e: clean, no conflict, the merge commit is 6ad9524.
+- **Check.** `scripts/check.sh` on the merged tree, on macOS: exit code 0, “all checks passed”. 65 `test result` lines, 2956 tests passed, 0 failed, 0 ignored. Nothing was rerun. The four `platform_open:` lines (cases 24, 25, 43, 44) each say “2 of 2 rounds passed”. Output: `target/publish-023/check.txt`.
+- **Linter.** `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit code 0, no warning (`clippy-linux.txt`).
+- **Build.** `cargo build --workspace --locked`: exit code 0 (`build.txt`).
+- **Acceptance tests.** `git diff --name-status origin/main...HEAD -- tests/acceptance/` prints nothing. Against origin/main the branch changes `crates/pero-contracts/src/api/daemon.rs`, `crates/pero-contracts/src/api/mod.rs`, `docs/open-questions.md`, `spec.md` and `test-cases.md` of `tasks/016-contracts-api-workflows-daemon/`, and adds the six files of `tasks/023-contracts-reload-faults/`.
+- **Leftovers.** `target/publish-023/` in the task worktree: `fetch.txt`, `merge.txt`, `check.txt`, `clippy-linux.txt`, `build.txt`, and the files written after this commit (the body of the pull request, the log of the Linux run). The build output is in `target/`; `cargo clean` removes all of it. No `rm` was run and no process was left running.
