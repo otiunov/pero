@@ -406,3 +406,123 @@ What remains is about 2 MiB. It can only be removed with `rm`, so it stays.
 - Until development has built the interface, no target of the acceptance crate compiles on this branch (above). The first thing the developer needs is the items of section 5.1.
 - Three faults are caught by no case of kind A (above). The first two follow from how the cases 7 and 42 are written and would need a change of `test-cases.md` to close; the third needs a way to read the bound address.
 - Case 6 has two addresses more than `test-cases.md` lists, by G6.
+
+## Development 1
+
+Development, iteration 1. Built: `pero ui` of the crate `pero-dashboard` as `spec.md` (design 2) gives it, the embedding of the pages, the two Vite settings and the line of `scripts/check.sh`. The command is not wired into the binary: `crates/pero` is untouched, and `cargo tree -p pero` does not name `pero-dashboard`.
+
+### Files
+
+In `crates/pero-dashboard` (lines):
+
+| File | Lines | What |
+| --- | --- | --- |
+| `Cargo.toml` | 26 | The ten dependencies of section 8, and `tempfile` for the tests |
+| `build.rs` | 51 | The three watched paths, the call of the rule function, the table written to `OUT_DIR`, the one `cargo::error=` line |
+| `pages/not-built.html` | 22 | The page of E8, 834 bytes |
+| `ui/vite.config.ts` | 13 | `base`, `outDir`, `emptyOutDir`, as section 5.4 |
+| `src/lib.rs` | 34 | The modules and the public names of section 5.1 |
+| `src/embed.rs` | 276 | The rule function `plan` of E6, the content types, the error and its line, the text of the table. `std` only; `build.rs` includes it by path |
+| `src/pages.rs` | 40 | `PageFile`, the included table, `pages_built`, `page_files`, the exact lookup of P1 |
+| `src/keys.rs` | 128 | `Keys`, the comparison of K3, the state of the link key (G5) |
+| `src/gate.rs` | 177 | `Host`, `Origin`, the key, what a request is; a pure function of the head |
+| `src/answer.rs` | 119 | The five texts and every answer, built by one function (H1) |
+| `src/connection.rs` | 229 | One connection: the body, the decision, the forward, the two sleeps |
+| `src/serving.rs` | 284 | `UiArgs`, `UiLimits`, `UiError`, the constants, `ui`, the one bind, the accept loop, the limit, the stop |
+| `src/tests.rs`, `src/tests/*.rs` | 1 659 | 29 unit tests |
+
+Product code with the build script: 1 338 lines. Outside `crates/pero-dashboard` and this file, two files changed:
+
+- `scripts/check.sh`: the one line of section 9, as line 23. `git diff 88c0196 -- scripts/check.sh` adds that line and removes none.
+- `Cargo.lock`: the dependency list of the package `pero-dashboard`, eleven names (the ten of section 8 and `tempfile`) inside a new `dependencies = [ … ]`, thirteen added lines. No new package.
+
+Nothing under `tests/acceptance/` changed: `git diff --exit-code 88c0196 -- tests/acceptance` is empty. No workflow file, not `.gitignore`, not the root `Cargo.toml`, not `docs/open-questions.md` (no new question came up).
+
+### How it is put together
+
+- `ui` binds with `listen`, the one bind of the crate, to `(Ipv4Addr::LOCALHOST, port)`; writes the line with one `write_all` and a `flush`; logs; then runs `serve_from` over the listener. A failed write returns before anything is accepted, and the return drops the listener.
+- `serve_from` is the loop of 150 without the drain: `shutdown` first in a biased `select!`, then the end of a connection, the pause after an error of `accept`, `accept` while there is room, and the collecting of ended tasks. At the stop it ends every task of its `JoinSet` and waits for them, then drops the listener.
+- A connection is one task: `hyper` with `keep_alive(false)`, no date header, no timer, the default for a half-closed client (N3), `max_buf_size(MAX_HEAD_BYTES)`, and no upgrades. The task holds the one sleep of T5 next to the connection.
+- `respond` decides what the request is from its head (`gate::plan`, which changes nothing), reads the body (kept only for a forward), drops the sleep of the request, and only then spends the link key or forwards. So a request that never becomes whole spends nothing (G5, M2).
+- The forward is `client.post(target, body)` inside the future of the request, so a connection that ends drops it. Nothing of the browser's request but the target and the body is handed to the client.
+- The table of the pages is two constants in a generated file: `BUILT` and `FILES`, each file as `include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/pages/…"))`. A page answer is `Bytes::from_static`.
+
+### Departures from the specification, and readings
+
+No statement of the specification is departed from. These are the places where a reviewer may ask:
+
+1. **Case 83, two matches of the `grep` that are no fault.** `src/answer.rs` holds the text `'unsafe-inline'`, which is in the policy that H1 gives byte for byte. `build.rs` holds four `println!`, each of a `cargo::` line (the three watched paths and the line of E4); design review 2, minor 17, reads that as no match. The other texts of the case have no match: no `SystemTime`, `Instant`, `tokio::time`, `eprintln!`, `set_cookie`, `Set-Cookie`, `Access-Control`. The texts `unsafe_code` and `target_os` are nowhere in the crate (frozen case 81 of 010).
+2. **The error of the embedding is written by hand, not with `thiserror`.** `src/embed.rs` is compiled by `build.rs` too, and a build script has no dependency (E1, section 8). `EmbedError` has `Display`, `Error` and its cause as the source, as the workspace rule asks; it is not public.
+3. **`src/embed.rs` is a module of the library in every build**, with `#![cfg_attr(not(test), allow(dead_code))]` at its top: the library itself uses only `MAX_PAGE_FILES` and `MAX_PAGES_BYTES` from it, the build script and the unit tests use the rest. The alternative was to write the two limits twice. Nothing of the module runs in a `pero` process.
+4. **E4, read strictly in two places.** The name `api` at the top of `dist` is refused whether it is a file or a folder, an empty folder included, and the error names `dist/api` also for `dist/api/x.js`. The characters of a folder name are checked like those of a file name, also when the folder holds no file. The checks run in this order for each entry, names taken in sorted order: UTF-8, the kind of the entry, the characters, `api`, then the two limits.
+5. **The record of a refused request** (`debug`) is `refused a request by the check of its Host`, `… Origin` or `… key`: the name of the check and nothing of the request. A forward that failed logs the name of the command only, at `debug`; the text of the `ClientError` goes into the answer (F8), not into the log.
+6. **The limit record after half the limit.** With a limit of 2, two open connections, one that ends and a third that is accepted log the record twice: the number has been at most half the limit in between (N4). The unit test says so.
+7. **`listener.local_addr()` failing** after a successful bind is reported as `UiError::Bind` with `args.port`; the specification names no such failure.
+
+### The first run of the page build
+
+Before the run `crates/pero-dashboard/pages` held `not-built.html` only, and `ui/` had neither `node_modules` nor `dist`. `scripts/check.sh`, first run, exit code 0 (`target/dev1-160/check1.log`):
+
+- `bun install --frozen-lockfile` installed 27 packages.
+- `vite build` (Vite 8.4.6) with `base: "./"` and `outDir: "../pages/dist"` wrote `../pages/dist/index.html` (316 bytes) and `../pages/dist/assets/index-oqDv7z3f.js` (218 325 bytes). So the settings of E9 do what the design expected; nothing was written to `ui/dist`, which does not exist. The script tag of the built `index.html` is `src="./assets/index-oqDv7z3f.js"`: relative.
+- The line of the script passed. `pages/dist` was written by that build alone: nothing was created or copied there by hand.
+- Size of the built pages: 2 files, 218 641 bytes, against the caps of 256 files and 2 097 152 bytes.
+- `git status --short` after the run shows no untracked file from the build: `pages/dist` and `ui/node_modules` are ignored.
+- What the embedding adds to the `pero` binary: nothing yet, because `pero` does not depend on `pero-dashboard` until 162. `target/debug/pero` holds neither the built `index.html` nor the page of E8. The test binary `dashboard_ui` of the check holds the built `index.html`. A clean before-and-after size was not measured: the unbuilt state cannot be reached again in this worktree without removing files.
+
+### What was run
+
+All on this Mac (Darwin, Rust from `rust-toolchain.toml`). Nothing ran as root, no signal was sent, no server was started by hand, no browser. Logs are under `target/dev1-160/`.
+
+- Case 85, before the first dashboard build, with `pages/dist` absent: `cargo build --workspace --locked` green; `cargo test -p pero-dashboard` 29 passed; `cargo test -p pero-acceptance --test dashboard_ui --locked` 49 passed, with cases 19, 20 and 47 in the unbuilt state (`pages_built()` false).
+- `scripts/check.sh`: green, with the line in place. 57 test binaries, 2 680 tests passed, 0 failed. In it: `dashboard_ui` 49 passed, the unit tests of `pero-dashboard` 29 passed. Cases 19, 20 and 47 found the **built pages** in this run: case 19 asserts `pages_built()` against the folder, and the test binary of the run holds the built `index.html`.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: green.
+- `dashboard_ui`, the test binary of the check, ten runs under `perl -e 'alarm shift; exec @ARGV' 300`, seven with the default threads and three with `--test-threads=1`: every run 49 passed, 0 failed. The same result in all ten.
+- The unit tests of `pero-dashboard`, ten runs the same way, three with one thread: every run 29 passed.
+- Case 84: `cargo tree -p pero-dashboard -e normal --depth 1` lists the ten crates of section 8 and no other; `-e build` lists none.
+- Case 86, the third command: `(cd target && bash -c "$(sed -n '23p' ../scripts/check.sh)"; echo "exit $?")` printed the message of SC1 and `exit 1`.
+- `pgrep -fl dashboard_ui` and `pgrep -fl pero_dashboard` after the runs: no process.
+
+### The unit tests
+
+29 tests. The eleven cases of kind U:
+
+| Case | Test |
+| --- | --- |
+| 60 | `command::case_60_a_link_that_cannot_be_written_ends_ui_and_closes_the_listener` (port 0, both writers, the port read from the kept line) |
+| 61 | `command::case_61_the_arguments_are_the_one_option_port` |
+| 62 | `command::case_62_a_stop_that_is_complete_at_the_call_ends_ui_after_its_line` |
+| 63 | `serving::case_63_errors_of_accept_pause_the_server_for_a_second_each_and_are_logged_once`, `serving::case_63_a_pause_after_an_error_of_accept_ends_when_a_connection_ends` |
+| 65 | `embed::case_65_the_content_type_follows_from_the_extension` |
+| 66 | `embed::case_66_without_an_index_file_the_pages_are_the_one_page_that_says_so` |
+| 67 | `embed::case_67_built_pages_are_the_files_outside_the_dot_parts_in_byte_order` |
+| 68 | `embed::case_68_built_pages_that_cannot_be_embedded_are_refused_with_their_path`, `embed::case_68_the_limits_of_the_pages_are_met_exactly_and_not_passed`, `embed::case_68_a_name_that_is_not_utf_8_is_refused` |
+| 69 | `keys::case_69_a_key_matches_only_its_own_bytes` |
+| 70 | `embed::case_70_the_page_of_the_unbuilt_pages_is_small_and_loads_nothing` |
+| 71 | `keys::case_71_a_spent_link_is_refused_and_only_the_first_refusal_asks_for_the_record` |
+
+The three faults that no frozen case catches (“Acceptance tests”, above):
+
+- **An answer before the body is read (B1): held by a unit test.** `respond` is generic over the body of the request, and `serving::a_request_is_answered_only_after_its_body_was_read` gives it a body that counts the frames taken: a request that `Host` refuses is answered only after all three frames and the end of the body; a request without a key, a state-changing command and a read-only command, each with twenty frames of 65 536 bytes, are answered after exactly seventeen frames, the one that holds the first byte beyond the limit, and not at the end. A server that answers first takes no frame and fails. `serving::a_request_whose_body_breaks_spends_nothing` holds M2 with G5 the same way.
+- **No limit of connections while the record is still written: held by a unit test.** `serving::the_source_is_not_asked_for_a_connection_beyond_the_limit` runs the loop over a source that counts the calls of `accept`. With two connections open at a limit of 2 and a third that has connected and sent its whole request, the count does not grow and no third sleep appears, at a moment at which the loop has had every pass it can use (the helper `settle`, as in the unit tests of 150); when one of the two ends, the third is served. `serving::a_limit_of_no_connection_is_a_limit_of_one` does the same for the limit 0.
+- **A listener on `0.0.0.0`: held by a unit test for the bind, and by case 90 for the rest.** `command::the_listener_is_bound_to_the_loopback_address_only` asserts that the listener of `listen`, the function with the one bind that `ui` calls, has the local address `127.0.0.1`. That there is no other bind in the crate is what case 90 reads; `grep -n "bind(" crates/pero-dashboard/src/*.rs` finds the one in `serving.rs`.
+
+Further unit tests: K1 and K2; the gate as a function of the head (the order of the checks, the hosts and origins of cases 12, 13 and 16, the paths with and without a key, the route without the key); the stop with a connection open; that no record of a request holds a key, a target, a host or a body; that the table of this binary is the plan of the folder of the crate.
+
+How the unit tests keep the rules: every listener is `listen(0)`, on `127.0.0.1` with a port of the system; every connection goes to such a listener of the same test; time is a `ManualClock`; a wait is a bounded number of `yield_now` passes and reads no time; the keys come from a fixed entropy; folders are `tempfile` folders. Symbolic links in case 68 are made with `std::os::unix::fs::symlink`.
+
+### What was not run
+
+- **Linux.** Nothing of this task has run there; only the linter was run for the Linux target. The first Linux run is the check of the pull request (case 87). If it is red in `dashboard_ui`, look first at **case 41** (it needs a loopback connection without a reader to take less than 16 MiB), then at **case 3** (the bind error of a held port) and **case 7** (the answer although the body is beyond the limit). Cases 14, 36, 37, 48 and 49 rest on `hyper` and are expected to be the same.
+- **A browser.** Nothing was looked at in one; the command cannot be started from the binary before 162.
+- **A release build**, and the size of a release binary with the pages.
+- **The build script on pages it refuses**, as a real build: the refusals are held by the unit tests of the rule function and of `error_line`; no file was put into `pages/dist` to see Cargo report the line, because only the dashboard build may write there. The designer tried the `cargo::error=` line in a scratch crate (“Design 2”, above).
+
+### Acceptance test defects
+
+None found. All 49 frozen cases pass, in both states of the pages.
+
+### What is left under `target/` and elsewhere
+
+- `target/dev1-160/`: the logs of the runs named above. They can only be removed with `rm`, so they stay; `cargo clean` does not take them.
+- `crates/pero-dashboard/pages/dist/` and `crates/pero-dashboard/ui/node_modules/`: written by `scripts/check.sh`, ignored by git, and what every later check rewrites or reuses.
