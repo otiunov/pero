@@ -386,3 +386,15 @@ The checks 50 to 52 of `test-cases.md` (the `nm` and `grep` commands) were not r
 ### Leftovers
 
 Scratch under `target/dev1-151/` (outputs, `mutate.py`, `list.rs.orig`), ignored by git; `cargo clean` clears it. No process of this session is left (`pgrep -fl "api_stub|target/debug/pero"` finds none).
+
+## Publish
+
+Step publish, attempt 1. No file under `crates/` or `tests/` and no specification was changed.
+
+- **Merge.** `git fetch origin`, then `git merge origin/main` (main 3baf8b5, which gained 026, 160, 023 and 220) into the branch at 6e17c11: clean, no conflict, merge commit 9ce3757.
+- **Check.** `scripts/check.sh` on the merged tree: green, exit 0, “all checks passed”. 3 132 tests passed in 64 lines `test result: `, all 64 of them `ok`, none failed, none ignored. `api_stub_runs` 40, `api_stub` 59, `api_stub_apply` 38, `api_server` 48. No test was rerun: case 41 of `dashboard_ui` and `platform_open` passed on the one run.
+- **Linter for Linux.** `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: clean, exit 0.
+- **Build.** `cargo build --workspace --locked`: exit 0.
+- **Freeze.** `git diff --exit-code 17479f8 HEAD -- tests/acceptance/tests/api_stub_runs/` prints nothing, exit 0. `git diff --name-status origin/main...HEAD -- tests/acceptance/` lists the 13 added files of `api_stub_runs` and nothing else.
+- **What the branch changes against origin/main.** `crates/pero-api/src/`: 7 files (`lib.rs`, `tests.rs`, `stub/mod.rs`, `stub/list.rs`, `stub/runs.rs`, `tests/stub.rs`, `tests/stub_runs.rs`). `docs/`: `open-questions.md`. `tasks/151-api-runs/`: 8 files. `tests/acceptance/tests/api_stub_runs/`: 13 files. No manifest and no `Cargo.lock`.
+- **Leftovers.** Scratch under `target/publish-151/`, ignored by git: `fetch.txt`, `merge.txt`, `check.txt`, `clippy-linux.txt`, `build.txt`, and the body of the pull request and the log of the Linux run, which are written after this commit. Nothing was removed; `cargo clean` in the worktree clears it. No process of this session is left running.
