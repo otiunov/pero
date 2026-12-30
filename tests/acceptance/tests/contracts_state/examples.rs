@@ -107,7 +107,7 @@ document!(
         "ended_at",
         "exit"
     ],
-    ["stop"]
+    ["stop", "log_stop"]
 );
 document!(
     ActiveRunMarker,
@@ -412,6 +412,7 @@ pub fn e4() -> StepResult {
         ended_at: ts("2026-12-10T03:11:06Z"),
         exit: Exit::Signaled { signal: 15 },
         stop: Some(StopCause::Timeout),
+        log_stop: None,
     }
 }
 
@@ -657,6 +658,7 @@ pub fn c10() -> StepResult {
         ended_at: ts("2026-12-10T03:11:06Z"),
         exit: Exit::Exited { code: 0 },
         stop: None,
+        log_stop: None,
     }
 }
 
@@ -673,6 +675,7 @@ pub fn c11() -> StepResult {
             error: "No such file or directory (os error 2)".to_string(),
         },
         stop: None,
+        log_stop: None,
     }
 }
 
@@ -690,6 +693,7 @@ pub fn c12() -> StepResult {
         ended_at: ts("2026-12-10T03:11:06Z"),
         exit: Exit::Exited { code: 143 },
         stop: Some(StopCause::Requested),
+        log_stop: None,
     }
 }
 
