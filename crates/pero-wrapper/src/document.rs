@@ -43,6 +43,10 @@ pub(crate) struct Document {
     /// The values that must not reach the log. Written only when it is not empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) mask: Vec<String>,
+    /// The cap of the log of the attempt in bytes, as it was given: the bounds are applied
+    /// where the log is created. Absent: `DEFAULT_LOG_CAP`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) log_cap: Option<u64>,
 }
 
 impl fmt::Debug for Document {
@@ -61,6 +65,7 @@ impl fmt::Debug for Document {
             .field("grace", &self.grace)
             .field("log_file", &self.log_file)
             .field("mask_values", &self.mask.len())
+            .field("log_cap", &self.log_cap)
             .finish_non_exhaustive()
     }
 }
@@ -104,6 +109,7 @@ impl StepStart {
                 grace: DEFAULT_GRACE,
                 log_file: None,
                 mask: Vec::new(),
+                log_cap: None,
             },
         }
     }
@@ -144,6 +150,15 @@ impl StepStart {
         S: Into<String>,
     {
         self.document.mask = values.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// The cap of the log of the attempt, in bytes: the log file never has more. Past it
+    /// the wrapper keeps the head and the tail of the log and drops the middle. A value
+    /// below `MIN_LOG_CAP` or above `MAX_LOG_CAP` is taken as that bound. Without this call
+    /// the cap is `DEFAULT_LOG_CAP`. It has no effect without `log_file`.
+    pub fn log_cap(mut self, bytes: u64) -> StepStart {
+        self.document.log_cap = Some(bytes);
         self
     }
 }

@@ -27,6 +27,7 @@ mod http;
 mod sandbox;
 mod served;
 mod state;
+mod ui;
 mod wait;
 mod wrapper;
 
@@ -37,5 +38,6 @@ pub use http::{HttpAnswer, http_request};
 pub use sandbox::{CANARY_ENV, Output, STEP_PATH, Sandbox};
 pub use served::Served;
 pub use state::{StateDocs, tree};
+pub use ui::{ServedUi, tcp_connect, tcp_request};
 pub use wait::{POLL_PAUSE, WATCHDOG, wait_for};
 pub use wrapper::{launcher, wait_wrapper};

@@ -180,7 +180,9 @@ pub fn daemon_version(body: &[u8]) -> Option<String> {
 }
 
 /// Makes the daemon read the workflow files of folder-managed spaces now, without waiting
-/// for its periodic check. The answer lists the files it accepted, rejected or found gone.
+/// for its periodic check. The answer lists the files it accepted, rejected or found gone,
+/// and every file and folder that it could not read: such a path is listed as rejected, and
+/// no workflow that was read from it or from a file below it is removed.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DaemonReloadRequest {
@@ -201,14 +203,16 @@ impl Command for DaemonReloadRequest {
     }
 }
 
-/// What a reload did with one workflow file.
+/// What a reload did with one workflow file, or with one path that it could not read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ReloadOutcome {
     /// The file is new or changed and passed the check: it is the accepted version now.
     Accepted,
-    /// The file failed the check, or another file of the space names the same workflow: the
-    /// daemon keeps the version it had accepted before, if the workflow has one.
+    /// The file failed the check, or another file of the space names the same workflow, or
+    /// the daemon could not read what is at the path, which can be a folder. The daemon keeps
+    /// the version it had accepted before, if the workflow has one, and removes no workflow
+    /// that was read from this path or from a file below it.
     Rejected,
     /// No workflow file of the space names an accepted workflow any more: the workflow was
     /// removed from the space.
@@ -233,14 +237,17 @@ impl fmt::Display for ReloadOutcome {
 }
 
 /// One workflow file that a reload found changed, new, broken or gone, or found to name a
-/// workflow that another file of the space names too, and what the reload did.
+/// workflow that another file of the space names too, or one path that the reload could not
+/// read; and what the reload did.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ReloadedFile {
     /// The space of the file.
     pub space: SpaceName,
     /// The file, as an absolute path. With the outcome `removed`: the file that the workflow
-    /// was read from.
+    /// was read from. With `rejected` it can also be a path that the daemon could not read:
+    /// a file, a folder below the folder of the space, or the folder of the space itself
+    /// when the daemon could read nothing of the space.
     pub file: String,
     /// The workflow that the entry is about: the one that the file names or, when the file
     /// cannot be read that far, the accepted workflow that was read from this file. Absent
@@ -262,9 +269,9 @@ pub struct ReloadedFile {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DaemonReloadResponse {
-    /// The files that the reload accepted, rejected or found gone, in the order of their
-    /// spaces and, within a space, of their paths. A file that is accepted as it is has no
-    /// entry.
+    /// The files that the reload accepted, rejected or found gone, and the paths that it
+    /// could not read, in the order of their spaces and, within a space, of their paths. A
+    /// file that is accepted as it is has no entry.
     pub files: Vec<ReloadedFile>,
 }
 

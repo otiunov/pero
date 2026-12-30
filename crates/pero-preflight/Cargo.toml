@@ -9,3 +9,11 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+pero-config = { workspace = true }
+pero-contracts = { workspace = true }
+pero-workflow = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

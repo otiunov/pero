@@ -4,10 +4,11 @@
 //! connection, the identity of the peer, the limits, the stop, and the dispatch of every
 //! command to a backend. [`client`] and [`cli`] are the smallest seams that the end-to-end
 //! path of task 020-skeleton needs; task 152 owns them, tasks 153 and 160 use the client
-//! too, and each grows by addition. [`stub`] is the stub engine of the tasks 154-api-stub and
-//! 156-api-stub-apply: a backend in memory for the tests of the clients, which nothing of the
-//! daemon names. It serves eleven commands, the check, the apply and the delete of a workflow
-//! among them.
+//! too, and each grows by addition. [`stub`] is the stub engine of the tasks 154-api-stub,
+//! 156-api-stub-apply and 151-api-runs: a backend in memory for the tests of the clients, which
+//! nothing of the daemon names. It serves thirteen commands, among them the check, the apply
+//! and the delete of a workflow and, over runs that a test states and that never execute, the
+//! list of the runs and the view of one run.
 
 pub mod cli;
 pub mod client;

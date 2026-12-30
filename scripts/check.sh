@@ -20,6 +20,7 @@ step "dashboard: install"
 
 step "dashboard: linter, types, tests and build"
 (cd "$ui" && bun run check)
+test -f crates/pero-dashboard/pages/dist/index.html || { echo "scripts/check.sh: the dashboard build wrote no crates/pero-dashboard/pages/dist/index.html for the Rust build to embed" >&2; exit 1; }
 
 step "rust: formatting"
 cargo fmt --all -- --check
