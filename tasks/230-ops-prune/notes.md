@@ -471,3 +471,13 @@ The findings, the seeded faults and what ran are in `code-review-1.md`. Verdict:
 - The empty folder `cr1-230` at the top of the Docker volume `pero-linux-ext4`, the temporary folder of the Linux test runs on ext4. The tests left nothing in it.
 
 No source file was changed and put back wrongly: every seeded fault was undone with `git checkout -- <file>`, and `git status --porcelain` was empty after each. Nothing was removed with `rm`, no container is left, and nothing that I started still runs.
+
+## Integration 1
+
+The verdict, the runs and their output are in `integration-1.md`. Verdict: approved.
+
+### Leftovers
+
+- `target/it1-230/` of this worktree, ignored by git: the logs and the scripts of the runs. They go with `cargo clean` or with the worktree.
+- Three empty folders in the Docker volume `pero-linux-ext4`: `it1-230/20261230T201137-run-1`, `it1-230/20261230T201137-run-2` and `it1-230/20261230T201137-run-3`, with their parent `it1-230`. They were the temporary folders of the Linux runs on ext4; the tests left nothing in them. No session of this loop runs `rm`, so they stay for the person.
+- The Docker volume `pero-linux-target-230` now also holds the Linux build of the whole workspace.
