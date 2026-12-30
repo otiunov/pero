@@ -121,3 +121,93 @@ Not run: anything on Linux; `scripts/check.sh`, because no tracked file outside 
 ### Leftovers
 
 `target/design2-220/` in the task worktree, ignored by git: the sources of the second prototype (`proto/Cargo.toml`, `proto/Cargo.lock`, `proto/src/lib.rs`, three files in `proto/tests/`), the two lists of the shell words under `sh/`, the logs named above, and four files of the last proofreading (`status1.log` and three `diff-*.log`). Its build output was cleared with `cargo clean`. `target/design1-220/` and the reviewer's `target/dr1-220/` are as they were; nothing in them was changed. All three can only be removed with `rm` and go with the worktree. No process is left.
+
+## Acceptance tests
+
+Step 2a, written from `spec.md` and `test-cases.md` of design iteration 2 (approved in `design-review-2.md`), before development. The implementation does not exist: `crates/pero-preflight` is an empty library. Neither prototype of the design nor the reviewers' scratch was read.
+
+**The tests have never run against an implementation.** What ran is listed under “What was checked”.
+
+### The merge of main
+
+The branch stood on main 29ab853. `git merge origin/main` (18f3b9d) merged cleanly into the commit 58a6401, before anything was written. The line of this task in `tests/acceptance/Cargo.toml` stands beside the lines that main added.
+
+### Files to freeze
+
+All under `tests/acceptance/`:
+
+- `Cargo.toml`: one line added under `[dev-dependencies]`, `pero-preflight = { workspace = true }`. No existing line changed.
+- `tests/preflight_layers/main.rs`, new: the rules of the target and the list of its modules.
+- `tests/preflight_layers/support.rs`, new: the conventions of `test-cases.md` (the case folder, `ENV`, the texts `BASE`, `FULL`, `LISTS`, `NAMES` and `STEPS`, the short forms, the helper of “Every answer”, a case that does not run, waiting).
+- `tests/preflight_layers/surface.rs`, `passing.rs`, `commands.rs`, `names.rs`, `workdirs.rs`, `program_words.rs`, `bare_words.rs`, `slash_words.rs`, `probe.rs`, `result_check.rs`, `order.rs`, `report.rs`, `general.rs`, all new: the tests.
+
+No helper under `tests/acceptance/src/` changed, and no file of another task. Of the harness of 020 the target uses `wait_for` alone.
+
+Outside `tests/acceptance/`, one line: `Cargo.lock` has the edge `pero-preflight` in the dependencies of `pero-acceptance`, which Cargo wrote for the manifest line, as section 11 of the specification names it (“the one edge that it adds to `Cargo.lock`”). Without it no command with `--locked` runs. It is no file of the freeze.
+
+### The cases
+
+105 cases of kind A, counted in `test-cases.md`: 1 to 100 and 113 to 117. One test each, 105 tests; the number in a test name is the case. Not mine: 101, 103, 104 (kind R), 102, 105, 106 (kind C), 107 to 112 (kind U). **No case of kind A is left out.**
+
+| File | Tests |
+| --- | --- |
+| `surface.rs` | `case_1_the_public_items_are_at_the_crate_root`, `case_2_the_types_and_the_signatures_are_those_of_the_specification`, `case_3_of_takes_the_environment_of_a_space_from_the_configuration`, `case_4_passed_is_true_exactly_when_there_is_no_finding`, `case_117_a_closure_on_another_thread_answers_as_a_call_in_place` |
+| `passing.rs` | `case_5_the_base_workflow_passes`, `case_6_a_workflow_that_uses_everything_passes`, `case_7_the_example_of_the_specification` |
+| `commands.rs` | `case_8_the_commands_of_an_extended_workflow_and_their_keys`, `case_9_in_the_mode_replace_the_default_commands_are_no_commands`, `case_10_a_workflow_without_a_notify_block_extends`, `case_11_replace_with_no_command_of_its_own`, `case_12_in_an_extended_list_the_commands_of_the_workflow_come_first`, `case_13_a_default_command_is_looked_at_like_a_command_of_the_workflow` |
+| `names.rs` | `case_14_every_name_that_the_space_does_not_have`, `case_15_only_the_names_that_are_missing`, `case_16_secret_names_that_cannot_be_read_give_one_finding`, `case_17_the_error_is_not_reported_when_no_command_names_a_secret`, `case_18_the_message_is_the_chain_of_the_error`, `case_19_a_default_command_counts_unless_the_mode_is_replace`, `case_20_every_entry_of_secrets_gives_a_finding`, `case_21_no_value_of_a_variable_and_no_member_of_a_pool_changes_an_answer` |
+| `workdirs.rs` | `case_22_no_working_directory_is_the_first_apps_root_that_exists`, `case_23_a_folder_of_the_first_apps_root`, `case_24_a_folder_of_the_second_apps_root`, `case_25_a_folder_of_no_apps_root`, `case_26_a_folder_of_the_source`, `case_27_a_folder_that_the_source_does_not_have`, `case_28_a_dot_is_the_source_root`, `case_29_an_absolute_path_is_refused`, `case_30_what_resolve_workdir_refuses_is_a_finding`, `case_31_a_folder_that_cannot_be_entered`, `case_32_a_source_path_without_a_source_root`, `case_33_no_apps_root`, `case_34_no_apps_root_that_exists`, `case_35_a_link_is_followed_and_not_resolved_in_the_text`, `case_36_the_answer_is_the_answer_of_resolve_workdir` |
+| `program_words.rs` | `case_37_the_first_word_is_the_program`, `case_38_plain_words_that_are_no_shell_words`, `case_39_texts_whose_first_word_does_not_stand_alone`, `case_40_words_that_are_no_program_and_characters_that_are_not_plain`, `case_41_the_shell_words_are_never_looked_up`, `case_42_a_shell_word_is_the_whole_word_only` |
+| `bare_words.rs` | `case_43_a_later_entry_of_the_path`, `case_44_a_file_without_an_execute_permission_does_not_end_the_search`, `case_45_a_folder_and_links_in_the_path`, `case_46_one_execute_permission_for_anybody_is_enough`, `case_47_an_entry_that_cannot_be_searched_is_passed_over`, `case_48_entries_that_name_nothing_a_file_or_end_with_a_slash`, `case_49_a_word_that_is_only_in_the_working_directory`, `case_50_entries_that_are_empty_or_not_absolute_are_the_working_directory`, `case_51_a_relative_entry_is_relative_to_the_folder_of_the_command`, `case_52_the_hint_is_for_the_folder_of_each_command`, `case_53_the_place_of_a_relative_entry_depends_on_the_folder`, `case_54_a_command_that_names_the_secret_path_gets_no_lookup_of_a_bare_word` |
+| `slash_words.rs` | `case_55_a_file_with_an_execute_permission_under_the_working_directory`, `case_56_nothing_is_at_the_candidate`, `case_57_a_file_without_an_execute_permission`, `case_58_a_folder_is_not_a_regular_file`, `case_59_a_path_below_a_regular_file_cannot_be_looked_at`, `case_60_a_word_that_starts_with_a_slash_is_looked_at_as_it_is_written`, `case_61_links_are_followed`, `case_62_a_named_pipe_is_not_a_regular_file_and_is_not_opened`, `case_63_without_a_working_directory_the_first_apps_root_that_exists`, `case_64_a_folder_that_cannot_be_searched` |
+| `probe.rs` | `case_65_the_program_of_a_probe_is_checked_like_that_of_run`, `case_66_the_first_word_of_a_probe`, `case_67_nothing_of_a_workflow_is_ever_run`, `case_68_what_depends_on_a_folder_that_is_not_there_is_not_looked_at` |
+| `result_check.rs` | `case_69_a_schema_that_is_a_regular_file`, `case_70_a_schema_that_is_not_there`, `case_71_a_schema_that_is_a_folder`, `case_72_a_schema_below_a_regular_file_cannot_be_looked_at`, `case_73_an_empty_path`, `case_74_an_absolute_path`, `case_75_a_parent_component_is_a_whole_part_of_the_path`, `case_76_a_control_character_is_judged_before_the_other_rules`, `case_77_the_path_is_quoted_and_cut_and_a_refused_schema_is_not_looked_for`, `case_78_the_mode_of_a_schema_and_the_result_file_are_not_looked_at`, `case_79_links_are_followed`, `case_80_a_named_pipe_is_not_a_regular_file_and_is_not_opened` |
+| `order.rs` | `case_81_the_order_of_the_findings_of_one_command`, `case_82_one_hundred_findings_are_not_cut`, `case_83_one_finding_more_is_cut_and_says_so_first`, `case_84_the_general_findings_stand_before_the_cut`, `case_85_more_general_findings_than_the_bound`, `case_86_a_message_is_cut_to_303_characters`, `case_87_no_control_character_reaches_a_message`, `case_88_every_answer_keeps_the_rules_of_a_message`, `case_89_the_same_check_gives_the_same_answer`, `case_113_a_message_that_ends_with_a_value_ends_as_the_value_ends`, `case_114_the_cut_removes_the_end_of_a_path_and_never_the_reason`, `case_115_a_format_character_that_reorders_text_is_replaced_in_a_path`, `case_116_a_cut_answer_keeps_every_command` |
+| `report.rs` | `case_90_a_file_that_passes_both_layers`, `case_91_a_file_that_fails_layer_2`, `case_92_a_file_that_fails_layer_1_is_not_held_against_the_environment`, `case_93_bytes_that_do_not_read`, `case_94_layer_2_runs_only_when_layer_1_found_nothing`, `case_95_the_report_never_has_the_probe_layer`, `case_96_the_refusal_stays_under_the_bound_of_an_api_message` |
+| `general.rs` | `case_97_no_workflow_value_makes_the_check_panic`, `case_98_a_root_that_is_not_absolute_is_a_value_like_any_other`, `case_99_a_folder_that_ends_with_a_slash_gets_no_second_one`, `case_100_the_check_changes_nothing_on_the_disk` |
+
+### What had to be read into the cases
+
+Nothing contradicts the specification, and no expected value is mine: 117 of the string literals of the tests stand word for word in `test-cases.md` or `spec.md`, and the others are texts that a case gives by a rule (“the same text with the key `c`”, “with `<t>` in the place of `/srv/pero`”). These points are readings, for the reviewer of the freeze:
+
+1. **Cases 31, 47 and 64, “does not run as the user id 0”.** As the test cases say: a folder of the mode `0o000` in a temporary folder of its own is listed; when the listing succeeds, the line `preflight_layers: case N did not run: the user is not stopped by permissions` goes directly to `std::io::stderr()` and the test ends as passed. One thing is added, by the rule that a case which cannot run where it must run fails: the test passes itself over only when `pero_platform::current_uid()` is 0. For any other user whom a mode does not stop it fails with a line that names the volume of the temporary folder, as the frozen tests of 134 do. `test-cases.md` writes “when the listing succeeds (the user id 0)”, so the two are the same wherever modes are kept.
+2. **The case folder.** Beside the check that `test-cases.md` names (starts with `/`, plain characters only), the helper refuses a `t` that ends with `/`, has a part `..` or has more than 150 characters, each with a line that says so. The last is finding 6 (c) of design review 2: case 114 expects a start of a message that holds `t`.
+3. **Case 88, “every case of this file”.** The helper of “Every answer” runs inside every test, in `Scene::check`, `support::check` and `Scene::check_file`. The test of case 88 itself holds it against seven workflows and four files that together give a finding of every kind of text (names, a chain of 132, a chain of 134, the rows of a program and of a result check, a cut message, a cut list, findings of layer 1). The scenes of that one test are mine; they compare no text, they only ask that each gives a finding and that the helper holds.
+4. **The helper on answers of `check_file`.** The four checks of the messages run on every answer of `check_file` too, also when its findings are those of layer 1 (cases 92 to 94; design review 2 ran exactly that). The check of the layer (F1) runs on answers of `check_environment` only.
+5. **Cases 3 and 117, the configuration.** The case leaves the paths open. The main file has `path = "/opt/x:/bin"`; the roots come from the environment value, as in the tests of 131; the space `archive` has the folder `<t>/spaces/archive` and the space file `<t>/spaces.d/archive.toml` with the apps root `<t>/apps-archive`, the variable `REGION`, the pool `db` and one command for each notification. The two apps roots lie under `t` and are not made, so the calls of case 117 ask the file system about nothing outside the temporary folder.
+6. **Case 98, the second and the third part.** They change `source_root` of `ENV` and nothing else: `apps_roots` is `OWN` and `MAIN` again, because a case names the fields that it sets otherwise.
+7. **Where a case names a part of an answer, a few tests hold more of it, each by a statement of the specification:** case 13, second part, the whole list of commands (K2, W1); case 36, no finding where `resolve_workdir` answers `Ok` (W1, P5); case 7 and case 83, the layer of the findings (F1); case 94, that the list of findings is not empty (R2, R3); case 96, that `refusal()` is `Some`; case 100, the four findings of the scene of case 8 and that both texts pass layer 1; case 116, the key of every command (K1). Where a case gives findings and no commands, the test compares no commands.
+8. **Cases 62 and 80.** The thread calls `check_environment` itself and sends the answer; the helper of “Every answer” runs on the answer after `wait_for` returned, so a broken rule of a message is reported as that and not as a thread that ended.
+
+### What the tests do and do not do
+
+- Every test works in a `tempfile::TempDir` that it made, and creates nothing outside it. The paths outside it that a function under test is asked about are `/bin/sh`, `/usr` and `/nonexistent-220/tool` (cases 60, 61, 99; case 99 with the roots `/` and `/bin`).
+- No network, no clock, no sleep, no runtime. The one wait is `wait_for` of the harness in the cases 62 and 80, whose watchdog only ends a failing test.
+- The only process a test starts is `mkfifo` (cases 62 and 80), which ends at once; `status()` collects it. Case 117 starts one thread and joins it. No signal is sent.
+- No program of a workflow is run. Case 67 writes a script that would create `<t>/ran` and looks for that file after `check_environment` and after `check_file`. Case 100 records every entry under `t` (kind, size, mode, modification time) before and after.
+- A folder whose permissions a test takes away is held by a guard that sets `0o755` again, also when the test fails in between; the test checks the answer only after that.
+- No `todo!`, `unimplemented!` or `unreachable!`: a failure of a helper is a `panic!` with a message that names what failed. Nothing is printed with `println!`, `eprintln!` or `dbg!`; the one line a test writes is the “did not run” line, with `writeln!` to `std::io::stderr()`.
+
+### What was checked
+
+All in the task worktree, each command under a time limit, the output under `target/acc-220/`.
+
+| What | Result | Output |
+| --- | --- | --- |
+| `cargo metadata --offline`, then with `--locked` | The manifest parses; `Cargo.lock` got the one edge | `metadata.err`, `metadata2.err` |
+| `cargo fmt --all -- --check` | Passes | `fmt6.log` |
+| `cargo build --workspace --all-targets --locked --offline --keep-going` | Fails in one unit only, `pero-acceptance` (test "preflight_layers"), with 12 errors: 5 `E0432` (unresolved imports of `pero_preflight`) and 7 `E0425` (cannot find `CheckEnvironment`, `EnvironmentCheck`, `FileReport`, `check_environment`, `check_file`, `MAX_FINDINGS`, `MESSAGE_CHARS` in the crate `pero_preflight`). Every other target of the workspace builds: the second and third run compile nothing else and name no other unit | `build-all1.log` to `build-all3.log` |
+| `cargo clippy --workspace --all-targets --locked --offline --keep-going -- -D warnings` | The same 12 errors in the same unit and nothing else | `clippy-all1.log` |
+| `scripts/check.sh` | The dashboard steps and the formatting pass; the linter step stops at the same 12 errors. The build and test steps are not reached | `check1.log` |
+| The test target against a stub of section 5.2 | See below | `typecheck-*.log` |
+| The string literals of the tests against `test-cases.md` and `spec.md` | 117 stand there word for word; the 60 others are YAML texts of the cases, texts built by a rule of a case, and messages of the tests themselves; each was read | `literals.py` |
+
+**The stub.** So that a wrong name or type does not cost a review round, the target was compiled outside the workspace against a stub that I wrote from section 5.2 alone: the three types, the two constants, `CheckEnvironment::of` as V1 words it, `check_environment` that answers with no finding and no command, and `check_file` that calls `pero_workflow::check_bytes` and answers by R1 to R3 with that empty layer 2. It is `target/acc-220/typecheck/` (a package of its own with a test target whose path is the frozen `main.rs`; nothing of the repository is copied). It is no implementation and decides no expected value. With it:
+
+- the target compiles without a warning, and `cargo clippy --tests -- -D warnings` with the `clippy.toml` of the workspace is clean (`typecheck-clippy3.log`);
+- `cargo test` runs 105 tests: 85 fail and 20 pass (`typecheck-run4.log`). Every failure is an assertion on the answer of the empty stub, none is a panic of a test's own setup: every YAML text of the cases passes layer 1 (the text of case 94 fails it, as the case wants), the configuration of the cases 3 and 117 loads, `mkfifo` runs, and the three permission cases ran as an ordinary user and gave their modes back. The 20 that pass are the cases whose whole expectation an answer without findings meets (1, 2, 3, 17, 39, 40, 41, 43, 48, 50, 55, 67, 69, 78, 89, 92, 93, 94, 95, 117). That says nothing about `pero-preflight`.
+
+Not run: any test against an implementation; anything on Linux; the permission cases as the user id 0; the build and test steps of `scripts/check.sh`.
+
+### Leftovers
+
+Nothing in the source tree. Under `target/acc-220/` of the task worktree, ignored by git: the logs named above, `literals.py`, `tests.txt`, `table.txt`, two drafts of this section, `metadata.json`, and the stub package `typecheck/` (two manifests, a lock file, two source files). The build output of the workspace and of the stub package lies in `target/debug` of the worktree, where the developer's build will reuse most of it; `cargo clean` removes it. `scripts/check.sh` created `crates/pero-dashboard/ui/node_modules` and `dist`, both ignored by git, as every run of the check does. All of it goes with the worktree. No process is left: `pgrep -fl "preflight_layers|mkfifo|acc220"` shows none.
