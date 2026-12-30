@@ -175,3 +175,76 @@ No test reads a file under `tasks/` or `docs/`.
 ### Leftovers
 
 `target/acc-023/` in the task worktree, 128 KB of text, under `target/`, which git ignores: the outputs of the searches (`search1.txt` to `search4.txt`, `search1-main.txt`, `search3-main.txt`, `search4-main.txt`, `search3-lines.txt`, `search6.txt`, `search6-uses.txt`, `desc-all.txt`, `schema-gen.txt`, `reload-schema-uses.txt`, `two-dot.txt`, `kinds.txt`), `probe-out.txt`, `probe-err.txt`, `probe-exit.txt`, and `probe/` with its manifest, its lock file and one source file. The build output of the probe, 216 MiB, was removed with `cargo clean` in `target/acc-023/probe`. `cargo clean` at the root of the worktree removes the rest. No `rm` was run, nothing was left outside the worktree, and no process was left running. `target/design1-023/` and `target/dr1-023/` are as I found them.
+
+## Development 1
+
+Developer and contracts owner session, step 3, iteration 1, started at the head cc7730d. The branch stands on main 29ab853; main is 18f3b9d and was not merged (the publish does that). The change is commit 4bf4b67; this section is a second commit.
+
+### What was done
+
+The texts of sections 4 to 6 of the specification were copied into their places by a script, `target/dev1-023/apply.py`, which takes every “Old” and “New” block out of `spec.md`, checks that each old text stands exactly once in its file, and writes nothing when one does not. 23 replacements and 3 insertions:
+
+| File | Items | Added | Removed | The design’s copies |
+| --- | --- | --- | --- | --- |
+| `crates/pero-contracts/src/api/daemon.rs` | RC1 to RC6 (for RC3 and RC4 the old text “in the source”) | 16 | 9 | 16 / 9 |
+| `crates/pero-contracts/src/api/mod.rs` | RD1 | 17 | 14 | 17 / 14 |
+| `tasks/016-contracts-api-workflows-daemon/spec.md` | RR1 to RR10, RC1 to RC6 in the code block of section 5.6 (for RC3 and RC4 the old text “in section 5.6 of 016”), RM1, RM2 | 35 | 19 | 35 / 19 |
+| `tasks/016-contracts-api-workflows-daemon/test-cases.md` | RM3 | 2 | 0 | 2 / 0 |
+
+Counted with `git diff --numstat main...HEAD`. All four pairs agree with the design. The diff of the specification of 016 has 17 hunks with `-U0` and 8 with the default context, that of `daemon.rs` 6 with `-U0`; the longest new line under `crates/` has 94 columns.
+
+Nothing else changed: no file under `tests/acceptance/`, no other crate, no manifest, no lock file, not `CLAUDE.md`, not the specification or the test cases of 023.
+
+### The comparison with the specification
+
+`python3 target/dev1-023/apply.py verify` reads the blocks from `spec.md` again and the four files as they are committed: “checks: 26; problems: 0”. For each of the 23 replacements the new text stands exactly once in its file, as whole lines, and the old text is gone; for each of RM1 to RM3 the paragraph stands once, directly under its anchor line, with an empty line before and after it, RM1 and RM3 under line 3 of their files.
+
+Two things about how the old texts were matched, neither a departure:
+
+- **RR1** is a sentence at the end of a paragraph line, as the specification says (“One sentence is added after its last sentence; the rest of the paragraph stays”), so its old text was matched as the end of a line and not as a whole line. It stood exactly once.
+- **RR3**: the old text is the first line of the new text (three points are added after it), so it stays in the file by design; every other old text is gone.
+
+Every other old text was matched as whole lines and stood exactly once at cc7730d. No text was adapted, and there is no departure from the specification.
+
+### The kind C cases
+
+Outputs in `target/dev1-023/cases.txt`. `main` is 18f3b9d here, and `main...HEAD` compares with the merge base 29ab853.
+
+| Case | Result |
+| --- | --- |
+| 30 | As expected: the two sources, `docs/open-questions.md`, the two files of 016 and four files of `tasks/023-contracts-reload-faults/` |
+| 31 | No output, exit code 0. `git diff --name-status origin/main...HEAD -- tests/acceptance/` prints nothing too |
+| 32 | The first command prints nothing (exit code 1 of `grep`); the second prints 16/9 for `daemon.rs` and 17/14 for `mod.rs` |
+| 33 | The first prints nothing; the second prints 6 for each of the two files; the third prints 3 |
+| 34 | 35/19 for `spec.md` and 2/0 for `test-cases.md` of 016 |
+| 35 | Prints nothing |
+| 36 | `scripts/check.sh` ended with “all checks passed”, exit code 0 (below) |
+
+### What ran
+
+On macOS, on the clean tree at 4bf4b67; outputs under `target/dev1-023/`.
+
+- `scripts/check.sh` (`check.txt`): exit code 0, “all checks passed”. 59 test results, 2602 tests passed, 0 failed, 0 ignored. `contracts_api`: 85. `contracts_api_workflows_daemon`: 64. No test was added or changed, so the total is that of main 29ab853; main at 29ab853 was not run again for the count. The branch does not hold the target `platform_open`, which main got later.
+- `cargo doc -p pero-contracts --no-deps --locked` (`doc.txt`): exit code 0, no warning.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` (`clippy-linux.txt`): exit code 0, no warning.
+- After the check, `pgrep -fl pero` found no process.
+
+### What did not run
+
+- Nothing on Linux itself; the Linux lint ran as a cross check on macOS.
+- The check on the merge with main 18f3b9d: the publish step does it.
+- The kind R cases 1 to 29 are the code reviewer’s; the kind B cases have no backend yet.
+
+### The backlog of design review 1
+
+The six P3 findings stay open; the change makes none of them, because sections 4 to 6 of the approved specification hold none of their texts:
+
+- Finding 2 (a mark at A48 of 016; the notes for 150 and 222 in section 11 of 016 name only the cases 174 to 204): open. A48 and section 11 of 016 are untouched (decision D14).
+- Finding 1 (a clause in B38 on how the text of an unreadable path is written): open. RR3 was copied as approved.
+- Findings 3, 5, 4 and 6 (the entry of A3 for the person, the notes for 222, two gaps in the kind B cases, small corrections of the specification of 023): open. They are about the specification and the test cases of 023, which a developer does not change.
+
+Also open, from the acceptance step: no frozen test holds the order of a text and a longer text that starts with it (P3 at most).
+
+### Leftovers
+
+`target/dev1-023/` in the task worktree, small text files: `apply.py`, `apply-out.txt`, `verify-out.txt`, `cases.txt`, `check.txt`, `doc.txt`, `clippy-linux.txt`. The build output of the check, of `cargo doc` and of the Linux lint is in `target/`; `cargo clean` removes all of it. No `rm` was run, nothing was written outside the worktree, and no process was left running.
