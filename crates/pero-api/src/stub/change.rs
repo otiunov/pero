@@ -86,6 +86,9 @@ impl Handle<WorkflowApplyRequest> for Stub {
             hash, definition, ..
         } = match state.check(&space, &yaml, source_root.as_deref()) {
             Ok(passed) => passed,
+            // `State::check` returns `Err` only for a report with a finding, so `refusal()`
+            // is `Some` here and the text below is never answered. The type cannot say so,
+            // and the code rules allow no `expect` in its place.
             Err(report) => {
                 return Err(report.refusal().unwrap_or_else(|| {
                     ApiError::new(

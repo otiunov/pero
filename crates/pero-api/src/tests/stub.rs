@@ -545,6 +545,19 @@ const ROOT: &str = "/home/bob/portal";
 /// `DIRS` of case 40: a working directory of every kind. It passes layer 1.
 const DIRS: &str = "format: 1\nname: dirs\ndefaults:\n  timeout: 5m\nsteps:\n  - id: a\n    run: echo\n  - id: b\n    workdir: tasks/portal\n    run: echo\n  - id: c\n    workdir: ./loader\n    run: echo\n  - id: d\n    workdir: .\n    run: echo\n  - id: e\n    workdir: \".//app/./x/\"\n    run: echo\n  - id: f\n    workdir: .config\n    run: echo\n  - id: g\n    workdir: \"\"\n    run: echo\n  - id: h\n    workdir: /etc\n    run: echo\n  - id: i\n    workdir: tasks/../etc\n    run: echo\n  - id: j\n    workdir: \"tasks\\tportal\"\n    run: echo\n";
 
+/// `TWICE`: working directories with two faults each, and one with a control character that
+/// is not an ASCII one. It passes layer 1.
+const TWICE: &str = "format: 1\nname: twice\ndefaults:\n  timeout: 5m\nsteps:\n  - id: k\n    workdir: \"/etc\\tx\"\n    run: echo\n  - id: l\n    workdir: /etc/../x\n    run: echo\n  - id: m\n    workdir: \"a\\t/../b\"\n    run: echo\n  - id: n\n    workdir: \"a\\Nb\"\n    run: echo\n  - id: o\n    workdir: \"./a\\t/../b\"\n    run: echo\n";
+
+/// `HOOKS`: the five lists with one to five entries, so that no two can be taken for each
+/// other, and in each kind of list a plain working directory and one under the source. It
+/// passes layer 1.
+const HOOKS: &str = "format: 1\nname: hooks\ndefaults:\n  timeout: 5m\nsteps:\n  - id: only\n    run: echo\non_success:\n  - run: echo s0\n    workdir: hooks/success\non_failure:\n  - run: echo f0\n    workdir: ./fail\n  - run: echo f1\nalways:\n  - run: echo a0\n  - run: echo a1\n    workdir: hooks/always\n  - run: echo a2\n    workdir: ./always\nnotify:\n  failed:\n    - run: echo nf0\n      workdir: ./notify\n    - run: echo nf1\n    - run: echo nf2\n    - run: echo nf3\n      workdir: notify/failed\n  recovered:\n    - run: echo nr0\n    - run: echo nr1\n      workdir: ./recovered\n    - run: echo nr2\n    - run: echo nr3\n    - run: echo nr4\n      workdir: notify/recovered\n";
+
+/// `SECRETS`: a step and a hook with three secrets each that `sandbox` does not have, in an
+/// order that no sorting of the names gives, and one that it has. It passes layer 1.
+const SECRETS: &str = "format: 1\nname: secrets\nsteps:\n  - id: only\n    run: echo\n    timeout: 1m\n    secrets: [MID_KEY, ZED_KEY, PORTAL_TOKEN, ABC_KEY]\non_failure:\n  - run: echo\n    timeout: 1m\n    secrets: [NEXT_KEY, YET_KEY, REPORT_KEY, FIRST_KEY]\n";
+
 /// `CHECKED` of case 42: a program that is not installed and a schema file that does not
 /// exist.
 const CHECKED: &str = "format: 1\nname: checked\nsteps:\n  - id: only\n    run: no-such-program --flag\n    timeout: 1m\n    check:\n      file: out.json\n      schema: schemas/out.schema.json\n";
@@ -945,8 +958,216 @@ fn the_folder_of_a_working_directory_is_made_from_its_text() {
             ("j", "-"),
         ])
     );
+
+    // A text with two faults is refused for the first of them, in the order: empty, a
+    // control character, an absolute path, a part `..` (CK3 (2); code review 1, findings 3 (a)
+    // and 8). U+0085 is a control character that is not an ASCII one.
+    assert_eq!(pero_workflow::check_bytes(TWICE.as_bytes()).findings(), []);
+    let control =
+        |workdir: &str| format!("the working directory {workdir:?} holds a control character");
+    let twice = [
+        ("k", control("/etc\tx")),
+        (
+            "l",
+            "the working directory \"/etc/../x\" is an absolute path: a working directory is relative to the apps root, or to the source of the workflow when it starts with ./"
+                .to_owned(),
+        ),
+        ("m", control("a\t/../b")),
+        ("n", control("a\u{85}b")),
+        ("o", control("./a\t/../b")),
+    ];
+    for root in [Some(ROOT), None] {
+        let report = ok(check(&stub, BOB, "sandbox", TWICE, root));
+        assert_eq!(layers(&report), "file,environment");
+        let expected: Vec<Value> = twice
+            .iter()
+            .map(|(key, message)| {
+                serde_json::json!({"layer": "environment", "step": key, "message": message})
+            })
+            .collect();
+        assert_eq!(report["findings"], Value::Array(expected), "{root:?}");
+        assert_eq!(
+            folders(&report),
+            pairs(&[("k", "-"), ("l", "-"), ("m", "-"), ("n", "-"), ("o", "-")])
+        );
+    }
+    assert_eq!(
+        control("/etc\tx"),
+        "the working directory \"/etc\\tx\" holds a control character"
+    );
+
     assert_eq!(APPS_ROOT, "/srv/pero/apps");
     assert_eq!(stub.snapshot(), full());
+}
+
+/// CK2 and CK3 for the commands of hooks and notifications (code review 1, finding 2): every
+/// entry is reported under the key of its own list, by its position, with the folder of its
+/// own working directory, and a directory under the source without a source root is a finding
+/// of that entry.
+#[test]
+fn the_entries_of_the_five_lists_have_their_own_keys_and_their_own_folders() {
+    let stub = start(full());
+    let pairs = |folders: &[(&str, &str)]| -> Vec<(String, String)> {
+        folders
+            .iter()
+            .map(|(key, folder)| ((*key).to_owned(), (*folder).to_owned()))
+            .collect()
+    };
+    assert_eq!(pero_workflow::check_bytes(HOOKS.as_bytes()).findings(), []);
+
+    let report = ok(check(&stub, BOB, "sandbox", HOOKS, Some(ROOT)));
+    assert_eq!(layers(&report), "file,environment,probe");
+    assert_eq!(report["findings"], json("[]"));
+    assert_eq!(
+        folders(&report),
+        pairs(&[
+            ("only", "/srv/pero/apps"),
+            ("on_success.0", "/srv/pero/apps/hooks/success"),
+            ("on_failure.0", "/home/bob/portal/fail"),
+            ("on_failure.1", "/srv/pero/apps"),
+            ("always.0", "/srv/pero/apps"),
+            ("always.1", "/srv/pero/apps/hooks/always"),
+            ("always.2", "/home/bob/portal/always"),
+            ("notify_failed.0", "/home/bob/portal/notify"),
+            ("notify_failed.1", "/srv/pero/apps"),
+            ("notify_failed.2", "/srv/pero/apps"),
+            ("notify_failed.3", "/srv/pero/apps/notify/failed"),
+            ("notify_recovered.0", "/srv/pero/apps"),
+            ("notify_recovered.1", "/home/bob/portal/recovered"),
+            ("notify_recovered.2", "/srv/pero/apps"),
+            ("notify_recovered.3", "/srv/pero/apps"),
+            ("notify_recovered.4", "/srv/pero/apps/notify/recovered"),
+        ])
+    );
+
+    // Without a source root the four entries under the source have no folder and one finding
+    // each, with the key of their own list, in the order of the commands.
+    let report = ok(check(&stub, BOB, "sandbox", HOOKS, None));
+    assert_eq!(layers(&report), "file,environment");
+    let no_root = |key: &str, workdir: &str| {
+        serde_json::json!({
+            "layer": "environment",
+            "step": key,
+            "message": format!(
+                "the working directory {workdir:?} is relative to the source of the workflow, and the workflow has no source root"
+            ),
+        })
+    };
+    assert_eq!(
+        report["findings"],
+        Value::Array(vec![
+            no_root("on_failure.0", "./fail"),
+            no_root("always.2", "./always"),
+            no_root("notify_failed.0", "./notify"),
+            no_root("notify_recovered.1", "./recovered"),
+        ])
+    );
+    assert_eq!(
+        folders(&report),
+        pairs(&[
+            ("only", "/srv/pero/apps"),
+            ("on_success.0", "/srv/pero/apps/hooks/success"),
+            ("on_failure.0", "-"),
+            ("on_failure.1", "/srv/pero/apps"),
+            ("always.0", "/srv/pero/apps"),
+            ("always.1", "/srv/pero/apps/hooks/always"),
+            ("always.2", "-"),
+            ("notify_failed.0", "-"),
+            ("notify_failed.1", "/srv/pero/apps"),
+            ("notify_failed.2", "/srv/pero/apps"),
+            ("notify_failed.3", "/srv/pero/apps/notify/failed"),
+            ("notify_recovered.0", "/srv/pero/apps"),
+            ("notify_recovered.1", "-"),
+            ("notify_recovered.2", "/srv/pero/apps"),
+            ("notify_recovered.3", "/srv/pero/apps"),
+            ("notify_recovered.4", "/srv/pero/apps/notify/recovered"),
+        ])
+    );
+    assert_eq!(stub.snapshot(), full());
+}
+
+/// CK4 (3) for the secrets of one command (code review 1, finding 3 (b)): one finding for
+/// every secret that the space does not have, in the order of the file, which here is neither
+/// the rising nor the falling order of the names. A secret that the space has is between them.
+#[test]
+fn every_missing_secret_of_a_command_is_a_finding_in_the_order_of_the_file() {
+    let stub = start(full());
+    assert_eq!(
+        pero_workflow::check_bytes(SECRETS.as_bytes()).findings(),
+        []
+    );
+    let missing = |key: &str, name: &str| {
+        serde_json::json!({
+            "layer": "environment",
+            "step": key,
+            "message": format!("the secret {name} is not defined in the space sandbox"),
+        })
+    };
+    let report = ok(check(&stub, BOB, "sandbox", SECRETS, None));
+    assert_eq!(layers(&report), "file,environment");
+    assert_eq!(
+        report["findings"],
+        Value::Array(vec![
+            missing("only", "MID_KEY"),
+            missing("only", "ZED_KEY"),
+            missing("only", "ABC_KEY"),
+            missing("on_failure.0", "NEXT_KEY"),
+            missing("on_failure.0", "YET_KEY"),
+            missing("on_failure.0", "FIRST_KEY"),
+        ])
+    );
+    assert_eq!(stub.snapshot(), full());
+}
+
+/// GE6, as far as a test can hold it (case 58 is the reading): the source of the module of
+/// the stub names nothing that reads a file, an environment variable or the time, starts
+/// nothing and opens nothing; it reads the clock in two places, the pause of 154 and the apply
+/// that records a new version; and it calls `check_bytes` in one place and `parse` in one.
+#[test]
+fn the_source_of_the_stub_names_nothing_that_reads_beyond_its_state_and_its_clock() {
+    let sources = [
+        ("mod.rs", include_str!("../stub/mod.rs")),
+        ("check.rs", include_str!("../stub/check.rs")),
+        ("change.rs", include_str!("../stub/change.rs")),
+    ];
+    let count = |text: &str| -> usize {
+        sources
+            .iter()
+            .map(|(_, source)| source.matches(text).count())
+            .sum()
+    };
+    for forbidden in [
+        "std::fs",
+        "std::env",
+        "std::process",
+        "std::thread",
+        "std::net",
+        "std::time",
+        "std::os",
+        "tokio",
+        "spawn",
+        "Command::new",
+        "File::",
+        "Instant",
+        "SystemTime",
+        "jiff",
+        "Zone",
+        "Timetable",
+        "validate(",
+    ] {
+        for (file, source) in sources {
+            assert!(!source.contains(forbidden), "{file} names {forbidden}");
+        }
+    }
+    assert_eq!(count(".now()"), 2);
+    assert_eq!(count("clock.now()"), 2);
+    assert_eq!(count("check_bytes("), 1);
+    assert_eq!(sources[1].1.matches("check_bytes(").count(), 1);
+    assert_eq!(count("pero_workflow::parse("), 1);
+    assert_eq!(count("parse("), 1);
+    // Every `await` of the module is the one on `admit`, before the state is taken.
+    assert_eq!(count(".await"), 12);
+    assert_eq!(count("self.admit(caller, &request).await?"), 11);
 }
 
 /// Case 41 (CK7, 5.4): the finding of a probe, and the codes that are not read.
@@ -1102,6 +1323,23 @@ fn a_version_without_a_successor_is_a_conflict_and_the_same_file_keeps_its_sourc
         full().workflow(followed, YM2),
         "nothing but the source root changed"
     );
+
+    // A new version over such a record has no `source_file` (AP5; code review 1, finding 6).
+    let replaced = ok(apply(&stub, CAROL, "system", YM2B, None, None));
+    assert_eq!(replaced["outcome"], "replaced");
+    assert_eq!(
+        stub.snapshot()
+            .accepted_workflow(&space("system"), &workflow("adhoc-report")),
+        Some(&applied(
+            "system",
+            "adhoc-report",
+            58,
+            YM2B,
+            t(100),
+            "carol",
+            None
+        ))
+    );
 }
 
 /// Case 45 (AP5, DL5, DL7, SE2): the version of a name that returns counts on.
@@ -1147,6 +1385,15 @@ fn a_removed_version_is_kept_and_counted_on_from() {
     let replaced = ok(apply(&stub, BOB, "sandbox", YM2B, None, None));
     assert_eq!(replaced["outcome"], "replaced");
     assert_eq!(replaced["accepted"]["version"], 4);
+
+    // The removed version is the last one, also when an earlier one was greater (DL5; code
+    // review 1, finding 7).
+    let stub = start(full().removed(&sandbox, &adhoc, 9));
+    assert_eq!(delete(&stub, BOB, "sandbox", "adhoc-report").0, 200);
+    assert_eq!(
+        stub.snapshot(),
+        with_the_others(bare()).removed(&sandbox, &adhoc, 3)
+    );
 }
 
 /// Case 46 (DL6, AP8): a delete forgets the paused state, and an apply touches none.
@@ -1315,12 +1562,37 @@ fn a_command_changes_what_its_statement_says_and_reads_the_clock_for_a_new_versi
             .map(|(space_name, name)| ((*space_name).to_owned(), (*name).to_owned()))
             .collect()
     };
-    // The stub made from a snapshot is `Ok`, and has that snapshot.
+    // The stub made from a snapshot is `Ok`, has that snapshot, and lists and shows every
+    // workflow with the bytes of the stub: the definition that the state keeps for a
+    // workflow is the one that its text reads as.
     let copied = |stub: &Stub| {
         let snapshot = stub.snapshot();
         let copy = Stub::new(snapshot.clone(), Arc::new(ManualClock::new(t0()))).unwrap();
         assert_eq!(copy.snapshot(), snapshot);
-        assert_eq!(listed(&copy, CAROL), listed(stub, CAROL));
+        assert_eq!(
+            text(call(&copy, CAROL, "workflow_list", "{}")),
+            text(call(stub, CAROL, "workflow_list", "{}"))
+        );
+        for (space_name, name) in listed(stub, CAROL) {
+            let request = named(&space_name, &name);
+            let shown = text(call(stub, CAROL, "workflow_show", &request));
+            assert_eq!(shown.0, 200, "{shown:?}");
+            assert_eq!(text(call(&copy, CAROL, "workflow_show", &request)), shown);
+        }
+    };
+    // `workflow_show` gives this text with the definition that `parse` reads from it.
+    let shows = |stub: &Stub, space_name: &str, name: &str, yaml: &str| {
+        let detail = ok(text(call(
+            stub,
+            CAROL,
+            "workflow_show",
+            &named(space_name, name),
+        )));
+        assert_eq!(detail["yaml"], yaml);
+        assert_eq!(
+            detail["definition"],
+            serde_json::to_value(pero_workflow::parse(yaml).unwrap()).unwrap()
+        );
     };
 
     // The apply of case 16: a workflow is created.
@@ -1347,6 +1619,7 @@ fn a_command_changes_what_its_statement_says_and_reads_the_clock_for_a_new_versi
         listed(&stub, CAROL),
         names(&[base[0], ("sandbox", "nightly-load"), base[1], base[2]])
     );
+    shows(&stub, "sandbox", "nightly-load", NIGHTLY);
     copied(&stub);
 
     // The apply of case 17: a workflow is replaced.
@@ -1360,6 +1633,18 @@ fn a_command_changes_what_its_statement_says_and_reads_the_clock_for_a_new_versi
         with_the_others(bare()).workflow(record, YM2B)
     );
     assert_eq!(listed(&stub, CAROL), names(&base));
+    // The definition is replaced with the record and the text (GE7, AP9; code review 1,
+    // finding 1): `YM2B` has a description, and `YM2` has none.
+    shows(&stub, "sandbox", "adhoc-report", YM2B);
+    assert_ne!(
+        pero_workflow::parse(YM2B).unwrap(),
+        pero_workflow::parse(YM2).unwrap()
+    );
+    copied(&stub);
+    // And once more with a third text, so that the definition follows every replacement.
+    let again = ok(apply(&stub, BOB, "sandbox", YM2, None, None));
+    assert_eq!(again["outcome"], "replaced");
+    shows(&stub, "sandbox", "adhoc-report", YM2);
     copied(&stub);
 
     // The apply of case 18: the same file, from another source root.
