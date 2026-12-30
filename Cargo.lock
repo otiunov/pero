@@ -814,6 +814,12 @@ dependencies = [
 [[package]]
 name = "pero-preflight"
 version = "0.1.0"
+dependencies = [
+ "pero-config",
+ "pero-contracts",
+ "pero-workflow",
+ "tempfile",
+]
 
 [[package]]
 name = "pero-scheduler"

@@ -211,3 +211,61 @@ Not run: any test against an implementation; anything on Linux; the permission c
 ### Leftovers
 
 Nothing in the source tree. Under `target/acc-220/` of the task worktree, ignored by git: the logs named above, `literals.py`, `tests.txt`, `table.txt`, two drafts of this section, `metadata.json`, and the stub package `typecheck/` (two manifests, a lock file, two source files). The build output of the workspace and of the stub package lies in `target/debug` of the worktree, where the developer's build will reuse most of it; `cargo clean` removes it. `scripts/check.sh` created `crates/pero-dashboard/ui/node_modules` and `dist`, both ignored by git, as every run of the check does. All of it goes with the worktree. No process is left: `pgrep -fl "preflight_layers|mkfifo|acc220"` shows none.
+
+## Development 1
+
+Development, iteration 1: layer 2 and the report of layers 1 and 2, as `spec.md` of design 2 has them. Neither prototype of the design was read; they were gone with the `cargo clean` before this session.
+
+### Files
+
+- `crates/pero-preflight/Cargo.toml`: the dependencies `pero-config`, `pero-contracts`, `pero-workflow`, and `tempfile` for tests, each with `workspace = true` and no feature.
+- `crates/pero-preflight/src/lib.rs`: the documentation of the crate (G5), the constants `MAX_FINDINGS` and `MESSAGE_CHARS`, `CheckEnvironment` with `of`, `EnvironmentCheck` with `passed`, `FileReport`, and `check_file` (R1 to R5).
+- `crates/pero-preflight/src/environment.rs`: `check_environment`. The commands of K1, the names (N1 to N4), the working directories (W1), the programs (P4 to P6), the result check (S1, S3), the order and the cut (F2, F3).
+- `crates/pero-preflight/src/word.rs`: the 78 shell words as a `const` array and `program_word`, the first word of a text and the rule P3, a function of the text alone.
+- `crates/pero-preflight/src/text.rs`: `B` (`bounded`), `Q` (`quoted`), `rest`, `J` (`join`) and the chain of an error.
+- `Cargo.lock`: the entry of `pero-preflight` gets its `dependencies` list, six lines: the opening and closing line and the four names `pero-config`, `pero-contracts`, `pero-workflow`, `tempfile`. No other line changed.
+
+No manifest of another crate changed, and nothing under `tests/acceptance/`.
+
+### Structure
+
+`check_environment` builds the list of commands once, collects the general findings (N3, then N1) and the command findings in two lists, walks the commands in the order of K1 and for each asks in the order of F2, then joins the two lists through the cut of F3. Every message goes through `bounded` in the one function that makes a finding. The only calls into the file system are `std::fs::metadata` (in `ask` and in `schema`) and `pero_config::resolve_workdir`. Nothing is remembered within a call: the specification allows a memory for one call (section 15) and does not ask for it, so every command asks its own questions.
+
+### Departures from the specification, and readings
+
+- **None in behaviour.** No test and the specification disagreed: all 105 frozen tests passed at the first run against the code written from the specification.
+- **`Cargo.lock`.** Section 11 speaks of "the three edges of `pero-preflight`"; X1 asks for `tempfile` under `[dev-dependencies]`, and Cargo writes that edge into the lock file too. So the entry has four names.
+- **The mode of a file** is read with `std::os::unix::fs::PermissionsExt`, as `pero-config` does. That is `std`, not a difference between Linux and macOS, so no `cfg(target_os)` and no dependency on `pero-platform` was needed.
+- **`Q`** is a copy of `pero_workflow::error::quoted`, which is `pub(crate)` there. Proposed task, level P3, not made here: one public home for `Q` (in `pero-workflow` or in the contracts), so that the two crates cannot drift apart.
+- **`WorkdirError` of `pero-config`**: nothing was needed from it beyond its `Display` and `source()`. No change elsewhere is asked for by this task.
+- **The documentation of the crate** says "a thread of its blocking pool" and does not name `tokio::task::spawn_blocking`, because the grep of case 102 allows the word `tokio` in no line outside a test module.
+- **The index of a list entry** is `u32::try_from(index).unwrap_or(u32::MAX)`: a list longer than `u32::MAX` does not fit into memory, and the code may not panic.
+
+### Unit tests
+
+21, next to the code. Kind U: 107 (`bounded_cuts_…`), 108 (`quoted_is_…`), 109 (`rest_and_join`), 110 (`the_chain_joins_…`), 111 (`the_shell_words_are_the_78_…`, against the table of section 5.3 typed into the test), 112 (five tests in `word.rs`, the texts of the cases 37 to 41). Further: the bound of 303 characters, a `..` part, and nine tests of layer 2 in `environment.rs` (a program in the `PATH`, a bare word found nowhere with and without the advice, the secret `PATH`, a word with `/`, the order of the findings of one step, a folder that is not there, the order of an extended notification list, the cut as a function of two lists, `check_file` for a file that fails layer 1 and one that passes it). Each works in a `tempfile::TempDir` of its own and starts no process.
+
+### What ran
+
+All in the task worktree, each under a time limit, the output under `target/dev1-220/`. macOS 27.3, an ordinary user.
+
+| Command | Result | Output |
+| --- | --- | --- |
+| `cargo clippy -p pero-preflight --all-targets --offline -- -D warnings` | clean; wrote the lock entry | `clippy1.log` |
+| `cargo test -p pero-preflight --locked` | 21 passed (one round before failed on a workflow text of my own test that did not pass layer 1) | `unit2.log`, `unit3.log` |
+| `cargo test -p pero-acceptance --locked --test preflight_layers` | 105 passed, at the first run | `acc1.log` |
+| The test binary of `preflight_layers`, five times in a row | 105 passed each time | `acc-seq1.log` to `acc-seq5.log` |
+| The same binary, four copies at once, three rounds | 105 passed in all twelve | `acc-par*.log` |
+| `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | clean | `clippy-linux.log` |
+| `scripts/check.sh` | green: 2 992 tests passed in 77 test binaries, 0 failed, 0 ignored (main at 18f3b9d: 2 866; plus 105 and 21) | `check1.log` |
+| `grep -rnE "std::(process\|env\|net\|thread)\|async fn\|tokio\|read_dir\|File::\|OpenOptions" crates/pero-preflight/src` (case 102) | no line | |
+| `cargo tree -p pero-preflight -e normal --depth 1` (case 105) | the crate and `pero-config`, `pero-contracts`, `pero-workflow` | |
+| `git diff --exit-code 05a9446 HEAD -- tests/acceptance/` | prints nothing | |
+
+The cases 31, 47 and 64 ran in every run (no "did not run" line in any log) and gave their modes back: no temporary folder of a run was left behind. `platform_open` passed in the check. The harness race of `pero_exe()` did not show.
+
+Not run: anything on Linux beyond the lint for the Linux target; the permission cases as the user id 0; a network volume.
+
+### Leftovers
+
+Nothing in the source tree. `target/dev1-220/` holds the logs named above; it is ignored by git and goes with the worktree or with `cargo clean`. No process is left.
