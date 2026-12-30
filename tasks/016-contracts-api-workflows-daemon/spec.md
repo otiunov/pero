@@ -2,6 +2,8 @@
 
 Design pass 1, iteration 2. It resolves `design-review-1.md`; `notes.md`, “Design, iteration 2”, says what was done for each finding. No decision, statement, rule, assumption, example or test case has a new number. New are the assumptions A46 to A49, the example `Ex27` and the test cases 170 to 204; rules B38 to B41, the rules of the reload, are written out again.
 
+Task 023-contracts-reload-faults added three things to the rules of the reload, without a change of a type or of the wire format: a workflow whose file lies below a path that the reload rejected is not removed; a path that the reload cannot read is a rejected path with an entry of its own; and a space that the reload cannot read is left as it is and has one `rejected` entry, in an answer that is a success. Changed for it: six comments in the code block of section 5.6; and in section 7 the first paragraph, the row of `daemon_reload` in the table of the daemon commands, and B38 to B41. The old and the new text of each stand in sections 4 and 5 of `tasks/023-contracts-reload-faults/spec.md`, and the cases 205 to 221 of kind B in its `test-cases.md`. This file holds the new text, and it holds from the merge of 023. Decision D43 and the assumptions A41 and A48 say the rules in short, as 016 took them; where they say less than B38 to B41, the rules hold.
+
 This task continues `tasks/013-contracts-api/spec.md`, called “013” below, and keeps its numbering: decisions go on from D25, assumptions from A23, rules of section 7 from B21, examples from `Ex13`, and the statements of a letter that 013 already has go on from its last number (G4, C8, H4, Q10, K7, X7). “B2” or “statement R5” without another task named is a rule or a statement of 013 when its number is below these, and one of this specification otherwise.
 
 ## 1. Scope
@@ -583,18 +585,23 @@ impl DaemonStatus {
 pub fn daemon_version(body: &[u8]) -> Option<String>;
 
 /// Makes the daemon read the workflow files of folder-managed spaces now, without waiting
-/// for its periodic check. The answer lists the files it accepted, rejected or found gone.
+/// for its periodic check. The answer lists the files it accepted, rejected or found gone,
+/// and every file and folder that it could not read: such a path is listed as rejected, and
+/// no workflow that was read from it or from a file below it is removed.
 pub struct DaemonReloadRequest {
     /// Only this space. Without it: every space in which the caller has at least the level
     /// `member`.
     pub space: Option<SpaceName>,
 }
 
-/// What a reload did with one workflow file.
+/// What a reload did with one workflow file, or with one path that it could not read.
 pub enum ReloadOutcome {
     /// The file is new or changed and passed the check: it is the accepted version now.
     Accepted,
-    /// The file failed the check: the daemon keeps the version it had accepted before.
+    /// The file failed the check, or another file of the space names the same workflow, or
+    /// the daemon could not read what is at the path, which can be a folder. The daemon keeps
+    /// the version it had accepted before, if the workflow has one, and removes no workflow
+    /// that was read from this path or from a file below it.
     Rejected,
     /// No workflow file of the space names an accepted workflow any more: the workflow was
     /// removed from the space.
@@ -608,13 +615,16 @@ impl ReloadOutcome {
 
 impl std::fmt::Display for ReloadOutcome { /* writes `as_str()` */ }
 
-/// One workflow file that a reload found changed, new, broken or gone, and what the reload
-/// did.
+/// One workflow file that a reload found changed, new, broken or gone, or found to name a
+/// workflow that another file of the space names too, or one path that the reload could not
+/// read; and what the reload did.
 pub struct ReloadedFile {
     /// The space of the file.
     pub space: SpaceName,
     /// The file, as an absolute path. With the outcome `removed`: the file that the workflow
-    /// was read from.
+    /// was read from. With `rejected` it can also be a path that the daemon could not read:
+    /// a file, a folder below the folder of the space, or the folder of the space itself
+    /// when the daemon could read nothing of the space.
     pub file: String,
     /// The workflow that the entry is about: the one that the file names or, when the file
     /// cannot be read that far, the accepted workflow that was read from this file. Absent
@@ -632,9 +642,9 @@ pub struct ReloadedFile {
 
 /// The answer of `daemon_reload`.
 pub struct DaemonReloadResponse {
-    /// The files that the reload accepted, rejected or found gone, in the order of their
-    /// spaces and, within a space, of their paths. A file that is accepted as it is has no
-    /// entry.
+    /// The files that the reload accepted, rejected or found gone, and the paths that it
+    /// could not read, in the order of their spaces and, within a space, of their paths. A
+    /// file that is accepted as it is has no entry.
     pub files: Vec<ReloadedFile>,
 }
 
@@ -675,6 +685,8 @@ pub struct SpaceVarsResponse {
 ```
 
 `AccessLevel` is that of 013; `PoolName`, `SecretName` and `VarName` are those of `pero_contracts::workflow`.
+
+The comments of `DaemonReloadRequest`, of `ReloadOutcome` and of its value `Rejected`, of `ReloadedFile` and of its member `file`, and of `files` of `DaemonReloadResponse` are as 023 reworded them.
 
 ## 6. Behaviour
 
@@ -823,7 +835,7 @@ The letters of the statements: G general, C commands, H the backend, Q the reque
 
 ## 7. What the backend keeps
 
-No function of this module can check these rules: they say what a backend does with a request. They are part of the contract, because a client relies on them. S1 to S6 and B1 to B8 of 013 hold for the twelve commands as they stand. The tasks named at each group keep the rules below and owe the tests for them; section 11 passes them on. For the rules of the reload, B38 to B41, `test-cases.md` gives the expected answer and the expected records for every combination of files and records that the rules tell apart, as the cases 174 to 204 of kind B: they are not tests of this task, and 150 and 222 write them as tests.
+No function of this module can check these rules: they say what a backend does with a request. They are part of the contract, because a client relies on them. S1 to S6 and B1 to B8 of 013 hold for the twelve commands as they stand. The tasks named at each group keep the rules below and owe the tests for them; section 11 passes them on. For the rules of the reload, B38 to B41, `test-cases.md` gives the expected answer and the expected records for every combination of files and records that the rules tell apart, as the cases 174 to 204 of kind B: they are not tests of this task, and 150 and 222 write them as tests. The cases 205 to 221, for a path and for a space that the reload cannot read, are in `tasks/023-contracts-reload-faults/test-cases.md`; 155, which took the stub of the reload over from 150, and 222 write them as tests in the same way. (The last sentence is of 023.)
 
 In this section, a workflow “exists” in a space when it has an accepted version there; “the record” of a workflow is the `state::AcceptedWorkflow` that the daemon keeps next to its accepted copy; and “the default of the space” is its setting that says whether schedules are on by default.
 
@@ -867,7 +879,7 @@ In this section, a workflow “exists” in a space when it has an accepted vers
 | Command | Effect and answer | `not_found` | `invalid` | `conflict` |
 | --- | --- | --- | --- | --- |
 | `daemon_status` | Read-only. `DaemonStatus::new` of the version of the daemon, the global load and one `SpaceStatus` for every space in which the caller has a level (B35 to B37) | none | none | none |
-| `daemon_reload` | Reads the workflow files of the folder-managed spaces of the command and accepts, rejects or removes workflows (B38 to B41). The answer is `DaemonReloadResponse::new` of the entries of B40: one for every file that was accepted or rejected, and one for every workflow that was removed. A rejected file is part of a success | none | none | none |
+| `daemon_reload` | Reads the workflow files of the folder-managed spaces of the command and accepts, rejects or removes workflows (B38 to B41). The answer is `DaemonReloadResponse::new` of the entries of B40: one for every file that was accepted or rejected, one for every unreadable path, one for every workflow that was removed, and one for a space that the reload cannot read. A rejected file, an unreadable path and a space that cannot be read are part of a success (text of 023: the unreadable path and the space that cannot be read) | none | none | none |
 | `secret_names` | Read-only. The space and the names of B42 | none | none | none |
 | `space_vars` | Read-only. The space and the variables of B43 | none | none | none |
 
@@ -878,28 +890,32 @@ In this section, a workflow “exists” in a space when it has an accepted vers
   - A *workflow file* is a file that the daemon reads as a workflow in the `pero/` folder of a source of the space; which files of that folder these are is decided by 131 and 222. Its *path* is absolute, and its *root* is the root of that source.
   - A workflow file *names* a workflow when it passes layer 1 of B25; the workflow is then the `name` of the file. A file that fails layer 1 names no workflow, whatever a reader could still make out of it.
   - *The file of the record* of a workflow is the path that its record has as `source_file`. In a folder-managed space every record has one, because every workflow there was accepted by a reload or by the periodic check. What becomes of the workflows of a space whose management mode is changed in the configuration is decided by 131 (a question passed on), and these rules do not cover it.
-- B39. The reload reads every workflow file of the space and deals with the files in the four steps below. What it does depends on the paths and the bytes of the files, on the records and on the environment of the space, and never on the order in which the files are read. In the steps, `hash` is `ContentHash::of` of the bytes of a file, and “the rest of layer 2” is layer 2 of B25, run with the root of the file as the source root.
-  1. **A file that fails layer 1** is rejected, with the findings of that layer.
+  - *The folder of the space* is the folder that holds its sources, as an absolute path without a `/` at its end, unless it is `/`. A path lies *below* another when its text starts with the text of the other followed by a `/`: the texts are compared byte by byte, as M4 compares them, and nothing is resolved. (Text of 023: this point and the two that follow.)
+  - An *unreadable path* is a path below the folder of the space at which the reload found something that it could not read: a file with the name of a workflow file whose bytes it could not get, a folder that it could not look into, or an entry that it could not look at or whose name it cannot use. It is no workflow file, it names no workflow and it has no root, and no workflow file lies below it: what the reload could not look into gives it no file. Which paths these are is decided by 134, which also decided which files are workflow files, and by 222. Whether a file that the daemon does not read to its end, such as one over the size limit, is an unreadable path or a workflow file that fails layer 1 is 222’s to decide: the rules give both the same entry, but for the number and the texts of its findings.
+  - The reload *cannot read a space* when it cannot find out which sources and which workflow files the folder of the space holds, for example because the folder does not exist, is no folder or cannot be listed. When that is so is decided by 134 and 222.
+- B39. The reload reads every workflow file of the space and deals with the files in the four steps below. What it does depends on the paths and the bytes of the files, on the unreadable paths, on the records and on the environment of the space, and never on the order in which the files are read. In the steps, `hash` is `ContentHash::of` of the bytes of a file, and “the rest of layer 2” is layer 2 of B25, run with the root of the file as the source root. When the reload cannot read the space, it takes none of the steps: it reads no file, accepts nothing, changes no record and removes no workflow, whatever the records of the space name. (Text of 023: “on the unreadable paths”, and the last sentence.)
+  1. **A file that fails layer 1** is rejected, with the findings of that layer. **An unreadable path** is rejected too, with findings that say why it could not be read: at least one, each with the layer `file` and no `step`. Steps 2 and 3 are about workflow files, so they see neither an unreadable path nor anything below one. (Text of 023: everything after the first sentence.)
   2. **Several files name one workflow.** When two or more workflow files of the space name the same workflow, every one of them is rejected: whether they are in one source or in several, whether their bytes differ or not, and also when one of them is the accepted copy or the file of the record. This is the first check of layer 2 in a reload, and a file that fails it gets no other. Its findings are one for every other file that names the workflow, in the order of the paths of those files as M4 compares them; each has the layer `environment`, no `step`, and a message that names the workflow and the other file, for example `the workflow nightly is also defined in /srv/pero/spaces/team/billing/pero/nightly.yaml`. A name is unique within one space only: the same name in another space, also in the parent, is another workflow. `workflow_check` and `workflow_apply` do not make this check: they are given one text, which stands for the next version of the workflow that it names.
   3. **One file names the workflow.** For a file that is the only one of the space to name its workflow:
      - (a) *Unchanged.* The workflow exists, its accepted hash is `hash`, the file of its record is the path of this file and the `source_root` of its record is the root of this file: nothing is checked and nothing changes.
      - (b) *The same bytes at another place.* The workflow exists and its accepted hash is `hash`, and the record has another `source_file` or another `source_root`: the file was renamed or moved, or the file of the record is gone and this one holds the same bytes. The daemon runs the rest of layer 2. When that finds nothing, the record follows the file: it takes the path of the file as `source_file` and its root as `source_root`, and its version number, its hash, `accepted_at`, `accepted_by` and `through` stay as they are, as in case 2 of B31. Otherwise the file is rejected, with the findings.
      - (c) *New or changed.* The workflow does not exist, or its accepted hash is not `hash`. The daemon runs the rest of layer 2. When that finds nothing, the file is accepted: the daemon stores its bytes as the accepted copy and records a new accepted version, with the next version number as in case 1 of B31, `hash`, the time of the command as `accepted_at`, the caller as `accepted_by` (B1), `through` equal to `reload`, the path of the file as `source_file` and its root as `source_root`. Otherwise the file is rejected, with the findings.
-  4. **Removal.** After that, a workflow that exists in the space is removed, as B32 removes one, exactly when both of these hold: no workflow file of the space names it, and the file of its record is not a file that this reload rejected.
+  4. **Removal.** After that, a workflow that exists in the space is removed, as B32 removes one, exactly when both of these hold: no workflow file of the space names it, and the file of its record is neither a path that this reload rejected nor a path below one. (Text of 023: the second condition.)
 
-  A rejected file changes nothing: no accepted copy and no record changes because of it, and step 4 removes neither the workflow that it names nor a workflow whose record has it as the file of the record. It does not keep a file that names another workflow from being accepted. So:
+  A rejected path, be it a workflow file or an unreadable path, changes nothing: no accepted copy and no record changes because of it, and step 4 removes neither the workflow that it names nor a workflow whose record has it, or a path below it, as the file of the record. It does not keep a file that names another workflow from being accepted. So:
   - a workflow whose file is gone, with no other file that names it, is removed; so is a workflow whose file passes under another name: a `name` that changes from `a` to `b` in a file that is accepted gives the workflow `b` its first version and removes `a`;
   - a file that was renamed or moved with its bytes unchanged keeps the version of its workflow, and the record follows it (step 3 (b)). A file that is gone while another file with the same name appeared is the same case when the bytes are the same, and gives the next version when they differ (step 3 (c)). In neither case is the workflow removed;
-  - a workflow stays as it is, with its accepted copy and its version, while the only files that name it are rejected, and while the file it was read from fails layer 1 or is rejected under another name;
+  - a workflow stays as it is, with its accepted copy and its version, while the only files that name it are rejected, and while the file it was read from fails layer 1, is an unreadable path, lies below one, or is rejected under another name;
   - a file that is moved and broken in one change is, for the reload, a new file that fails layer 1 and a file that is gone: it is rejected, and its workflow is removed.
-- B40. The entries of the answer. A workflow file has at most one entry of its own, with its path as `file`: a `rejected` entry when the reload rejected it, an `accepted` entry when step 3 (c) accepted it, and none when step 3 (a) or step 3 (b) left it without findings. A workflow that step 4 removed has one entry, `removed`, with the file of its record as `file`.
+  - A folder that the reload could not look into keeps every workflow that was read from a file below it and that no workflow file names, for as long as it cannot be read. It keeps nothing else: a workflow whose file is gone from a folder that the reload could read is removed as before. Steps 2 and 3 deal with a workflow file elsewhere that names a workflow of the unreadable folder as if the folder held no file of that name: when it is the only such file, it is accepted or the record follows it, unless the rest of layer 2 rejects it; and when the folder can be read again, a file there that names the same workflow makes both rejected (step 2). (Text of 023: “be it a workflow file or an unreadable path” and “or a path below it” in the paragraph, “is an unreadable path, lies below one” in the third point, and this point.)
+- B40. The entries of the answer. A workflow file has at most one entry of its own, with its path as `file`: a `rejected` entry when the reload rejected it, an `accepted` entry when step 3 (c) accepted it, and none when step 3 (a) or step 3 (b) left it without findings. An unreadable path has exactly one entry of its own, `rejected`, with the path as `file`. A workflow that step 4 removed has one entry, `removed`, with the file of its record as `file`. A space that the reload cannot read has exactly one entry and no other: `rejected`, with the folder of the space as `file`, without `workflow` and without `version`, and with findings that say why the space could not be read: at least one, each with the layer `file` and no `step`. (Text of 023: the sentence on an unreadable path, and the last sentence.)
   - With `accepted` and with `removed`, `workflow` and `version` are present and `findings` is empty; `version` is the new version number with `accepted`, and the last accepted one with `removed`.
-  - With `rejected`, `findings` is not empty. `workflow` is the workflow that the file names. For a file that fails layer 1 it is the workflow whose record, after the reload, has the path of this file as the file of the record; it is absent when no record has, and when more than one has. `version` is the accepted version of that workflow after the reload, and absent when `workflow` is absent or that workflow does not exist.
+  - With `rejected`, `findings` is not empty. `workflow` is the workflow that the file names. For a file that fails layer 1, and for an unreadable path, it is the workflow whose record, after the reload, has the path of the entry as the file of the record; it is absent when no record has, and when more than one has. `version` is the accepted version of that workflow after the reload, and absent when `workflow` is absent or that workflow does not exist. (Text of 023: “and for an unreadable path”, and “the path of the entry”.)
   - Entries with the same space and the same `file` are the entry of a file and the `removed` entries of the workflows that were read from its path. The backend gives them to `DaemonReloadResponse::new` in this order: the entry of the file first, then the `removed` entries in the order of their workflows; M4 keeps it. So a file whose `name` changed is listed as `accepted` and, after that, as `removed`, as in `Ex27`.
   - Every `file` is an absolute path.
 
   Two records can have one path as the file of the record. It happens when step 4 keeps a workflow because the files that name it were rejected, while the file it was read from now names another workflow and was accepted (step 3 (c)), or was taken by the record of that workflow (step 3 (b)). The rules above hold for that state as for every other.
-- B41. The command answers when every file has been dealt with, and its effect is recorded before the answer (B6). A file that was rejected before and has not changed since is rejected again, with the same entry: the answer lists every rejected file every time. A second reload, with no change to a file or to the environment in between and no other command that changed a record, accepts nothing, removes nothing, changes no record and answers with exactly the `rejected` entries of the first. So an answer without a `rejected` entry means that the folders and the accepted workflows of those spaces agree one to one: every workflow file is the accepted copy of the workflow that it names, the record of that workflow has the path of the file as `source_file` and its root as `source_root`, and no other workflow exists in those spaces.
+- B41. The command answers when every file has been dealt with, and its effect is recorded before the answer (B6). A file that was rejected before and has not changed since is rejected again, with the same entry: the answer lists every rejected file every time. So it is with an unreadable path and with a space that the reload cannot read: each is listed by every reload for as long as it lasts. Neither is an error of the command: the answer is a success, for a request that names the space and for one that names none, and in a request for several spaces every other space is reloaded as if it were alone (B38). A second reload, with no change to a file or to the environment in between and no other command that changed a record, accepts nothing, removes nothing, changes no record and answers with exactly the `rejected` entries of the first. So an answer without a `rejected` entry means that the daemon could read the folders of those spaces and that the folders and the accepted workflows of those spaces agree one to one: every workflow file is the accepted copy of the workflow that it names, the record of that workflow has the path of the file as `source_file` and its root as `source_root`, and no other workflow exists in those spaces. (Text of 023: the third and the fourth sentence, and “that the daemon could read the folders of those spaces and”.)
 - B42. `secrets` holds the name of every secret that a step of the space may name: the secrets of the space and those that it inherits from its parent. It holds names only. The answer is the same whether or not a workflow uses a secret.
 - B43. `vars` holds every variable that a step of the space receives, with the value it receives: the variables of the space, those of its parent and those set for all spaces, where the nearer definition wins.
 

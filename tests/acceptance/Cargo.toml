@@ -11,6 +11,7 @@ publish.workspace = true
 [dependencies]
 pero-api = { workspace = true }
 pero-contracts = { workspace = true }
+pero-dashboard = { workspace = true }
 pero-platform = { workspace = true }
 pero-wrapper = { workspace = true }
 serde_json = { workspace = true }
