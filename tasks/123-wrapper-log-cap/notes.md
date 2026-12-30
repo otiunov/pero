@@ -131,3 +131,380 @@ Each command ran with a time limit and with its output in a file under `target/a
 
 - Processes: none. The looks `pgrep -fl "pero wrapper"`, `pgrep -fl "pero daemon"` and `pgrep -fl wrapper_log_cap` at the end of the session are in the final message of this session.
 - Files: the scratch folder `target/acc-123/` in this worktree, ignored by git: the two scratch workspaces `proto/` and `proto2/` with their sources (their build output was removed with `cargo clean`), the logs of the runs named above, and the helper files `big.txt`, `giveup.txt`, `mutate.py`, `shim-good.rs`, `merge.log` and `fetch.log`. It can only be removed with `rm`, which this session does not run. The build output of the `cargo check` above is in `target/debug/` of the worktree, where the developer builds anyway.
+
+## Design 2
+
+Designer, iteration 2, asked for by the main session on the head bb90e50: after design review 1 (approved, nine P3), the merge of main 462ada2 and the acceptance tests. It settles one contradiction that the acceptance test author found and corrects the texts that design review 1 marked as inexact. Changed: `spec.md`, `test-cases.md`, this section, and the section `## 123-wrapper-log-cap` of `docs/open-questions.md`. No file under `crates/` or `tests/` was changed. No decision changed, no statement of what the product does, nothing of the interface, and no case of kind A but 22.
+
+### The contradiction of case 22
+
+- **What stood.** Case 22 listed `.timeout(…)` among the builder calls of its step. XC1 of the specification, the first safety rule of `test-cases.md` and review case 58 say that no test of this task sets a timeout. The test author chose neither: the test leaves the call out and keeps the rest (“Acceptance tests” above).
+- **Settled: XC1 holds by its letter, and case 22 lost the call.** XC1 and the safety rule now say that a step which a test only builds and never starts is given no timeout either. A rule that a reader has to weigh by its purpose in each test is a weaker rule; this one is checked by a search for one word.
+- **Case 22 now says what its test does**: the same constructor and the same calls in the same order, `.grace(Duration::from_secs(10))` with its value, no timeout, the debug texts of the step and of its clone, the traits. `.grace(…)` stays: a grace alone asks for no signal, no rule of section 8 names it, and the step is never started.
+- **CK2 next to `timeout`** is held by reading and by no test of this task: review case 55 now also reads `document.rs` for it (`log_cap` sets the one member of the cap and reads or changes no other, and no other call reads or changes the cap), and the table of statements names case 55 for CK2. It needs no test: the two calls set two members of the builder that no code relates, the wrapper reads the cap only where it creates the log (CK6), and the frozen tests of 120 and 122, which set timeouts, run unchanged on a build with the cap (case 63). A unit case of the developer was the other way; it would be a test of this task that sets a timeout, and XC1 would have had to be narrowed for it.
+
+### Whether a frozen test line must change
+
+**No. No frozen test line must change.** The test of case 22 at bb90e50 (`tests/acceptance/tests/wrapper_log_cap_pure/step.rs`, lines 22 to 60) is the case as it now stands, call for call. No other case of kind A changed in what it starts, does or expects: the four changes that touch the acceptance cases at all are the paragraph under case 22, the first safety rule, the convention “Generated” and the explanation of case 10, and each now says what the frozen tests already do (the whole draw modulo m; the bound of case 10 and its message; an entry of the reference kept as its number and its length).
+
+One comment is out of date and asserts nothing: lines 5 to 8 of that file say “The case lists `.timeout(…)` among the calls. This test leaves that one call out … the two texts were not brought together by this test”. That was true of design 1. This design does not ask for its change; the paragraph under case 22 says what the comment speaks of. If the file is ever changed through a review for another reason, the comment can be brought up to date then.
+
+### The findings of design review 1
+
+| Finding | What was done |
+| --- | --- |
+| F1, the grep of case 66 | The `E` is out, as in case 129 of 121. Run here as the file has it: six lines, all under `src/tests/`; the old form prints nothing |
+| F2, `git diff main` in cases 65 and 72 | `main...HEAD` in case 65, which case 72 runs. The same form stood in review case 59, which the finding does not name; it has the three dots too |
+| F3, two generators | One sentence of the convention: only the three shifts are those of 121, and a number is the whole draw modulo m. The frozen tests already read it so |
+| F4, case 10 | One sentence under the table: what a run that meets its bound means, and that the reference of this case may keep an entry as its number and its length. The frozen test already does both |
+| F5, CD10 is an assumption | CA15 in section 13 and in `docs/open-questions.md`, named at the end of CD10 |
+| F6, a `+` behind the note | One sentence in the note of section 11 for the clients |
+| F7, “extended” | The sentence above the table of 7.2 names the three texts of 121 that are replaced in their letter |
+| F8, the reader of the store against this writer | Left to the backlog: it is a new case of kind A, and no case of kind A is added in this iteration |
+| F9, two inexact texts | CR2 and CE5 name the kind `UnexpectedEof` for a short read, and review case 52 with them. CU1 says that the review settled the two failures on Linux and that case 31 asserts no kind; the entry of `docs/open-questions.md` says the same |
+
+Also corrected, as the main session asked: the size of the acceptance tests in section 10, 3 163 lines in 14 files against an estimate of about 1 000. The task stays one pull request.
+
+### Every changed sentence
+
+“[…]” stands for text of the same line that did not change. Where a change is one sentence of a longer item or of a table row, the sentence is given and not the whole line; case 22 is given whole.
+
+**`tasks/123-wrapper-log-cap/spec.md`**
+
+1. The line under the title (the iteration). Old:
+
+   ```text
+   Design iteration 1. Crate: `pero-wrapper`. […]
+   ```
+
+   New:
+
+   ```text
+   Design iteration 2. Crate: `pero-wrapper`. […]
+
+   Iteration 2 changed no decision, no statement of what the product does and nothing of the interface. It settled one contradiction between case 22 and XC1 that the acceptance test author found, by taking the call `.timeout(…)` out of case 22, and it corrected texts that design review 1 marked as inexact. `notes.md`, “Design 2”, lists every changed sentence. No frozen test line changes with it.
+   ```
+
+2. CD10, its end (design review 1, F5). Old:
+
+   ```text
+   The price is in limit CL2.
+   ```
+
+   New:
+
+   ```text
+   The price is in limit CL2. Assumption CA15.
+   ```
+
+3. CR2, its last sentence (design review 1, F9). Old:
+
+   ```text
+   A read that gives fewer bytes than the file must still hold fails the drop (CE5); it is never repeated without an end.
+   ```
+
+   New:
+
+   ```text
+   A read that gives fewer bytes than the file must still hold fails the drop (CE5) with an error of the kind `std::io::ErrorKind::UnexpectedEof`, which the code makes because the system reports none for it; it is never repeated without an end.
+   ```
+
+4. CE5, its first sentence (design review 1, F9). Old:
+
+   ```text
+   A failure of step 2, 3 or 4 of CR1 gives `LogFileError::Replace { path, source }` with the first error of the system.
+   ```
+
+   New:
+
+   ```text
+   A failure of step 2, 3 or 4 of CR1 gives `LogFileError::Replace { path, source }` with the first error: the error of the system, or the error of CR2 for a read that gave too few bytes.
+   ```
+
+5. XC1, one sentence added at its end (the contradiction with case 22). Old:
+
+   ```text
+   No test of this task sets a timeout, makes a stop request or calls `Stopper::request_stop` or `request_stop`: no case asks the product for a signal at all.
+   ```
+
+   New:
+
+   ```text
+   No test of this task sets a timeout, makes a stop request or calls `Stopper::request_stop` or `request_stop`: no case asks the product for a signal at all. The rule holds by its letter: a step that a test only builds and never starts is given no timeout either (case 22).
+   ```
+
+6. Section 7.2, the sentence above the table (design review 1, F7). Old:
+
+   ```text
+   A text marked **Interim (123)** says itself that it ends here; the others are extended by statements of this specification.
+   ```
+
+   New:
+
+   ```text
+   A text marked **Interim (123)** says itself that it ends here; the others are extended by statements of this specification, and three are replaced in their letter: the sentence of 121 G1 on the file that the value appends to, 121 Y5, and the list of 121, section 3, with O8. The table says for each what holds now.
+   ```
+
+7. Section 10, the size (the tests as they were written). Old:
+
+   ```text
+   Size: about 300 changed lines of product code, most of them in `logfile.rs`; about 350 lines of unit tests; about 1 000 lines of acceptance tests in two targets. One pull request that a reviewer reads in one session; the part to read with most care is the replacement and its counts.
+   ```
+
+   New:
+
+   ```text
+   Size: about 300 changed lines of product code, most of them in `logfile.rs`; about 350 lines of unit tests; 3 163 lines of acceptance tests in the 14 files of the two targets, as they were written at bb90e50, of which 1 465 are the two `support.rs` (design 1 estimated about 1 000). The task stays one pull request (CD18): what grew against the estimate is the frozen tests and not the code; the part to read with most care is the replacement and its counts.
+   ```
+
+8. Section 11, the note for 151, 152, 153, 158 and 161, one sentence added (design review 1, F6). Old:
+
+   ```text
+   The time of the note is the time of the latest drop, so it is later than the lines that follow it.
+   ```
+
+   New:
+
+   ```text
+   The time of the note is the time of the latest drop, so it is later than the lines that follow it. An entry with `+` directly behind the note continues an entry that was dropped: it is shown on its own and never joined to the entry in front of the note (CL7).
+   ```
+
+9. Section 13, one assumption added (design review 1, F5). Old:
+
+   ```text
+   (nothing: the list ended with CA14)
+   ```
+
+   New:
+
+   ```text
+   - CA15. A drop runs in place, in the one future of the wrapper, and is not given to a blocking thread: a reading of “work that blocks for long” in `CLAUDE.md`, “Async runtime” (CD10, limit CL2). Measured with the file in the cache: 6 to 9 milliseconds for a drop on macOS by the design, 8 to 13 on Linux by design review 1. Not measured: a cold cache, a slow disk (CU2).
+   ```
+
+10. CU1 (design review 1, F9 and its point 7). Old:
+
+   ```text
+   - CU1. **Everything on Linux.** No Linux machine was used. That a rename replaces an open file while a handle keeps the replaced one, and positioned reads, are POSIX and are what 121 G2 already rests on. That opening a folder for writing and renaming a file onto a folder fail with `EISDIR` on Linux is taken from `open(2)` and `rename(2)`; on macOS both were run. A different error there would fail cases 13, 14 and 31 in the pull request check, by their kind alone.
+   ```
+
+   New:
+
+   ```text
+   - CU1. **Linux: the two provoked failures are settled by design review 1** (its point 7). The design used no Linux machine and took from `open(2)` and `rename(2)` that opening a folder for writing and renaming a file onto a folder fail with `EISDIR` there. The review ran both in a Linux container, on overlayfs and on tmpfs: both fail with `EISDIR`, the folder at the temporary name stays empty, and a handle that was opened before a rename over its name keeps the replaced file. Cases 13 and 14 assert the kind `IsADirectory`; case 31 asserts no kind and needs only that the drop fails. Still not run on Linux: any Rust code of this task.
+   ```
+
+
+**`tasks/123-wrapper-log-cap/test-cases.md`**
+
+11. The line under the title (the iteration). Old:
+
+   ```text
+   Design iteration 1. The statements are those of `spec.md`
+   ```
+
+   New:
+
+   ```text
+   Design iteration 2: case 22 no longer sets a timeout; the commands of cases 59, 65 and 66 are corrected; the review cases 52 and 55, the first safety rule, the convention “Generated” and the explanation of case 10 are made exact (`notes.md`, “Design 2”). No other case changed. The statements are those of `spec.md`
+   ```
+
+12. The safety rules, the first point (the contradiction with case 22). Old:
+
+   ```text
+   No case sets a timeout, makes a stop request or calls a `Stopper`: no case asks the product for a signal (XC1).
+   ```
+
+   New:
+
+   ```text
+   No case sets a timeout, also not on a step that it only builds and never starts, makes a stop request or calls a `Stopper`: no case asks the product for a signal (XC1).
+   ```
+
+13. The conventions of cases 1 to 22, the point “Generated”, its first sentence (design review 1, F3). Old:
+
+   ```text
+   - **Generated** entries come from the generator of 121: xorshift on 64 bits (`x ^= x << 13; x ^= x >> 7; x ^= x << 17`), started with the seed that the case names, with its draws in a fixed order.
+   ```
+
+   New:
+
+   ```text
+   - **Generated** entries come from xorshift on 64 bits with the three shifts of the generator of 121 (`x ^= x << 13; x ^= x >> 7; x ^= x << 17`) and nothing else of that generator: it is started with the seed that the case names, its draws are taken in a fixed order, and “the next draw modulo m” is the whole draw modulo m.
+   ```
+
+14. The paragraph on case 10 under the table of the replacement, one sentence added (design review 1, F4). Old:
+
+   ```text
+   A read may end inside an entry that is being written; the bytes behind the last line feed are left out, as `read_after` does.
+   ```
+
+   New:
+
+   ```text
+   A read may end inside an entry that is being written; the bytes behind the last line feed are left out, as `read_after` does. A run that reaches the 400 000 entries with fewer than 2 000 reads has met the bound of the case, which is one of the scheduling of its two threads and not of the product, and the test says so; for this case the reference may keep a generated entry as its number and its length and make the bytes when it compares.
+   ```
+
+15. Case 22 (the contradiction with XC1). Old:
+
+   ```text
+   | 22 | `step` is `StepStart::new(RunId::new(T0, 7), StepKey::Step(StepId::new("s").unwrap()), 1, "true", "/w", "/x/attempt-1.result.json")` with `.env` of `PATH` = `/usr/bin:/bin` and `TOKEN` = `tok-123-not-real`, then `.log_cap(65_536)`, `.log_file("/x/attempt-1.log")`, `.mask(["tok-123-not-real"])`, `.log_cap(1_048_576)`, `.timeout(…)` and `.grace(…)` | `format!("{:?}")` and `format!("{:#?}")` of `step`; and `step.clone()` | It compiles: `log_cap` takes a `u64`, returns a `StepStart` and stands at any place among the other calls. Neither text holds `tok-123` or `/usr/bin`. `StepStart` is `Debug`, `Clone`, `Send` and `Sync` | CK2, CK7 | A |
+   ```
+
+   New:
+
+   ```text
+   | 22 | `step` is `StepStart::new(RunId::new(T0, 7), StepKey::Step(StepId::new("s").unwrap()), 1, "true", "/w", "/x/attempt-1.result.json")` with `.env` of `PATH` = `/usr/bin:/bin` and `TOKEN` = `tok-123-not-real`, then `.log_cap(65_536)`, `.log_file("/x/attempt-1.log")`, `.mask(["tok-123-not-real"])`, `.log_cap(1_048_576)` and `.grace(Duration::from_secs(10))`. The step is given no timeout (XC1), and it is given to nothing that could start it | `format!("{:?}")` and `format!("{:#?}")` of `step` and of `step.clone()` | It compiles: `log_cap` takes a `u64`, returns a `StepStart` and stands at any place among the other calls. None of the four texts holds `tok-123` or `/usr/bin`. `StepStart` is `Debug`, `Clone`, `Send` and `Sync` | CK2, CK7 | A |
+
+   Case 22 gives its step no timeout. Design 1 listed `.timeout(…)` among the calls of this step, against XC1, which lets no test of this task set a timeout; design 2 took the call out, and the test of the case (`wrapper_log_cap_pure/step.rs`, written between the two) is the case as it stands here. The comment at the head of that file speaks of the text of design 1. `.grace(…)` stays: a grace alone asks for no signal, no rule of section 8 names it, and the step is never started. That `log_cap` stands next to `timeout` as next to the other calls (CK2) is held by reading, in case 55, and by no test, and it needs none: the two calls set two members of the builder that no code relates, the wrapper reads the cap only where it creates the log (CK6), and the frozen tests of 120 and 122 that set a timeout run unchanged on a build with the cap (case 63).
+   ```
+
+16. Case 52, one sentence (design review 1, F9). Old:
+
+   ```text
+   A read that gives fewer bytes than the range still has fails the drop and is not repeated without an end.
+   ```
+
+   New:
+
+   ```text
+   A read that gives fewer bytes than the range still has fails the drop with an error of the kind `UnexpectedEof` and is not repeated without an end.
+   ```
+
+17. Case 55, what is read (CK2 next to `timeout`, held by reading). Old:
+
+   ```text
+   | 55 | `command.rs` | `LogFile::with_cap` stands where
+   ```
+
+   New:
+
+   ```text
+   | 55 | `command.rs` and, for its last sentence, `document.rs` | `LogFile::with_cap` stands where
+   ```
+
+18. Case 55, one sentence added and CK2 in its checks (CK2 next to `timeout`, held by reading). Old:
+
+   ```text
+   Nothing of the cap or of a drop is written to any file but the log and its temporary file | CK6, CS1, CS4, CS5, CW5, CW7, CY7 | R |
+   ```
+
+   New:
+
+   ```text
+   Nothing of the cap or of a drop is written to any file but the log and its temporary file. In `document.rs`, `log_cap` sets the one member of the cap and reads or changes no other, and no other call of the builder reads or changes the cap: so it stands next to `timeout` as next to every other call, in any order | CK2, CK6, CS1, CS4, CS5, CW5, CW7, CY7 | R |
+   ```
+
+19. Case 59, the command (design review 1, F2, the same form). Old:
+
+   ```text
+   | 59 | `git diff main -- tasks/121-wrapper-logs/` |
+   ```
+
+   New:
+
+   ```text
+   | 59 | `git diff main...HEAD -- tasks/121-wrapper-logs/` |
+   ```
+
+20. Case 65, the command (case 72 runs it) (design review 1, F2). Old:
+
+   ```text
+   | 65 | `git diff --exit-code main -- crates/pero-wrapper/src/sequence.rs
+   ```
+
+   New:
+
+   ```text
+   | 65 | `git diff --exit-code main...HEAD -- crates/pero-wrapper/src/sequence.rs
+   ```
+
+21. Case 65, what is expected (design review 1, F2). Old:
+
+   ```text
+   No difference
+   ```
+
+   New:
+
+   ```text
+   No difference. The three dots compare with the commit at which the branch last took main, so a change that main got since then is not reported as one of this task
+   ```
+
+22. Case 66, the command (design review 1, F1). Old:
+
+   ```text
+   | 66 | `grep -rnE "std::thread\|spawn_blocking
+   ```
+
+   New:
+
+   ```text
+   | 66 | `grep -rn "std::thread\|spawn_blocking
+   ```
+
+23. Case 66, what is expected (design review 1, F1). Old:
+
+   ```text
+   Nothing outside `src/tests/`
+   ```
+
+   New:
+
+   ```text
+   Nothing outside `src/tests/`; on the tree at bb90e50 it prints six lines, all of them there. The command is run as this file has it, without `-E` and with a backslash in front of every bar, the form of case 129 of 121: with `-E` such a bar is a text to be found, and the command prints nothing on any tree
+   ```
+
+24. The table of statements, the row of CK2 (case 55 holds CK2 too). Old:
+
+   ```text
+   | CK2 | 22, 40 |
+   ```
+
+   New:
+
+   ```text
+   | CK2 | 22, 40, 55 |
+   ```
+
+
+**`docs/open-questions.md`**
+
+25. The section `## 123-wrapper-log-cap`, its first paragraph (CA15). Old:
+
+   ```text
+   the numbers CA1 to CA14 are those of its section 13.
+   ```
+
+   New:
+
+   ```text
+   the numbers CA1 to CA15 are those of its section 13.
+   ```
+
+26. The same section, the last entry (design review 1, F5, F9 and its point 7; the contradiction of case 22). Old:
+
+   ```text
+   - **Not verified, for the main session:** nothing of the design was run on Linux. Two acceptance cases without a process and one with a real wrapper rest on the system refusing to open a folder for writing, and to rename a file onto a folder, with the error kind `IsADirectory`; on macOS both were run, for Linux both are taken from `open(2)` and `rename(2)` (specification, CU1).
+   ```
+
+   New:
+
+   ```text
+   Three entries in its place: the assumption CA15 (a drop runs in place and not on a blocking thread, with what was measured and what was not); the same point about Linux, now headed “Settled by design review 1 (its point 7)”, which names cases 13 and 14 and says that case 31 asserts no kind; and the question of the acceptance test author about case 22 with the decision of this iteration. Their full text is in the file.
+   ```
+
+### What was run, and what was not
+
+Everything under `target/design2-123/` (ignored by git), each command under a time limit, output to files there.
+
+- **`patch2.py`** and **`patch3.py`** made the changes: each old text had to stand exactly once in its file, or nothing was written. `notes2.py` appended this section.
+- **`verify.py` of design 1**, again (output `verify.out`): the old texts of section 7.1 still stand once each in the specification of 121; all 67 statements of section 5 have a row in the table, and every row equals the “Checks” columns, with case 55 now among the cases of CK2.
+- **The commands of cases 65 and 66**, taken out of `test-cases.md` as the file has them (`run_cases.py`, `case65.sh`, `case66.sh`): case 65 ends with 0 and prints nothing; case 66 prints six lines, all under `crates/pero-wrapper/src/tests/`. The command of case 66 as design 1 had it prints nothing (`grep-old.out`).
+- **`wc -l`** over the two new test targets (`wc.out`): 3 163 lines in 14 files, 1 465 of them in the two `support.rs`.
+- Read, not run: `tests/acceptance/tests/wrapper_log_cap_pure/step.rs` against the new text of case 22, and every line of the two targets that holds `timeout` or `grace`.
+- Not run: any `cargo` command, any test, any `pero` process. Nothing was signalled, and nothing ran on Linux.
+
+### Leftovers
+
+- Processes: none; this iteration started only `python3`, `grep`, `git`, `wc` and `sh` for the two commands above, each of which ended by itself.
+- Files: the scratch folder `target/design2-123/` in this worktree, ignored by git, with the scripts and outputs named above and `changes.md`. It can only be removed with `rm`, which this session does not run.
