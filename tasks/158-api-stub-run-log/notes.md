@@ -124,3 +124,84 @@ Under `target/design2-158/` in this worktree, which git ignores; nothing was del
 - `target/design2-158/out/`: the text of this section before it was appended, and the five sample lines for the filter of case 54.
 
 `target/design1-158/` and `target/dr1-158/` were read and not touched.
+
+## Acceptance tests
+
+Step 2a, written from `spec.md` and `test-cases.md` as design review 2 approved them, without reading `crates/pero-api/src/stub/`. The branch was first updated with main `a3b1d79` (merge commit `0e8c7b3`, no conflict).
+
+### Files
+
+All new, in the target `tests/acceptance/tests/api_stub_log/` (D14). No file under `tests/acceptance/` that exists on main is changed, and no manifest: Cargo finds the target by its folder, and it needs no dependency that `tests/acceptance/Cargo.toml` does not have.
+
+- `main.rs`: the modules, and the rules of the target (FS1 to FS4, safety and waiting).
+- `values.rs`: the texts of `test-cases.md`, “Values”: `YL`, the JSON of the entries, the bodies `X_E1` and `X_NONE`. Written by a script from the document, not typed.
+- `support.rs`: the users, the requests (`Members`, `log_body`), the calls (`Started`, `log`, `rows`, `follow`), the holds of every answer (the statuses of 5.7 and LT2), the expected answers (`Expected`, `Outcome`), `form` and the two “naming” assertions of FS3, the refused seed (`refused_log`).
+- `seeds.rs`: the entries, the logs with their positions and the seeds of `test-cases.md`, “Seeds”.
+- Twelve files with the tests, one test per case:
+
+| File | Tests |
+| --- | --- |
+| `builders.rs` | `case_01_the_three_functions_add_the_entries_in_the_order_of_the_calls`, `case_02_without_log_leaves_nothing_where_the_log_would_be`, `case_03_equality_takes_the_log_in` |
+| `seed.rs` | `case_04_a_log_that_cannot_be_the_log_of_a_step_is_refused`, `case_05_the_check_of_a_log_comes_last_and_goes_in_the_order_of_the_seed`, `case_06_the_check_refuses_no_other_log` |
+| `value.rs` | `case_07_set_run_puts_a_log_in_place_and_the_snapshot_holds_it` |
+| `answer.rs` | `case_08_the_tail_holds_the_entries_with_their_positions_and_the_end`, `case_09_a_tail_takes_entries_from_the_end_within_the_limits`, `case_10_a_forward_read_starts_at_a_position_of_the_log_and_at_no_other`, `case_11_a_forward_read_ends_at_the_entry_that_a_limit_refuses`, `case_12_the_note_stands_at_the_position_of_the_first_dropped_entry`, `case_13_the_positions_are_those_of_the_file_with_the_same_entries`, `case_14_the_note_at_an_end_of_a_log`, `case_15_the_largest_log_keeps_its_positions_as_whole_numbers`, `case_16_the_text_of_an_entry_is_returned_byte_for_byte` |
+| `search.rs` | `case_17_a_search_finds_the_lines_whose_text_holds_the_bytes`, `case_18_a_search_text_of_one_space_is_a_search_like_any_other`, `case_19_the_note_is_offered_whenever_a_search_comes_to_it` |
+| `limits.rs` | `case_20_a_long_line_comes_in_entries_that_continue_each_other`, `case_21_an_answer_keeps_the_limits_of_the_contract` |
+| `cut.rs` | `case_22_a_cut_answer_can_hold_no_entry_and_ask_to_read_on`, `case_23_a_cut_answer_can_hold_entries_and_a_next_that_is_not_right_after_them`, `case_24_nothing_may_follow_a_cut_and_a_log_of_the_size_of_the_window_is_not_cut`, `case_25_a_read_without_a_search_and_a_tail_are_never_cut` |
+| `follow.rs` | `case_26_a_follower_gets_every_line_once_while_the_middle_is_dropped_twice`, `case_27_a_walk_gives_every_entry_once_and_in_order`, `case_28_a_line_stays_cut_short_until_its_stream_goes_on` |
+| `attempts.rs` | `case_29_the_attempt_is_the_one_that_the_request_names_or_the_latest`, `case_30_a_new_attempt_beside_a_follower_of_the_first`, `case_31_a_step_without_a_state_or_without_the_attempt_is_not_found`, `case_32_the_command_of_a_hook_has_a_log_like_a_step`, `case_33_an_address_without_a_run_is_not_found`, `case_34_a_log_with_no_entry_and_a_missing_log` |
+| `callers.rs` | `case_35_a_request_with_two_faults_is_answered_for_the_first`, `case_36_the_caller_and_the_space_are_decided_by_the_access_map`, `case_37_a_body_that_is_no_request_is_refused_before_the_caller_is_looked_at` |
+| `codes.rs` | `case_38_the_command_answers_alike_whatever_the_run_and_its_workflow_are`, `case_39_the_command_is_read_only_and_a_log_changes_no_other_answer`, `case_40_no_message_holds_the_search_text_or_the_text_of_an_entry` |
+| `socket.rs` | `case_41_the_command_answers_the_peer_of_the_connection_on_the_socket`, `case_42_a_log_that_the_test_lets_grow_is_followed_on_the_socket` |
+
+42 tests, one for each case of kind A, 1 to 42, and the number of the case is in the name. 4 944 lines. No test is ignored, none sleeps, reads the system time or sets a time limit; the two tests on a socket use the harness (`Sandbox`, `Served`, `http_request`) and its watchdog.
+
+### The names that the developer must provide
+
+`cargo check -p pero-acceptance --test api_stub_log` on this branch fails with 59 errors, and every one of them is one of these missing names (`target/acc-158/out/real-check.txt`); nothing else stops the target from compiling. All in `pero_api::stub`, as `spec.md`, 5.1 to 5.4 gives them:
+
+- `pub const RUN_LOG_SLACK: u32` (the tests read it and never write its value).
+- `AttemptSeed::line(self, at: Timestamp, stream: LogStream, text: impl Into<String>) -> AttemptSeed`
+- `AttemptSeed::continued(self, at: Timestamp, stream: LogStream, text: impl Into<String>) -> AttemptSeed`
+- `AttemptSeed::gap(self, at: Timestamp, bytes: u64, lines: u64) -> AttemptSeed`
+- `AttemptSeed::without_log(self) -> AttemptSeed`
+- `AttemptSeed::log(&self) -> Option<&[LogEntry]>`
+- `SeedError::RunLog { space, workflow, run_id, source: Box<SeedLogError> }`, with `std::error::Error::source()` present.
+- `pub enum SeedLogError { Entry { step: StepKey, attempt: u32, index: usize, source: LogEncodeError }, SecondNote { step: StepKey, attempt: u32, index: usize }, End { step: StepKey, attempt: u32 } }`: `Clone + Debug + PartialEq + Eq + std::error::Error`, with `source()` present for `Entry`, where it downcasts to `LogEncodeError`, and absent for the two others.
+
+And the behaviour, which a compiler does not ask for: `run_log` served by the stub through `Commands` and on the socket (section 6); step 8 of the check of a seed in `Stub::new` and in `set_run` (LS4, LS6); the equality of `AttemptSeed`, `StepSeed`, `RunSeed` and `Seed` taking the log in (LS3); and the snapshot holding the logs (LS7). The tests use the names of 154, 156 and 151 as they are on main.
+
+### What was verified, and how
+
+The stub of this task does not exist, so the tests were run against a throwaway model: a scratch workspace under `target/acc-158/ws/`, never committed, whose crate is named `pero-api`, gives the real crate back and puts wrapper types over the real stub that hold the logs and implement 5.1 to 5.4, step 8 of LS4 and section 6. The caller, the space and the run are checked by the real `run_show`, so the texts and the order of those three checks are the ones of main.
+
+- The 42 tests against the model: 42 passed, 0 failed, 0 ignored, three runs in a row with the same list of tests.
+- The same with `RUN_LOG_SLACK` set to 5 in the model: 42 passed. The cases 22 to 25 follow the constant, and no other case depends on it.
+- 47 faults put into the model one at a time, each built and run (`target/acc-158/out/mut/`, `mutate-1.txt` to `mutate-3.txt`). 46 are noticed by at least one test: a tail cut by the window; the window one entry longer, one shorter, counted in offered entries only; a search that ignores the case; the note not offered to a search; the position after the note counted by the bytes of the note itself, in the read and in the end of the check; `ended` never said, in a tail and in a forward read, or not said in a cut answer; the missing log of an ended attempt read as empty, and of a running attempt not found; the second note looked for before `encode`; the bound of the end at `u64::MAX` and at `u64::MAX − 2`; a refused `set_run` that has put the run in place; equality without the log; the first attempt for a request that names none; the search text in a message; the steps, the attempts and the runs checked backwards; a wrong `next` of a cut; `max_bytes` ignored; `more` in a tail; `without_log` that keeps the log; `continued` that does not continue; a trimmed text; a position inside the dropped part refused, or read past the note; a position inside an entry or beyond the end accepted; step 8 before steps 6 and 7, in `new` and in `set_run`; an entry that a limit refuses dropped, or `next` at the end after it; a tail that does not search; the index of a refused entry one too far; `set_run` that keeps the old log; no log for the command of a hook; the note outside the limits of a tail; the attempt looked up by its place; and a position looked at before the missing log, before the attempt and before the state of the step.
+- The one fault that no test notices is “an empty search finds nothing” through `Handle::handle`: LW1 is tagged *shown*, an empty search through `Commands` is `bad_request` (case 18 holds that), and the statement is the developer’s unit case, not an acceptance case (FS1).
+- `values.rs` against the document: the script checks the 270 bytes and the hash of `YL`, the 455 bytes of `X_E1`, the 64 bytes of `X_NONE`, and that every JSON text reads.
+- `cargo fmt --all -- --check` in the worktree: clean. `cargo clippy -p pero-acceptance --test api_stub_log -- -D warnings` in the scratch workspace, with `CLIPPY_CONF_DIR` set to the worktree so that `clippy.toml` applies: no warning. A probe file showed that the setting is honoured.
+- Check 56 over the target: the search for the four texts of 5.6 prints nothing; `RUN_LOG_SLACK` is named in seven files and compared with no number; no `#[path]`, no `#[ignore]`, no sleep and no time limit.
+
+No expected answer of `test-cases.md` disagreed with the model.
+
+### Not verified
+
+- Nothing ran against the real stub. A fault that the model and the tests share, both written from the same reading of the specification, would not show; the expected values themselves are those that the two design reviews checked against their own models.
+- `cargo clippy` in the real workspace, which cannot compile the target yet: the lints of the acceptance crate were run through the scratch workspace only.
+- Linux: everything ran on macOS.
+- What the model does not hold: the sizes of LU5, `clippy::result_large_err`, and the variants of `SeedError` other than `NoSpace`, `RunCopy` and `RunLog`, which the tests do not name.
+
+### For the designer
+
+Nothing. No flaw was found in `spec.md` or `test-cases.md`, and no frozen test of 154, 156, 151 or 160 needs a change.
+
+### Leftovers
+
+Under `target/acc-158/` in this worktree, which git ignores, 1.8 MB; nothing was deleted with `rm`, and the build output of the scratch workspace was removed with `cargo clean`:
+
+- `target/acc-158/scripts/`: `values.py`, which wrote `values.rs`, and `mutate.py`.
+- `target/acc-158/ws/`: the scratch workspace with the model (`model-api/src/stub.rs` and its copy `stub.rs.orig`) and the copy of the manifest of the acceptance crate.
+- `target/acc-158/out/`: the output of the builds and the runs.
+
+`target/design1-158/`, `target/design2-158/`, `target/dr1-158/` and `target/dr2-158/` were not touched.
