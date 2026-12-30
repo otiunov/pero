@@ -49,6 +49,7 @@ async fn the_wrapper_writes_the_result_of_a_command_that_exits() {
                 ended_at: t0(),
                 exit: Exit::Exited { code },
                 stop: None,
+                log_stop: None,
             }
         );
         assert_eq!(names(&folders.out), ["result.json"]);
