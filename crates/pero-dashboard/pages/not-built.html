@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pero dashboard: not built</title>
+<style>
+body { font-family: sans-serif; margin: 3rem auto; max-width: 40rem; padding: 0 1rem; line-height: 1.5; }
+code { background: #eee; padding: 0.1rem 0.3rem; }
+</style>
+</head>
+<body>
+<h1>Pero dashboard</h1>
+<p>The dashboard pages are not built into this binary.</p>
+<p>This <code>pero ui</code> works: it checks the link and its key, and it would forward
+the read-only commands to the daemon. Only the pages are missing, because the binary was
+compiled before the dashboard was built.</p>
+<p>To build the pages, run these two commands in the folder
+<code>crates/pero-dashboard/ui</code> of the Pero repository, then compile Pero again:</p>
+<pre><code>bun install --frozen-lockfile
+bun run build</code></pre>
+</body>
+</html>
