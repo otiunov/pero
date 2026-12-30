@@ -346,3 +346,57 @@ Scratch and build output, ignored by git, inside the task worktree. Nothing was 
 - `target/debug/` and `target/tmp/`: the build output of the runs, 1.7 GiB. `cargo clean` would take the scratch folders of the design and of the reviews with it, so it was not run.
 
 They go with the worktree when the main session removes it. If one is to go before that, it needs `rm`, which no session runs.
+
+## Development 1
+
+Developer (contracts owner), step 3, iteration 1, on the branch `task/019-contracts-step-log-state`, begun at f044311, which stands on main 29ab853. The code is commit 75166a5; this section is the commit after it.
+
+### What was done
+
+| File | Lines (`git diff --numstat main...HEAD`) | What |
+| --- | --- | --- |
+| `crates/pero-contracts/src/state/step.rs` | 58 added, 0 removed | The enum `LogStopCause` with its `enum_text!`, directly after `StopCause` and its `enum_text!` (lines 238 to 246); the member `log_stop`, declared last in `StepResult`, with the comment and the attribute of section 4 (lines 269 to 274); the unit tests below |
+| `crates/pero-contracts/src/state/mod.rs` | 2 added, 2 removed | `LogStopCause` among the names re-exported from `step`; the formatter rewrapped the two lines of the list |
+| `crates/pero-wrapper/src/command.rs` | 1 added | `log_stop: None,` at line 215, in the literal that begins at line 206, the function that builds the result |
+| `crates/pero-wrapper/src/tests/real.rs` | 1 added | The same line at line 52, in the literal that begins at line 43 |
+| `crates/pero-wrapper/src/tests/listeners.rs` | 1 added | The same line at line 60, in the literal that begins at line 49 |
+| `crates/pero/src/engine.rs` | 1 added | The same line at line 288, in the literal of the unit tests that begins at line 279 |
+| `tasks/012-contracts-state/spec.md` | 29 added, 7 removed | T1 to T12 of section 8 |
+
+The three documentation comments and the derives are those of section 4, line for line. `src/lib.rs`, `src/state/file.rs`, `src/state/text.rs` and every manifest are unchanged. No code sets the member and `command.rs` does not name `LogStopCause` (M6). There is no `match` on `LogStopCause` besides the one that `enum_text!` generates for `as_str`, which names every variant and so breaks, as it should, when a second cause is added without its text.
+
+**The texts of 012** were not typed: the script `target/dev1-019/edit.py` cut each fenced block out of section 8 of `spec.md` of 019 and put it at its place, and it asserts that every old text and every anchor line occurs exactly once. `git diff -U0 main...HEAD -- tasks/012-contracts-state/spec.md` has 11 hunks, 29 added and 7 removed lines, as Q1 says. `tasks/012-contracts-state/test-cases.md` is unchanged.
+
+**No fifth literal.** The compiler found no site besides the four of section 11 and the one in the unit tests of `step.rs` (line 471). The search of section 9.4 has 37 hits now: the 36 of the acceptance step and one new literal with `..` in the unit test of case 22.
+
+### Unit tests, in `step.rs`
+
+- Case 21: `the_plain_enums_have_their_texts` gained `assert_texts(LogStopCause::ALL, LogStopCause::as_str)`, the length 1 of `ALL`, and a `const TEXT: &str = LogStopCause::WriteFailed.as_str();`, which compiles only while `as_str` is a `const fn` (the acceptance author could not seed that fault).
+- Case 22: `a_step_result_leaves_out_the_stop_cause` keeps its checks, with `log_stop: None,` in its complete literal, and gained the value with `stop: Some(Requested)` and `log_stop: Some(WriteFailed)`: the end of its `to_json` text and the read back.
+- Case 23: `the_schemas_are_closed_and_inline_the_step_key` gained: the schema of `StepResult` has `properties.log_stop`, and `required` holds `exit` and not `log_stop`.
+- Beyond the cases: `a_step_result_with_the_log_stop_twice_is_not_read`, for the fault the acceptance author could not seed (an accepted duplicate member): the member twice, also with `null` first, is an error (R4), and the same text with the member once reads.
+
+### Departures
+
+None from a statement. One thing the reviewer may want to know: `mod.rs` shows 2 removed and 2 added lines and not one added name, because `cargo fmt` rewraps the list; K1 allows the file.
+
+### What ran
+
+All in the task worktree, on macOS, output under `target/dev1-019/`.
+
+- `scripts/check.sh` on the clean tree at 75166a5: exit 0 (`check-1.out`). 60 test results, 2 623 tests passed, 0 failed, 0 ignored. `contracts_step_log_state` 20, `contracts_state` 50, `skeleton` 43, `state_runs` 76.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit 0 (`clippy-linux.out`).
+- The new target five more times (`new-1.out` to `new-5.out`): 20 passed each time.
+- `cargo test -p pero-contracts`: 162 unit tests passed (`contracts-unit.out`).
+- `git diff --exit-code f044311 HEAD -- tests/acceptance`: empty.
+- Cases 35, 37 and 38 of `test-cases.md`: the filter of case 35 prints nothing and counts 4; 11 hunks, 29 and 7; no manifest, lock file, `CLAUDE.md` or concept file differs from main.
+- After the runs `pgrep` found no `pero` process.
+
+### What did not run
+
+- Nothing ran on Linux; only the lint was built for the Linux target.
+- The branch was not merged with main, as the main session said. Task 122 changes `crates/pero-wrapper`; whoever updates the branch repeats the search of section 9.4.
+
+### Left under `target/`
+
+`target/dev1-019/`: `edit.py` and the output files named above. Build output in `target/debug/` and `target/x86_64-unknown-linux-gnu/`. Nothing was written outside the worktree and nothing was deleted.
