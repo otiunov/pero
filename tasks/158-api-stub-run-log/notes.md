@@ -268,3 +268,14 @@ Nothing was deleted with `rm`, and `cargo clean` was not run. The source tree wa
 
 - `target/cr1-158/` in this worktree, which git ignores, 459 MB: `cmp/` (the program that compares the stub with `FileStore::read_log`, and a second program for A13), `cmp-target/` (its build, 315 MB), `data/` (36 data roots that its runs wrote, 140 MB), `mut/` (the driver of the seeded faults and the control of the comparison), `out/` (the outputs) and `linux/` (the script and the outputs of the Linux run).
 - The Docker volume `pero-linux-target-158`, 2.2 GB: the build of the Linux run. It can only go with `docker volume rm`, which this session does not run. No container of the session is left; the image and the volume `pero-linux-cargo` were used and not changed otherwise.
+
+## Integration 1
+
+The report is `integration-1.md`. This section lists only what the session left behind.
+
+### Leftovers
+
+Nothing was deleted with `rm`, and `cargo clean` was not run. The folders of the other sessions under `target/` were not touched.
+
+- `target/it1-158/` in this worktree, which git ignores, about 1 MB: `out/` (the outputs of the runs on macOS, with the empty test folders of the load rounds under `out/load/`) and `linux/` (the script, the log and the outputs of the container).
+- The folder `/tgt/it1-158` in the Docker volume `pero-linux-target-158`: the build of the Linux run. It can only go with `docker volume rm`, which this session does not run. No container of the session is left.
