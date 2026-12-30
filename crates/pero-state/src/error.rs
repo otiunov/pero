@@ -551,6 +551,62 @@ pub enum ReadLogError {
     Storage(#[from] StorageError),
 }
 
+/// Why a call of the cleanup did not do its work.
+#[derive(Debug, thiserror::Error)]
+pub enum PruneError {
+    /// The process does not run as the user that owns the data root. Nothing below the data
+    /// root was looked at.
+    #[error(
+        "the data root {path} belongs to the user {owner}, and the cleanup runs as the user {user}"
+    )]
+    NotOwner {
+        /// The data root.
+        path: String,
+        /// The user id of its owner.
+        owner: u32,
+        /// The effective user id of the process.
+        user: u32,
+    },
+    /// Something that is no folder is at `<root>/runs`, at `<root>/active` or, for a
+    /// failure that a sweep went past, in the place of a folder above a parked folder.
+    #[error("the entry {path} is not a folder")]
+    NotAFolder {
+        /// The entry that is no folder.
+        path: String,
+    },
+    /// The run folder could not be given its parked name. Nothing was changed.
+    #[error("cannot move the folder {from} to {to}")]
+    Park {
+        /// The run folder.
+        from: String,
+        /// The parked name it was to get.
+        to: String,
+        /// The answer of the system.
+        #[source]
+        source: std::io::Error,
+    },
+    /// A parked folder could not be removed, or not all of it. A later sweep removes what
+    /// is left.
+    #[error("cannot remove the folder {path}")]
+    RemoveFolder {
+        /// The parked folder.
+        path: String,
+        /// The answer of the system.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The work did not finish on its thread.
+    #[error("the cleanup did not finish")]
+    Worker {
+        /// What the runtime says of the task.
+        #[source]
+        source: tokio::task::JoinError,
+    },
+    /// The storage refused a look, a listing, a read or the removal of a file.
+    #[error(transparent)]
+    Storage(#[from] StorageError),
+}
+
 /// The end of the message of a missing attempt: which attempt the command does not have.
 fn missing_attempt(attempt: &Option<u32>) -> String {
     match attempt {

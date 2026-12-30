@@ -285,6 +285,7 @@ mod tests {
             ended_at: t0(),
             exit,
             stop: None,
+            log_stop: None,
         };
         ResultFile::Found(result.to_json().unwrap())
     }

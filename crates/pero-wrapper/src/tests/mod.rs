@@ -8,6 +8,10 @@
 //! by themselves, and none sets a timeout or makes a stop request. No test sends a signal
 //! itself.
 //!
+//! The tests of the stop sequence (`sequence`) can keep a trace of what the sequence did,
+//! in its order: `trace` holds it for the thread of one test, with the one logger of the
+//! test binary, which keeps the lines of the wrapper for the thread that wrote them.
+//!
 //! The tests of the log (task 121-wrapper-logs, section 7 of its specification): `mask`,
 //! `encoder` and `logfile` start no process and hold no sender. `capture` runs the capture
 //! over pipes in memory and scripted sources, with a `ManualClock`, and gives the stop
@@ -25,4 +29,5 @@ mod real;
 mod sequence;
 mod stopping;
 mod support;
+mod trace;
 mod types;

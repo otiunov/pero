@@ -249,6 +249,7 @@ fn case_38_state_documents_are_found_by_their_content_and_a_tree_lists_every_ent
         ended_at: t0(),
         exit: Exit::Exited { code: 0 },
         stop: None,
+        log_stop: None,
     };
     let marker = ActiveRunMarker {
         format: ActiveRunMarker::FORMAT,

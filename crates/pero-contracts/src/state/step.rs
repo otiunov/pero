@@ -235,6 +235,16 @@ enum_text!(StopCause {
     Requested => "requested",
 });
 
+/// Why the wrapper gave up the log of an attempt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LogStopCause {
+    /// A write to the log failed, for example on a full disk.
+    WriteFailed,
+}
+
+enum_text!(LogStopCause { WriteFailed => "write_failed" });
+
 /// What the wrapper reports about one attempt.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -257,6 +267,12 @@ pub struct StepResult {
     /// after the wait, killed the process group. Absent when the command ended by itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stop: Option<StopCause>,
+    /// Present when the wrapper gave up the log of the attempt, with the cause: from then on
+    /// it wrote nothing more to the log, so the log stops before the end of the output and
+    /// the rest of the output is in no log. Absent when the wrapper did not give the log up,
+    /// and when the attempt has no log.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub log_stop: Option<LogStopCause>,
 }
 
 state_file!(StepResult, "step result");
@@ -324,9 +340,13 @@ mod tests {
         assert_texts(StepStatus::ALL, StepStatus::as_str);
         assert_texts(FailureReason::ALL, FailureReason::as_str);
         assert_texts(StopCause::ALL, StopCause::as_str);
+        assert_texts(LogStopCause::ALL, LogStopCause::as_str);
         assert_eq!(StepStatus::ALL.len(), 9);
         assert_eq!(FailureReason::ALL.len(), 7);
         assert_eq!(StopCause::ALL.len(), 2);
+        assert_eq!(LogStopCause::ALL.len(), 1);
+        const TEXT: &str = LogStopCause::WriteFailed.as_str();
+        assert_eq!(TEXT, "write_failed");
     }
 
     #[test]
@@ -448,6 +468,7 @@ mod tests {
             ended_at: "2026-12-10T03:11:06Z".parse().unwrap(),
             exit: Exit::Exited { code: 0 },
             stop: None,
+            log_stop: None,
         };
         let json = r#"{"format":1,"run_id":"2026-12-10T03-00-02Z_k7f2","step":"fetch","attempt":1,"started_at":"2026-12-10T03:01:05.300Z","ended_at":"2026-12-10T03:11:06.000Z","exit":{"kind":"exited","code":0}}"#;
         assert_eq!(serde_json::to_string(&result).unwrap(), json);
@@ -459,6 +480,37 @@ mod tests {
         };
         let text = String::from_utf8(stopped.to_json().unwrap()).unwrap();
         assert!(text.ends_with("  },\n  \"stop\": \"requested\"\n}\n"));
+
+        let given_up = StepResult {
+            log_stop: Some(LogStopCause::WriteFailed),
+            ..stopped
+        };
+        let bytes = given_up.to_json().unwrap();
+        let text = String::from_utf8(bytes.clone()).unwrap();
+        assert!(
+            text.ends_with(
+                "  },\n  \"stop\": \"requested\",\n  \"log_stop\": \"write_failed\"\n}\n"
+            )
+        );
+        assert_eq!(StepResult::from_json(&bytes).unwrap(), given_up);
+    }
+
+    #[test]
+    fn a_step_result_with_the_log_stop_twice_is_not_read() {
+        let once = r#"{"format":1,"run_id":"2026-12-10T03-00-02Z_k7f2","step":"fetch","attempt":1,"started_at":"2026-12-10T03:01:05.300Z","ended_at":"2026-12-10T03:11:06.000Z","exit":{"kind":"exited","code":0},"log_stop":"write_failed"}"#;
+        assert_eq!(
+            StepResult::from_json(once.as_bytes()).unwrap().log_stop,
+            Some(LogStopCause::WriteFailed)
+        );
+        for first in [r#""write_failed""#, "null"] {
+            let twice = once.replacen(
+                r#""log_stop":"#,
+                &format!(r#""log_stop":{first},"log_stop":"#),
+                1,
+            );
+            assert_eq!(twice.matches("log_stop").count(), 2);
+            assert!(StepResult::from_json(twice.as_bytes()).is_err(), "{twice}");
+        }
     }
 
     #[test]
@@ -471,6 +523,12 @@ mod tests {
         let process = serde_json::to_value(schemars::schema_for!(ProcessRef)).unwrap();
         assert_eq!(process["properties"]["start"]["type"], "string");
         assert!(process["properties"]["start"].get("pattern").is_none());
+
+        let result = serde_json::to_value(schemars::schema_for!(StepResult)).unwrap();
+        assert!(result["properties"]["log_stop"].is_object());
+        let required = result["required"].as_array().unwrap();
+        assert!(required.iter().any(|name| name == "exit"));
+        assert!(!required.iter().any(|name| name == "log_stop"));
 
         let exit = serde_json::to_value(schemars::schema_for!(Exit)).unwrap();
         let variants = exit["oneOf"].as_array().unwrap();
