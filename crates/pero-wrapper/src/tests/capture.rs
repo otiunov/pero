@@ -1,5 +1,6 @@
-//! The capture: cases 83 to 92, 95, 135 and 136 of 121-wrapper-logs, and the case that
-//! design review 2 asked for beside case 89 (its finding F14).
+//! The capture: cases 83 to 92, 95, 135 and 136 of 121-wrapper-logs, the case that
+//! design review 2 asked for beside case 89 (its finding F14), and cases 34 and 35 of
+//! 122-wrapper-grace-group: the capture next to the wait for the group.
 //!
 //! No process is started and nothing is sent: the capture reads pipes in memory and
 //! scripted sources, takes its time from a `ManualClock`, and where the stop sequence runs
@@ -29,7 +30,7 @@ use crate::signals::{ListenFor, Listener};
 use crate::{LOG_DRAIN, LogEncoder, LogFileError, Mask, WrapperError};
 
 use super::encoder::{Line, lines_of};
-use super::sequence::{EndsOn, Parts, Script, exited};
+use super::sequence::{EndsOn, Group, Parts, Script, State, exited};
 use super::support::{
     Folders, KILL_GROUP, Notify, Recorder, TERMINATE_GROUP, after, document, key, manual_clock,
     names, secs, settle, t0, text,
@@ -448,6 +449,8 @@ struct Stopping {
     recorder: Recorder,
     terminate: Notify,
     asked_after_collection: Rc<Cell<bool>>,
+    /// The state of the scripted shell: its looks.
+    state: Rc<RefCell<State>>,
     task: JoinHandle<Result<StepResult, WrapperError>>,
 }
 
@@ -457,9 +460,10 @@ where
     E: AsyncRead + Unpin + 'static,
 {
     let sink = Kept::default();
-    let parts = script.parts();
+    let parts = script.parts(&clock);
     let recorder = parts.recorder.clone();
     let terminate = parts.terminate.clone();
+    let state = Rc::clone(&parts.state);
     let asked_after_collection = Rc::new(Cell::new(false));
     let task_sink = sink.clone();
     let task_clock = clock.clone();
@@ -498,6 +502,7 @@ where
         recorder,
         terminate,
         asked_after_collection,
+        state,
         task,
     }
 }
@@ -508,7 +513,8 @@ fn ended() -> Scripted {
 }
 
 /// Case 89 (O7, Y2), with the list of signals that design review 2 corrected (F13): a
-/// shell that ends at the termination signal is swept, which is list 1 of 120 S10.
+/// shell that ends at the termination signal gets the last kill, which is list 1 of GW10
+/// of 122.
 #[tokio::test(flavor = "local")]
 async fn a_pipe_that_is_always_readable_does_not_keep_the_deadline_waiting() {
     let clock = manual_clock();
@@ -815,4 +821,159 @@ async fn a_log_that_cannot_be_created_stops_the_step_before_it_starts() {
     assert!(names(&folders.work).is_empty());
     assert_eq!(names(&folders.out), ["result.json"]);
     assert!(recorder.records().is_empty());
+}
+
+/// A source that waits until the test lets it go, is then readable at every read for a
+/// number of reads of one line each, and then waits again.
+struct Gated(Rc<RefCell<GatedState>>);
+
+#[derive(Default)]
+struct GatedState {
+    /// How many reads return a line before the source waits again.
+    left: usize,
+    waker: Option<Waker>,
+}
+
+impl Gated {
+    /// Lets the source go for `reads` reads.
+    fn release(gate: &Rc<RefCell<GatedState>>, reads: usize) {
+        let waker = {
+            let mut state = gate.borrow_mut();
+            state.left = reads;
+            state.waker.take()
+        };
+        if let Some(waker) = waker {
+            waker.wake();
+        }
+    }
+}
+
+impl AsyncRead for Gated {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        buffer: &mut ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        let mut state = self.0.borrow_mut();
+        if state.left == 0 {
+            state.waker = Some(context.waker().clone());
+            return Poll::Pending;
+        }
+        state.left -= 1;
+        buffer.put_slice(b"x\n");
+        Poll::Ready(Ok(()))
+    }
+}
+
+/// Case 34 of 122 (GC1, GC2; 121 O3, H3): what a member of the group writes while the
+/// wrapper waits for it reaches the sink with the time of its read, and the bound of the
+/// capture counts from the collection, which follows the wait for the group.
+#[tokio::test(flavor = "local")]
+async fn what_is_written_during_the_wait_for_the_group_is_captured() {
+    let clock = manual_clock();
+    let script = Script {
+        ends_on: EndsOn::Terminate,
+        group: Group::MemberBefore(after(61)),
+        ..Script::with_limits()
+    };
+    // The writing end of the standard output stays open to the end of the test.
+    let (mut out, read_out) = tokio::io::duplex(64);
+    let scene = stopping(script, clock, read_out, ended());
+    // The step starts at T0; then its deadline passes.
+    until("the sleep for the deadline", || {
+        scene.clock.next_deadline() == Some(after(60))
+    })
+    .await;
+    scene.clock.set(after(60));
+    until("the poll of the group", || {
+        scene.clock.pending_sleeps() == 1 && scene.clock.next_deadline() == Some(after(61))
+    })
+    .await;
+    settle().await;
+    assert_eq!(scene.recorder.records(), [TERMINATE_GROUP]);
+
+    out.write_all(b"alive\n").await.unwrap();
+    until("the line of the member", || scene.sink.appends() == 1).await;
+    assert_eq!(
+        scene.sink.lines(),
+        [(after(60), LogStream::Out, false, "alive".to_owned())]
+    );
+    settle().await;
+    assert!(!scene.task.is_finished());
+    assert_eq!(scene.clock.next_deadline(), Some(after(61)));
+
+    scene.clock.set(after(61));
+    until("the last kill", || scene.recorder.records().len() == 2).await;
+    until("the sleep for the bound", || {
+        scene.clock.pending_sleeps() == 1
+    })
+    .await;
+    settle().await;
+    assert_eq!(scene.recorder.records(), [TERMINATE_GROUP, KILL_GROUP]);
+    assert!(!scene.task.is_finished());
+    // `ended_at` and `LOG_DRAIN`.
+    assert_eq!(scene.clock.pending_sleeps(), 1);
+    assert_eq!(scene.clock.next_deadline(), Some(after(62)));
+
+    scene.clock.set(after(62));
+    until("the end of the capture at the bound", || {
+        scene.task.is_finished()
+    })
+    .await;
+    let result = scene.task.await.unwrap().unwrap();
+    assert_eq!(result.exit, Exit::Signaled { signal: 15 });
+    assert_eq!(result.stop, Some(StopCause::Timeout));
+    assert_eq!(result.ended_at, after(61));
+    assert!(!scene.asked_after_collection.get());
+    scene.state.borrow().assert_discipline();
+    drop(out);
+}
+
+/// Case 35 of 122 (GC3, GW5): a pipe that can be read, however often, causes no look at
+/// the shell and none at its group.
+#[tokio::test(flavor = "local")]
+async fn reads_of_a_pipe_cause_no_look() {
+    let clock = manual_clock();
+    let script = Script {
+        ends_on: EndsOn::Terminate,
+        group: Group::Member,
+        ..Script::with_limits()
+    };
+    let gate: Rc<RefCell<GatedState>> = Rc::default();
+    let scene = stopping(script, clock, Gated(Rc::clone(&gate)), ended());
+    // The step starts at T0; then its deadline passes.
+    until("the sleep for the deadline", || {
+        scene.clock.next_deadline() == Some(after(60))
+    })
+    .await;
+    scene.clock.set(after(60));
+    until("the poll of the group", || {
+        scene.clock.pending_sleeps() == 1 && scene.clock.next_deadline() == Some(after(61))
+    })
+    .await;
+    settle().await;
+    let looks = {
+        let state = scene.state.borrow();
+        (state.looks(), state.group_looks())
+    };
+    assert!(looks.1 >= 1);
+
+    Gated::release(&gate, 50);
+    // Bounded by the turns of `until`, which fails at its bound.
+    until("the 50 lines", || scene.sink.lines().len() == 50).await;
+    settle().await;
+
+    assert_eq!(
+        scene.sink.lines(),
+        vec![(after(60), LogStream::Out, false, "x".to_owned()); 50]
+    );
+    {
+        let state = scene.state.borrow();
+        assert_eq!((state.looks(), state.group_looks()), looks);
+        state.assert_discipline();
+    }
+    assert_eq!(scene.recorder.records(), [TERMINATE_GROUP]);
+    assert!(!scene.task.is_finished());
+    assert_eq!(scene.clock.pending_sleeps(), 1);
+    assert_eq!(scene.clock.next_deadline(), Some(after(61)));
 }
