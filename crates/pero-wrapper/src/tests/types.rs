@@ -17,7 +17,8 @@ fn the_public_types_keep_their_traits() {
 
 fn error_send_sync<T: std::error::Error + Send + Sync + 'static>() {}
 
-/// Case 99 of 121-wrapper-logs (4, 4.5).
+/// Case 99 of 121-wrapper-logs (4, 4.5), and case 47 of 123-wrapper-log-cap (4.3): the
+/// error with its third variant, and the file with its counts.
 #[test]
 fn the_types_of_the_log_keep_their_traits() {
     error_send_sync::<LogFileError>();

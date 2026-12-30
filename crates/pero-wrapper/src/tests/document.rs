@@ -194,3 +194,144 @@ fn debug_of_a_step_shows_names_and_numbers_and_no_value() {
         assert!(text.contains("mask_values: 2"), "{text}");
     }
 }
+
+/// Case 40 of 123-wrapper-log-cap (CK2, CK3, 4.4): the member of the cap is written only
+/// when a cap was given, with the number that was given, and it is the only difference of
+/// the document. No step of this test has a timeout.
+#[test]
+fn the_cap_is_written_only_when_it_is_given_and_changes_nothing_else() {
+    let folders = Folders::new();
+    let step = || {
+        folders
+            .step("exit 0")
+            .env(std::collections::BTreeMap::from([(
+                "A".to_owned(),
+                "b".to_owned(),
+            )]))
+            .grace(secs(7))
+            .log_file("/x/attempt-1.log")
+            .mask(["one-not-real"])
+    };
+    // Without a cap: the document of 121.
+    let without = written(&step());
+    assert!(without.get("log_cap").is_none(), "{without}");
+    assert_eq!(
+        without.as_object().unwrap().keys().collect::<Vec<_>>(),
+        [
+            "attempt",
+            "command",
+            "env",
+            "grace",
+            "log_file",
+            "mask",
+            "result_file",
+            "run_id",
+            "step",
+            "workdir"
+        ]
+    );
+
+    // With a cap: the same document and the one member more.
+    let mut expected = without.clone();
+    expected["log_cap"] = serde_json::json!(65_536);
+    assert_eq!(written(&step().log_cap(65_536)), expected);
+    let text = String::from_utf8(document(&step().log_cap(65_536))).unwrap();
+    assert!(text.contains("\"log_cap\":65536"), "{text}");
+
+    // The last call wins, at any place among the other calls, and no bound is applied.
+    let step = folders
+        .step("exit 0")
+        .log_cap(0)
+        .env(std::collections::BTreeMap::from([(
+            "A".to_owned(),
+            "b".to_owned(),
+        )]))
+        .grace(secs(7))
+        .log_cap(1)
+        .log_file("/x/attempt-1.log")
+        .mask(["one-not-real"])
+        .log_cap(u64::MAX);
+    expected["log_cap"] = serde_json::json!(u64::MAX);
+    assert_eq!(written(&step), expected);
+    let text = String::from_utf8(document(&step)).unwrap();
+    assert!(text.contains("\"log_cap\":18446744073709551615"), "{text}");
+    let read: Document = serde_json::from_slice(&document(&step)).unwrap();
+    assert_eq!(read, step.document);
+    assert_eq!(read.log_cap, Some(u64::MAX));
+}
+
+/// Case 41 of 123-wrapper-log-cap (CK5, 4.4): a document without the member and one with
+/// a whole number are steps; anything else in the member is no step.
+#[test]
+fn a_document_of_the_121_form_and_one_with_a_cap_are_steps() {
+    let folders = Folders::new();
+    let value = written(&folders.step("exit 0").log_file("/x/a.log"));
+    let read: Document = serde_json::from_value(value.clone()).unwrap();
+    assert_eq!(read.log_cap, None);
+
+    let with = |cap: serde_json::Value| {
+        let mut value = value.clone();
+        value["log_cap"] = cap;
+        serde_json::from_slice::<Document>(&serde_json::to_vec(&value).unwrap())
+    };
+    assert_eq!(
+        with(serde_json::json!(65_536)).unwrap().log_cap,
+        Some(65_536)
+    );
+    assert_eq!(with(serde_json::json!(0)).unwrap().log_cap, Some(0));
+    assert_eq!(
+        with(serde_json::json!(u64::MAX)).unwrap().log_cap,
+        Some(u64::MAX)
+    );
+    for cap in [
+        serde_json::json!("65536"),
+        serde_json::json!(-1),
+        serde_json::json!(1.5),
+        serde_json::json!([65_536]),
+    ] {
+        assert!(with(cap.clone()).is_err(), "{cap}");
+    }
+    let above = String::from_utf8(serde_json::to_vec(&value).unwrap())
+        .unwrap()
+        .replacen('{', "{\"log_cap\":18446744073709551616,", 1);
+    assert!(serde_json::from_str::<Document>(&above).is_err());
+
+    let mut unknown = value.clone();
+    unknown["log_cap"] = serde_json::json!(65_536);
+    unknown["log_limit"] = serde_json::json!(65_536);
+    assert!(serde_json::from_value::<Document>(unknown).is_err());
+}
+
+/// Case 45 of 123-wrapper-log-cap (CS2, CS3): the step result of a log that was given up
+/// differs from the one of a log that was not by the member `log_stop` alone.
+#[test]
+fn the_result_names_a_log_that_was_given_up_and_nothing_else_changes() {
+    use pero_contracts::state::{Exit, LogStopCause, StepResult};
+
+    use crate::command::{Outcome, result};
+
+    let folders = Folders::new();
+    let step = folders.step("exit 0").log_file("/x/attempt-1.log");
+    let outcome = Outcome {
+        started_at: super::support::t0(),
+        ended_at: super::support::after(4),
+        exit: Exit::Exited { code: 3 },
+        stop: None,
+    };
+    let kept = result(&step.document, &outcome, false);
+    let given_up = result(&step.document, &outcome, true);
+    assert_eq!(kept.log_stop, None);
+    assert_eq!(given_up.log_stop, Some(LogStopCause::WriteFailed));
+    assert_eq!(
+        StepResult {
+            log_stop: None,
+            ..given_up
+        },
+        kept
+    );
+    assert_eq!(kept.exit, Exit::Exited { code: 3 });
+    assert_eq!(kept.started_at, super::support::t0());
+    assert_eq!(kept.ended_at, super::support::after(4));
+    assert_eq!(kept.stop, None);
+    assert_eq!(kept.attempt, 1);
+}

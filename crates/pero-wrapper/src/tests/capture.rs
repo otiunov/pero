@@ -24,8 +24,8 @@ use pero_contracts::{Clock, ManualClock, Timestamp};
 use tokio::io::{AsyncRead, AsyncWriteExt, DuplexStream, ReadBuf};
 use tokio::task::JoinHandle;
 
-use crate::capture::{Capture, Sink, run};
-use crate::command::{run_with, supervise};
+use crate::capture::{Capture, Captured, Sink, run};
+use crate::command::{Outcome, result, run_with, supervise};
 use crate::signals::{ListenFor, Listener};
 use crate::{LOG_DRAIN, LogEncoder, LogFileError, Mask, WrapperError};
 
@@ -56,6 +56,10 @@ struct Kept {
     /// What `watched` held at the first append.
     watched: Rc<Cell<bool>>,
     watched_at_first_append: Rc<Cell<Option<bool>>>,
+    /// What the capture that `start` ran reported about the log, once it has ended.
+    given_up: Rc<Cell<Option<bool>>>,
+    /// The append that fails does so as a drop of the middle that failed.
+    fails_with_replace: bool,
 }
 
 impl Sink for Kept {
@@ -65,9 +69,12 @@ impl Sink for Kept {
             self.watched_at_first_append.set(Some(self.watched.get()));
         }
         if self.fails_at == Some(self.calls.get()) {
-            return Err(LogFileError::Append {
-                path: "/scripted/attempt-1.log".into(),
-                source: std::io::Error::other("scripted"),
+            let path = "/scripted/attempt-1.log".into();
+            let source = std::io::Error::other("scripted");
+            return Err(if self.fails_with_replace {
+                LogFileError::Replace { path, source }
+            } else {
+                LogFileError::Append { path, source }
             });
         }
         self.appends.borrow_mut().push(entries.to_vec());
@@ -219,6 +226,7 @@ where
 {
     let encoder = LogEncoder::new(mask);
     let sink = sink.clone();
+    let given_up = Rc::clone(&sink.given_up);
     let clock = clock.clone();
     let shell = collected.wait();
     tokio::task::spawn_local(async move {
@@ -231,7 +239,12 @@ where
             clock: &clock,
             step: &step,
         };
-        run(capture, shell, |at: &Option<Timestamp>| *at).await
+        let Captured {
+            shell,
+            log_given_up,
+        } = run(capture, shell, |at: &Option<Timestamp>| *at).await;
+        given_up.set(Some(log_given_up));
+        shell
     })
 }
 
@@ -411,6 +424,88 @@ async fn after_a_failed_append_both_pipes_are_read_to_their_end_and_nothing_is_a
     assert_eq!(sink.appends(), 1);
     assert_eq!((out_reads.get(), out_ends.get()), (8, 1));
     assert_eq!((err_reads.get(), err_ends.get()), (8, 1));
+    // Case 44 of 123-wrapper-log-cap (CS1, CW2): the capture reports that the log was
+    // given up.
+    assert_eq!(sink.given_up.get(), Some(true));
+}
+
+/// Case 44 of 123-wrapper-log-cap, the other half (CS1, CW1): with a sink that never fails
+/// the same two sources are read to their end, every read is appended, and the capture
+/// reports that the log was not given up.
+#[tokio::test(flavor = "local")]
+async fn a_capture_whose_appends_all_succeed_reports_a_log_that_was_not_given_up() {
+    let source = |name: &'static str| {
+        Scripted::new(10_000, "the end of both sources", move |read| match read {
+            1..=3 => Next::Bytes(format!("{name}-{read}\n").into_bytes()),
+            4..=7 => Next::Bytes(b"0123456789\n".repeat(50_000 / 11)),
+            _ => Next::End,
+        })
+    };
+    let (out, err) = (source("o"), source("e"));
+    let (out_reads, out_ends) = (Rc::clone(&out.reads), Rc::clone(&out.ends));
+    let (err_reads, err_ends) = (Rc::clone(&err.reads), Rc::clone(&err.ends));
+    let sink = Kept::default();
+    let clock = manual_clock();
+    let collected = Collected::default();
+    collected.report(Some(t0()));
+    let task = start(out, err, &Mask::default(), &sink, &clock, &collected);
+    until("the end of the capture", || task.is_finished()).await;
+    assert_eq!(task.await.unwrap(), Some(t0()));
+
+    assert_eq!(sink.calls.get(), 14);
+    assert_eq!(sink.appends(), 14);
+    assert_eq!((out_reads.get(), out_ends.get()), (8, 1));
+    assert_eq!((err_reads.get(), err_ends.get()), (8, 1));
+    assert_eq!(sink.given_up.get(), Some(false));
+}
+
+/// Case 48 of 123-wrapper-log-cap (CW2, CY8): a drop of the middle that failed gives the
+/// log up with one line at the level `warn`, which names the path and the step key and
+/// holds neither a byte of the output nor a value.
+#[tokio::test(flavor = "local")]
+async fn a_failed_drop_is_logged_once_with_the_path_and_the_step_and_no_output() {
+    super::trace::start();
+    let script = |read| match read {
+        1 => Next::Bytes(b"first-line-not-real\n".to_vec()),
+        2 => Next::Bytes(b"the value is tok-123-not-real here\n".to_vec()),
+        3 => Next::Bytes(b"after-the-failure-not-real\n".to_vec()),
+        _ => Next::End,
+    };
+    let out = Scripted::new(100, "the end of the capture", script);
+    let err = Scripted::new(100, "the end of the capture", script);
+    let sink = Kept {
+        fails_at: Some(4),
+        fails_with_replace: true,
+        ..Kept::default()
+    };
+    let clock = manual_clock();
+    let collected = Collected::default();
+    collected.report(Some(t0()));
+    let mask = Mask::new(["tok-123-not-real"]);
+    let task = start(out, err, &mask, &sink, &clock, &collected);
+    until("the end of the capture", || task.is_finished()).await;
+    assert_eq!(task.await.unwrap(), Some(t0()));
+    assert_eq!(sink.given_up.get(), Some(true));
+    assert_eq!(sink.calls.get(), 4);
+
+    let lines: Vec<String> = super::trace::take()
+        .into_iter()
+        .filter(|line| line.starts_with("log "))
+        .collect();
+    assert_eq!(
+        lines,
+        [format!(
+            "log WARN: cannot drop the middle of the log file /scripted/attempt-1.log: \
+             scripted; the log of the step {} is given up, and its command goes on",
+            key()
+        )]
+    );
+    let line = &lines[0];
+    assert!(line.contains("/scripted/attempt-1.log"), "{line}");
+    assert!(line.contains(&key().to_string()), "{line}");
+    for output in ["not-real", "tok-123", "the value", "***"] {
+        assert!(!line.contains(output), "{line}");
+    }
 }
 
 /// Case 88 (O6, V12, J5).
@@ -479,7 +574,7 @@ where
             clock: &task_clock,
             step: &parts.step.document.step,
         };
-        let result = run(
+        let captured = run(
             capture,
             supervise(
                 &parts.step.document,
@@ -488,13 +583,16 @@ where
                 &task_clock,
                 &mut parts.events,
             ),
-            |supervised: &Result<StepResult, WrapperError>| {
-                supervised.as_ref().ok().map(|result| result.ended_at)
+            |supervised: &Result<Outcome, WrapperError>| {
+                supervised.as_ref().ok().map(|outcome| outcome.ended_at)
             },
         )
         .await;
         task_asked.set(parts.asked_after_collection());
-        result
+        // The step result, as `run_with` builds it from what the capture returned.
+        captured
+            .shell
+            .map(|outcome| result(&parts.step.document, &outcome, captured.log_given_up))
     });
     Stopping {
         clock,
