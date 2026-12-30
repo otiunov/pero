@@ -187,3 +187,160 @@ No probe and no prototype in this iteration, so nothing was removed anywhere. Re
 - `target/design2-113/` in the worktree, about 200 KB, ignored by git: the copies of iteration 1 (`spec-it1.md`, `test-cases-it1.md`), the edit scripts (`edit_spec.py`, `edit_spec2.py`, `edit_spec3.py`, `edit_spec4.py`, `edit_fix5.py`, `edit_cases.py`, `edit_oq.py`), the texts they insert (`spec-tail.md`, `oq-section.md`) and `compare.py`.
 - `target/design1-113/`, 108 MB, as iteration 1 left it.
 - Nothing in the system temp directory, no process left running, and `rm` was not run.
+
+## Acceptance tests
+
+Step 2a, written from `spec.md` and `test-cases.md` of design iteration 2 (approved in `design-review-2.md`), before development and without reading `crates/pero-state/src`. The branch was first updated with main 5fd30e1 by a merge commit (eed8664), which was clean.
+
+### Files
+
+All new, in the new target `tests/acceptance/tests/state_prune/`. No file that existed under `tests/acceptance/` changed, and neither `tests/acceptance/Cargo.toml` nor `Cargo.lock` needs a line: Cargo finds the target by its `main.rs`, and `pero-state`, `pero-contracts`, `serde_json`, `tempfile` and `tokio` are there already.
+
+| File | Lines | Tests | Holds |
+| --- | --- | --- | --- |
+| `main.rs` | 61 | 0 | The rules of the target (T1 to T6, how the tests call and compare) and the modules |
+| `support.rs` | 1204 | 0 | `Tmp` (the temporary folder, `ROOT`, the check of T3, the calls of the six methods), `Out` (the second temporary folder and its picture), the conventions of the test cases (`id`, `r`, `rr`, `start`, `old`, `young`, `later`, `state`, `context`, `made`, `full`, `hand`, `hand_marker`, `empty`, `weight`), `ready`, `outside_runtime`, and what the errors are compared by |
+| `scenes.rs` | 181 | 0 | `FIVE`, `STANDINGS`, the five start states of the cases 22 and 32, the start of the cases 40 and 41 |
+| `interface.rs` | 484 | 5 | Cases 1 to 5 |
+| `oldest.rs` | 315 | 12 | Cases 6 to 16 |
+| `standing.rs` | 271 | 14 | Cases 17 to 24 and 86 |
+| `removing.rs` | 609 | 19 | Cases 25 to 39 |
+| `logs.rs` | 230 | 8 | Cases 40 to 45 |
+| `sweeping.rs` | 260 | 9 | Cases 46 to 51 |
+| `size.rs` | 269 | 6 | Cases 52 to 55 and 85 |
+
+3884 lines, 73 tests for the 57 cases of kind A. Every case has one test, but for the cases that `test-cases.md` itself divides: 15 and 53 (two tests each), 22 and 32 (five each), 23 (two), 44 (three), 50 (four). That is 16 tests more than cases.
+
+### The tests, by case
+
+The number in a test name is the number of its case; a letter is the part of a divided case.
+
+`interface.rs`:
+
+- 1: `case_01_the_names_of_section_5_are_exported_from_the_crate_root`
+- 2: `case_02_the_interface_is_used_through_a_generic_bound_and_in_a_local_task`
+- 3: `case_03_without_a_data_root_every_method_answers_that_nothing_is_there`
+- 4: `case_04_the_three_reading_methods_change_nothing`
+- 5: `case_05_a_second_store_value_gives_the_same_answers_and_nothing_is_kept_between_calls`
+
+`oldest.rs`:
+
+- 6: `case_06_a_page_holds_the_oldest_runs_and_names_its_last_run_when_one_follows`
+- 7: `case_07_the_limit_0_is_taken_as_1`
+- 8: `case_08_one_answer_holds_at_most_1000_runs`
+- 9: `case_09_the_order_is_by_run_id_then_space_then_workflow`
+- 10: `case_10_after_is_compared_by_the_order_alone_and_need_not_name_a_run`
+- 11: `case_11_a_walk_gives_every_run_exactly_once_whatever_the_limit_is`
+- 12: `case_12_a_run_folder_is_listed_whatever_it_holds`
+- 13: `case_13_nothing_outside_runs_is_looked_at`
+- 14: `case_14_what_is_not_of_the_layout_is_counted_and_never_gone_through`
+- 15: `case_15_a_regular_file_at_runs_is_not_a_folder`, `case_15_a_link_at_runs_is_not_a_folder_and_is_not_gone_through`
+- 16: `case_16_removing_runs_of_an_earlier_page_does_not_disturb_the_later_pages`
+
+`standing.rs`:
+
+- 17: `case_17_the_eight_standings`
+- 18: `case_18_a_run_without_a_folder_is_absent`
+- 19: `case_19_anything_at_the_place_of_the_marker_makes_the_run_marked`
+- 20: `case_20_the_status_and_the_times_of_a_run_state_are_answered_as_they_are_written`
+- 21: `case_21_a_run_state_that_is_not_valid_makes_the_run_damaged`
+- 22: `case_22_a_a_link_at_runs_blocks_the_run`, `case_22_b_a_link_at_the_space_folder_blocks_the_run`, `case_22_c_a_link_at_the_workflow_folder_blocks_the_run`, `case_22_d_a_link_at_the_run_folder_blocks_the_run`, `case_22_e_a_regular_file_at_the_run_folder_blocks_the_run`
+- 23: `case_23_a_a_regular_file_at_active_blocks_the_run`, `case_23_b_a_link_at_active_blocks_the_run_and_is_not_gone_through`
+- 24: `case_24_a_link_at_the_place_of_the_run_state_blocks_the_run`
+- 86: `case_86_a_run_state_of_another_space_or_workflow_blocks_the_run`
+
+`removing.rs`:
+
+- 25: `case_25_a_finished_run_is_removed_with_its_weight_whatever_the_time_is`
+- 26: `case_26_every_reader_answers_that_nothing_is_there_for_a_removed_run`
+- 27: `case_27_a_run_with_a_marker_is_kept_whatever_its_run_state_says`
+- 28: `case_28_a_run_that_is_not_finished_is_kept_however_old_it_is`
+- 29: `case_29_a_leftover_is_removed_only_when_its_run_id_is_old`
+- 30: `case_30_a_damaged_run_is_removed_only_when_its_run_id_is_old`
+- 31: `case_31_a_blocked_run_is_kept_however_old_it_is`
+- 32: `case_32_a_nothing_is_removed_through_a_link_at_runs`, `case_32_b_nothing_is_removed_through_a_link_at_the_space_folder`, `case_32_c_nothing_is_removed_through_a_link_at_the_workflow_folder`, `case_32_d_nothing_is_removed_through_a_link_at_the_run_folder`, `case_32_e_a_regular_file_at_the_run_folder_is_not_removed`
+- 33: `case_33_a_link_inside_a_removed_run_folder_is_removed_as_a_link`
+- 34: `case_34_a_run_without_a_folder_is_kept_as_absent_and_no_folder_is_made`
+- 35: `case_35_what_lies_at_the_parked_name_is_left_to_the_rename`
+- 36: `case_36_a_folder_that_cannot_be_written_leaves_the_parked_folder_for_a_later_sweep`
+- 37: `case_37_the_folders_above_a_removed_run_stay_also_when_they_are_empty`
+- 38: `case_38_everything_in_the_run_folder_goes_with_it_whatever_its_name_is`
+- 39: `case_39_the_size_after_a_removal_is_the_size_before_minus_what_was_freed`
+
+`logs.rs`:
+
+- 40: `case_40_the_logs_and_the_temporary_logs_of_every_step_folder_are_removed_and_nothing_else`
+- 41: `case_41_a_run_without_its_logs_is_read_as_before_and_its_log_is_missing`
+- 42: `case_42_the_logs_of_a_run_that_is_not_finished_are_kept`
+- 43: `case_43_only_a_regular_file_with_a_log_name_is_removed`
+- 44: `case_44_a_a_link_at_steps_blocks_the_removal_and_is_not_gone_through`, `case_44_b_a_regular_file_at_steps_blocks_the_removal`, `case_44_c_a_run_without_steps_has_no_logs`
+- 45: `case_45_an_entry_of_steps_that_is_no_step_folder_is_passed_over_with_everything_in_it`
+
+`sweeping.rs`:
+
+- 46: `case_46_a_sweep_removes_every_parked_folder_and_the_old_temporary_files_of_markers`
+- 47: `case_47_a_temporary_file_of_a_marker_is_removed_only_when_its_run_id_is_old`
+- 48: `case_48_nothing_else_in_active_is_removed`
+- 49: `case_49_nothing_with_a_parked_name_is_removed_unless_it_is_a_folder_in_a_workflow_folder`
+- 50: `case_50_a_a_sweep_works_in_runs_and_in_active`, `case_50_b_a_sweep_works_in_runs_when_nothing_is_at_active`, `case_50_c_a_regular_file_at_runs_ends_the_sweep_before_anything_is_removed`, `case_50_d_a_regular_file_at_active_ends_the_sweep_before_anything_is_removed`
+- 51: `case_51_a_link_inside_a_parked_folder_is_removed_as_a_link`
+
+`size.rs`:
+
+- 52: `case_52_the_size_is_the_weight_of_everything_below_runs_and_of_nothing_else`
+- 53: `case_53_a_regular_file_at_runs_is_not_a_folder`, `case_53_a_link_at_runs_is_not_a_folder_and_is_not_gone_through`
+- 54: `case_54_runs_itself_is_not_counted_and_an_empty_folder_weighs_one_entry`
+- 55: `case_55_the_answers_do_not_depend_on_whether_a_call_is_made_on_a_runtime`
+- 85: `case_85_the_space_on_disk_is_the_blocks_that_the_system_reports`
+
+### How they were checked
+
+The target cannot build against the product before development: `PruneStore` and the other names of section 5 do not exist. So it was built and run in a scratch workspace under `target/acc-113/ws/`, which git ignores and which is not committed:
+
+- `standin-state`: a package whose library is named `pero_state`. It re-exports the real `pero-state` by path and adds the interface of section 5 with an implementation for `FileStore` that I wrote from sections 5 to 8. It is not the product. It takes its data root from `FileStore::data_root`, refuses a root that does not lie below the system temp directory, and makes the same check before every rename and every removal.
+- `accept`: a package whose library `pero_acceptance` includes the real `tests/acceptance/src/state.rs` by path, and whose test target is the real `tests/acceptance/tests/state_prune/main.rs` by path.
+
+Run there, each with a time limit and its output in `target/acc-113/logs/`:
+
+- `cargo check --tests`, and `cargo clippy --all-targets -- -D warnings` with the `clippy.toml` of the repository, for macOS and for `--target x86_64-unknown-linux-gnu`: clean. `rustfmt --check` on the target and `cargo fmt --all -- --check` in the real workspace: clean.
+- The test binary against the stand-in, on macOS (APFS): 73 passed, four times, once of them with `--test-threads=1`.
+- Seeded faults: the stand-in has 145 faults, each switched on alone by an environment variable that only the stand-in reads. The tests caught 134. Every test but that of case 1, which checks names, constants and texts, fails for at least one fault.
+- Four variants that the specification allows, which must pass and do: the listings sorted, the listings in reverse order, a tree removal that removes everything it can before it gives its refusal, and one that refuses before it removes anything.
+
+The 11 faults that the tests do not catch, and why:
+
+- The oldest-first order taken as run id, workflow, space (PO3). The addresses of case 9 do not tell the two orders apart: where two of them have the same run id, the space and the workflow rise together. Two addresses such as `rr(a, w, 1)` and `rr(b, v, 1)` would. The cases 10 and 11 do not tell them apart either. This is a gap of the test cases; I added no address, because the start state of a case is the case.
+- `started_at` of `Finished` taken from the run id and not from the file (PS8). `state(r, status)` of the conventions has `started_at` equal to the start of the id, so no state of a case has two different values.
+- A damaged run answered as `Damaged` although it has a marker (PS8, PN2). No case of kind A has a damaged run with a marker; case 19 has the marker with a finished run, an unfinished run and a leftover. Unit case 87 (c) has it.
+- The second look at the marker left out (PS8). Only a marker written during the call can show it: the unit cases 59, 87 and 88.
+- The sweep going through a link at `RUNS`, and through a link in the place of a space folder (PK2, PW4). Case 49 has a link in the place of a workflow folder, which is caught, and case 50 (c) a regular file at `RUNS`. No case of kind A has the two other links for the sweep.
+- The sweep removing a temporary file inside a run folder (PW4). No start state of a sweep case has such a file.
+- `on_disk` counting the blocks of files only. On APFS a folder and a link report no blocks, so the answers are the same here. On a file system whose folders report blocks, case 85 tells them apart.
+- The work done on the calling thread also on a runtime (PT2), and the size passing over dot names only when it is called on a runtime. Case 55 compares the answers on a runtime and outside one; the first is not visible in an answer (case 80, by reading), and the state of case 55 holds no dot name when the size is asked.
+- The check of the owner left out (PG7). No test can run as another user than the owner of its temporary folder, as the head of the test cases says; case 91 stages it in a unit test.
+
+### Readings of the specification
+
+- Cases 2 and 55, “through `ready`” inside a test that runs on a runtime: five of the six methods are ready at their first poll only outside a runtime (PT2). So these calls are made on a thread of the test that no runtime has entered (`support::outside_runtime`, a scoped thread that asserts that `Handle::try_current()` fails, and is joined before the test goes on). That keeps one test for each of the two cases. `run_standing` is also polled once on the runtime itself, as case 2 says.
+- `full(r, status)`: “that step state holding one ended attempt” is written with the status `Success` and one attempt, number 1, with an end time and the exit code 0.
+- “Unchanged” and “exactly X is gone” compare `pero_acceptance::tree` as the conventions say, and beside it the kind of every entry, its permission bits and the text of every link. That is more than the convention asks and follows from S5 and PR7: no mode is changed, and a link is still a link.
+- Case 1 also compares the texts and the sources of `NotAFolder`, `Park`, `RemoveFolder` and `Storage` with section 5.3, beside the text of `NotOwner` that the case names.
+- Case 37, “`WF` and `RUNS/team` are empty folders”: `RUNS/team` holds `WF`, so it cannot be empty while `WF` stays. The test asserts that `WF` is an empty folder and that `RUNS/team` is a folder that holds `WF` and nothing else.
+- Case 36, the guard: when it is dropped it sets the mode 755 on `locked` below `PARKED(r(0))` when the folder is there, and else below `DIR(r(0))`, as the case says. When the folder is at neither path, which only a store that parks under a wrong name brings about, the guard looks for a folder `locked` of the mode 555 in the data root of the test, following no link, and sets it back there. Without that, such a store leaves a temporary folder that cannot remove itself: two of the fault runs showed it (below, “Left behind”). The step of the test itself still asks for the path below `PARKED(r(0))`.
+- Case 36, a system where it cannot run: before the call the test tries to write a file into the folder of the mode 555. When that succeeds, as for the user root, the test fails and says why.
+- Case 85: both ways of failing, a sum that differs between two readings and an `on_disk` below 1 048 576, say that the file system reports the blocks of a file late (N5 of design review 2).
+- Smaller choices where a case leaves a detail open: the temporary marker file of case 47 holds 3 bytes; `.hidden` of case 14 is an empty folder; `OUT/wf`, `OUT/space` and `OUT/runs` hold copies of a run folder like `OUT/run`; the link that leads nowhere in case 33 leads to a name of `OUT` that does not exist; `old(n)` and `young(n)` are computed with the literal 3 600 seconds and not with `PRUNE_GRACE`, so that a wrong constant fails the cases of the boundary and not only case 1.
+
+### Not turned into a test as written
+
+Nothing: all 57 cases of kind A have their tests. The gaps named above under “How they were checked” are gaps between the statements and the cases, not cases that could not be written.
+
+### What the workspace check says until development
+
+`cargo build --workspace --all-targets --locked` fails on this branch in the target `state_prune` of `pero-acceptance` alone, because the names of section 5 are not in `pero_state` yet. It is recorded after the commit, in the final message of this step. The four existing targets of the crate, `state_runs`, `state_workflows`, `state_history` and `state_logs`, build and pass by themselves.
+
+### Left behind
+
+- `target/acc-113/` in the worktree, ignored by git: the scratch workspace `ws/` with the stand-in (its build output was removed with `cargo clean`), the lists of faults, the script `run-faults.sh` that starts the test binary once for each fault and deletes nothing, and `logs/`.
+- In the system temp directory, two temporary folders of case 36 that could not remove themselves, from the two fault runs that were made before the guard looked in the data root: `/private/var/folders/mz/nygtq4y91z9c06h2r53k5rkr0000gp/T/.tmpNtHqBD` and `/private/var/folders/mz/nygtq4y91z9c06h2r53k5rkr0000gp/T/.tmprUbiOJ`, a few kilobytes each. Each holds `data/runs/team/portal-export/2026-12-10T03-00-00Z_0000.removed/` of the fault that parks under a name without the dot. I set the mode of their folder `locked` back to 755 by hand with `chmod`, so that their owner can remove them; they can only be deleted with `rm`, so they stay for the person.
+- No process is left running, no signal was sent, and `rm` was not run.
