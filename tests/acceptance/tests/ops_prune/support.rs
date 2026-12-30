@@ -1,7 +1,6 @@
 //! Helpers shared by the test modules of this task: the conventions of `test-cases.md`, and
 //! the rules OT1 to OT7 of section 6 of the specification.
 
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Debug;
 use std::fs::{self, File};
@@ -11,6 +10,7 @@ use std::ops::Deref;
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Component, Path, PathBuf};
 use std::pin::pin;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::task::{Context, Poll, Waker};
 
 use pero_contracts::api::RunRef;
@@ -24,7 +24,7 @@ use pero_ops::{
     PruneSettings, RootError, SettingsError, StopError,
 };
 use pero_platform::Platform;
-use pero_state::{FileStore, NewRun, PruneError, PruneStore, RunStore, StorageError, TreeSize};
+use pero_state::{FileStore, NewRun, PruneError, PruneStore, RunStore, TreeSize};
 use tempfile::TempDir;
 
 /// `YAML` of the test cases: the bytes of a small workflow file with the one step `fetch`.
@@ -390,8 +390,8 @@ pub enum Proof<'a> {
     /// has the device number and the file number of that folder.
     Alias(&'a str),
     /// The case expects the refusal of a text that names nothing (cases 14 and 25): the text
-    /// is empty, or it is no absolute path, which no store accepts, or nothing is at it. The
-    /// test fails here for the user 0.
+    /// is empty, or nothing is at it, whether it is an absolute path or not. The test fails
+    /// here for the user 0.
     NamesNothing,
     /// The data root is the root of the file system, by its name or through a link of the
     /// temporary folder (cases 15 and 16 alone, OT3). The test fails here for the user 0.
@@ -764,7 +764,9 @@ impl Tmp {
             Proof::Alias(folder) => self.assert_alias(data_root, folder),
             Proof::NamesNothing => {
                 self.fail_for_user_0();
-                if data_root.starts_with('/') {
+                // The look is all that the test does with such a text: a text that is no
+                // absolute path is never joined to a folder by the test.
+                if !data_root.is_empty() {
                     let nothing = fs::symlink_metadata(data_root)
                         .is_err_and(|error| error.kind() == io::ErrorKind::NotFound);
                     assert!(
@@ -1394,11 +1396,14 @@ impl ModeGuard {
     }
 
     /// Sets the former mode on the entry at the first of its paths where it is. Returns that
-    /// path, when the entry was at one of them and the mode was set.
+    /// path, when the entry was at one of them and the mode was set. A symbolic link at a path
+    /// is not the entry: setting a mode would follow it.
     pub fn restore(&self) -> Option<&str> {
         self.paths
             .iter()
-            .find(|path| exists(path))
+            .find(|path| {
+                fs::symlink_metadata(path).is_ok_and(|seen| !seen.file_type().is_symlink())
+            })
             .filter(|path| {
                 fs::set_permissions(path, fs::Permissions::from_mode(self.former)).is_ok()
             })
@@ -1464,7 +1469,7 @@ pub fn noise(len: u64) -> Vec<u8> {
 pub fn lines_of_width(count: usize, width: usize) -> Vec<u8> {
     let mut text = Vec::with_capacity(count * width);
     for number in 0..count {
-        let line = format!("line {number:09} of the log of the daemon ");
+        let line = format!("line {number:09} of the daemon log ");
         let mut line = line.into_bytes();
         assert!(line.len() < width, "a line of {width} bytes is too short");
         line.resize(width - 1, b'.');
@@ -1774,16 +1779,4 @@ pub fn assert_weight(got: TreeSize, want: TreeSize, what: &str) {
         (want.entries, want.bytes),
         "the entries and the bytes of {what}: got {got:?}, want {want:?}"
     );
-}
-
-/// The name of the variant of a `StorageError` and its path.
-pub fn storage(error: &StorageError) -> (&'static str, String) {
-    match error {
-        StorageError::CreateFolder { path, .. } => ("CreateFolder", path.clone()),
-        StorageError::ListFolder { path, .. } => ("ListFolder", path.clone()),
-        StorageError::Inspect { path, .. } => ("Inspect", path.clone()),
-        StorageError::Read { path, .. } => ("Read", path.clone()),
-        StorageError::Write { path, .. } => ("Write", path.clone()),
-        StorageError::Remove { path, .. } => ("Remove", path.clone()),
-    }
 }

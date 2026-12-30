@@ -7,8 +7,8 @@ use pero_state::{BlockReason, ForeignEntries, RunStanding};
 
 use crate::support::{
     DAY, SWEPT0, Tmp, after, assert_above_one_byte, assert_weight, at, base, before, by_age_line,
-    by_size_line, count_lines, folder, full, head_and, is_empty_folder, is_file, is_folder,
-    json, kept, kept_line, line_at, made, millis_after, now, r, rn, rr, state, sum, t0, weight,
+    by_size_line, count_lines, folder, full, head_and, is_empty_folder, is_file, is_folder, json,
+    kept, kept_line, line_at, made, millis_after, now, r, rn, rr, state, sum, t0, weight,
     weight_below, write,
 };
 
@@ -261,11 +261,7 @@ fn case_34_keep_logs_that_is_longer_than_keep_runs_is_no_error_and_never_acts() 
     let settings = tmp.rules(Some("90d"), Some("30d"), None);
     let (report, lines) = tmp.clean(&settings, &tmp.ctx()).ok();
 
-    tmp.assert_gone(
-        &seen,
-        &[&tmp.dir(&r(0)), &tmp.dir(&r(20))],
-        "the cleanup",
-    );
+    tmp.assert_gone(&seen, &[&tmp.dir(&r(0)), &tmp.dir(&r(20))], "the cleanup");
     let by_age = report.by_age.unwrap();
     assert_eq!((by_age.visited, by_age.runs, by_age.logs), (2, 2, 0));
     assert_eq!(
@@ -332,10 +328,7 @@ fn case_35_every_standing_is_met_by_the_time_rules_as_the_specification_says() {
 
     // Four `kept:` lines, in the order of the walk, before the line `by age:`.
     let expected = [
-        kept_line(
-            &rn(0, 2),
-            "not finished (running) and without a marker",
-        ),
+        kept_line(&rn(0, 2), "not finished (running) and without a marker"),
         kept_line(
             &rn(0, 5),
             &format!(
@@ -419,11 +412,7 @@ fn case_37_a_young_folder_without_a_run_state_stays_whatever_the_rule() {
     let settings = tmp.rules(None, Some("60s"), None);
     let (report, lines) = tmp.clean(&settings, &tmp.ctx()).ok();
 
-    tmp.assert_gone(
-        &seen,
-        &[&tmp.dir(&old_folder), &tmp.dir(&f)],
-        "the cleanup",
-    );
+    tmp.assert_gone(&seen, &[&tmp.dir(&old_folder), &tmp.dir(&f)], "the cleanup");
     // The empty folder of 30 minutes stays, though its run id is past the rule: the store
     // leaves a folder without a run state alone for an hour. `g` ended 59 seconds ago.
     assert!(is_empty_folder(&tmp.dir(&young_folder)));
@@ -491,7 +480,10 @@ fn case_39_the_walk_goes_over_every_workflow_and_leaves_their_folders() {
     let gone: Vec<String> = old.iter().map(|run| tmp.dir(run)).collect();
     let gone: Vec<&str> = gone.iter().map(String::as_str).collect();
     tmp.assert_gone(&seen, &gone, "the cleanup");
-    assert!(is_empty_folder(&format!("{}/team/portal-export", tmp.runs())));
+    assert!(is_empty_folder(&format!(
+        "{}/team/portal-export",
+        tmp.runs()
+    )));
     assert!(is_empty_folder(&format!("{}/team/billing", tmp.runs())));
     assert_eq!(report.by_age.unwrap().runs, 3);
 }

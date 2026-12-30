@@ -22,6 +22,9 @@ use crate::support::{
     SWEPT0, Tmp, assert_weight, base, head_and, lines_of, outside_runtime, r, ready,
 };
 
+/// `PruneSettings::from_step` for a list of pairs of one type.
+type FromStep<T> = fn(Vec<(T, T)>) -> Result<PruneSettings, StepVarsError>;
+
 /// A value that can be printed, copied and compared.
 fn a_value<T: Debug + Clone + PartialEq + Eq>() {}
 
@@ -102,11 +105,11 @@ fn cleanup_variant(error: &CleanupError) -> &'static str {
             "Root"
         }
         CleanupError::Stopped { source, report } => {
-            let _: (&StopError, &Box<PruneReport>) = (source, report);
+            let _: (&StopError, &PruneReport) = (source, report);
             "Stopped"
         }
         CleanupError::Incomplete { report } => {
-            let _: &Box<PruneReport> = report;
+            let _: &PruneReport = report;
             "Incomplete"
         }
     }
@@ -307,12 +310,7 @@ fn case_01_every_name_of_section_5_is_exported_with_its_form_its_value_and_its_t
     // The constants (section 5.1).
     let prefix: &str = STEP_VAR_PREFIX;
     assert_eq!(prefix, "PERO_VAR_");
-    let keys: [&str; 4] = [
-        DATA_ROOT_VAR,
-        KEEP_LOGS_VAR,
-        KEEP_RUNS_VAR,
-        MAX_SIZE_MB_VAR,
-    ];
+    let keys: [&str; 4] = [DATA_ROOT_VAR, KEEP_LOGS_VAR, KEEP_RUNS_VAR, MAX_SIZE_MB_VAR];
     assert_eq!(
         keys,
         [
@@ -369,10 +367,13 @@ fn case_01_every_name_of_section_5_is_exported_with_its_form_its_value_and_its_t
 
     // The functions, with their signatures.
     let _: fn(&Config) -> PruneSettings = PruneSettings::from_config;
-    let _: fn(Vec<(String, String)>) -> Result<PruneSettings, StepVarsError> =
-        PruneSettings::from_step::<Vec<(String, String)>, String, String>;
-    let _: fn(Vec<(OsString, OsString)>) -> Result<PruneSettings, StepVarsError> =
+    let _: FromStep<String> = PruneSettings::from_step::<Vec<(String, String)>, String, String>;
+    let _: FromStep<OsString> =
         PruneSettings::from_step::<Vec<(OsString, OsString)>, OsString, OsString>;
+    // The report of a cleanup that stopped or is not complete is boxed.
+    let _: fn(StopError, Box<PruneReport>) -> CleanupError =
+        |source, report| CleanupError::Stopped { source, report };
+    let _: fn(Box<PruneReport>) -> CleanupError = |report| CleanupError::Incomplete { report };
     let _: fn(&Config) -> Vec<(&'static str, String)> = step_vars;
     let _: fn(&str) -> String = daemon_log_path;
     let _: fn(&PruneReport) -> TreeSize = PruneReport::freed;

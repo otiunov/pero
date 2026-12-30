@@ -9,9 +9,9 @@ use pero_ops::{CleanupError, DaemonLog, FailureError, KeptRun, StopError};
 use pero_state::{BlockReason, PruneError, RunStanding};
 
 use crate::support::{
-    LOG, ModeGuard, Out, Proof, SWEPT0, Tmp, assert_stopped_at_no_folder, base, by_age_line, context,
-    count_lines, exists, folder, full, head, head_and, is_file, is_folder, is_link, json, kept,
-    kept_line, line_at, lines, link, made, mode, r, read, rn, set_mode, state, write,
+    LOG, ModeGuard, Out, Proof, SWEPT0, Tmp, assert_stopped_at_no_folder, base, by_age_line,
+    context, count_lines, exists, folder, full, head, head_and, is_file, is_folder, is_link, json,
+    kept, kept_line, line_at, lines, link, made, mode, r, read, rn, set_mode, state, write,
 };
 
 #[test]
@@ -79,12 +79,11 @@ fn case_52_a_run_that_cannot_be_removed_is_one_failure_and_the_walk_goes_on() {
     assert!(failure_at < line_at(&lines, "by age:"), "{lines:#?}");
     // `failures: 1` stands directly before the last line.
     let last = lines.len() - 1;
-    assert_eq!(
-        lines.get(last - 1).map(String::as_str),
-        Some("failures: 1")
-    );
+    assert_eq!(lines.get(last - 1).map(String::as_str), Some("failures: 1"));
     assert!(
-        lines.get(last).is_some_and(|line| line.starts_with("freed: ")),
+        lines
+            .get(last)
+            .is_some_and(|line| line.starts_with("freed: ")),
         "{lines:#?}"
     );
 
@@ -132,7 +131,10 @@ fn case_54_a_link_at_runs_stops_the_cleanup_and_is_not_gone_through() {
         &format!("{outside_run}/run.json"),
         &json(&state(&r(0), RunStatus::Success)),
     );
-    write(&format!("{outside_run}/context.json"), &json(&context(&r(0))));
+    write(
+        &format!("{outside_run}/context.json"),
+        &json(&context(&r(0))),
+    );
     folder(tmp.root());
     link(&outside_runs, &tmp.runs());
     let outside = out.picture();
@@ -281,10 +283,7 @@ fn case_58_a_control_character_in_a_path_is_written_as_the_replacement_character
     assert_eq!(lines.len(), 6, "{lines:#?}");
     assert_eq!(lines.get(..2), Some(head(&settings).as_slice()));
     assert_eq!(lines.get(2).map(String::as_str), Some(SWEPT0));
-    assert_eq!(
-        lines.get(3),
-        Some(&by_age_line(&report.by_age.unwrap()))
-    );
+    assert_eq!(lines.get(3), Some(&by_age_line(&report.by_age.unwrap())));
     assert_eq!(
         lines.get(4),
         Some(&format!(

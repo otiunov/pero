@@ -131,78 +131,221 @@ Under `target/design2-230/` of this worktree, ignored by git, 0.6 MB; they go wi
 - `scratch/alias-1/`: a few folders, two links to folders beside them and one empty file.
 - `looks-1.log`, `home-1.log`, `build-home-1.log`, `consistency-1.txt`, `reread-root.txt`, and `edit1.py` to `edit8.py`, the scripts that replaced text in the two files and in `docs/open-questions.md`.
 
-## Acceptance tests, work in progress, NOT FROZEN
+## Acceptance tests
 
-Step 2a was stopped by a pause of the loop before it ended. Nothing below is frozen, and the commit that holds this section is not the commit of the freeze. The session that resumes starts from this section.
+Step 2a, from the specification of design 2 (approved in design review 2). Written without the product, which does not exist yet: the target does not compile in the workspace until the developer has built the interface of section 5, and it was made to compile by no stub and no product code.
 
-### What exists
+### Files
 
-The branch holds the merge of main 462ada2 (commit b93725d, clean) and, on top of it, the work in progress:
+Added or changed under `tests/acceptance/`, and nothing else there; no line of another target and no line of the harness under `tests/acceptance/src/` is changed.
 
-- `tests/acceptance/Cargo.toml`: one line under `[dev-dependencies]`, `pero-ops = { workspace = true }` (OX3). `Cargo.lock` is **not** updated yet: the package `pero-acceptance` there still lacks `"pero-ops"` in its dependencies.
-- `tests/acceptance/tests/ops_prune/`, 8 files, 5522 lines, 93 test functions. No other target and no line of the harness under `tests/acceptance/src/` is changed.
+- `tests/acceptance/Cargo.toml`: one line under `[dev-dependencies]`, `pero-ops = { workspace = true }` (OX3).
+- `Cargo.lock` (at the root, not under `tests/acceptance/`): one line, `"pero-ops"` in the dependencies of the package `pero-acceptance`, written by `cargo metadata --offline`. Nothing else in it changed.
+- `tests/acceptance/tests/ops_prune/`, new, 9 files, 5506 lines, 93 test functions for the 80 cases of kind A:
 
 | File | Lines | Tests | Cases |
 | --- | --- | --- | --- |
-| `main.rs` | 81 | 0 | the module list and the rules of the target (OT1 to OT7 as applied, the "did not run" rule) |
-| `support.rs` | 1789 | 0 | the conventions of `test-cases.md`: `Tmp`, `Out`, `Proof`, the fixtures, the pictures |
-| `interface.rs` | 654 | 4 | 1, 2 (a, b), 3 |
-| `settings.rs` | 424 | 10 | 4 to 13 |
-| `root.rs` | 634 | 25 | 14 to 25, 106 to 110 (17, 18, 23 in two tests each, 20 in four, 108 in three) |
-| `age.rs` | 631 | 18 | 26 to 43 |
-| `size.rs` | 417 | 9 | 44 to 51, 111 |
-| `output.rs` | 376 | 9 | 52 to 60 |
-| `daemon_log.rs` | 516 | 18 | 61 to 72, 112, 113 (63 and 69 in two tests each, 68 in three) |
+| `main.rs` | 81 | 0 | the module list and the rules of the target: OT1 to OT7 as applied, the "did not run" rule |
+| `support.rs` | 1782 | 0 | the conventions of `test-cases.md`: `Tmp` (`TMP`, `ROOT`, `clean`, `ALIAS`, `SIZE()`), `Out`, `Proof`, the fixtures, the pictures, the guard of OT6 |
+| `interface.rs` | 655 | 4 | 1, 2, 3 |
+| `settings.rs` | 434 | 10 | 4 to 13 |
+| `root.rs` | 633 | 25 | 14 to 25, 106 to 110 |
+| `age.rs` | 623 | 18 | 26 to 43 |
+| `size.rs` | 407 | 9 | 44 to 51, 111 |
+| `output.rs` | 375 | 9 | 52 to 60 |
+| `daemon_log.rs` | 516 | 18 | 61 to 72, 112, 113 |
 
-A test is named `case_<number>_…`, with `_a_`, `_b_` where a case has parts; the number is padded to two digits below 100.
+### The tests, by case
 
-### Which cases are written, which are not, which are half done
+A test is named `case_<number>_…`; the number has two digits below 100. A case that the test cases split into tests has one function for each, `_a_`, `_b_` and so on. Cases 19, 21, 24, 25, 45, 57, 106 and 107 have their variants inside one function, each on a fresh start where the case asks for one.
 
-- **Written, every one of the 80 cases of kind A** (1 to 72 and 106 to 113): each has at least one test function, counted by the case number in the names.
-- **Not written:** none.
-- **Half done: all of them, in this sense:** no test has been run, the files have not been through `cargo fmt`, and the target has compiled only up to one error, against a throwaway model (below). The texts of the tests have not been read once more against `test-cases.md` after writing. No function is left open and no place is marked `WIP:`.
+`interface.rs`:
 
-### What was checked, and what was not
+- 1: `case_01_every_name_of_section_5_is_exported_with_its_form_its_value_and_its_text`
+- 2 (a): `case_02_a_outside_a_runtime_the_future_is_ready_at_its_first_poll`
+- 2 (b): `case_02_b_on_a_runtime_the_result_is_the_same`
+- 3: `case_03_the_path_of_the_log_of_the_daemon_and_the_default_bounds`
 
-- Checked: the merge of main is clean. One build of the target, `cargo test --no-run`, offline, against a throwaway model of `pero_ops` that I wrote from the specification (under `target/acc-230/model/`, not committed): it stopped at **one error** (`Tmp` held a `Cell<u32>` and case 2 (b) hands a `&Tmp` to a second thread) and gave **one warning** (an unused import in `daemon_log.rs`). Both were edited after that build (`AtomicU32`; the import removed) and **the build was not repeated**, so it is not known that the target compiles.
-- Not checked: `cargo fmt --all -- --check`; clippy with `-D warnings` (unused helpers are likely: `storage` in `support.rs` is one, `is_link` and `exists` may be); any run of any test, against the model or anything else; that the target names only public items that the specification defines (the model exports exactly the names of section 5, so a clean build against it is most of that check, and it has not been clean yet); anything on Linux.
-- The product was never called: it does not exist. No test of this target has run at all, so no file was removed or trimmed by it anywhere.
+`settings.rs`:
 
-### Readings of the specification met so far
+- 4: `case_04_from_config_gives_the_data_root_and_the_three_rules_of_the_configuration`
+- 5: `case_05_from_step_reads_the_four_variables_and_passes_every_other_pair_over`
+- 6: `case_06_the_data_root_must_be_set`
+- 7: `case_07_a_value_that_is_not_utf_8_and_an_empty_value_are_faults`
+- 8: `case_08_a_time_rule_is_a_duration_that_is_not_zero`
+- 9: `case_09_the_size_rule_is_a_whole_number_of_mebibytes_from_1_to_4294967295`
+- 10: `case_10_a_name_with_the_prefix_that_is_none_of_the_four_is_unknown`
+- 11: `case_11_of_several_faults_the_first_in_the_order_is_reported`
+- 12: `case_12_step_vars_gives_the_pairs_that_from_step_reads_back`
+- 13: `case_13_a_rule_of_zero_is_refused_before_anything_is_looked_at`
 
-None of them is a flaw yet; each is to be written into the final section "Acceptance tests" or dropped when the tests have run.
+`root.rs`:
 
-- Case 2: "the same lines" on a runtime and outside one are two cleanups of two `TempDir`s, so the paths and, with delayed allocation, the bytes on disk may differ. The test compares each run with the numbers of its own report, the counts, the weights by `≡` and the two trees, and not the lines byte for byte.
-- Case 14: the texts that fail OR1 to OR4 name nothing of the test's. The test adds a start condition of its own: it fails for the user 0, and it fails where something exists at an absolute text of the case (such as `/a/..`), before the product is called.
-- Case 21 (f): `TMP/dat` is left non-existent, as the start state of the case says; the outcome is the same either way.
-- Case 43 and the other cases of the size rule: the counts that the case does not name (`by_size.visited` and the like) are taken from OZ4.
-- Lines: where a case states the place of a line, the test asserts the place; the whole list of lines is asserted only where the case says "exactly".
-- "Did not run": `fail_for_user_0` in 14, 15, 16, 52, 110, 113; a probe of the permission bits in 52, 110, 113; `big` fails where a synced file of 1 MiB reports less on disk; `SIZE()` fails where two readings differ; 36, 43 and 49 fail where a run weighs no more than one byte on disk.
-- The home folder never comes from the environment: it is `PruneContext::home`. No test reads or sets a variable of the process; the step variables are pairs handed to `PruneSettings::from_step`.
+- 14: `case_14_a_text_that_is_no_absolute_path_without_dots_and_control_characters_is_refused`
+- 15: `case_15_the_root_of_the_file_system_is_refused_by_its_text_before_the_home_folder`
+- 16: `case_16_a_link_to_the_root_of_the_file_system_is_refused_by_what_it_is`
+- 17 (a): `case_17_a_nothing_at_the_data_root_is_missing_and_nothing_is_created`
+- 17 (b): `case_17_b_a_link_that_leads_nowhere_is_missing`
+- 18 (a): `case_18_a_a_regular_file_at_the_data_root_is_not_a_folder`
+- 18 (b): `case_18_b_a_link_to_a_regular_file_is_not_a_folder`
+- 19: `case_19_a_data_root_that_is_the_home_folder_or_above_it_as_a_text_is_refused`
+- 20 (a): `case_20_a_a_link_to_the_home_folder_is_the_home_folder`
+- 20 (b): `case_20_b_a_home_folder_that_is_given_as_a_link_to_the_data_root_is_found`
+- 20 (c): `case_20_c_a_link_to_a_folder_above_the_home_folder_is_refused`
+- 20 (d): `case_20_d_the_home_folder_is_found_before_the_owner_is_asked`
+- 21: `case_21_a_data_root_below_the_home_folder_passes_and_so_does_no_home_folder`
+- 22: `case_22_a_user_that_does_not_own_the_data_root_is_refused_and_nothing_is_touched`
+- 23 (a): `case_23_a_a_data_root_that_is_a_link_to_a_folder_is_cleaned_where_the_link_leads`
+- 23 (b): `case_23_b_a_data_root_behind_a_link_is_cleaned_where_the_link_leads`
+- 24: `case_24_the_text_of_the_data_root_is_taken_as_it_is_given`
+- 25: `case_25_the_order_of_the_checks`
+- 106: `case_106_a_second_spelling_of_the_home_folder_is_the_home_folder`
+- 107: `case_107_a_second_spelling_of_a_folder_above_the_home_folder_is_refused`
+- 108 (a): `case_108_a_a_home_folder_below_the_data_root_under_its_own_names_is_refused`
+- 108 (b): `case_108_b_the_home_folder_below_the_data_root_is_found_before_the_owner_is_asked`
+- 108 (c): `case_108_c_without_the_link_the_data_root_beside_the_home_folder_is_cleaned`
+- 109: `case_109_a_data_root_behind_a_regular_file_cannot_be_looked_at`
+- 110: `case_110_a_home_folder_that_cannot_be_looked_at_refuses_the_cleanup`
 
-### The findings of design review 2, as far as decided
+`age.rs`:
 
-- F22 (cases 106, 107): `Tmp::alias` writes one line to standard error that says which form of `ALIAS` was taken (the second spelling of macOS or a link), and proves by device and file number that it leads into the test's own `TempDir` before the product is called; the test fails without the call when the proof fails.
-- F17: cases 20 (d) and 108 (b) keep the order of the specification as written (OR6 and OR10 before OR7).
-- F18, F19, F20, F21, F23: to be read once more against the cases; as far as seen they change no wording of a case of kind A.
+- 26: `case_26_the_time_rules_remove_an_old_run_and_the_logs_of_a_younger_one`
+- 27: `case_27_a_run_falls_under_a_rule_when_its_end_is_exactly_the_rule_before_now`
+- 28: `case_28_the_walk_ends_at_the_first_run_whose_id_is_too_young`
+- 29: `case_29_a_rule_counts_from_the_end_of_a_run_and_not_from_its_start`
+- 30: `case_30_the_start_time_stands_for_the_end_of_a_finished_run_that_has_none`
+- 31: `case_31_a_run_state_with_an_old_time_never_makes_a_run_go_earlier_than_its_id_allows`
+- 32: `case_32_keep_logs_never_touches_a_run_folder_without_a_usable_run_state`
+- 33: `case_33_keep_runs_removes_a_run_folder_without_a_usable_run_state`
+- 34: `case_34_keep_logs_that_is_longer_than_keep_runs_is_no_error_and_never_acts`
+- 35: `case_35_every_standing_is_met_by_the_time_rules_as_the_specification_says`
+- 36: `case_36_nothing_of_a_run_with_a_marker_is_removed_by_any_rule`
+- 37: `case_37_a_young_folder_without_a_run_state_stays_whatever_the_rule`
+- 38: `case_38_the_walk_asks_for_the_next_page_after_a_thousand_runs`
+- 39: `case_39_the_walk_goes_over_every_workflow_and_leaves_their_folders`
+- 40: `case_40_a_second_cleanup_finds_nothing_to_do_and_no_trace_of_the_first`
+- 41: `case_41_with_no_rule_set_no_run_folder_and_no_log_is_removed`
+- 42: `case_42_every_cleanup_begins_with_the_sweep_whatever_the_rules`
+- 43: `case_43_a_run_that_is_created_while_the_cleanup_works_is_reached_by_no_rule`
 
-### Flaws of the specification
+`size.rs`:
 
-None found so far: no sentence has yet been impossible to write as specified. This is not final, because no test has run.
+- 44: `case_44_the_size_rule_removes_the_oldest_runs_until_the_estimate_is_within_the_rule`
+- 45: `case_45_a_size_within_the_rule_removes_nothing`
+- 46: `case_46_one_byte_above_the_rule_removes_one_run`
+- 47: `case_47_a_rule_that_cannot_be_met_removes_every_finished_run_and_is_a_failure`
+- 48: `case_48_the_size_is_taken_after_the_time_rules_have_worked`
+- 49: `case_49_a_run_that_both_passes_keep_is_counted_by_both_and_noted_once`
+- 50: `case_50_the_size_rule_removes_a_run_folder_without_a_usable_run_state`
+- 51: `case_51_the_oldest_run_goes_first_whatever_its_space_and_its_workflow`
+- 111: `case_111_a_size_pass_that_meets_a_run_that_is_gone_leaves_the_rule_to_the_other_cleanup`
 
-### Next steps for the session that resumes
+`output.rs`:
 
-1. Build the target against the model again (`cd target/acc-230/model`, `CARGO_TARGET_DIR=<worktree>/target/acc-230/build`, `cargo test --offline -p pero-acceptance --test ops_prune --no-run`, with a time limit, the output into `target/acc-230/out/`) and fix what is left. If `target/acc-230/` is gone, the model has to be written again from section 5 of the specification; it is a help, not a requirement.
-2. Run the tests against the model, never as root, with a time limit. A failure is either a mistake of the test, a mistake of the model, or a sentence of the specification that cannot be written: decide which by the specification, never by the model.
-3. `cargo fmt --all`, then clippy on the target with `-D warnings` and the `clippy.toml` of the workspace; remove the helpers and imports that nothing uses.
-4. Read every test once against its case in `test-cases.md`, and F17 to F23 against the cases.
-5. Update `Cargo.lock` for the one line of the manifest (offline) and write down exactly what changed.
-6. Replace this section by the final section "Acceptance tests" (the tests by case and file, the findings, the sentences that could not be written, what was not run), commit, and report that commit as the freeze.
+- 52: `case_52_a_run_that_cannot_be_removed_is_one_failure_and_the_walk_goes_on`
+- 53: `case_53_a_regular_file_at_runs_stops_the_cleanup_at_the_sweep`
+- 54: `case_54_a_link_at_runs_stops_the_cleanup_and_is_not_gone_through`
+- 55: `case_55_a_regular_file_at_active_stops_the_cleanup`
+- 56: `case_56_what_is_not_of_the_layout_is_counted_named_and_left`
+- 57: `case_57_the_first_line_is_written_before_anything_is_touched`
+- 58: `case_58_a_control_character_in_a_path_is_written_as_the_replacement_character`
+- 59: `case_59_the_report_names_twenty_runs_and_counts_all`
+- 60: `case_60_a_link_at_the_steps_of_a_run_blocks_its_logs_and_is_not_gone_through`
 
-### Leftovers of this step
+`daemon_log.rs`:
 
-Under `target/acc-230/` of this worktree, ignored by git; nothing was removed with `rm`, and nothing I started is still running.
+- 61: `case_61_on_linux_nothing_at_the_path_of_the_log_is_looked_at`
+- 62: `case_62_nothing_at_the_path_of_the_log_is_absent_and_nothing_is_created`
+- 63 (a): `case_63_a_a_log_of_exactly_the_bound_is_not_trimmed`
+- 63 (b): `case_63_b_an_empty_log_is_not_trimmed`
+- 64: `case_64_a_log_above_its_bound_is_cut_to_its_last_whole_lines_in_place`
+- 65: `case_65_a_log_without_a_line_feed_is_cut_at_the_bound`
+- 66: `case_66_a_line_feed_that_is_the_last_byte_begins_no_kept_part`
+- 67: `case_67_keep_bytes_above_max_bytes_is_taken_as_max_bytes`
+- 68 (a): `case_68_a_a_link_at_the_path_of_the_log_is_never_opened`
+- 68 (b): `case_68_b_a_folder_at_the_path_of_the_log_is_refused`
+- 68 (c): `case_68_c_a_log_with_a_second_name_is_refused`
+- 69 (a): `case_69_a_a_log_of_exactly_16_mib_is_within_the_default_bound`
+- 69 (b): `case_69_b_a_log_one_line_above_16_mib_is_cut_to_its_last_4_mib_of_whole_lines`
+- 70: `case_70_the_trim_comes_before_the_sweep_and_the_rules_and_counts_as_freed`
+- 71: `case_71_only_the_file_with_the_name_of_the_log_at_the_top_of_the_data_root_is_the_log`
+- 72: `case_72_a_trim_that_keeps_nothing_leaves_the_file_with_no_bytes`
+- 112: `case_112_a_kept_part_that_overlaps_the_place_it_is_copied_to_is_copied_whole`
+- 113: `case_113_a_log_that_cannot_be_opened_is_one_failure_and_the_cleanup_goes_on`
 
-- `model/`: the throwaway model, 72 KB: a workspace of its own with a model crate `pero-ops` (one file, written from the specification; it removes only through `pero_state::FileStore` and trims only the log of the data root it is given) and a stand-in package `pero-acceptance` whose test target points at the real `tests/acceptance/tests/ops_prune/main.rs`. Not committed and not to be committed.
-- `build/`: the build output of that workspace, 615 MB. It goes with `cargo clean --target-dir target/acc-230/build`, with `cargo clean` in the worktree, or with the worktree.
-- `out/`: `model-build.txt` and `test-build.txt`, the output of the two builds.
+### Safety, as built
+
+- Every call of `prune` goes through `Tmp::prune_into` (`clean` and `call` use it) or, in case 2 (b) alone, stands directly behind `Tmp::assert_inside`. `prune_into` first proves what its `Proof` names, and only then calls:
+  - `Inside`, the usual one: the canonical path of the data root lies below the canonical path of the `TempDir` that the test holds, and is not that path (OT4).
+  - `Alias(folder)`, cases 106 and 107: the folder is `Inside`, and the second spelling has its device number and file number; otherwise the test fails without the call.
+  - `NoFolder`, the cases that expect `Missing`, `NotAFolder`, `Inspect` or a refusal before the root is looked at: the text lies below `TMP`, has no `..`, and no folder is at it.
+  - `NamesNothing`, cases 14 and 25 (d): the test fails for the user 0, and it fails where anything is at the text, absolute or not. The test only looks; it never joins such a text to a folder.
+  - `FileSystemRoot`, cases 15 and 16 alone: the test fails for the user 0. Both tests also call `fail_for_user_0` as their first statement after the `TempDir`.
+- A store of the test is built only by `Tmp::store_over`, which proves that the folder above the data root is in the `TempDir`. The meddling writer of case 111 removes through that store. No test calls `remove_dir`, `remove_file` or `set_len`; the `TempDir` removes itself.
+- A link that leads beside the data root leads into `Out`, a second `TempDir`, whose picture is taken before and compared after (cases 54, 56, 60, 68 (a)). The pictures and `pero_acceptance::tree` follow no link; case 16 takes no picture after it made its link to `/`.
+- No test reads or sets a variable of its process, starts a process, sends a signal, sleeps or reads a clock. The home folder is `PruneContext::home`, and the step variables are pairs handed to `PruneSettings::from_step`. Case 2 (b) starts one scoped thread, to call the product where no runtime is.
+- A mode that a case changes is under `ModeGuard`, which sets it back when the test ends, also when it fails, and sets no mode through a symbolic link (cases 52, 110, 113).
+
+### "Did not run"
+
+A case that cannot run fails; none passes silently.
+
+- The user 0: cases 14, 15, 16, 25 (d), 52, 110 and 113 fail before the product is called.
+- Permission bits that are not honoured: cases 52, 110 and 113 probe them (a write into the folder of the mode `0o555`, a look below the folder of the mode `0o000`, an open for writing of the file of the mode `0o400`) and fail when the probe succeeds.
+- Blocks: `big` fails where a synced file of 1 MiB reports less than 1 MiB on disk; `SIZE()` fails where two readings differ; cases 36, 43 and 49 fail where what stays weighs no more than 1 byte on disk.
+- `ALIAS`: the helper writes one line directly to standard error, also when the test passes, that says which form the case ran with and, for the link form, that the case then does not tell a comparison of folders from one of canonical paths.
+
+### Readings
+
+Where a case left a choice, this is what the test does. None of them is a flaw of the specification.
+
+- Case 2: the two cleanups work in two `TempDir`s, so the first line differs and, with delayed allocation, the bytes on disk may. "The same lines" is tested as: each call wrote exactly the five lines of case 26 with the numbers of its own report; the counts and the weights (`≡`) of the two reports are equal; the two trees are equal.
+- Case 7: beside the eight calls of the case, the data root as the only pair with the byte `0xFF` and with the empty value is tested too; it is the same sentence of OV5.
+- Case 14: the start condition of `NamesNothing` above is added by the test.
+- Case 21 (f): nothing is at `TMP/dat`.
+- Case 30: `context.json` is written beside `run.json`, as `hand` does.
+- Counts that a case does not name and that follow from it are asserted where they make the case sharper: the counts beside those that the case names (27, 28, 31), `by_size.visited` 3 in case 43 (OZ4), `yielded` false in 36, 44 and 47, `swept.failed` 0 in the second call of 52, `freed_bytes()` in 69.
+- Lines: where a case names the place of a line, the place is asserted; the whole list only where the case says "exactly" (26, 41, 42, 44, 53, 62, 64, 68, 70) and in 63 (a), where it follows from section 5.8. A `failure:` or `kept:` line is asserted to stand before the line of its part, as section 5.8 says.
+- Case 1 holds the derives of section 5 (`Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`, `Default` as the specification writes them), the `From` conversions and the boxed report, beside what the case lists.
+
+### The findings of design review 2
+
+- F17: nothing changed. Cases 20 (d) and 108 (b) expect `HomeFolder` for a user that does not own the data root, the order as specified (OR6 and OR10 before OR7). A later fix of F17 that moves OR7 changes `case_20_d_…` and `case_108_b_…`, through specification review.
+- F18: no case of kind A; it is about OL7 with OL16 and unit case 83.
+- F19: no change. No test asserts that nothing below the data root was looked at; the cases that expect `Root` assert that no line was written and that nothing changed.
+- F20: the ids of later tasks; nothing for the tests.
+- F21: nothing now. For (b): the data roots of this target are made in `support.rs` (`Tmp::store_over` and the by-hand fixtures of `Layout`) and by the `folder(…)` and `write(…)` calls of the tests that build a data root by hand, most of them in `output.rs` and `daemon_log.rs`; a marker will need a change in those places, through specification review.
+- F22: answered in `Tmp::alias`: the line on standard error names the form, and the device and file number are compared before the product is called. On this Mac both cases ran with the first form.
+- F23: wording of the documents; nothing for the tests.
+
+### What could not be written as specified
+
+Nothing. No sentence of the specification or of the test cases had to be guessed, and the specification gives the home folder and the step variables as values, so no case needs the environment.
+
+One observation for the designer, P3, not a flaw of a test: case 107 does not by itself hold D26 in OR6. In both of its variants the home folder lies below the data root under its own names, so OR10 refuses a build whose OR6 compares canonical paths; against the model, that fault alone failed case 106 only, and case 107 failed once OR10 was taken out as well. Case 106 and unit case 114 hold D26.
+
+### What was checked
+
+All on macOS, as the normal user (502), offline, with time limits.
+
+- `cargo fmt --all -- --check` in the worktree: clean.
+- The 80 cases of kind A each have a test: counted by the case number in the names.
+- In the workspace, `cargo check --offline --locked -p pero-acceptance --test ops_prune` fails as it must: every error is an unresolved name of `pero_ops`, or follows from one. `--locked` holds, so `Cargo.lock` is whole.
+- A throwaway model of `pero_ops`, written from section 5 and section 8 of the specification, in a workspace of its own under `target/acc-230/model/`, not committed. Its public items are those of section 5, text for text, without `clap`. Against it the target builds, clippy with `-D warnings` and the `clippy.toml` of the workspace is clean, and **all 93 tests pass**, run first one file at a time and then together. Both `ALIAS` cases ran with the first form.
+- What the runs found: no fault of the model. The first run of `root.rs` failed three tests (22, 24, 106) on a fault of `support.rs`: the text of a line of `LINES(n)` was 40 bytes before its line feed. Fixed in the helper.
+- Whether the tests can fail: 33 faults were put into the model, one at a time, each inside what a `TempDir` holds (no fault touched OR1, OR2 or OR5, so `/` was refused throughout). 31 were caught: a comparison of canonical paths in OR6 (106); no OR10 (108); OR7 before OR6 (20 (d), 108 (b)); no OR7 (22); every refusal of a look as `Missing` (109); an unreadable home folder passed over (110); the text check of OR3 dropped (19, 25); the rules of zero checked behind the root (13, 25); the cut not at a line feed, the bound taken as `<`, the names not counted, the trim on Linux, the trim before the first line, the trimmed bytes not in `freed:` (cases among 24, 57, 61 to 72 and 112; the trim on Linux failed eight cases outside the log cases as well); the end of a run ignored, the bound of "past" taken as `<`, the walk not ended at a young run, the logs removed where the run falls under `keep_runs`, a leftover removed by `keep_logs`, a run without logs counted in `logs` (the cases of the time rules); a size equal to the rule not taken as met (45); no yield (111); an unmet size rule taken as complete (1, 36, 43, 47, 49, 111); notes beyond 20 (59); a control character written as it is (58); no `foreign:` line (56, 58); no `stopped:` line (53); an error of the writer ignored (57); `daemon_log_path` with the `/` characters kept (3); an unknown step variable passed over (10, 11); a size of 0 accepted (9, 11). Two were not caught, and both need failures that no case of kind A makes: more than 20 `failure:` lines (unit case 80) and the failures of the sweep not counted (unit case 78).
+
+### What was not run
+
+- The product: it does not exist. No test of this target has run against anything but the model, and no file outside a `TempDir` of a test was removed or trimmed.
+- Linux: nothing. There the two `ALIAS` cases run with the link form.
+- The user 0, a second real user, a file system that does not honour permission bits or does not report blocks: the start conditions for them are written and were never met.
+- `scripts/check.sh`: red until the developer has built the interface, because this target does not compile.
+
+### Leftovers
+
+Under `target/acc-230/` of this worktree, ignored by git; nothing was removed with `rm`, and nothing I started still runs.
+
+- `model/`, under 100 KB: the throwaway model (`pero-ops/src/lib.rs`, with the switch for the faults set to 0), the stand-in package whose test target points at the real `main.rs`, and `mutants.sh`. Not to be committed.
+- `build/`, about 740 MB: the build output of that workspace. It goes with `cargo clean --target-dir target/acc-230/build`, with `cargo clean` in the worktree, or with the worktree.
+- `out/`: the output of the builds, the runs, clippy and the faults.

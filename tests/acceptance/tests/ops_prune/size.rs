@@ -36,11 +36,7 @@ fn case_44_the_size_rule_removes_the_oldest_runs_until_the_estimate_is_within_th
     let settings = tmp.rules(None, None, Some(2_621_440));
     let (report, lines) = tmp.clean(&settings, &tmp.ctx()).ok();
 
-    tmp.assert_gone(
-        &seen,
-        &[&tmp.dir(&r(96)), &tmp.dir(&r(97))],
-        "the cleanup",
-    );
+    tmp.assert_gone(&seen, &[&tmp.dir(&r(96)), &tmp.dir(&r(97))], "the cleanup");
     let by_size = report.by_size.unwrap();
     assert_eq!(by_size.limit, 2_621_440);
     assert_weight(by_size.before, b, "the size before");
@@ -129,12 +125,11 @@ fn case_47_a_rule_that_cannot_be_met_removes_every_finished_run_and_is_a_failure
     let settings = tmp.rules(None, None, Some(1));
     let (report, text, lines) = tmp.clean(&settings, &tmp.ctx()).incomplete();
 
-    assert_eq!(text, "the cleanup is not complete: the size rule is not met");
-    tmp.assert_gone(
-        &seen,
-        &[&tmp.dir(&r(1)), &tmp.dir(&r(2))],
-        "the cleanup",
+    assert_eq!(
+        text,
+        "the cleanup is not complete: the size rule is not met"
     );
+    tmp.assert_gone(&seen, &[&tmp.dir(&r(1)), &tmp.dir(&r(2))], "the cleanup");
     assert!(is_folder(&tmp.dir(&r(0))));
     let by_size = report.by_size.unwrap();
     assert_eq!((by_size.visited, by_size.runs), (3, 2));
@@ -178,11 +173,7 @@ fn case_48_the_size_is_taken_after_the_time_rules_have_worked() {
     assert_eq!(by_age.runs, 1);
     let by_size = report.by_size.unwrap();
     // The size was taken after the time rule had worked: it is the size as it is now.
-    assert_weight(
-        by_size.before,
-        weight_below(&tmp.runs()),
-        "the size before",
-    );
+    assert_weight(by_size.before, weight_below(&tmp.runs()), "the size before");
     assert_eq!(by_size.visited, 0);
     assert!(by_size.met);
     assert_weight(report.freed(), w0, "everything that was freed");
@@ -317,8 +308,7 @@ impl Meddling<'_> {
             .and_then(|rest| rest.iter().position(|byte| *byte == b'\n'))
         {
             let line = self.out.get(self.looked..self.looked + length);
-            let triggered =
-                line.is_some_and(|line| line.starts_with(self.trigger.as_bytes()));
+            let triggered = line.is_some_and(|line| line.starts_with(self.trigger.as_bytes()));
             self.looked += length + 1;
             if triggered && !self.done {
                 self.done = true;

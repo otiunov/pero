@@ -37,7 +37,12 @@ fn with_root(name: &str, value: &str) -> Result<PruneSettings, StepVarsError> {
 }
 
 /// The settings with this data root and these rules in seconds and bytes.
-fn settings(data_root: &str, logs: Option<u64>, runs: Option<u64>, size: Option<u64>) -> PruneSettings {
+fn settings(
+    data_root: &str,
+    logs: Option<u64>,
+    runs: Option<u64>,
+    size: Option<u64>,
+) -> PruneSettings {
     PruneSettings {
         data_root: data_root.to_owned(),
         keep_logs: logs.map(Duration::from_secs),
@@ -198,7 +203,12 @@ fn case_08_a_time_rule_is_a_duration_that_is_not_zero() {
             set
         };
 
-        for (text, secs) in [("30d", 2_592_000), ("36h", 129_600), ("10m", 600), ("45s", 45)] {
+        for (text, secs) in [
+            ("30d", 2_592_000),
+            ("36h", 129_600),
+            ("10m", 600),
+            ("45s", 45),
+        ] {
             match with_root(variable, text) {
                 Ok(found) => assert_eq!(
                     rule(found),

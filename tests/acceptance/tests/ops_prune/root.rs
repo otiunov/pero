@@ -17,6 +17,12 @@ use crate::support::{
     is_link, lines, link, made, r, read, rules_for, write,
 };
 
+/// What a variant of case 21 makes below `TMP`, and the home folder it names.
+type HomeOf = fn(&Tmp) -> Option<String>;
+
+/// How a variant of case 24 spells the data root.
+type SpellingOf = fn(&Tmp) -> String;
+
 /// A finished run with a log, made through a store over the paths: “a finished run in it”.
 fn finished_run_in(tmp: &Tmp, name: &str) -> FileStore {
     let store = tmp.store_over(&tmp.layout(name));
@@ -30,7 +36,10 @@ fn case_14_a_text_that_is_no_absolute_path_without_dots_and_control_characters_i
     let before = tmp.seen();
     let expected = [
         ("", Rooted::Empty),
-        ("relative/data", Rooted::NotAbsolute("relative/data".to_owned())),
+        (
+            "relative/data",
+            Rooted::NotAbsolute("relative/data".to_owned()),
+        ),
         ("../x", Rooted::NotAbsolute("../x".to_owned())),
         ("/a/../b", Rooted::ParentComponent("/a/../b".to_owned())),
         ("/a/..", Rooted::ParentComponent("/a/..".to_owned())),
@@ -165,9 +174,7 @@ fn case_19_a_data_root_that_is_the_home_folder_or_above_it_as_a_text_is_refused(
         (format!("{}/./data/", tmp.text()), root.clone()),
     ];
     for (data_root, home) in cases {
-        let found = tmp
-            .clean(&age_for(&data_root), &tmp.ctx_home(&home))
-            .root();
+        let found = tmp.clean(&age_for(&data_root), &tmp.ctx_home(&home)).root();
         assert_eq!(found, home_folder(&data_root, &home));
     }
     tmp.assert_unchanged(&before, "a cleanup of the home folder");
@@ -188,9 +195,7 @@ fn case_20_a_a_link_to_the_home_folder_is_the_home_folder() {
     link(&home, &through);
     let before = tmp.seen();
 
-    let found = tmp
-        .clean(&age_for(&through), &tmp.ctx_home(&home))
-        .root();
+    let found = tmp.clean(&age_for(&through), &tmp.ctx_home(&home)).root();
     assert_eq!(found, home_folder(&through, &home));
 
     tmp.assert_unchanged(&before, "a cleanup of a link to the home folder");
@@ -204,9 +209,7 @@ fn case_20_b_a_home_folder_that_is_given_as_a_link_to_the_data_root_is_found() {
     link(&home, &through);
     let before = tmp.seen();
 
-    let found = tmp
-        .clean(&age_for(&home), &tmp.ctx_home(&through))
-        .root();
+    let found = tmp.clean(&age_for(&home), &tmp.ctx_home(&through)).root();
     assert_eq!(found, home_folder(&home, &through));
 
     tmp.assert_unchanged(&before, "a cleanup of the home folder behind a link");
@@ -223,9 +226,7 @@ fn case_20_c_a_link_to_a_folder_above_the_home_folder_is_refused() {
     link(parent.root(), &through);
     let before = tmp.seen();
 
-    let found = tmp
-        .clean(&age_for(&through), &tmp.ctx_home(&home))
-        .root();
+    let found = tmp.clean(&age_for(&through), &tmp.ctx_home(&home)).root();
     assert_eq!(found, home_folder(&through, &home));
 
     tmp.assert_unchanged(&before, "a cleanup of a folder above the home folder");
@@ -254,7 +255,7 @@ fn case_20_d_the_home_folder_is_found_before_the_owner_is_asked() {
 fn case_21_a_data_root_below_the_home_folder_passes_and_so_does_no_home_folder() {
     // Every variant on a fresh start. What `TMP/<name>` is before the call, and the home
     // folder of the context.
-    let variants: [(&str, fn(&Tmp) -> Option<String>); 7] = [
+    let variants: [(&str, HomeOf); 7] = [
         // (a) A folder made by hand beside `ROOT`.
         ("a", |tmp| {
             let home = tmp.below("home");
@@ -370,7 +371,7 @@ fn case_23_b_a_data_root_behind_a_link_is_cleaned_where_the_link_leads() {
 fn case_24_the_text_of_the_data_root_is_taken_as_it_is_given() {
     // Every variant on a fresh start: how the data root is spelled, and whether the system
     // is macOS with a log of the daemon above its bound.
-    let variants: [(&str, fn(&Tmp) -> String, bool); 4] = [
+    let variants: [(&str, SpellingOf, bool); 4] = [
         ("a", |tmp| format!("{}/", tmp.root()), false),
         ("b", |tmp| format!("{}//", tmp.root()), false),
         ("c", |tmp| format!("{}/./data", tmp.text()), false),
@@ -443,9 +444,7 @@ fn case_25_the_order_of_the_checks() {
     // (d) Nothing at the data root, a rule of zero and the empty text: the rules come before
     // the text.
     let zero = rules_for("", Some("0s"), None, None);
-    let found = tmp
-        .call(Proof::NamesNothing, &zero, &tmp.ctx())
-        .settings();
+    let found = tmp.call(Proof::NamesNothing, &zero, &tmp.ctx()).settings();
     assert_eq!(found, SettingsError::ZeroRule { rule: "keep_logs" });
     assert!(!exists(tmp.root()));
 
@@ -488,11 +487,12 @@ fn case_106_a_second_spelling_of_the_home_folder_is_the_home_folder() {
 
     // (b) The home folder is given by the second spelling.
     tmp.assert_alias(&alias, home.root());
-    let found = tmp
-        .clean(&age_for(home.root()), &context(&alias))
-        .root();
+    let found = tmp.clean(&age_for(home.root()), &context(&alias)).root();
     assert_eq!(found, home_folder(home.root(), &alias));
-    tmp.assert_unchanged(&before, "a cleanup of the home folder under a second spelling");
+    tmp.assert_unchanged(
+        &before,
+        "a cleanup of the home folder under a second spelling",
+    );
     assert_eq!(read(&home.log_file()), lines(125));
 }
 
@@ -538,9 +538,7 @@ fn case_108_a_a_home_folder_below_the_data_root_under_its_own_names_is_refused()
     link(&tmp.below("a"), &format!("{data_root}/a"));
     let before = tmp.seen();
 
-    let found = tmp
-        .clean(&age_for(&data_root), &tmp.ctx_home(&home))
-        .root();
+    let found = tmp.clean(&age_for(&data_root), &tmp.ctx_home(&home)).root();
     assert_eq!(found, home_folder(&data_root, &home));
 
     tmp.assert_unchanged(&before, "a cleanup above the home folder");
@@ -570,9 +568,7 @@ fn case_108_c_without_the_link_the_data_root_beside_the_home_folder_is_cleaned()
     let (data_root, home) = home_beside_the_data_root(&tmp);
     let before = tmp.seen();
 
-    let (report, _) = tmp
-        .clean(&age_for(&data_root), &tmp.ctx_home(&home))
-        .ok();
+    let (report, _) = tmp.clean(&age_for(&data_root), &tmp.ctx_home(&home)).ok();
 
     assert_eq!(report.by_age.unwrap().runs, 1);
     tmp.assert_gone(&before, &[&tmp.layout("b").dir(&r(0))], "the cleanup");
@@ -630,5 +626,8 @@ fn case_110_a_home_folder_that_cannot_be_looked_at_refuses_the_cleanup() {
 
     // With the mode set back, everything is as it was.
     assert_eq!(guard.restore(), Some(locked.as_str()));
-    tmp.assert_unchanged(&before, "a cleanup with a home folder that cannot be looked at");
+    tmp.assert_unchanged(
+        &before,
+        "a cleanup with a home folder that cannot be looked at",
+    );
 }
