@@ -7,8 +7,10 @@ use pero_contracts::api::{CheckFinding, CheckLayer};
 use pero_contracts::state::{CommandList, StepKey};
 use pero_contracts::workflow::{ParamName, ParamType, ParamValue, SecretName, VarName};
 
+use crate::cron::CronError;
 use crate::error::quoted;
 use crate::validate::{MAX_FAULTS, MAX_LIST_COMMANDS, MAX_STEPS};
+use crate::zone::ZoneError;
 
 /// The most step ids that the message of a cycle shows before it closes the cycle.
 const CYCLE_IDS: usize = 3;
@@ -131,6 +133,19 @@ pub enum ValidationError {
         param: ParamName,
         /// The default, in full.
         default: String,
+    },
+    /// `schedule.cron` is no cron expression of the dialect.
+    #[error("schedule.cron is not valid: {error}")]
+    InvalidCron {
+        /// Why it is none. The text above holds the whole text of this cause, so it is a
+        /// field and no source.
+        error: CronError,
+    },
+    /// `schedule.timezone` names no time zone.
+    #[error("schedule.timezone is not valid: {error}")]
+    InvalidTimeZone {
+        /// Why it names none. A field and no source, as in `InvalidCron`.
+        error: ZoneError,
     },
     /// `defaults.timeout` is `0s`.
     #[error("defaults.timeout is 0s, and a timeout is at least 1s")]
@@ -268,6 +283,8 @@ impl ValidationError {
             | ValidationError::NulInDefault { .. }
             | ValidationError::DefaultWrongType { .. }
             | ValidationError::DefaultNotAChoice { .. }
+            | ValidationError::InvalidCron { .. }
+            | ValidationError::InvalidTimeZone { .. }
             | ValidationError::ZeroDefaultTimeout
             | ValidationError::NoSteps
             | ValidationError::TooManySteps { .. }

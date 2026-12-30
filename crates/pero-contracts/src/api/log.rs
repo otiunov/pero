@@ -106,9 +106,13 @@ pub struct RunLogResponse {
     pub attempt: u32,
     /// The entries, in the order of the log.
     pub entries: Vec<LogItem>,
-    /// The position to send as `after` in order to read on.
+    /// The position to send as `after` in order to read on: the end of the log, as it was
+    /// read, when `more` is false, and otherwise the position at which the answer stopped.
     pub next: LogPosition,
-    /// True when the log, as it was read, holds entries from `next` on: a limit ended the answer.
+    /// True when the answer stopped before the daemon had read the log to its end: read on
+    /// with `next` as `after`. Either a limit of the request refused the entry at `next`, or
+    /// the daemon had read as much of the log as one answer may read; the answer can then
+    /// hold few entries or none, and an entry need not follow `next`.
     pub more: bool,
     /// True when the attempt had ended before the log was read. With `more` false, the
     /// answer then reaches the end of the whole log, and nothing will be added to it.

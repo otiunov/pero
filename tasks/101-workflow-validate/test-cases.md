@@ -2,6 +2,8 @@
 
 Design pass 1, iteration 1. The statements are those of `spec.md`, section 5.
 
+Task 102-workflow-cron replaces case 163: its cases 177 to 196 in `tasks/102-workflow-cron/test-cases.md` take the place of it (`tasks/102-workflow-cron/spec.md`, section 5.10, X10). In this file only the wording of case 163 was corrected.
+
 ## Conventions
 
 - The starting state of every case is one text, the file. Nothing else exists: no daemon, no clock, no folder, no environment, no network. Unless the case names another action, the action is `pero_workflow::validate(&w)`, where `w` is `pero_workflow::parse(file)`, which must be `Ok`; a case fails when it is not.
@@ -282,7 +284,7 @@ The values are built by hand. `a`, `b`, `c`, `d` and `fetch` are step ids, `p` i
 
 | # | Start and action | Expected | Statement | Kind |
 | --- | --- | --- | --- | --- |
-| 163 | `F("schedule: {cron: not a cron, timezone: Nowhere/None}\n", "")`, and `FULL` with the `schedule` block of the concept | none, until 102 is merged; the developer of 102 replaces the case | X3, G5 | U |
+| 163 | `F("schedule: {cron: not a cron, timezone: Nowhere/None}\n", "")`, and `FULL` with the `schedule` block of `EXAMPLE` of 011 | none, until 102 is merged; the developer of 102 replaces the case with case 196 of the test cases of 102 | X3, G5 | U |
 | 164 | `F("description: x\nconcurrency: {max_runs: 5, on_overlap: queue}\nnotify: {mode: replace}\n", "    retries: {attempts: 9, delay: 1d, backoff: 9}\n    grace: 0s\n    pool: nope\n    safe_to_restart: true\n")` | none: none of these fields is judged | G5 | A |
 | 165 | The diff of the task branch against main | It changes only `crates/pero-workflow/src/**`, `tasks/101-workflow-validate/**`, the section `## 101-workflow-validate` of `docs/open-questions.md` and new files under `tests/acceptance/tests/workflow_validate/`. No `Cargo.toml` and no `Cargo.lock` changes, and no file of another test binary | Sections 8 and 11 | C |
 | 166 | `crates/pero-workflow/src/`, read | Q is the one function of 100 and is not copied; the key and the message of a fault are not built in two places; `lib.rs` describes validation and exports the names of section 4 | Sections 3 and 9 | C |
