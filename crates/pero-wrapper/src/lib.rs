@@ -9,7 +9,9 @@
 //! The wrapper process leads a process group of its own, and the shell of the step leads
 //! another. The wrapper enforces the timeout of the step and answers a stop request with the
 //! stop sequence: the termination signal for the group of the step, the wait, the kill of the
-//! group. The daemon asks for a stop through a [`Stopper`], or through [`request_stop`] for a
+//! group. The wait after the termination signal covers every process of the group of the
+//! step, not the shell alone, and [`GROUP_POLL`] is its poll: how long the wrapper waits
+//! between two looks at a group whose shell has ended. The daemon asks for a stop through a [`Stopper`], or through [`request_stop`] for a
 //! step that an earlier daemon started, and [`wrapper_is_alive`] tells whether such a step
 //! still has its wrapper.
 //!
@@ -70,6 +72,7 @@ pub use launcher::{
 };
 pub use logfile::{LogFile, LogFileError};
 pub use mask::{MASK_TEXT, Mask, MaskStream};
+pub use sequence::GROUP_POLL;
 
 #[cfg(test)]
 mod tests;
