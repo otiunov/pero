@@ -205,3 +205,55 @@ Under `target/acc-158/` in this worktree, which git ignores, 1.8 MB; nothing was
 - `target/acc-158/out/`: the output of the builds and the runs.
 
 `target/design1-158/`, `target/design2-158/`, `target/dr1-158/` and `target/dr2-158/` were not touched.
+
+## Development 1
+
+Development, iteration 1, from the head `7fefc5a` (the frozen acceptance tests). No code review and no integration report exists yet, so no finding was to close.
+
+### What was built, and where
+
+- `crates/pero-api/src/stub/runs.rs`: `AttemptSeed` holds its log beside the `Attempt` (a private `Option<Vec<LogEntry>>`, `Some` of no entry after `new`); `line`, `continued`, `gap`, `without_log` and `log` (5.2, LS1, LS2). `LogLine` and `LogGap` are built in the three functions that add an entry and nowhere else. `StepSeed` keeps `Vec<AttemptSeed>` in the place of `Vec<Attempt>`, so the derived equality of the three builders and of `Seed` takes the log in (LS3) and the snapshot holds it (LS7); `StepSeed::state` gives the attempts without their logs, as before. Three accessors for the sibling module, all `pub(super)`.
+- `crates/pero-api/src/stub/log.rs` (new, 371 lines): `SeedLogError` (5.3); `check_logs`, step 8 for one run (LS4); the positions of 015, F2 (LP1, LP2); the tail (LT1), the forward read with its window of `limit() + 1 + RUN_LOG_SLACK` examined entries (LF2), the search (LQ1, LQ2); and `Handle<RunLogRequest>` with the checks in the order of 5.7 and the messages of 5.6.
+- `crates/pero-api/src/stub/mod.rs`: `RUN_LOG_SLACK`; `SeedError::RunLog` with the boxed cause; step 8 as a pass of its own after step 7 in `Seed::check_runs`, so a failure of step 6 or 7 of any run comes first; `set_run` makes the steps 6, 7 and 8 before it changes the state (LS6); `RunLogRequest` is out of `not_served!`; the `mod` and `pub use` lines; the doc comment of the module, which names the fourteen commands.
+- `crates/pero-api/src/lib.rs`: the doc comment of the crate only.
+- `crates/pero-api/src/tests/stub.rs`: cases 43 (the lists hold five and fourteen commands, and the run of `with_a_run` has a step with one attempt), 44 (`log.rs` in the list of files; it names neither the clock nor a macro of the `log` facade) and 45 (`RunLog` in the table of the messages, and a test of its own for `SeedLogError`).
+- `crates/pero-api/src/tests/stub_log.rs` (new) with its `mod` line in `tests.rs`: cases 46 to 51, one test each.
+
+The command calls nothing but the contracts and `pero_access::admit`: no clock, no `log` facade, no file, no `validate`, no function of `pero-state`. It has one `await`, the one on `admit`, and takes the lock once after it. The sums of the positions are saturating; for a log that step 8 accepted they do not saturate. The end of step 8 is summed in a `u128`.
+
+### Departures from the specification
+
+None in behaviour or in a signature. Two points a reviewer may want to know:
+
+- `source()` of `SeedError::RunLog` gives the `Box<SeedLogError>` as the `dyn Error`, which is what `thiserror` does for a boxed `#[source]` and what `RunCopy` of 151 does: it reads as the `SeedLogError`, and `downcast_ref::<SeedLogError>()` of it is `None`. 5.3 says “is the `SeedLogError`” and also “what 151, 5.4 says of `RunCopy`”; the frozen tests pass with it. Recorded as assumption A13 in `docs/open-questions.md`.
+- An empty search text is filtered out before the read (LW1). `str::contains("")` is true for every text, so the answer would be the same without the filter; the filter says it in the code, and unit case 50 holds it in a tail, in a forward read and over a log that a real search is cut for. This is the one model fault that the acceptance tests leave unnoticed (“Acceptance tests”, above).
+
+The four P3 of design review 2 are wording points and changed nothing here.
+
+### Open points
+
+None blocks. Nothing is proposed as a task. No acceptance test defect was found.
+
+### What ran, on macOS
+
+Output under `target/dev1-158/`. The counts are the sum of the numbers of the lines `test result: ok. N passed` and the number of those lines.
+
+- `cargo fmt --all`: clean (`scripts/check.sh` checks it).
+- `cargo test -p pero-api`: 91 passed in 1 line, plus the empty doc test line (`unit-2.txt`). Before this task the crate had 84.
+- `cargo test -p pero-acceptance --test api_stub_log`: 42 passed, three runs with the same list of 42 tests (`acc-log-1.txt` to `acc-log-3.txt`; the second and third are the built test program under an alarm of 300 seconds).
+- `scripts/check.sh` as a whole, exit 0, “all checks passed” (`check-1.txt`): 3 376 tests passed in 68 lines, none failed, none ignored. In it: `api_server` 48, `api_stub` 59, `api_stub_apply` 38, `api_stub_log` 42, `api_stub_runs` 40, `dashboard_ui` 49, the unit tests of `pero-api` 91.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit 0 (`clippy-linux.txt`).
+- Case 53: the branch names only files of `tests/acceptance/tests/api_stub_log/` under `tests/acceptance`; `git diff --stat 7fefc5a HEAD -- tests/acceptance` is empty; the long list of untouched paths prints nothing; `tests.rs` gains the one line `mod stub_log;`.
+- Case 54: the three searches print nothing with the status 1; the controls print 1 and 3 lines; after the build of the check, `nm target/debug/pero | grep -c 'pero_api4stub'` prints 0 and the control with `pero_api6server` prints 816.
+- Case 55: no line, status 1; the control prints 5 lines.
+- Case 56: `validate(` in no line of `stub/*.rs`; the four texts of 5.6 in no line of the target, and in 10 lines of `crates/pero-api/src/`; `RUN_LOG_SLACK` in 7 files of the target and compared with no number; each of the six files of `stub/` once in an `include_str!` of `tests/stub.rs` (`checks-c.txt`).
+
+### What did not run
+
+- Nothing ran on Linux: the lint for the Linux target is a check of the code, not a run. The sizes of 5.3 (64 and 112 bytes) are asserted in unit case 45 for a target with pointers of eight bytes, and held on macOS only.
+- The three runs of `api_stub_log` were not three runs of `cargo test`: the first was, the two others ran the same test program directly.
+- No fault was put into the code to see a unit test fail.
+
+### Leftovers
+
+Under `target/dev1-158/` in this worktree, which git ignores; nothing was deleted with `rm`, and `cargo clean` was not run: four small scripts that made the edits (`edit1.py` to `edit4.py`), the outputs named above, and three sorted lists of test names (`l1` to `l3`). `target/acc-158/` was not read; it and the four folders of the design sessions were not touched.
