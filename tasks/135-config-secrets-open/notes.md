@@ -224,3 +224,187 @@ All of it is ignored by git and stays for the person, for the reason given under
 - What iteration 1 left under `target/design1-135/` and what the review left under `target/dr1-135/` are still there.
 
 Nothing is left in the system temp directory, and no process.
+
+## Acceptance tests
+
+Step 2a, written from `spec.md` and `test-cases.md` as approved in design review 2 (b50647d), before the code exists and without reading the code of `pero-platform`. `draft-136.md` was not read. No product code, no change of the specification, no change of an existing file under `tests/acceptance/`, and nothing new in `docs/open-questions.md`: no question came up that the specification does not answer.
+
+### Files
+
+All new, all in the new target `tests/acceptance/tests/platform_open/`. `tests/acceptance/Cargo.toml` is unchanged: Cargo finds the target by its folder and its `main.rs`, and the target uses only what the manifest already lists (`pero-platform`, `tempfile`, and the library of the crate for `wait_for`).
+
+| File | Holds |
+| --- | --- |
+| `main.rs` | The rules of the target and the list of its modules |
+| `support.rs` | The conventions of `test-cases.md`: `temp`, `at`, `file`, `folder`, `link`, `pipe`, the guard of a mode, `open`, `threaded`, `me`, `as_user_0`, `expect_ok`, `expect_not_regular`, `expect_io`, `bytes`, the number of a link in a circle |
+| `support/swap.rs` | The convention “The swap”: the swapper, the reader, the round and its guard |
+| `interface.rs` | Cases 1 and 2 |
+| `regular.rs` | Cases 3 to 9 |
+| `kinds.rs` | Cases 10 to 14 |
+| `links.rs` | Cases 15 to 19 |
+| `refused.rs` | Cases 20 to 23 |
+| `swapped.rs` | Cases 24, 25 and 43 |
+| `source.rs` | Case 26 |
+
+### The tests
+
+27 tests, one for each case of kind A. The number in a test name is the number of its case. No case is left out, and no case was found to disagree with the specification.
+
+| Case | Test |
+| --- | --- |
+| 1 | `interface::case_01_the_interface_is_reached_from_the_crate_root_with_its_signatures_and_bounds` |
+| 2 | `interface::case_02_the_texts_of_the_kinds_and_of_the_two_errors` |
+| 3 | `regular::case_03_a_regular_file_is_opened_with_its_mode_its_owner_its_size_and_its_bytes` |
+| 4 | `regular::case_04_the_mode_is_the_twelve_permission_bits_of_the_file` |
+| 5 | `regular::case_05_the_size_and_the_bytes_of_files_of_0_of_1_and_of_65537_bytes` |
+| 6 | `regular::case_06_the_owner_is_the_owner_of_the_file_and_not_the_user_of_the_process` |
+| 7 | `regular::case_07_the_values_and_the_bytes_stay_those_of_the_opened_file_when_the_path_changes` |
+| 8 | `regular::case_08_the_values_are_of_the_open_and_a_read_gets_what_the_file_holds_then` |
+| 9 | `regular::case_09_the_path_is_given_to_the_system_as_it_is` |
+| 10 | `kinds::case_10_a_named_pipe_without_a_writer_does_not_hold_the_call` |
+| 11 | `kinds::case_11_a_named_pipe_that_may_not_be_read_is_named_as_a_named_pipe` |
+| 12 | `kinds::case_12_a_folder_is_a_folder_whether_it_may_be_read_or_not` |
+| 13 | `kinds::case_13_dev_null_is_a_device` |
+| 14 | `kinds::case_14_a_socket_is_a_socket` |
+| 15 | `links::case_15_a_link_to_a_regular_file_is_followed_or_refused` |
+| 16 | `links::case_16_links_to_what_is_not_a_regular_file` |
+| 17 | `links::case_17_a_link_that_leads_nowhere` |
+| 18 | `links::case_18_a_link_in_a_circle` |
+| 19 | `links::case_19_links_in_the_folders_above_the_last_component_are_followed` |
+| 20 | `refused::case_20_nothing_the_empty_path_and_a_path_with_a_nul_byte` |
+| 21 | `refused::case_21_a_path_through_a_regular_file` |
+| 22 | `refused::case_22_a_regular_file_that_the_user_may_not_read` |
+| 23 | `refused::case_23_a_file_in_a_folder_that_the_user_may_not_enter` |
+| 24 | `swapped::case_24_two_files_under_one_name_give_the_values_and_the_bytes_of_one_file` |
+| 25 | `swapped::case_25_a_file_and_a_named_pipe_under_one_name_never_hold_the_call` |
+| 26 | `source::case_26_the_source_of_the_open_has_no_unsafe_no_choice_by_system_and_no_flag_number` |
+| 43 | `swapped::case_43_a_file_and_a_link_under_one_name_never_give_the_file_behind_the_link` |
+
+### What is written beyond the words of the test cases
+
+On the word of design review 2 (its findings 1 and 2), as the main session asked:
+
+- **The three end conditions.** When a round of a swap fails, the guard writes directly to `std::io::stderr()`: the numbers of the reader (the calls that returned, the moves, the count of each allowed answer), and one line for each end condition that says whether it was met: at least 20 000 calls, the floor of moves, both answers (a) and (b) seen. “The swap was not seen” is still written when the count of (a) or of (b) is 0, as the convention asks, and the same line says when the calls or the moves are below their floors, because then the count can be 0 for another reason.
+- **The guard joins the swapper.** `support::swap::Round` owns the temporary folder. Its `Drop` sets the stop flag and joins the swapper, and only then are its fields dropped, the folder last. The swapper never waits on anything, so the join cannot hold a test. The reader is never joined.
+
+Where a row leaves a choice, the one taken:
+
+- Case 18: the path of the `Io` is compared too (E1, T7); the row writes `{ .. }`.
+- Case 7 (b) works in a temporary folder of its own, with the same file.
+- Case 22 creates the file with `0o600` and then sets the mode through the guard, which reads it back. The line of `as_user_0` is written once for the case, not once for each mode. So it is in case 23.
+- The guard of a mode gives back the mode that the entry had before, and every mode that a test sets is read back with `std::fs::metadata` (T5), also on a named pipe and on a folder.
+- The swapper looks at the stop flag in front of every step, not once in two. The reader counts the calls that have returned. A step of the swapper that fails names its path and its error in the message of the case, which is how a hard link that cannot be made fails case 43 (T5).
+- `t/<rest>` is built from the bytes of the path of the temporary folder, a `/` and the rest, so that `/`, `/.`, `..` and a NUL byte reach the function as they are written.
+- A named pipe is made with the command `mkfifo`, as T2 says: the acceptance crate forbids `unsafe`, and the workspace has no safe way to make one.
+- The messages of the cases 22 and 23 for the user id 0 name K4: a user 0 without the right to pass over permissions fails them.
+
+One thing a run can meet that is no fault of the function: case 14 binds a Unix socket at `t/s`, and the system bounds the length of such a path (104 bytes on macOS, 108 on Linux). With a `TMPDIR` that is long the bind fails, and the case fails with a message that names the bind. The usual temporary folders of both systems are short enough.
+
+### First to look at if the pull request check fails on Linux
+
+Nothing here ran on Linux. The answers are written as the specification has them, and section 14 of the specification lists them as unverified. By case:
+
+| Case | What it expects of Linux |
+| --- | --- |
+| 10, 11, 16, 25 | The open of a named pipe without a writer returns at once; with the mode `0o000` it fails and the question of O7 names the pipe |
+| 12 | A folder can be opened for reading with these flags; with the mode `0o000` the question of O7 names it |
+| 14 | The open of a socket by its path fails, and the question of O7 names the socket |
+| 15, 16, 17, 18 | `O_NOFOLLOW` fails on a link at the last component, also on one that leads nowhere or in a circle, and the question that follows no link names the link |
+| 15, 16 | A path that ends in `/` or `/.` is resolved through a link in spite of `O_NOFOLLOW`: `NotADirectory` behind a link to a file, `Folder` behind a link to a folder |
+| 18, 43 | The open and `std::fs::metadata` get the same number for a link in a circle, and an open with `O_NOFOLLOW` that meets a link gets that number too: the answer (c) of case 43 is known by it |
+| 21 | `t/f/x` and `t/f/` are `NotADirectory` |
+| 4 | The owner may set the set-user-id bit of a file in the temporary folder, and it is read back |
+| 6 | `/bin/sh` leads to a regular file of the user 0 that an ordinary user may open for reading |
+| 24, 25, 43 | A symbolic link and a hard link are renamed over another entry in one step, and a lookup of the name never fails meanwhile; the test may make a hard link of its own file in the temporary folder |
+
+A failure of case 24, 25 or 43 that names an answer is a fault of the function or a wrong expectation of the case for that system, never a flaky test (design review 2, finding 4). Only a failure by the watchdog whose output shows all numbers still rising may be rerun.
+
+### What was run
+
+macOS only (Darwin 27.3, arm64, 12 processors), as the ordinary user 502. **Nothing ran on Linux, nothing as the user id 0, and nothing as root.** The lines of `as_user_0` and what the cases 6, 11, 12 (b), 22 and 23 expect of the user 0 are written from the specification and have never run.
+
+**The target itself does not build yet, as expected.** `cargo test -p pero-acceptance --test platform_open --no-run --locked` fails with six errors `E0432`, one in each of `interface.rs`, `kinds.rs`, `links.rs`, `support.rs`, `support/swap.rs` and `swapped.rs`: the unresolved imports of `pero_platform::{EntryKind, LastLink, OpenError, OpenedFile, open_regular}`, the five names that the developer adds. There is no other error and no warning. So `scripts/check.sh` is red at its linter step (`--all-targets`) until development. `cargo build --workspace --locked` passes and prints no `unused`; `cargo fmt --all -- --check` passes; `cargo test -p pero-acceptance --test platform --test platform_group_members --no-run --locked` builds the two merged targets of the crate, which were not run.
+
+**The stand-in.** A scratch workspace under `target/acc-135/`, not committed and no product code: a crate with the library name `pero_platform` that holds `open_regular` as section 8 of the specification binds it (`src/open.rs`, `src/sys/mod.rs`, `src/lib.rs`, which takes `current_uid` from the real crate), a library `pero_acceptance` that is the real `tests/acceptance/src/wait.rs` and nothing else, and a test target whose root is the real `tests/acceptance/tests/platform_open/main.rs`. So the committed files are what was compiled and run. The variable `ACC135_FAULT` chooses a wrong shape of the function. `cargo clippy --all-targets -- -D warnings` in that workspace, under the `clippy.toml` of the worktree, found nothing in the tests.
+
+Every run of a test binary was started under `perl -e 'alarm shift; exec @ARGV'`; none reached its limit. The tests worked in the temporary folders that `tempfile` made in the system temp directory and removed themselves; nothing else was created outside `target/acc-135/`. No signal was sent.
+
+Against the function of the specification:
+
+| Run | Result | Slowest |
+| --- | --- | --- |
+| The whole target, 22 times | 27 of 27 passed every time | 1.09 s for the whole target |
+| Each swap case alone, 20 times each | 60 of 60 rounds passed | 0.49 s (24), 0.49 s (25), 1.15 s (43) |
+| The three swap cases at once in one process, 20 times | 60 of 60 rounds passed | 1.11 s |
+| 12 such processes at once (36 rounds at once), 8 times | 288 of 288 rounds passed | 12.38 s; load average up to 63 |
+| 18 such processes at once (54 rounds at once), twice | 108 of 108 rounds passed | 19.16 s; load average 92 |
+
+582 rounds of a swap in all, none failed, and no round came near the watchdog of 60 seconds.
+
+Against the wrong shapes, the fixed cases (1 to 23 and 26). The table is the run on the final test binary, which is the committed text; all of them but the one that panics ran before the last `cargo fmt` as well, with the same result:
+
+| Wrong shape | Cases that fail |
+| --- | --- |
+| The text of a kind is wrong | 2 |
+| `mode()` and `size()` ask the path when they are asked | 7, 8 |
+| `into_file()` opens the path again | 7 |
+| `size()` asks the handle when it is asked | 8 |
+| The mode is cut to nine bits | 4 |
+| The size is capped at 65 535 | 5, 6 |
+| `owner()` is the user of the process | 6 |
+| A byte is read from the handle before it is handed out | 3, 5, 7, 8, 15 |
+| The path is made shorter by its text | 9, 15, 16, 21 |
+| The path in an error is cleaned | 15, 16, 21 |
+| No question after a failed open (always `Io`) | 11, 12, 14, 15, 16, 17, 18 |
+| The question of O7 always follows links | 15, 16, 17, 18 |
+| `Refuse` is not asked of the system | 15, 16, 17, 18 |
+| `Follow` refuses a link too | 15, 17 |
+| A named pipe is `Other` | 10, 11, 16 |
+| A device is `Other` | 13, 16 |
+| What is not a regular file is handed out | 10, 12, 13, 16 |
+| `PermissionDenied` is reported as `NotFound` | 11, 12, 22, 23 |
+| A link in a folder above is refused | 19 |
+| The path is cut at a NUL byte | 20 |
+| The empty path is taken as the current folder | 20 |
+| The open may wait (no `O_NONBLOCK`) | 10, 16, both by the watchdog after 60 s, with its own message; the process ended by itself |
+| The call panics | Every case that calls; a threaded call fails at once with “the thread ended without a result” |
+| The six shapes that look at the path and open it, below | None: no fixed case can show them, which is what the swap cases are for |
+
+Case 1 is a matter of compiling: with `size()` returning `u32` the target does not compile at the line of `OpenedFile::size`, and with an `OpenedFile` that is not `Send` at the line of its bound. Case 26 was run against changed source texts of the stand-in, which were restored afterwards: `unsafe`, `target_os` or `libc::` in a comment of `src/open.rs`; `libc::` in `src/lib.rs`; `pub mod open;` in the place of `mod open;`; each of the three constants replaced by a number; `src/open.rs` missing. Each failed with a message that names the text.
+
+Against the wrong shapes, the swap cases. 20 runs each, in two batches of 10, the second on the final test binary; the last two rows ran once:
+
+| Wrong shape | Case | Result |
+| --- | --- | --- |
+| A look, then an open that waits; the values of the look (the read of 132 today) | 24 | Failed in 20 of 20, by an answer; the first at call 7 to 441 |
+| The same | 25 | Held in the open of the pipe in 20 of 20, after 1 to 1 028 calls; failed by the watchdog |
+| A look, an open that waits, then the handle (the read of 134 today) | 24 | Passed in 20 of 20, as it must: its values are of the handle |
+| The same | 25 | Held in 20 of 20, after 0 to 1 361 calls; by the watchdog |
+| A look, then an open that does not wait | 24 | 20 of 20, by an answer; call 7 to 268 |
+| The same | 25 | 20 of 20, by an answer; call 4 to 2 640 |
+| An open that does not wait, then the path is asked | 24 | 20 of 20, by an answer; call 3 to 24 |
+| The same | 25 | 20 of 20, by an answer; call 12 to 82 |
+| `Refuse`: a look that follows no link, then an open that follows (the log read of 112 today) | 43 | 20 of 20, by an answer, each an `Ok` with the bytes of `x`; call 339 to 10 904 |
+| `Refuse`: an open that follows, then a look that follows no link | 43 | 20 of 20, by an answer; call 27 to 73 |
+| `Refuse` is not asked of the system | 43 | 20 of 20, at call 1 |
+| `Follow` refuses a link too | 24 | 20 of 20, at call 1 |
+| The open may wait | 25 | Held in 20 of 20, after 0 to 15 calls; by the watchdog |
+| A folder is put in the way of the swapper | 24, 25, 43 | Each fails with “the swapper ended with an error” and the path of the step |
+| The call panics | 24, 25, 43 | Each fails at once with “the reader thread ended without a result” |
+
+These cases catch a fault by number, so 20 of 20 is what was seen here and no promise for every round: the latest first wrong answer was at call 10 904 of at least 20 000. A round that failed by an answer named the answer and the number of its call; a round that the watchdog ended failed with `the watchdog of 60 seconds has passed while waiting for case N: the reader of the swap to end`. Both printed the numbers of the reader and the three end conditions. In every round that the watchdog ended, the process ended by itself although its reader was still held in the open.
+
+**After every batch:** `pgrep -fl platform_open` found no process, and the system temp directory held no folder of `tempfile` (it held none before the first run either), also after the rounds that failed with a reader held in a call.
+
+**Not run:** anything on Linux; anything as the user id 0; a machine with one processor; the target against the real crate, which has no `open_regular` yet; `scripts/check.sh`, which cannot pass before development; the tests of the two merged targets `platform` and `platform_group_members`, which start processes of their own and are unchanged (they were compiled).
+
+### Left under `target/`
+
+All below `target/acc-135/` of the worktree, ignored by git, left for the person; none of it can be removed with the commands that `CLAUDE.md` lists:
+
+- `Cargo.toml`, `Cargo.lock`, `crates/pero-platform/` (the stand-in: `Cargo.toml`, `src/lib.rs`, `src/open.rs`, `src/sys/mod.rs`) and `tests/acceptance/` (`Cargo.toml`, `src/lib.rs`). Its build output was removed with `cargo clean` in that folder.
+- `run-fixed.sh`, `run-swap.sh`, `run-final-faults.sh`: the three scripts that started the runs. They remove nothing and signal nothing.
+- `out/`: about 560 small files with the output of the builds and of the runs, and `out/src-backup/`, the copies from which the source texts of the stand-in were restored after case 26.
+- `next/`: an empty folder. The wrong shape that puts a folder in the way of the swapper made it in the folder the run was started from, when case 20 gave it the empty path. It is a fault of the stand-in, not of a test: no test creates anything outside its temporary folder.
+
+What the design and the reviews left under `target/design1-135/`, `target/design2-135/`, `target/dr1-135/` and `target/dr2-135/` is still there. Nothing is left in the system temp directory, and no process.
