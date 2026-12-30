@@ -3,7 +3,7 @@
 //!
 //! Everything here is written against the interface for the cleanup alone. A removal is one
 //! call of the store, which examines the run again by itself, so nothing that a walk learned
-//! earlier can make a removal unsafe.
+//! earlier can lead a removal to a run that may not go.
 
 use std::io::Write;
 
