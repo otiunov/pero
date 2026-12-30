@@ -629,3 +629,20 @@ Attempt 1, by the developer session that publishes the task. No product code and
 - **Leftovers.** `target/publish-160/`: the logs of this publish. It can only be removed with `rm` and stays.
 
 Case 87, the first run on Linux, follows the push; its result is in the report of the publish session, because no commit is made after the push.
+
+### Second push
+
+By a developer session whose only job was to publish again. No product code and no test was changed.
+
+- **Why.** The first push, at `abb454e`, opened pull request #38. Its `check (ubuntu-latest)` went red, not in the code of this task: two frozen swap cases of the acceptance target `platform_open`, merged code of task 135, failed on Linux, and cargo stopped before the unit tests of `pero-dashboard`. Task 026 fixed those cases and was merged into main as `b48bcf7`. Main asks for a branch that is up to date, so the branch takes the new main and is pushed once more, as a merge commit on top of `abb454e`; the pushed branch is not rewritten.
+- **Merge.** `git merge origin/main` at main `b48bcf7` gave the merge commit `4fe0cb3`, without a conflict. It brings 16 files, all of task 026: the task folder, `tasks/135-config-secrets-open/` and three files of `tests/acceptance/tests/platform_open/`.
+- **Check.** `scripts/check.sh` on the merged tree, on this Mac: green, exit code 0, in the first run. 65 `test result` lines, 2 956 passed, 0 failed, 0 ignored. `dashboard_ui` 49, the unit tests of `pero-dashboard` 38, `platform_open` 30. Case 41 of `dashboard_ui` passed. The standard error lines of `platform_open`:
+  - `platform_open: case 24: 2 of 2 rounds passed; the numbers of the reader: 40000 calls returned, 7386 moves, 20132 times (a) Ok(0600, me, 10) whose file gives ten bytes x, 19868 times (b) Ok(0640, me, 20) whose file gives twenty bytes y, 0 times (c) on Linux only: NotRegular(Folder) with the path t/p`
+  - `platform_open: case 25: 2 of 2 rounds passed; the numbers of the reader: 40000 calls returned, 7230 moves, 20023 times (a) Ok(0600, me, 10) whose file gives ten bytes x, 19977 times (b) NotRegular(NamedPipe) with the path t/p, 0 times (c) on Linux only: NotRegular(Folder) with the path t/p`
+  - `platform_open: case 44: 2 of 2 rounds passed; the numbers of the reader: 40000 calls returned, 2549 moves, 19894 times (a) Ok(0600, me, 10) whose file gives ten bytes x, 20106 times (b) Ok(0640, me, 20) whose file gives twenty bytes y`
+  - `platform_open: case 43: 2 of 2 rounds passed; the numbers of the reader: 459395 calls returned, 4008 moves, 6409 times (a) Ok(0640, me, 20) whose file gives twenty bytes y: the name was the file, 452275 times (b) NotRegular(Link) with the path t/p: the name was the link, 711 times (c) Io with the path t/p whose source has the number of a link in a circle`
+- **After the check.** `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: green. `cargo build --workspace --locked`: green.
+- **Freeze.** `git diff --exit-code 88c0196 HEAD -- tests/acceptance/src/ui.rs tests/acceptance/tests/dashboard_ui/`: no difference. `git diff --name-status origin/main...HEAD -- tests/acceptance/` lists `tests/acceptance/src/ui.rs` and the eleven files of `tests/acceptance/tests/dashboard_ui/` as added, and `tests/acceptance/src/lib.rs` and `tests/acceptance/Cargo.toml` as changed, by the same three added lines as in attempt 1; nothing else.
+- **Leftovers.** `target/publish2-160/`: the logs of this publish. It can only be removed with `rm` and stays.
+
+The run on Linux follows the push; its result is in the report of the publish session, because no commit is made after the push.
