@@ -2,6 +2,8 @@
 
 ## Design 1
 
+This section is the record of iteration 1 and is left as it was written. Where it differs from “Design 2” below, Design 2 holds: the limits of the stub (GE6 now names the time zone database), the errors (`too_large` is in 5.5), the reason of D3, the visibility of `Seed::removed` and `APPS_ROOT`, the number of assumptions (sixteen) and the entries for the person.
+
 ### What was written
 
 - `spec.md`: the scope, the decisions D1 to D15, the twelve cells, the interface (one constant and two functions of the seed, no new type and no new error), the messages, the errors of each command, the numbered statements (F1 to F4, SE1 to SE4, GE1 to GE7, CK1 to CK10, AP1 to AP10, DL1 to DL8, UT1 to UT4), what the stub keeps of each rule, the files, the notes for other tasks and the assumptions A1 to A15.
@@ -83,3 +85,102 @@ Scratch files of the prototype, ignored by git. Nothing was deleted, because no 
 - `target/design1-156/run-1.txt`, `target/design1-156/run-2.txt`
 
 No process was signalled, nothing was pushed, and no file outside `tasks/156-api-stub-apply/` and the new section of `docs/open-questions.md` was changed.
+
+## Design 2
+
+Design review 1 (`design-review-1.md`) asked for changes: two P2 findings and ten P3. Both P2 are closed by wording. What the stub answers is as in iteration 1. The one change of the interface is finding 6: `Seed::removed` and `APPS_ROOT` are `pub(crate)`. No case was added or removed, and no prototype was run.
+
+### Finding 1 (P2): `conflict` answers compared byte for byte
+
+- Cases 20 and 30: each request is now “→ conflict naming `team`” (or `archive`), which is the status 409, the code `conflict` and a message of the contract’s form that holds the name of the space. Both cases say “No answer is compared with another”.
+- AP1 takes the words of 016, B24: “the answer is `conflict` also for a text with faults, for a workflow that does not exist, and with any `base_version`. The message names the space.” That part is *frozen*. That the text is the first of 5.4 whatever the request holds is a second sentence, tagged *shown*; DL1 is split the same way. Unit case 43 holds the equality of the six texts.
+- F2 has a new rule: no acceptance case compares two answers of the stub with each other, as bytes or as values, except where a rule says that they are equal. It names four: 016, B26 (two reports of the same text against the same state); 016, B29 (the error of an apply and `refusal()` of the report of the check); 154, V4 (a stub and the stub made from its snapshot); and an answer of one of the eight commands of 154 before and after a command of this task that changes nothing it reads. An answer that a contract fixes whole is compared with the value that the contract gives. `test-cases.md`, “What an acceptance case may check”, repeats the rule with the cases under each of the four, and case 59 lets the code reviewer check it.
+
+### The second pass over the kind A cases
+
+All 38 were read again for an assertion on a whole answer where the contract fixes only the code and what the message names.
+
+- Found and removed, besides cases 20 and 30: the `not_found` of a delete in cases 29, 31 and 38. They compared the answer with `no_workflow(…)`, which is the message that 154, W5 freezes for `workflow_show`, `workflow_pause` and `workflow_resume` and not for a delete: 016 fixes the code of the delete alone. They now read “→ not found naming `<workflow>`”: the status 404, the code, and a message of the form of 013, 5.3 that holds the name of the workflow. The space is not asserted, because 013 asks a message for the offending value only. DL2 is split accordingly, 5.4 has the text as a row of its own (*shown* for the delete), F2 names it, and unit case 43 holds the exact text.
+- Reworded, with no change of what is asserted: cases 3, 21 and 22 said “the same bytes” where the contract gives the value. They now compare each answer with that value: `L1(text)` in case 3, `refusal(L1(text))` for every `base_version` in case 21, `refusal(R)` in case 22.
+- Kept, each under a rule that F2 names: cases 7 and 10 (016, B26); cases 9, 21 and 22 (016, B29); case 36 (154, V4); case 28 (three answers of commands of 154 before and after a delete).
+- Kept as whole answers, because a contract or merged code of the daemon fixes them whole: `no_user`, `no_space` and `low` in case 1, which are the texts of `pero_access::admit` and are held whole by the cases of 140 and 154 (GE2 now says so); the errors of `decode_request` in case 2; `no_workflow` for `show`, `pause` and `resume` in cases 6, 16 and 29 (154, W5); and `CREATED`, `REPLACED`, `SAME` and `DELETED`, which are values of the contract types.
+- No other kind A case holds a text of 5.4, a whole `workdir`, a count of the findings of layer 2 for one command, or a version or a paused state after a delete.
+
+### Finding 2 (P2): the time zone database
+
+- GE6 now reads: 154, M1 and M2 hold as they stand, and M3 holds with one exception. The code of the stub starts nothing, reads and writes no file, reads no environment variable, opens no connection and takes the time only from its clock. The exception is the one call that layer 1 is, `pero_workflow::check_bytes`: for a text whose `schedule.timezone` is written and is not `UTC` it reads the time zone database of the system, which its library finds through `TZDIR` or in the standard folders and looks at again by a timer of its own (102, G2, X2 and Z6). For every other text layer 1 reads nothing but the text, and nothing else of the stub reads the database: `Stub::new` still uses `parse`, and the eight commands of 154 and the delete look no zone up.
+- The exception is named wherever the opposite stood: section 2 (the bullets on `check_bytes` and on `resolve_workdir`), D1, D7, CK1, CK8, the row of 154, M3 in section 7, section 10 (M3 is the third statement of 154 that is read with this task, and the only one that no sentence of 154 arranges), assumption A1, and in `test-cases.md` “Safety and waiting”, case 5, case 58 (the reading covers the code of the module itself, and names `check_bytes` as the one call that reads beyond its arguments) and case 59.
+- What a test may rely on: no kind A case and no hash depends on the database, and “Safety and waiting” gives the five reasons. No text that a case expects to pass layer 1 has a `timezone`. `NOZONE` is compared with what `check_bytes` says in the same process, and it has one finding with a database and without one. `NEVER` is a fault of the expression. A seed is read with `parse`, and no case checks or applies `YML`. A hash is SHA-256 over bytes.
+- The warning is in section 12: 152 and 153 (a text that a test means to pass names no zone or `UTC`; `YML` of 016 names `Europe/Warsaw`), 155 (the same for a file of a reload) and the main session (M3 of 154 is read with GE6 from the merge of this task on).
+
+### The P3 findings
+
+- **3, taken.** CK7 says in so many words that every probe is looked at and each that fails gives one finding, and that this is a reading of 016. The note for 220 names it as frozen by cases 13 and 14 and asks 220 to go to the contracts owner before it decides otherwise; the last section of `test-cases.md` says the same.
+- **4, taken.** A third tag, *default*, marks a choice of the stub that no contract fixes and that 5.6 keeps for a seed of today’s functions: CK2 (no default notifications), CK3, 1 (a folder exists) and CK5 (programs, schema files, the zone of the space). 5.6 lists the six points that the frozen cases rest on, first-poll completion among them. SE4 is split in three: the checks of 154; the sentence that cases 13 to 15 need, tagged as the interface of this task, with SE4 added to the tags of case 13; and the rest, *shown*.
+- **5, taken.** The note for 152 and 153 carries F2 whole as a list, the zone caveat, and the corrected sentence on `refusal()`: the contract words the frame, the finding inside it is the model’s, so a client test computes it from the report that the stub answered. It says that the design reviewers of 152 and 153 check the kind A cases against the list.
+- **6, taken.** `Seed::removed` and `APPS_ROOT` are `pub(crate)`. `Seed::probe_exit` stays public: the acceptance target of this task and the client tasks call it. No reader is added, so a test outside the crate can compare two seeds and nothing more.
+- **7, taken.** The four tags and references are corrected: AP10 (the audit trail is *shown*, D7 and A8), CK3, 1 (the folder is a default, the path rule is 016, B27), DL7 (the codes of `probe_exit` are the interface of this task), F3 (016, B28 for a finding; the member `message` of `ApiError`, 013, 5.3, for an error).
+- **8, taken, with no new case.** The five sentences got their checks in cases that exist: GE4 in unit case 49 (a clock that counts the calls of `now`), AP6 in unit case 44 (a record with a `source_file`), DL7 in case 32 and in unit case 45, `resume` beside `pause` in case 16, UT4 in case 60.
+- **9, taken.** 5.5 has a row for `too_large`, 413, and says that the first two rows are the server’s and that the stub itself answers with the codes of the other rows and no other. Case 2 sends a body of `MAX_REQUEST_BYTES + 1` bytes to each command.
+- **10, taken.** D1, A1 and A2 say that the seed has no folders against the note of 154 for this task, and give the reason that holds: 220 is not designed, and a seed format for folders written now would be a guess that client tests build on. 5.6 lets a later task add folders.
+- **11, taken.** Section 12 has a note for 157 and a line for the main session: the two tasks change the same three test files and the signature of `skipped_for_root`, and whichever is merged second updates its branch.
+- **12, taken.** The sentence on the frozen seeds of 154 and the database is no longer a reason of D3. It is a remark, which says that it adds no condition to `scripts/check.sh`. The two reasons that carry the decision stay, and A7 is reworded in `docs/open-questions.md`.
+
+### What changed, and what is byte-identical to iteration 1
+
+Compared block by block with the files of `ccfad9d` (the script is under `target/design2-156/`).
+
+`spec.md`:
+
+- Byte-identical sections: 1, 4, 5.3, 8, 9 and 11.
+- Changed sections: the head, 2, 3, the opening of 5, 5.1, 5.2, 5.4, 5.5, 5.6, every part of 6, 7 (one new row), 10 (the last paragraphs), 12 and 13.
+- Byte-identical statements: D5, D8, D10 to D15; F4; SE1, SE3; GE1, GE3, GE4, GE5, GE7; CK4, CK6, CK9, CK10; AP2 to AP9; DL3 to DL6, DL8; UT1 to UT4; and A3 and A7 to A15 of section 13.
+- Changed statements: D1 to D4, D6, D7, D9; F1 to F3; SE2, SE4; GE2, GE6; CK1, CK2, CK3, CK5, CK7, CK8; AP1, AP10; DL1, DL2, DL7; and A1, A2, A4, A5, A6 of section 13. A16 is new.
+
+`test-cases.md`:
+
+- Byte-identical sections: “Seeds”, “Values”, “The stub as a value”, “Checks”, “Integration” and “The cells, case by case”.
+- Changed sections: the head, “What an acceptance case may check”, “Safety and waiting”, “Conventions” (`form`, “→ conflict naming”, “→ not found naming”), the last section, and the sections of the cases below.
+- Changed cases of kind A, fourteen: 2 (`too_large`), 3 (compared with `L1(text)`), 5 (a remark on `NOZONE`), 7 (the tags, and 016, B26), 13 (the tag SE4), 16 (`resume`), 20 and 30 (finding 1), 21 and 22 (compared with the value of the contract), 29, 31 and 38 (the `not_found` of a delete), 32 (a probe code that outlives two deletes).
+- Changed cases of kind U, four: 43, 44, 45, 49. Changed cases of kind R, three: 58, 59, 60.
+- Byte-identical cases, forty-one: 1, 4, 6, 8 to 12, 14, 15, 17 to 19, 23 to 28, 33 to 37, 39 to 42, 46 to 48, 50 to 57, 61, 62.
+- Counts, as in iteration 1: 38 A, 14 U, 5 C, 4 R, 1 I; 62 cases.
+
+`docs/open-questions.md`, the section of this task only: the opening paragraph; A1, A2, A4, A5, A6, A7 and A11 reworded; A16 new; the four entries for the person replaced by two, “to decide” and “for information”. A3, A8 to A10 and A12 to A15 are as they were.
+
+### For the acceptance test author, beside the notes of Design 1
+
+- `Seed::removed` and `APPS_ROOT` cannot be named in the target. Nothing of the cases needs them.
+- Write “→ conflict naming” and “→ not found naming” as helpers that check the status, the code and `form(message, value)`, and never compare such an answer with another answer or with a text.
+- The only comparisons of two answers of the stub are the ones that “What an acceptance case may check” lists by case.
+- No text that a case expects to pass layer 1 gets a `timezone`.
+
+### For the developer, beside the notes of Design 1
+
+- `removed` and `APPS_ROOT` are `pub(crate)`; `removed` may be compiled for tests only when nothing else in the crate calls it (5.2). The value that it sets is part of every `Seed`.
+- `check_bytes` is called in one place, on the text of a request, and `Stub::new` keeps `parse` (case 58).
+- Unit case 49 needs a clock of the test that counts the calls of `now`; unit case 44 a record with a `source_file`; unit case 45 two probe codes that are still in the snapshot after a delete.
+
+### For the person
+
+One question with two halves, in `docs/open-questions.md` under “For the person, to decide”. Neither half is fixed by the concept or by 016; either answer costs one line and one unit case in the stub and no frozen case.
+
+1. Does `workflow_delete` forget the paused state of its workflow (A6; open since 111, A5)? The stub forgets, as 111 assumes.
+2. Does an apply that creates a workflow take over a paused state that was left under its name (A16; AP8)? The stub takes it over, as 111, AC11 does.
+
+The rest is for information and waits for no answer: a seed may hold a file that layer 1 refuses today; the wording that the stub shows until 220 and 221 decide; that the stub never reports a missing folder, program or schema file; the time zone database of the machine; and `conflict` for a version without a successor.
+
+### What was run, and what was not
+
+- Run: `git` to read the state and the files of `ccfad9d`; `grep` over the documents, also to count the cases by kind, and over `crates/pero-api/src/stub.rs`, where the only call of `pero-workflow` is `parse`; and two small Python scripts that compare the sections, the statements and the cases with iteration 1.
+- Not run: the prototype, any build or test of the workspace, `scripts/check.sh`. This step changes documents only. Nothing was run on Linux and nothing as root.
+
+### Left under `target/`, beside what Design 1 lists
+
+Scratch of this iteration, ignored by git and not removed, because no session runs `rm`; `cargo clean` in the worktree removes it with the rest of `target/`.
+
+- `target/design2-156/spec-1.md`, `target/design2-156/test-cases-1.md` (the two documents of `ccfad9d`, written with `git show`)
+- `target/design2-156/sections.py`, `target/design2-156/blocks.py` (the comparison scripts)
+- `target/design2-156/spec-diff.txt`, `target/design2-156/cases-diff.txt`, `target/design2-156/spec-blocks.txt`, `target/design2-156/cases-blocks.txt`, `target/design2-156/compare-final.txt` (their output)
+
+`target/dr1-156/` is the design reviewer’s. No process was signalled, nothing was pushed, main was not merged, and no file outside `tasks/156-api-stub-apply/` and the section of this task in `docs/open-questions.md` was changed.
