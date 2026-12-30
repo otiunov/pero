@@ -257,3 +257,14 @@ Output under `target/dev1-158/`. The counts are the sum of the numbers of the li
 ### Leftovers
 
 Under `target/dev1-158/` in this worktree, which git ignores; nothing was deleted with `rm`, and `cargo clean` was not run: four small scripts that made the edits (`edit1.py` to `edit4.py`), the outputs named above, and three sorted lists of test names (`l1` to `l3`). `target/acc-158/` was not read; it and the four folders of the design sessions were not touched.
+
+## Code review 1
+
+The review is `code-review-1.md`. This section lists only what the session left behind.
+
+### Leftovers
+
+Nothing was deleted with `rm`, and `cargo clean` was not run. The source tree was put back after every seeded fault with `git checkout --`; `git status --porcelain` was empty after the last one. The folders of the other sessions under `target/` were not touched.
+
+- `target/cr1-158/` in this worktree, which git ignores, 459 MB: `cmp/` (the program that compares the stub with `FileStore::read_log`, and a second program for A13), `cmp-target/` (its build, 315 MB), `data/` (36 data roots that its runs wrote, 140 MB), `mut/` (the driver of the seeded faults and the control of the comparison), `out/` (the outputs) and `linux/` (the script and the outputs of the Linux run).
+- The Docker volume `pero-linux-target-158`, 2.2 GB: the build of the Linux run. It can only go with `docker volume rm`, which this session does not run. No container of the session is left; the image and the volume `pero-linux-cargo` were used and not changed otherwise.
