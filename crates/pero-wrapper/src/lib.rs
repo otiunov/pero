@@ -54,6 +54,16 @@
 //! command. A daemon that runs as a service is started with the three standard descriptors
 //! alone.
 //!
+//! # What the wrapper writes
+//!
+//! The wrapper writes two files, the log of the attempt and the step result, and only
+//! into files that it created itself: each is created as a new file under a temporary
+//! name, `.` + the file name + `.tmp` in the same folder, and gets its name by a rename,
+//! which replaces the entry at that name itself. What has a temporary name and is no folder
+//! is removed, as a name, and never opened; a folder there fails the write and stays. So the
+//! wrapper writes nothing through a symbolic link and nothing into a file that has another
+//! name in the attempt folder, and it creates nothing where a link leads.
+//!
 //! Every signal of this crate goes through one sender, which only `signals.rs` connects to
 //! the system, and reaches only a process that this crate started and holds, or the process
 //! of a step state after it was found alive.
@@ -66,6 +76,7 @@ mod encoder;
 mod launcher;
 mod logfile;
 mod mask;
+mod newfile;
 mod sequence;
 mod shell;
 mod signals;
