@@ -256,6 +256,7 @@ pub fn result(r: &RunRef, key: &str, n: u32) -> StepResult {
         ended_at: ts("2026-12-10T03:11:06Z"),
         exit: Exit::Exited { code: 0 },
         stop: None,
+        log_stop: None,
     }
 }
 

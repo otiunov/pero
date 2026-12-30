@@ -2,6 +2,8 @@
 
 Design pass 1, iteration 2. What changed after design review 1 is listed in `notes.md`.
 
+Task 019-contracts-step-log-state added to this specification, without a change of an existing member, of an example or of a format version: the enum `LogStopCause` and the member `log_stop` of `StepResult` (S13, the derives and the code block of section 5.5, V1, D1 and assumption A1), and a parenthesis each in S2, in S3 and in the note for 120 in section 10, on what a contracts task may add to format version 1 of the nine kinds of document until task 300-assembly is merged. The old and the new text of each stand in section 8 of `tasks/019-contracts-step-log-state/spec.md`. This file holds the new text, and it holds from the merge of 019.
+
 ## 1. Scope
 
 Board line: “State file types: run state, step state with attempts, step result, run context, active run marker, last interval, paused state, accepted workflow record, audit record.”
@@ -39,8 +41,8 @@ A decision that the concept does not cover is an assumption: it has a number fro
 | # | Decision | Choice | Follows from |
 | --- | --- | --- | --- |
 | S1 | Shape of a state file | One JSON document per file, an object whose first member is `format` | Concept “Workflow definition” (format version); `CLAUDE.md` “Technical decisions”, “Serialization” and “Contracts”. Assumption A2 |
-| S2 | Format version | One constant per kind of document, `StateFile::FORMAT`, all `FormatVersion::V1` now. A kind gets a new version when a member, a variant or an enum text is added | Concept “Workflow definition”: a newer daemon reads older files |
-| S3 | Reading | One function for all kinds, `StateFile::from_json`. It reads the format version first and compares it with the newest one it knows, and only then reads the content. So a file of a newer Pero gives “this format is newer”, not “unknown field” | Concept “Workflow definition”; `CLAUDE.md` “Design rules” (state files carry a format version) |
+| S2 | Format version | One constant per kind of document, `StateFile::FORMAT`, all `FormatVersion::V1` now. A kind gets a new version when a member, a variant or an enum text is added. (Text of 019: the sentence before this parenthesis holds without exception from the merge of task 300-assembly into main on. A contracts task that is merged before 300-assembly may add an optional member, a variant or an enum text to version 1 of any of the nine kinds of document, when every document written before the addition still reads, as the same value; it says so in its specification, as 019 does for `log_stop` of the step result. Whether 300-assembly is merged is seen on main, which then holds the file `tasks/300-assembly/spec.md`.) | Concept “Workflow definition”: a newer daemon reads older files |
+| S3 | Reading | One function for all kinds, `StateFile::from_json`. It reads the format version first and compares it with the newest one it knows, and only then reads the content. So a file of a newer Pero gives “this format is newer”, not “unknown field”. (Text of 019: except for what S2 lets a contracts task add to version 1 before 300-assembly is merged. For a document that holds such an addition, a build from before it answers `ReadError::Invalid`, the answer for an unknown field.) | Concept “Workflow definition”; `CLAUDE.md` “Design rules” (state files carry a format version) |
 | S4 | Layout of the text | Indented JSON, one member per line, members in a fixed order, maps sorted, a line feed at the end. The same value always gives the same bytes | Concept “API and MCP”: reading run folders directly is fine, and agents and people do it. Assumption A2 |
 | S5 | Strictness | Reading rejects an unknown member at every level, also next to the tag of a variant that has no members | `CLAUDE.md` “Technical decisions”, “Serialization” |
 | S6 | Plain data | The types have public fields and no constructors. Each member is valid by its own type; rules across members are the meaning of the members, written in section 5, and the tasks that write the files keep them. The types do not check them | The engine and scheduler tasks decide the life cycle; a check here would decide it for them. Assumption A3 |
@@ -50,7 +52,7 @@ A decision that the concept does not cover is an assumption: it has a number fro
 | S10 | Not run | The reason is the failed step, or the cancel of the run | Concept “State files” (“the reason is recorded”). Assumption A5 |
 | S11 | What ran | The exact command, the resolved working directory, the machine and the non-secret variables are one member of the step state, `invocation`, and describe the latest attempt | Concept “Investigation commands”; `CLAUDE.md` “Design rules” (the resolved path is recorded in the step state). Assumption A7 |
 | S12 | A process | The PID as a number, and the start of the process as text: the value that the platform module gives (014), kept as a plain string. It is text and not a number, because the 014 design puts a boot id into the value on Linux, which no 64-bit number holds without loss. This crate neither checks nor interprets the text; two values are only compared for equality. `pero-contracts` cannot use the type of `pero-platform`, which depends on it, and it does not repeat the rule of that type, so the form of the text stays the decision of 014 | Concept “Process tracking” (PID and process start time); `CLAUDE.md` “Technical decisions”, “Platform module”, and “Contracts” (a base type where there is one: for this value the crate has none). Assumption A8 |
-| S13 | Step result | Which attempt of which step, the start and end time, how the command ended (exit code, signal, or it could not be started), and why the wrapper stopped it (timeout or a stop request). No measurements | Concept “Process tracking” (exit code and time), “Reliability” (stopping), build plan (the wrapper enforces the timeout). Assumption A1 |
+| S13 | Step result | Which attempt of which step, the start and end time, how the command ended (exit code, signal, or it could not be started), why the wrapper stopped it (timeout or a stop request), and, when the wrapper gave up the log of the attempt, why (text of 019: this last clause). No measurements | Concept “Process tracking” (exit code and time), “Reliability” (stopping), build plan (the wrapper enforces the timeout). Assumption A1, and for the log assumption A1 of 019 |
 | S14 | Hooks and notifications | A command of a hook or of a notification event has the same step state and step result as a step. Its key is the list and the position: `on_failure.0` | Concept “Workflow hooks” (“they are ordinary steps”), “Notifications” (“every hook and every notification event is a list of commands”). Assumption A9 |
 | S15 | Run context | The members the concept lists, and the space variables | Concept “Parameters, context and variables” |
 | S16 | “Attempt number” of the run context | `run_attempt`: 1 for a run that is not a rerun, the old run’s number plus 1 for a rerun | Concept “Parameters, context and variables”, “Rerun from a step”. Assumption A10 |
@@ -86,7 +88,7 @@ Everything below is public and lives in `pero_contracts::state`. The base types 
 Derives:
 
 - Every struct and every enum below, except the three error enums: `Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema`. `StepKey` implements the last three by hand.
-- The seven enums without members (`RunStatus`, `RunRequestKind`, `StepStatus`, `FailureReason`, `StopCause`, `AcceptedThrough`, `CommandList`) also: `Copy, Hash`.
+- The seven enums without members (`RunStatus`, `RunRequestKind`, `StepStatus`, `FailureReason`, `StopCause`, `AcceptedThrough`, `CommandList`) also: `Copy, Hash`. So does `LogStopCause`, an eighth enum without members (text of 019).
 - `ProcessRef` also: `Hash`. It is not `Copy`, because it holds a string.
 - `CommandList` and `StepKey` also: `PartialOrd, Ord`; `StepKey` also `Hash`.
 
@@ -453,6 +455,17 @@ impl StopCause {
 }
 impl std::fmt::Display for StopCause;
 
+/// Why the wrapper gave up the log of an attempt.
+pub enum LogStopCause {
+    /// A write to the log failed, for example on a full disk.
+    WriteFailed,
+}
+
+impl LogStopCause {
+    pub const fn as_str(self) -> &'static str;
+}
+impl std::fmt::Display for LogStopCause;
+
 /// What the wrapper reports about one attempt.
 pub struct StepResult {
     pub format: FormatVersion,
@@ -468,8 +481,15 @@ pub struct StepResult {
     /// Present when the wrapper stopped the command: it sent the termination signal and,
     /// after the wait, killed the process group. Absent when the command ended by itself.
     pub stop: Option<StopCause>,
+    /// Present when the wrapper gave up the log of the attempt, with the cause: from then on
+    /// it wrote nothing more to the log, so the log stops before the end of the output and
+    /// the rest of the output is in no log. Absent when the wrapper did not give the log up,
+    /// and when the attempt has no log.
+    pub log_stop: Option<LogStopCause>,
 }
 ```
+
+The enum `LogStopCause` and the member `log_stop` of `StepResult` are of 019.
 
 ### 5.6 Workflow
 
@@ -616,6 +636,8 @@ pub struct AuditRecord {
 | `AcceptedThrough` | `Apply` `apply`, `Reload` `reload`, `BuiltIn` `built_in` |
 | `CommandList` | `OnSuccess` `on_success`, `OnFailure` `on_failure`, `Always` `always`, `NotifyFailed` `notify_failed`, `NotifyRecovered` `notify_recovered` |
 
+`LogStopCause` is an eighth enum without members, with one variant and its text: `WriteFailed` `write_failed`. V1, V2 and S4 hold for it as for the seven. (Text of 019.)
+
 - V2. Such an enum reads from exactly these strings. Any other string is rejected: another case (`"Queued"`, `"QUEUED"`), another spelling (`"needs attention"`, `"needs-attention"`), an unknown text, the empty string. A number, a boolean, `null` and a list are rejected.
 - V3. `RunStatus::is_finished()` is `true` for `Success`, `Failed` and `Cancelled`, and `false` for `Queued`, `Running` and `NeedsAttention`.
 - V4. The five enums with a tag are written as an object: the member `kind` with the text of the variant, then the members of the variant in the order of declaration.
@@ -659,7 +681,7 @@ pub struct AuditRecord {
 | --- | --- | --- |
 | `RunState` | `format`, `run_id`, `space`, `workflow`, `status`, `started_at`, `requests` | `ended_at` |
 | `StepState` | `format`, `run_id`, `step`, `status`, `attempts` | `not_run`, `reused_from`, `retry_at`, `invocation` |
-| `StepResult` | `format`, `run_id`, `step`, `attempt`, `started_at`, `ended_at`, `exit` | `stop` |
+| `StepResult` | `format`, `run_id`, `step`, `attempt`, `started_at`, `ended_at`, `exit` | `stop`, `log_stop` (of 019) |
 | `RunContext` | `format`, `run_id`, `space`, `workflow`, `workflow_version`, `workflow_hash`, `trigger`, `started_by`, `started_at`, `interval`, `run_attempt`, `params`, `overridden`, `vars` | none |
 | `ActiveRunMarker` | `format`, `space`, `workflow`, `run_id` | none |
 | `LastInterval` | `format`, `space`, `workflow`, `interval` | none |
@@ -1068,7 +1090,7 @@ Notes for existing tasks:
 - 014: nothing is needed from it. `ProcessRef::start` holds the text of the process start that the platform module gives, as it is, and `ProcessRef::pid` the number of the process id. This crate repeats neither the rule of that text nor the range of that id, so the form of the text can still change in 014 without a change here.
 - 110: read and write the documents only with `from_json` and `to_json`. The step result belongs to one attempt, so its place on disk must tell attempts apart, or the reader checks `attempt`. No owner is stored: with one daemon, “take the run if nobody owns it” is answered in memory by the store, and a restarted daemon owns nothing yet.
 - 111: decides whether a started run also gets an audit record, or whether the run context is its only record; the type allows both. A workflow without a paused state file follows the default of its space.
-- 120: writes `StepResult`. A daemon that reads a result written by a newer `pero wrapper`, after the binary was replaced on disk, gets `ReadError::Unsupported`; the wrapper task decides what the step becomes then.
+- 120: writes `StepResult`. A daemon that reads a result written by a newer `pero wrapper`, after the binary was replaced on disk, gets `ReadError::Unsupported`; the wrapper task decides what the step becomes then. (Text of 019: a daemon from before an addition that S2 allows to version 1 gets `ReadError::Invalid` instead, for a result that holds what was added; see S2 and S3. 120 counts both as no result.)
 - 200 to 203: keep the meaning of the members in section 5. `invocation.env` and `detail` never hold a secret value. A command of a hook or of a notification gets one more attempt each time it is started within the run; the failure hook can start twice, on entering needs attention and at the end.
 - 202: the concept’s list of what the data root holds has no file for “the workflow is failing”. The previous outcome that decides whether a notification fires comes from the run history.
 - 210, 211: every run has an interval; what a run of a workflow without a schedule gets is theirs to decide (010, assumption A10). A scheduled run that `on_overlap: skip` drops leaves no state file of its own.
@@ -1079,7 +1101,7 @@ Notes for existing tasks:
 
 Each is recorded in `docs/open-questions.md` under `## 012-contracts-state`.
 
-- A1. The wrapper’s result file is the `StepResult` document: the run, the step key, the attempt number, the start and end time, how the command ended, and why the wrapper stopped it. It has no measurements.
+- A1. The wrapper’s result file is the `StepResult` document: the run, the step key, the attempt number, the start and end time, how the command ended, and why the wrapper stopped it. It has no measurements. (019 added why the wrapper gave up the log of the attempt.)
 - A2. A state file is one JSON document in UTF-8, indented, with `format` first, members in a fixed order and a line feed at the end. It is read strictly, and the format version is checked before the content.
 - A3. The types are plain data and check no rule across members; the tasks that write the files keep those rules.
 - A4. Three failure reasons are added to the four of the concept: `signal`, `start_failed` and `lost`. An attempt also records the signal, one line of detail and the process.

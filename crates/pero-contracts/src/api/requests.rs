@@ -189,7 +189,9 @@ pub struct RunListRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("maximum" = u32::MAX))]
     pub limit: Option<NonZeroU32>,
-    /// Only the runs that follow this one in the list: the `next` of the answer before.
+    /// Only the runs that follow this address in the list: send the `next` of the answer
+    /// before to read on, until an answer has no `next`. An answer with a `next` can hold
+    /// fewer runs than `limit`, also none: only an answer without `next` ends the list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<RunRef>,
 }
@@ -237,7 +239,10 @@ impl Command for RunListRequest {
 pub struct RunListResponse {
     /// The runs, newest first.
     pub runs: Vec<RunSummary>,
-    /// The last run of this answer, when more runs follow it. Send it as `after`.
+    /// The address at which this answer stopped: send it as `after` to read on. Without it
+    /// the answer holds the list to its end; with it, nothing says that a run follows.
+    /// It is the last run of `runs`, unless the daemon ended the answer early: then it can be
+    /// another address, and `runs` can hold fewer runs than the limit, also none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<RunRef>,
 }

@@ -6,8 +6,9 @@
 //! of a process and whether it is still alive ([`Pid`], [`ProcessStart`], [`process_start`],
 //! [`process_is_alive`]), whether a process group still has members
 //! ([`process_group_has_members`]), the two signals that stop a step ([`send_signal`]), the user behind
-//! a user id ([`user_by_uid`], [`current_uid`]), the host name ([`host_name`]) and a file
-//! write through a temporary file and a rename ([`write_atomic`]).
+//! a user id ([`user_by_uid`], [`current_uid`]), the host name ([`host_name`]), a file
+//! write through a temporary file and a rename ([`write_atomic`]) and an open for reading that
+//! never waits and hands out only a regular file ([`open_regular`]).
 //!
 //! `unsafe` and every choice by system live only in the private folder `src/sys/`. What that
 //! folder gives to the rest of the crate is safe, and everything public is at the crate root.
@@ -18,6 +19,7 @@ mod clock;
 mod fs;
 mod group;
 mod host;
+mod open;
 mod os;
 mod process;
 mod signal;
@@ -28,6 +30,7 @@ pub use clock::{ClockError, FileClock, SystemClock, TEST_CLOCK_ENV, clock_from_e
 pub use fs::{AtomicWriteError, write_atomic};
 pub use group::{ProcessGroupError, process_group_has_members};
 pub use host::{HostNameError, host_name};
+pub use open::{EntryKind, LastLink, OpenError, OpenedFile, open_regular};
 pub use os::Platform;
 pub use process::{
     Pid, PidError, ProcessError, ProcessStart, ProcessStartError, process_is_alive, process_start,

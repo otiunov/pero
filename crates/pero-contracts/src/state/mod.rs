@@ -30,8 +30,8 @@ mod workflow;
 pub use file::{ReadError, StateFile, WriteError};
 pub use run::{ActiveRunMarker, RunContext, RunRequest, RunRequestKind, RunState, RunStatus};
 pub use step::{
-    Attempt, Exit, FailureReason, Invocation, NotRunReason, ProcessRef, StepResult, StepState,
-    StepStatus, StopCause,
+    Attempt, Exit, FailureReason, Invocation, LogStopCause, NotRunReason, ProcessRef, StepResult,
+    StepState, StepStatus, StopCause,
 };
 pub use step_key::{CommandList, StepKey, StepKeyError};
 pub use who::{Actor, Trigger};

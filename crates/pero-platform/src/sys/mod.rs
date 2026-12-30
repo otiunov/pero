@@ -144,6 +144,20 @@ pub(crate) fn effective_uid() -> u32 {
     uid
 }
 
+/// The flags of an open for reading that does not wait, beyond what `std` sets itself: the
+/// open does not wait for another process, and a terminal that is opened does not become the
+/// controlling terminal. With `refuse_last_link` a symbolic link at the last component of the
+/// path is not followed. The three constants have the same names on both systems and
+/// different numbers, so no number is written here or anywhere else.
+pub(crate) fn open_flags(refuse_last_link: bool) -> i32 {
+    let flags = libc::O_NONBLOCK | libc::O_NOCTTY;
+    if refuse_last_link {
+        flags | libc::O_NOFOLLOW
+    } else {
+        flags
+    }
+}
+
 /// The host name as the system reports it, without the zero byte.
 pub(crate) fn host_name() -> io::Result<Vec<u8>> {
     let mut buffer = vec![0_u8; HOST_NAME_BUFFER];
@@ -354,6 +368,23 @@ mod tests {
 
     fn pid(raw: u32) -> Pid {
         Pid::new(raw).unwrap()
+    }
+
+    // Case 29 of 135 (O2, R1): the flags of the open that does not wait.
+    #[test]
+    fn the_open_flags_ask_not_to_wait_and_follow_no_link_only_when_asked() {
+        let follow = open_flags(false);
+        assert_eq!(follow & libc::O_NONBLOCK, libc::O_NONBLOCK);
+        assert_eq!(follow & libc::O_NOCTTY, libc::O_NOCTTY);
+        assert_ne!(libc::O_NOFOLLOW, 0);
+        assert_eq!(follow & libc::O_NOFOLLOW, 0);
+
+        let refuse = open_flags(true);
+        assert_eq!(refuse, follow | libc::O_NOFOLLOW);
+
+        let never = libc::O_ACCMODE | libc::O_CREAT | libc::O_TRUNC | libc::O_APPEND;
+        assert_eq!(follow & never, 0);
+        assert_eq!(refuse & never, 0);
     }
 
     // SG3, without a call to the system: the number for `kill` does not exist for the id 1.
