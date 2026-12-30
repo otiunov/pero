@@ -123,3 +123,120 @@ What that does not show: the wrong stubs are the two of the review as I read the
 Scratch, inside the task worktree and ignored by git. `target/design2-151/` (756 KB): `board.md` and `board.err`; `mentions-tasks.txt`, `mentions-oq.txt` and `mentions.err`; `gen/` with the five scripts named above; `proto/` with `Cargo.toml`, `Cargo.lock` and `src/main.rs`; `proto-build.log`, `proto-build2.log` and `proto-build3.log`; `proto-out.txt`, `proto-out2.txt` and `proto-out3.txt`; the empty `proto-err.txt`, `proto-err2.txt` and `proto-err3.txt`; and the logs `spec-patch.log`, `spec-patch2.log`, `cases-patch.log`, `oq-patch.log`, `oq-patch2.log`, `patch-proto.log`, `patch-proto2.log`, `final-check.log`, `clean.log` and `clean1.log`. `target/design1-151/` (808 KB) is as “Design 1” lists it, without its build output.
 
 The build output of both prototypes was cleared with `cargo clean --manifest-path <its Cargo.toml> --target-dir <its build folder>`: 214 MiB of design 2 and 354 MiB of design 1. Nothing was removed in another way, and nothing of another session was touched: `target/dr1-151/` of the reviewer is as it was. `cargo clean` in the worktree clears the rest. No process of this session is left running (`pgrep -fl design2-151` and `pgrep -fl design1-151` find none).
+
+## Acceptance tests
+
+Step 2a, written from `spec.md` and `test-cases.md` as design review 2 approved them. **The tests have never run against an implementation**: none of the items that the task adds exists, the target does not compile in the workspace, and that is expected. What they did run against is a stand-in of my own (below), which is no implementation.
+
+### One point for the main session before development: a frozen line of 154 and the linter
+
+The design says that no frozen line of another task must change. I found one that does not survive the specification as it stands, and I stopped on it: I changed nothing for it and decided nothing.
+
+- `SeedError::RunCopy` of `spec.md`, 5.4 has the members `space`, `workflow`, `run_id` and `source: pero_workflow::ParseError`. That is 24 + 24 + 24 + 56 = 128 bytes, and it makes `SeedError` 128 bytes; today it is 112 (measured with `size_of` in the scratch stand-in: `target/acc-151/out/standin-sizes.txt`).
+- 128 bytes is the default threshold of the lint `clippy::result_large_err`, and the workspace sets no other (`clippy.toml` has no `large-error-threshold`). `scripts/check.sh` runs `cargo clippy --workspace --all-targets --locked -- -D warnings`, so every function that returns `Result<_, SeedError>` becomes an error of the check.
+- One such function is frozen by 154: `tests/acceptance/tests/api_stub/support.rs`, line 313, `pub fn new_stub(seed: Seed) -> Result<Stub, SeedError>`. Linted against an error type with the two variants of 5.4, that target has exactly this one error (`target/acc-151/out/standin-clippy-154.txt`); it has none today. The target of 156 has no such function.
+- In `crates/pero-api/src/stub/mod.rs` the same lint will name `Stub::new`, the private `check` and the new `set_run`. That is the developer's file, but the specification says nothing of it.
+
+So with 5.4 as approved the check cannot be green unless something outside what section 10 lets the task touch changes. The ways that I see, none of them mine to take: the variant gets a smaller shape (for example a boxed source), which changes 5.4 and the tests that name `source`; or the workspace `clippy.toml` gets a `large-error-threshold`; or `tests/acceptance/Cargo.toml` allows the lint for the acceptance crate; or the line of 154 changes through a specification review of 154. The new target of this task is clear of it either way: no function of it returns `Result<_, SeedError>`.
+
+### The merge of main
+
+`git merge origin/main` (main 18f3b9d, task 019) into the branch at 4cc2577: clean, commit af3731f, 26 files, none of them of this task. After it the branch differs from main in no file under `tests/acceptance/` but those listed below.
+
+### Files, for the freeze
+
+All new, all under `tests/acceptance/tests/api_stub_runs/`; the target is found by Cargo from the folder.
+
+- `main.rs`: the rules of the target and the list of the modules.
+- `support.rs`: the conventions of the test cases.
+- `values.rs`: the texts of “Values”.
+- `seeds.rs`: the section “Seeds”.
+- `builders.rs`, `seed.rs`, `value.rs`, `callers.rs`, `list.rs`, `cut.rs`, `scope.rs`, `show.rs`, `socket.rs`: the tests.
+
+Nothing else under `tests/acceptance/` changed: not `Cargo.toml`, nothing under `src/`, no line of `api_stub/` or of `api_stub_apply/`. `Cargo.lock` did not change. `values.rs` was written by a scratch script (`target/acc-151/gen/values.py`) that takes the 36 named texts from `test-cases.md` as they stand, checks every size and hash that the test cases state, and copies the eight values of 154 and 156 from the frozen files line for line; run again at the end, it gives the committed file.
+
+### The cases and their tests
+
+Kind A in `test-cases.md`: the cases 1 to 39 and 58, which is 40, the designer's count. One test each, 40 tests, none left out.
+
+| Case | Test | File |
+| --- | --- | --- |
+| 1 | `case_01_a_new_run_is_a_scheduled_run_with_the_documents_of_rs1` | `builders.rs` |
+| 2 | `case_02_the_setters_of_a_run_set_their_members_and_the_last_shape_decides` | `builders.rs` |
+| 3 | `case_03_parameters_and_variables_are_set_by_name_and_the_later_call_wins` | `builders.rs` |
+| 4 | `case_04_requests_stand_in_the_order_of_the_calls_and_steps_in_the_order_of_their_keys` | `builders.rs` |
+| 5 | `case_05_a_step_and_an_attempt_hold_what_their_setters_were_given` | `builders.rs` |
+| 6 | `case_06_two_builder_values_are_equal_exactly_when_they_were_given_the_same_values` | `builders.rs` |
+| 7 | `case_07_a_seed_holds_a_run_a_mark_or_nothing_at_an_address` | `seed.rs` |
+| 8 | `case_08_a_run_in_a_space_that_is_not_defined_is_refused_after_the_steps_of_154` | `seed.rs` |
+| 9 | `case_09_a_run_whose_copy_does_not_read_or_names_another_workflow_is_refused` | `seed.rs` |
+| 10 | `case_10_a_seed_with_what_the_two_steps_do_not_check_is_accepted` | `seed.rs` |
+| 11 | `case_11_a_stub_made_from_a_snapshot_answers_as_the_stub_does` | `value.rs` |
+| 12 | `case_12_set_run_puts_a_run_in_the_place_of_what_the_state_holds_at_its_address` | `value.rs` |
+| 13 | `case_13_a_refused_call_of_set_run_changes_nothing` | `value.rs` |
+| 14 | `case_14_the_runs_of_a_seed_change_nothing_that_the_other_commands_answer` | `value.rs` |
+| 15 | `case_15_the_request_is_read_before_the_caller_and_the_space_before_the_run` | `callers.rs` |
+| 16 | `case_16_a_space_that_the_caller_does_not_see_is_not_found_and_any_level_passes` | `callers.rs` |
+| 17 | `case_17_without_a_space_the_list_holds_the_runs_of_the_spaces_of_the_caller` | `list.rs` |
+| 18 | `case_18_the_scope_is_the_space_and_the_workflow_of_the_request` | `list.rs` |
+| 19 | `case_19_with_active_the_list_holds_only_the_runs_that_are_not_finished` | `list.rs` |
+| 20 | `case_20_after_is_compared_by_the_list_order_alone` | `list.rs` |
+| 21 | `case_21_an_answer_holds_at_most_the_limit_which_is_50_without_one_and_never_above_500` | `list.rs` |
+| 22 | `case_22_a_seed_without_an_unusable_address_leads_to_full_answers_and_an_end` | `list.rs` |
+| 23 | `case_23_as_many_unusable_addresses_as_the_slack_bring_no_cut` | `cut.rs` |
+| 24 | `case_24_a_cut_answer_can_hold_no_run_and_a_next` | `cut.rs` |
+| 25 | `case_25_the_next_of_a_cut_answer_need_not_be_its_last_run` | `cut.rs` |
+| 26 | `case_26_a_cut_answer_can_hold_fewer_runs_than_the_limit_or_look_full` | `cut.rs` |
+| 27 | `case_27_a_walk_can_end_with_an_answer_that_holds_no_run` | `cut.rs` |
+| 28 | `case_28_with_active_unusable_addresses_are_candidates_and_finished_runs_are_not` | `cut.rs` |
+| 29 | `case_29_a_walk_gives_every_run_of_the_request_once_in_the_list_order` | `cut.rs` |
+| 30 | `case_30_run_list_has_no_error_of_its_own_and_changes_nothing` | `list.rs` |
+| 58 | `case_58_addresses_outside_the_scope_of_a_request_have_no_part_in_its_answer` | `scope.rs` |
+| 31 | `case_31_a_run_is_shown_from_its_documents_its_copy_and_its_step_states` | `show.rs` |
+| 32 | `case_32_every_run_is_shown_with_the_steps_of_its_own_copy` | `show.rs` |
+| 33 | `case_33_a_run_keeps_its_copy_after_an_apply_of_its_workflow` | `show.rs` |
+| 34 | `case_34_the_runs_of_a_deleted_workflow_stay_and_are_shown_and_listed` | `show.rs` |
+| 35 | `case_35_a_pause_and_a_resume_change_nothing_that_the_two_commands_answer` | `show.rs` |
+| 36 | `case_36_an_address_without_a_run_is_not_found_with_a_message_that_names_the_run_id` | `show.rs` |
+| 37 | `case_37_a_run_is_shown_in_each_of_the_six_statuses` | `show.rs` |
+| 38 | `case_38_the_two_commands_answer_the_peer_of_the_connection_on_the_socket` | `socket.rs` |
+| 39 | `case_39_a_run_that_the_test_puts_in_place_is_answered_by_the_server` | `socket.rs` |
+
+The value of `RUN_LIST_SLACK` stands nowhere in the target: `support::slack()` is the one place that names the constant, and every line, family and expected page of the cases 23 to 29 and 58 is computed from it. The message of 5.5 stands nowhere either.
+
+### Where I read the specification one way
+
+1. *The state after a pause (cases 11, 14 and 35).* “The snapshot differs by the paused state” is asserted as a whole snapshot: the seed with `.paused(…)` of the state that 154, W7 fixes for a pause or a resume at `T(0)` by that user. The frozen tests of 154 compare the same way.
+2. *The state after an apply and after a delete (cases 33 and 34).* “`RUNS` with the record and the text of the apply” and “`RUNS` without the two workflows” are read through the readers of the snapshot, and not as one equality: the record (the one of 156, AP5: version 4, the hash of `YM2B`, `accepted_at` `T(100)`, `bob`, through `apply`), the text, every one of the nine runs with `run_seed`, and the other workflows as they were seeded. This follows 156, F2: the snapshot after a delete holds a removed version that no public function of the seed builds, and nothing is said of a paused state after a delete.
+3. *Case 29, “the same for `RUNS_U`”.* Taken with and without `"active":true`, as for the lines.
+4. *Case 24.* Beside what the case lists, the answer after the cut answer of `NONE(50)` is asked for too (one run, no next), as for the three small limits.
+5. *Case 5.* A few setter checks beyond those that the case lists, all under RS5 and all on values that are given to no stub: for example `not_run`, `reused_from` and `retry_at` each beside a status that does not go with it, where the status must stay as it was given.
+6. *`set_run` in a test.* The helper asserts `Ok(())` and, every time, what RV2 says: the snapshot afterwards equals the snapshot before with `.run(run)` applied.
+7. *“No next”.* The body has no member `next`; a `next` that is `null` fails the test.
+8. *The bound of a walk.* The helper fails before it would send request number `n + 2`, with `n` counted from the addresses that the helpers of the target gave the seed; a walk on a seed that was built without them is a failure, not an unbounded walk.
+9. *The statuses of the two commands.* `list`, `show` and `post` of the socket cases fail on a status outside 200, 400, 401, 404 and 413, also where the case then expects something else.
+
+### What was checked
+
+- `cargo metadata --locked`: the manifest reads, `Cargo.lock` is unchanged, and the acceptance crate has the test target `api_stub_runs` beside `api_stub` and `api_stub_apply`.
+- `cargo fmt --all -- --check`: clean.
+- `cargo build --workspace --all-targets --locked --keep-going`: one target fails, `pero-acceptance` (test "api_stub_runs"), with 80 errors, and every other target builds. The errors, all for items that the task adds: unresolved imports of `RunSeed`, `StepSeed`, `AttemptSeed` and `RUN_LIST_SLACK` (4); no method `run` (38), `unusable_run` (10) and `run_seed` (16) of `Seed`; no method `set_run` of `Stub` (7); no variant `RunCopy` (3) and `RunName` (2) of `SeedError`. Output: `target/acc-151/out/build-workspace.txt`.
+- `scripts/check.sh`: the dashboard steps and the formatting pass; it stops at “rust: linter” with the same 80 errors of the same target and no other (`target/acc-151/out/check.txt`).
+- Searches of the target: no `todo!`, `unimplemented!`, `unreachable!`, `println!`, `eprintln!`, `dbg!`, `#[ignore]`, sleep, thread, file or process call; `RUN_LIST_SLACK` is named in `support.rs` alone.
+
+### The stand-in, and what it showed
+
+Scratch, not committed, and no source for the developer: `target/acc-151/standin/`, a small workspace of its own. Its crate `standin-api` re-exports the merged `pero_api` and adds a module `stub` that wraps the merged seed and stub of 154 and 156 and holds the items of this task, written from sections 5 and 6 of the specification alone: the three builders, the runs and marks of a seed, the two checks, `set_run`, and the two commands with the page rule of RL6. Its test crate points at the committed `main.rs` of the new target. I read no prototype of the designer or of the reviewer and no code of the task, which does not exist. It shares my reading of the specification, so it shows that the tests are consistent with that reading and with the texts of “Values”; it does not show that the stub is right.
+
+- The 40 tests compile against it and pass, with the slack of the specification and with the values 0, 1 and 5 in its place, which the stand-in takes as a feature.
+- The linter of the workspace, with its `clippy.toml`, is clean on the target as committed (`cargo clippy … --tests -- -D warnings` in the stand-in). It first found eight things in my files, which I changed; one of them is the point about `result_large_err` above.
+- 31 faults, each switched on alone in the stand-in: every one fails at least one test with every value of the slack (but the fault “no slack” with the slack 0, which is no fault then), and every one of the 40 tests fails for at least one fault. Among them the two wrong stubs of design review 1: one that counts the unusable addresses of every space fails case 58 alone, and one that forgets the workflow of a request fails case 58 and seven others. The lists are in `target/acc-151/out/faults-*.txt`.
+- One thing for information: a stub that shows a run with the steps of the accepted text and not of its copy fails case 12 alone. The cases 32 and 33 do not tell the two apart, because `YM2`, `YM2A` and `YM2B` have the same one step.
+
+### What was not done
+
+No test ran against an implementation of the task. No push, no pull request. I did not read `target/design1-151/`, `target/design2-151/`, `target/dr1-151/` or `target/dr2-151/`.
+
+### Leftovers
+
+Scratch under `target/acc-151/` (2.1 MB), ignored by git: `merge.txt`; `gen/` with `values.py` and `faults.sh`; `standin/` with its three manifests, a copy of `Cargo.lock` and of `clippy.toml`, and two source files; `out/` with the outputs of every command named above. The build folder of the stand-in, `target/acc-151/build/`, was cleared with `cargo clean --manifest-path target/acc-151/standin/Cargo.toml --target-dir target/acc-151/build` (1.8 GiB), and it is gone. Nothing was removed in another way, and nothing of another session was touched. The builds and the check of this step also wrote into the worktree's own `target/`, which `cargo clean` in the worktree clears. No process of this session is left running (`pgrep -fl "api_stub_runs|standin"` finds none).
