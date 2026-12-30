@@ -269,3 +269,15 @@ Not run: anything on Linux beyond the lint for the Linux target; the permission 
 ### Leftovers
 
 Nothing in the source tree. `target/dev1-220/` holds the logs named above; it is ignored by git and goes with the worktree or with `cargo clean`. No process is left.
+
+## Publish
+
+Publish, attempt 1. No product code, no test and no specification changed. macOS 27.3, an ordinary user; the output is under `target/publish-220/`.
+
+- **Merge.** `git fetch origin`, then `git merge origin/main` (main at 9f969be, which gained 026, 160 and 023 since the base 18f3b9d): clean, no conflict, the merge commit is 810b74f.
+- **Check.** `scripts/check.sh` on the merged tree: green at the first run, nothing rerun (`check1.log`). 3 082 tests passed, 0 failed, 0 ignored, in 63 lines that start with `test result: `, all `ok`. The target `preflight_layers`: `test result: ok. 105 passed; 0 failed; 0 ignored`. `platform_open` passed, as did `dashboard_ui`. (The count of 77 test binaries in "Development 1" came from a pattern that also matched the names of the tests of the module `result_check`; the same pattern gives 78 here.)
+- **Linter for Linux.** `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: clean (`clippy-linux.log`).
+- **Build.** `cargo build --workspace --locked`: passes (`build.log`).
+- **Freeze.** `git diff --exit-code 05a9446 HEAD -- tests/acceptance/tests/preflight_layers/` prints nothing. Against origin/main the branch changes under `tests/acceptance/` only the 15 added files of `tests/preflight_layers/` and `Cargo.toml`, which gains the one line `pero-preflight = { workspace = true }` and loses none.
+- **Files of the branch against origin/main**, 30: `Cargo.lock`; `crates/pero-preflight/` (`Cargo.toml`, `src/lib.rs`, and the new `src/environment.rs`, `src/text.rs`, `src/word.rs`); `docs/open-questions.md`; `tasks/220-preflight-layers/` (7 files); `tests/acceptance/` (the 16 above).
+- **Leftovers.** Nothing in the source tree. `target/publish-220/` holds the logs named above and the body of the pull request; it is ignored by git and goes with the worktree or with `cargo clean`. No process is left.
