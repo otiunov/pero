@@ -291,6 +291,9 @@ fn a_document_of_the_121_form_and_one_with_a_cap_are_steps() {
     ] {
         assert!(with(cap.clone()).is_err(), "{cap}");
     }
+    // `null` reads as an absent cap: the rule of `CLAUDE.md` for an `Option`, as for the
+    // members `timeout` and `log_file` of this document. Nothing writes such a document.
+    assert_eq!(with(serde_json::Value::Null).unwrap().log_cap, None);
     let above = String::from_utf8(serde_json::to_vec(&value).unwrap())
         .unwrap()
         .replacen('{', "{\"log_cap\":18446744073709551616,", 1);
