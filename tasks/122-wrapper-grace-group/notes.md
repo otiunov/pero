@@ -431,3 +431,15 @@ On the committed source, on macOS, in this order: the unit tests without `real::
 ### What is left under `target/`
 
 `target/dev4-122/` (outputs and two fault folders), next to what the earlier steps left. `cargo clean` in the worktree removes all of it.
+
+## Publish
+
+Attempt 1, on macOS, before the one push of the task.
+
+- **Merge.** `origin/main` (`29ab853`, with 102-workflow-cron and 021-contracts-run-list-next) merged into the branch without a conflict: the merge commit is `7384055`, on top of `6ba2247`.
+- **Check on the merged tree.** `scripts/check.sh`: green, exit 0, **2639 passed, 0 failed, 0 ignored** in 60 test binaries; `wrapper_grace_group` 5 passed. `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: green. `cargo build --workspace --locked`: green. The two lines with “did not run” are those of `pero-config` (a name that is not UTF-8, which the macOS file system refuses); none belongs to this task.
+- **Freeze.** `git diff --exit-code 8a0b196 HEAD -- tests/acceptance/tests/wrapper_grace_group`: empty, exit 0. `git diff --name-status origin/main...HEAD -- tests/acceptance/`: only the six added files of `tests/acceptance/tests/wrapper_grace_group/` (`main.rs`, `output.rs`, `poll.rs`, `request.rs`, `support.rs`, `wait.rs`).
+- **Processes.** After the check, `pgrep -fl` found no `pero wrapper`, no `pero daemon` and no test binary of the wrapper. This session sent no signal and deleted nothing.
+- **Not run.** Nothing ran on Linux: the job `check (ubuntu-latest)` of the pull request is the first Linux run of this code.
+
+The outputs are under `target/publish-122/` (`check.txt`, `clippy-linux.txt`, `build.txt`, `merge.txt`, `fetch.txt`), ignored by git; `cargo clean` in the worktree removes them.
