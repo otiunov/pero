@@ -517,3 +517,17 @@ The runs and the verdict are in `integration-1.md`. This section only lists what
 - The Docker volume `pero-linux-target-136` holds one more folder, `it1-136`: the build output of this step on Linux. It is the person's to remove with the volume.
 - The volume `pero-linux-ext4` holds nothing of this step: the container removed `/e/it1-136` with `rmdir` at its end.
 - No container of this step is left (`pero-linux-136i-1` ran with `--rm` and ended by itself), no image was built or pulled, and no process was ended with a signal.
+
+## Publish
+
+Publish, attempt 1, on 2026-12-31, in the task worktree at `71e7152` with a clean tree. No product code and no test was changed.
+
+- `git fetch origin`, then `git merge origin/main`: “Already up to date” (`origin/main` is `a3b1d79`, which the branch holds through the merge `2737d3c`).
+- `scripts/check.sh` on macOS: exit 0, `all checks passed`. 3 378 tests in 68 lines `test result: ok. N passed`, no line `test result: FAILED`. The only `did not run` lines are the two of merged code that main has too (case 26 of `config_sources` and the unit test of the scan of `pero-config`, for a name that is not UTF-8).
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit 0, no warning.
+- `cargo build --workspace --locked`: exit 0.
+- The freeze: `git diff --exit-code 2747507 HEAD -- tests/acceptance/tests/config_open/` prints nothing, and `git diff --name-status origin/main...HEAD -- tests/acceptance/` shows the nine added files of `config_open` and nothing else.
+
+### Leftovers
+
+- `target/publish-136/` in the task worktree, ignored by git: the output of the three commands and the text of the pull request. It can only be removed with `rm`, so it stays.
