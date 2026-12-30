@@ -257,7 +257,7 @@ Development, iteration 1. Commits on `task/124-wrapper-links`, local only: `ef57
 - **`lib.rs`.** `mod newfile;` and the paragraph of NY9, under the heading “What the wrapper writes”.
 - Nothing public changed, no dependency, no manifest, `Cargo.lock` as it was. The files of NY6 are untouched (command case 65: no difference).
 
-Product code: 33 lines added and 23 removed in the three files, and the new module of 113 lines with its comments.
+Product code: 33 lines added and 23 removed in the three files, and the new module of 112 lines with its comments.
 
 ### Departures from the specification
 
