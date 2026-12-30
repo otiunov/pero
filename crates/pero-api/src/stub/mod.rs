@@ -1,18 +1,28 @@
-//! The stub engine of task 154-api-stub: a [`Backend`](pero_contracts::api::Backend) in
-//! memory, for the tests of the clients.
+//! The stub engine of the tasks 154-api-stub and 156-api-stub-apply: a
+//! [`Backend`](pero_contracts::api::Backend) in memory, for the tests of the clients.
 //!
 //! A test builds a [`Seed`] through its functions, gives it to [`Stub::new`], serves the stub
 //! with `Commands::new(stub)` and reads back with [`Stub::snapshot`] what a command changed.
 //! The stub is no part of the daemon: nothing outside this module and outside test code names
 //! it, so the binary holds none of it.
 //!
-//! It starts no task, no thread and no process, reads and writes no file, reads no environment
-//! variable, and takes the time only from the clock that `Stub::new` was given. A caller
-//! passes `pero_access::admit`, with the users, the administrators and the grants of the seed.
+//! Its code starts no task, no thread and no process, reads and writes no file, reads no
+//! environment variable, and takes the time only from the clock that `Stub::new` was given. The
+//! one exception is inside the one call that layer 1 of a check is,
+//! `pero_workflow::check_bytes`: for a text that names a time zone other than `UTC` that function
+//! reads the time zone database of the system. A caller passes `pero_access::admit`, with the
+//! users, the administrators and the grants of the seed.
 //!
-//! Eight commands are served: `workflow_list`, `workflow_show`, `workflow_schema`,
-//! `workflow_pause`, `workflow_resume`, `daemon_status`, `secret_names` and `space_vars`. The
-//! other eleven are answered `unavailable` until the tasks 151, 155 and 156 serve them.
+//! Eleven commands are served: `workflow_list`, `workflow_show`, `workflow_schema`,
+//! `workflow_check`, `workflow_apply`, `workflow_delete`, `workflow_pause`, `workflow_resume`,
+//! `daemon_status`, `secret_names` and `space_vars`. The check is in the module `check`, the
+//! apply and the delete in the module `change`. The other eight, the seven run commands and
+//! `daemon_reload`, are answered `unavailable` until the tasks 151 and 155 serve them.
+//!
+//! Layer 1 of a check is the code of the daemon. Layers 2 and 3 are a model over the seed: the
+//! names of the variables, the secrets and the pools of the space, the working directory as a
+//! text under one apps root, and probes that end as the seed says. For the stub every folder
+//! exists, and programs and schema files are not looked at.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -26,16 +36,18 @@ use pero_contracts::api::{
     AccessLevel, ApiError, Caller, Command, DaemonReloadRequest, DaemonStatus, DaemonStatusRequest,
     ErrorCode, Handle, ManagedBy, RunCancelRequest, RunListRequest, RunLogRequest, RunRerunRequest,
     RunResumeRequest, RunShowRequest, RunStartRequest, SecretNamesRequest, SecretNamesResponse,
-    SpaceStatus, SpaceVarsRequest, SpaceVarsResponse, StepLoad, WorkflowApplyRequest,
-    WorkflowCheckRequest, WorkflowDeleteRequest, WorkflowDetail, WorkflowListRequest,
-    WorkflowListResponse, WorkflowPauseRequest, WorkflowResumeRequest, WorkflowSchemaRequest,
-    WorkflowSchemaResponse, WorkflowShowRequest, WorkflowSummary,
+    SpaceStatus, SpaceVarsRequest, SpaceVarsResponse, StepLoad, WorkflowDetail,
+    WorkflowListRequest, WorkflowListResponse, WorkflowPauseRequest, WorkflowResumeRequest,
+    WorkflowSchemaRequest, WorkflowSchemaResponse, WorkflowShowRequest, WorkflowSummary,
 };
 use pero_contracts::state::{AcceptedWorkflow, PausedState};
 use pero_contracts::workflow::{PoolName, SecretName, VarName, Workflow};
-use pero_contracts::{ContentHash, FormatVersion, SharedClock, SpaceName, WorkflowName};
+use pero_contracts::{ContentHash, FormatVersion, SharedClock, SpaceName, StepId, WorkflowName};
 
 use crate::server::workflow_schema_response;
+
+mod change;
+mod check;
 
 /// The version text of a seed that sets none: the version of this build of `pero-api`.
 pub const DEFAULT_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -50,8 +62,15 @@ pub const DEFAULT_STEPS: StepLoad = StepLoad {
 /// The time zone of a space that has none and inherits none.
 pub const DEFAULT_TIMEZONE: &str = "UTC";
 
+/// The apps root of the stub: the folder under which a working directory is looked for
+/// that is not relative to the source of its workflow.
+pub(crate) const APPS_ROOT: &str = "/srv/pero/apps";
+
 /// The key of a workflow: its space, then its name, which is the order of a list.
 type WorkflowKey = (SpaceName, WorkflowName);
+
+/// The key of the probe of a step: the space, the name of the workflow and the id of the step.
+type ProbeKey = (SpaceName, WorkflowName, StepId);
 
 /// What a seed holds for one space that it names.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -109,6 +128,12 @@ pub struct Seed {
     spaces: BTreeMap<SpaceName, SpaceSeed>,
     workflows: BTreeMap<WorkflowKey, WorkflowSeed>,
     paused: BTreeMap<WorkflowKey, PausedState>,
+    /// The exit code with which the probe of a step ends. Naming a space here does not make
+    /// it a space that the seed names.
+    probes: BTreeMap<ProbeKey, i32>,
+    /// The last version of a workflow that was removed. Naming a space here does not make it
+    /// a space that the seed names either.
+    removed: BTreeMap<WorkflowKey, u32>,
 }
 
 impl Default for Seed {
@@ -131,6 +156,8 @@ impl Seed {
             spaces: BTreeMap::new(),
             workflows: BTreeMap::new(),
             paused: BTreeMap::new(),
+            probes: BTreeMap::new(),
+            removed: BTreeMap::new(),
         }
     }
 
@@ -252,6 +279,35 @@ impl Seed {
     pub fn paused(mut self, state: PausedState) -> Seed {
         let key = (state.space.clone(), state.workflow.clone());
         self.paused.insert(key, state);
+        self
+    }
+
+    /// How the probe of one step ends when `workflow_check` runs layer 3.
+    #[must_use]
+    pub fn probe_exit(
+        mut self,
+        space: &SpaceName,
+        workflow: &WorkflowName,
+        step: &StepId,
+        code: i32,
+    ) -> Seed {
+        let key = (space.clone(), workflow.clone(), step.clone());
+        self.probes.insert(key, code);
+        self
+    }
+
+    /// The last version that a workflow had when it was removed. Only the unit tests of the
+    /// crate call it: a command records the value itself, and a snapshot carries it.
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn removed(
+        mut self,
+        space: &SpaceName,
+        workflow: &WorkflowName,
+        version: u32,
+    ) -> Seed {
+        self.removed
+            .insert((space.clone(), workflow.clone()), version);
         self
     }
 
@@ -479,11 +535,42 @@ impl Authenticator for Access {
 struct State {
     /// The seed that was given, with what the commands have changed since.
     seed: Seed,
-    /// What `pero_workflow::parse` read from the text of every workflow of the seed.
+    /// What `pero_workflow` read from the text of every workflow of the seed: a workflow has
+    /// a record, a text and a definition, or none of the three.
     definitions: BTreeMap<WorkflowKey, Workflow>,
 }
 
 impl State {
+    /// Adds a workflow, or replaces the one of its space and its name: the record, the text
+    /// and the definition together. `definition` is what the text reads as. Nothing else is
+    /// touched: not the paused state and not a removed version.
+    fn put(&mut self, record: AcceptedWorkflow, yaml: String, definition: Workflow) {
+        let key = (record.space.clone(), record.workflow.clone());
+        self.definitions.insert(key.clone(), definition);
+        self.seed
+            .workflows
+            .insert(key, WorkflowSeed { record, yaml });
+    }
+
+    /// Removes a workflow: the record, the text and the definition together, and keeps the
+    /// version of the record as the removed version of the name. The paused state stays; a
+    /// caller that forgets it does so itself. A workflow that does not exist is left alone.
+    fn remove(&mut self, key: &WorkflowKey) {
+        self.definitions.remove(key);
+        if let Some(seeded) = self.seed.workflows.remove(key) {
+            self.seed.removed.insert(key.clone(), seeded.record.version);
+        }
+    }
+
+    /// True when the space is managed through its folder, so that no command changes its
+    /// workflows.
+    fn folder_managed(&self, space: &SpaceName) -> bool {
+        self.seed
+            .spaces
+            .get(space)
+            .is_some_and(|seeded| seeded.managed_by == Some(ManagedBy::Folder))
+    }
+
     /// The summary of a workflow that exists in a space, or `None`.
     fn summary(&self, key: &WorkflowKey) -> Option<WorkflowSummary> {
         let seeded = self.seed.workflows.get(key)?;
@@ -578,8 +665,9 @@ impl Stub {
     }
 
     /// The state. A command takes it once, after the caller is admitted, and holds it across
-    /// no `await`. A panic of another holder cannot leave it half changed: every change is
-    /// one insertion.
+    /// no `await`. A panic of another holder cannot leave it half changed: a command builds its
+    /// answer and every value that it records before its first change, and the changes
+    /// themselves are insertions and removals of a map, which do not fail.
     fn state(&self) -> MutexGuard<'_, State> {
         self.inner
             .state
@@ -664,9 +752,6 @@ not_served!(
     RunListRequest,
     RunShowRequest,
     RunLogRequest,
-    WorkflowCheckRequest,
-    WorkflowApplyRequest,
-    WorkflowDeleteRequest,
     DaemonReloadRequest,
 );
 

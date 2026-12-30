@@ -12,7 +12,7 @@ use log::Level;
 use pero_contracts::ManualClock;
 use tokio::net::{UnixListener, UnixStream};
 
-use super::{Recording, captured, chain, shared, t0};
+use super::{Recording, captured, chain, shared, skipped_for_root, t0};
 use crate::server::{BindError, Limits, Listener, SocketAccess, serve};
 
 fn is_socket(path: &Path) -> bool {
@@ -48,15 +48,8 @@ fn leave_socket_file(path: &Path) {
     assert!(is_socket(path));
 }
 
-/// Whether the test runs as the user id 0, for which no mode keeps anything out.
-fn skipped_for_root(test: &str) -> bool {
-    if pero_platform::current_uid() == 0 {
-        // The one place where a test prints: the case asks for a message when it is skipped.
-        eprintln!("{test}: skipped for the user id 0, which no mode keeps out");
-        return true;
-    }
-    false
-}
+/// Why the tests of a mode cannot run as the user id 0 (`skipped_for_root`).
+const NO_MODE: &str = "which no mode keeps out";
 
 /// 020, case 50, with what 150 changes (F1 steps 2 and 3, F2): a regular file is
 /// `NotASocket` and a living listener is `InUse`; both were `Bind`.
@@ -232,7 +225,10 @@ async fn a_path_that_cannot_be_bound_is_a_bind_error_and_creates_nothing() {
 /// file is left.
 #[tokio::test(flavor = "local")]
 async fn a_socket_that_cannot_be_looked_at_is_a_probe_error_and_is_left() {
-    if skipped_for_root("a_socket_that_cannot_be_looked_at_is_a_probe_error_and_is_left") {
+    if skipped_for_root(
+        "a_socket_that_cannot_be_looked_at_is_a_probe_error_and_is_left",
+        NO_MODE,
+    ) {
         return;
     }
     let temp = tempfile::tempdir().unwrap();
@@ -330,7 +326,10 @@ async fn a_socket_file_that_nobody_listens_on_is_taken_over() {
 /// is `Stale`, and the file is still there.
 #[tokio::test(flavor = "local")]
 async fn a_socket_file_that_cannot_be_removed_is_a_stale_error_and_is_left() {
-    if skipped_for_root("a_socket_file_that_cannot_be_removed_is_a_stale_error_and_is_left") {
+    if skipped_for_root(
+        "a_socket_file_that_cannot_be_removed_is_a_stale_error_and_is_left",
+        NO_MODE,
+    ) {
         return;
     }
     captured::start();
@@ -464,7 +463,10 @@ async fn a_stop_leaves_a_path_that_no_longer_names_its_socket_file() {
 /// Case 78 (Z5): a socket file that cannot be removed is left, and `serve` returns.
 #[tokio::test(flavor = "local")]
 async fn a_stop_returns_when_its_socket_file_cannot_be_removed() {
-    if skipped_for_root("a_stop_returns_when_its_socket_file_cannot_be_removed") {
+    if skipped_for_root(
+        "a_stop_returns_when_its_socket_file_cannot_be_removed",
+        NO_MODE,
+    ) {
         return;
     }
     captured::start();

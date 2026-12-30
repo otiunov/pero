@@ -2,6 +2,8 @@
 
 Design pass 1, iteration 2. What changed after design review 1 is listed in `notes.md`, under “Design, iteration 2”.
 
+Task 021-contracts-run-list-next reworded statements of this specification, without a change of a type or of the wire format. For the run list: D13, the comments of `RunListRequest::after` and of `RunListResponse::next` in section 5.8, and B11. For the step log: the comments of `RunLogResponse::next` and of `RunLogResponse::more` in section 5.9, B15 and B17. And the number of files in the note for 110 and 111 in section 11. The old and the new text of each stand in sections 3, 4 and 5 of `tasks/021-contracts-run-list-next/spec.md`. This file holds the new text, and it holds from the merge of 021.
+
 ## 1. Scope
 
 Board line: “API requests and responses for the workflow, run and daemon command groups; the error format; the interface between the API server and the engine side.”
@@ -64,7 +66,7 @@ A decision that the concept does not cover is an assumption: it has a number fro
 | D10 | The protocol as functions | Finding the command of a request, reading a request, writing an answer and reading an answer are four functions on bytes in memory. The server and the three clients call the same ones, so they agree by construction, and the protocol is tested here without a socket. Nothing in this module opens a socket or reads a clock | `CLAUDE.md` “Technical decisions”, “Contracts” (no input or output) |
 | D11 | How a run is named | By space, workflow and run id, three members next to each other. A run id is unique only among the runs of its workflow (010, assumption A8), and the daemon finds a run folder from the three names without a search | Concept “Run folder”. Assumption A6 |
 | D12 | What a run looks like in an answer | Two views, `RunSummary` for a list and `RunDetail` for one run, and not the state documents themselves. The documents carry `format` and repeat the names in every file; if they were the answers, the file layout would be the API, which the concept rules out. The views are built from the documents by two functions of this module and reuse the member types of 012: `Actor`, `Trigger`, `Attempt`, `Invocation`, `NotRunReason`, `RunRequest`, `StepKey` and the status enums. The steps of a run come in the order of the workflow file, each with the steps it needs, so that a client can draw the run without the YAML | Concept “API and MCP” (“Only the daemon knows the file layout, so file formats can change without breaking clients”), “Investigation commands” (“Show a run”). Assumption A8 |
-| D13 | The run list | Newest first. Filters: a space, a workflow of that space, and “only runs that are not finished”. An answer holds at most 50 runs, or as many as the request asks for, up to 500, and names the run to continue after. Other filters would need a scan of the history, which the daemon avoids | Concept “Run folder” (folders sort by time by name); `CLAUDE.md` “Design rules” (never the whole history). Assumption A7 |
+| D13 | The run list | Newest first. Filters: a space, a workflow of that space, and “only runs that are not finished”. An answer holds at most 50 runs, or as many as the request asks for, up to 500, and names the address to continue after (“the address” is of 021). Other filters would need a scan of the history, which the daemon avoids | Concept “Run folder” (folders sort by time by name); `CLAUDE.md` “Design rules” (never the whole history). Assumption A7 |
 | D14 | Starting a run | A start request carries the values of parameters as JSON scalars, `workflow::ParamValue`, and the daemon checks each against its definition and converts nothing: the text `"250"` is not a number. A client that has only text, such as the CLI, reads the definitions first, through the show command of the workflow group. A start request has no interval (a run for a period is second wave) and no run id. A rerun request names the run and the step and carries no parameters | Concept “Workflow parameters” (“The daemon checks types before the start”), “Rerun from a step”, “Schedule and intervals”. Assumption A11 |
 | D15 | The log command | One command, `run_log`, for the tail, the search and following. Without `after` the answer holds the end of the log. With `after` it holds the entries from that position on, and its `next` is the position to send next: that is following, by polling, as the concept describes it. A position belongs to the log of one attempt, so a request with `after` must name the attempt, and every answer says which attempt it read. An answer carries entries with their parts and each with its position (`step_log::LogEntry`, `step_log::LogPosition`) | Concept “Investigation commands” (“Step logs”, “Following a log”); task 015 specification, decisions L2 and L3 and section 10. Assumption A9 |
 | D16 | The limits of a log answer | Two: a number of entries (200 when left out, at most 1000) and a number of bytes (262 144 when left out, at most 1 048 576). Bytes are counted as in the log file: the length of the line of an entry with its line feed. That is the unit positions advance in, and the state store knows it before it decodes a line. The JSON of an answer is then at most six times the bytes plus 128 (statement L7), since JSON writes a control character as six bytes. The first entry is always returned, so a reader always moves on. A limit above the maximum is read as the maximum, not refused | Task 015 specification, section 10 (the note for 013); concept “Investigation commands” (“The whole log is never returned”). Assumption A10 |
@@ -604,7 +606,9 @@ pub struct RunListRequest {
     pub active: Option<bool>,
     /// The most runs in one answer: 50 when left out, and at most 500.
     pub limit: Option<std::num::NonZeroU32>,
-    /// Only the runs that follow this one in the list: the `next` of the answer before.
+    /// Only the runs that follow this address in the list: send the `next` of the answer
+    /// before to read on, until an answer has no `next`. An answer with a `next` can hold
+    /// fewer runs than `limit`, also none: only an answer without `next` ends the list.
     pub after: Option<RunRef>,
 }
 
@@ -621,7 +625,10 @@ impl RunListRequest {
 pub struct RunListResponse {
     /// The runs, newest first.
     pub runs: Vec<RunSummary>,
-    /// The last run of this answer, when more runs follow it. Send it as `after`.
+    /// The address at which this answer stopped: send it as `after` to read on. Without it
+    /// the answer holds the list to its end; with it, nothing says that a run follows.
+    /// It is the last run of `runs`, unless the daemon ended the answer early: then it can be
+    /// another address, and `runs` can hold fewer runs than the limit, also none.
     pub next: Option<RunRef>,
 }
 
@@ -637,6 +644,8 @@ pub struct RunShowRequest {
 ```
 
 `ParamName` and `ParamValue` are those of `pero_contracts::workflow`.
+
+The comments of `after` of `RunListRequest` and of `next` of `RunListResponse` are as 021 reworded them.
 
 ### 5.9 The log command
 
@@ -691,9 +700,13 @@ pub struct RunLogResponse {
     pub attempt: u32,
     /// The entries, in the order of the log.
     pub entries: Vec<LogItem>,
-    /// The position to send as `after` in order to read on.
+    /// The position to send as `after` in order to read on: the end of the log, as it was
+    /// read, when `more` is false, and otherwise the position at which the answer stopped.
     pub next: LogPosition,
-    /// True when the log, as it was read, holds entries from `next` on: a limit ended the answer.
+    /// True when the answer stopped before the daemon had read the log to its end: read on
+    /// with `next` as `after`. Either a limit of the request refused the entry at `next`, or
+    /// the daemon had read as much of the log as one answer may read; the answer can then
+    /// hold few entries or none, and an entry need not follow `next`.
     pub more: bool,
     /// True when the attempt had ended before the log was read. With `more` false, the
     /// answer then reaches the end of the whole log, and nothing will be added to it.
@@ -729,6 +742,8 @@ impl LogBudget {
 ```
 
 `LogEntry` and `LogPosition` are those of `pero_contracts::step_log`.
+
+The comments of `next` and of `more` of `RunLogResponse` are as 021 reworded them.
 
 ## 6. Behaviour
 
@@ -916,16 +931,21 @@ No function of this module can check these rules: they say what the server does 
 
 - B9. `run_list` answers with the runs that match the request, in the order of `RunRef::list_order`. With `space`, those are runs of that space; without it, runs of every space in which the caller has at least the level `reader`. With `workflow`, only runs of that workflow, also when the workflow itself was deleted and its history remains. When `active_only()` is true, only runs whose status is not finished (`RunStatus::is_finished`); `active` equal to `false` filters nothing, like no `active`.
 - B10. With `after`, the answer holds only runs for which `after.list_order(&run.run_ref())` is `Less`. A run with the address of `after` need not exist.
-- B11. The answer holds at most `effective_limit()` runs. `next` is present exactly when at least one more matching run follows the last run of the answer, and it is then `run_ref()` of that last run.
+- B11. The answer holds at most `effective_limit()` runs, and `next` says where the list goes on. In this rule *the list* is the runs that match the request (B9), as the backend finds them while it answers. A run whose run state or run context the backend cannot use (114 says when) is not a run of the list: it is in no answer, and it is no failure of the command. (Text of 021: everything after the first clause of this rule, the five points below included.)
+  1. An answer without `next` holds the list to its end: every run of the list that follows `after`, or every run of the list when the request has no `after`.
+  2. An answer with `next` holds every run of the list that follows `after`, when the request has one, and does not follow `next`, and no other run. `next` follows `after`, when the request has one: `after.list_order(&next)` is `Less`. `next` is an address to read on from and promises nothing more: no run need have that address, and no run of the list need follow it.
+  3. An answer with `next` is *full* or *cut*. Full: it holds `effective_limit()` runs, at least one more run of the list follows the last of them, and `next` is `run_ref()` of that last run. Cut: the backend stopped at a bound of its own on the addresses of the history that one answer examines (114 sets it); the answer holds the runs of the list that it found until then, `effective_limit()` of them, fewer or none, and `next` is the last address that it examined.
+  4. The backend cuts an answer only when, among the addresses that it examined for that answer, more than its bound sets aside for them gave no run of the list: a run that it cannot use, a run that was gone when the backend came to it or, when `active_only()` is true, a run that had finished by then. A backend that meets no such address cuts no answer.
+  5. A client reads the list by sending the request again with `after` set to the `next` of the answer before, until an answer has no `next`. It then has every run that was a run of the list from the first of those requests to the last, once and in the order of B9. In a history that does not change the walk ends: every `next` is an address that the history holds (point 3), every `next` follows the one before (point 2), and a history holds finitely many addresses. A walk is not a picture of the list at one moment. A run that is a run of the list for only a part of the walk, for example because it starts, is removed or, when `active_only()` is true, finishes on the way, is in one answer of the walk or in none; no run is in two, and the answers, read one after the other, are in the order of B9. A run that starts during the walk is promised to no answer, and it is in no answer whose `after` its address does not follow; it can be in a later answer all the same, because the order of B9 is one of addresses and not of the moments at which runs start. So a client may conclude neither that every run of its answers was a run of the list when the walk began, nor that a run which is in none of them did not exist while the walk went on.
 
 ### The log command (the stub of 151; 112 for the reading)
 
 - B12. The attempt is the one the request names, or the latest attempt of the step when it names none. When the step has no such attempt, also for the number 0 and for a step that has not started, the answer is `not_found`. The answer of a success names the attempt in `attempt` (assumption A22).
 - B13. The backend reads the step state first and the log after it. `ended` is true exactly when that attempt had an end time in the state that was read. When the log file of an attempt is missing, the answer is an empty log (no entries, `next` equal to `0`) while the attempt has not ended, and `not_found` after it has ended (assumption A22). A log file that has no header yet is an empty log (015, statement F7.1). Any other log file whose header `LogHeader::decode` refuses, as `Malformed` or as `Unsupported` (015, statement H3), is a failure of the daemon: `internal` (B7).
 - B14. Without `after`, the answer holds the last entries of the log, in the order of the log: the backend offers the entries to one `LogBudget::of(&request)` from the last one backwards, and the answer holds those that `take` accepted. `next` is the end of the log and `more` is false.
-- B15. With `after`, the answer holds the entries that the procedure of section 5.9 of the 015 specification returns for that position, in order, as far as the budget takes them: the backend offers them to one `LogBudget::of(&request)` from the first one on and stops at the first that `take` refuses. `next` is the position of that refused entry and `more` is true; when no entry was refused, `next` is the end of the log and `more` is false. `next` is never below `after`.
+- B15. With `after`, the answer holds the entries that the procedure of section 5.9 of the 015 specification returns for that position, in order, as far as the budget takes them: the backend offers them to one `LogBudget::of(&request)` from the first one on and stops at the first that `take` refuses. `next` is the position of that refused entry and `more` is true; when no entry was refused and the backend read the log to its end, `next` is the end of the log and `more` is false. The backend may stop before either, at a bound of its own on how much of a log one answer reads (112 sets it), when it has read that much from `after` on: the answer then holds the entries that the budget took until there, which may be none; `next` is the position after the last whole line that the backend read, from which a client reads on as from every `next` (B19); and `more` is true, although nothing says whether an entry follows `next`. Only an answer with `after` ends at that bound: B14 and B17 give an answer without `after` no such end. `next` is never below `after`, and it is above `after` whenever `more` is true. (Text of 021: the clause “and the backend read the log to its end”, the third and the fourth sentence, and the second half of the last.)
 - B16. `after` is a position of the log when statement F3 of the 015 specification allows it: the position of an entry, a position inside the dropped middle, or the end of the log. For any other position, such as one inside an entry or beyond the end, the answer is `invalid`.
-- B17. With `search`, only the lines whose `text` contains the search text, byte for byte and within one entry, are offered to the budget; the other lines are passed over and count against no limit. The note is offered whenever the read passes it, with a search too. Without `after` the search goes from the end of the log backwards and stops when the budget refuses an entry or the start of the log is reached: the answer holds the last matching lines, and `next` and `more` are as B14 says. With `after` the search goes on until the budget refuses an entry or the log ends, and `next` and `more` are as B15 says.
+- B17. With `search`, only the lines whose `text` contains the search text, byte for byte and within one entry, are offered to the budget; the other lines are passed over and count against no limit of the request. The note is offered whenever the read passes it, with a search too. Without `after` the search goes from the end of the log backwards and stops when the budget refuses an entry or the start of the log is reached: the answer holds the last matching lines, and `next` and `more` are as B14 says. With `after` the search goes on until the budget refuses an entry, the log ends or the backend stops at its bound (B15), and `next` and `more` are as B15 says. (Text of 021: “of the request” in the first sentence, and the last sentence.)
 - B18. Every entry of an answer carries its position. The note has the position of the first dropped entry, which can be below `after` (015, statement F3); the entry after it has that position plus the `bytes` of the note. The first entry of an answer may have `continued` set.
 - B19. One answer is read from one version of the log file (015, statement F8.1). A client that sends back the `next` of each answer as `after`, with the `attempt` of the first answer, gets every line of the log once and in order, apart from the dropped middle, for which it gets the note (015, statement F8.3). This is a promise about the lines that decode: what a line of the file that `LogEntry::decode` refuses gives is decided by 112 (section 11).
 - B20. `run_log` never waits for output. A client follows a log by asking again, and has the whole log when an answer has `ended` true and `more` false.
@@ -1265,7 +1285,7 @@ The rules of section 7 are part of the contract; the notes only say which task k
 - 153: one MCP tool per entry of `COMMANDS`: the name, the root `description` of the request schema as the description of the tool, and the request schema as its input schema.
 - 160: `pero ui` forwards a request to the socket only when `route` finds the command and `read_only` is true, and answers `forbidden` itself otherwise: the dashboard is read-only in the first version.
 - 161: the text of a log entry may hold control characters and terminal escape sequences (015, section 10). A note can come with a position below the one that was sent, and more than once.
-- 110, 111: the run list of B9 to B11 is read from the run folders and the active run markers, newest first, without reading the whole history for one page. A `RunSummary` needs two documents, the run state and the run context, so the page is chosen from the names of the run folders alone, which sort by time, and only the runs of the page are read: at most 1 000 files for the largest page of 500 runs. Without `space`, the names of the folders of every workflow of every space the caller sees are merged by run id; when `active_only()` is true, the page is chosen from the active run markers.
+- 110, 111: the run list of B9 to B11 is read from the run folders and the active run markers, newest first, without reading the whole history for one page. A `RunSummary` needs two documents, the run state and the run context, so the page is chosen from the names of the run folders alone, which sort by time, and only the runs of the page are read, with one run beyond them that decides `next`: at most 1 002 files for the largest page of 500 runs in a data root without foreign, unlisted and passed-over entries (114, statement HB3 and assumption A12; the number is of 021). Without `space`, the names of the folders of every workflow of every space the caller sees are merged by run id; when `active_only()` is true, the page is chosen from the active run markers.
 - 112: B12 to B19. The limits are applied with `LogBudget`, so the store and the stub cannot differ in them.
   - Three tests that 112 owes to B13, B18 and B19 (015, design review 2, finding 2): a request whose file is replaced between two of its reads; a request for a file without its header, empty and with a part of the header; a request with a position taken before a drop of the middle.
   - B13 says what a missing file, a file without its header and a header that cannot be read give. What a line that `LogEntry::decode` refuses gives is left to 112 (015, section 10), with the advice that one damaged line should not fail a whole request. When 112 passes such a line over, the line is in no answer, and that is the one exception to B19; 112 records it in its specification.

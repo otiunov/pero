@@ -16,8 +16,8 @@ use tokio::net::UnixStream;
 
 use super::{
     Fixed, Gate, Recording, bounded, captured, conflict, ended, err, error_of, exchange, me,
-    one_answer, request, request_bytes, rest, run_response, send, settle, shared, socket_in_temp,
-    start, start_with, t0, until,
+    one_answer, request, request_bytes, rest, run_response, send, settle, shared, skipped_for_root,
+    socket_in_temp, start, start_with, t0, until,
 };
 use crate::server::{
     ACCEPT_PAUSE, ANSWER_TIMEOUT, Commands, DRAIN_TIMEOUT, Dispatch, Door, Limits, Listener,
@@ -59,16 +59,22 @@ async fn a_request_that_route_refuses_is_answered_without_the_dispatch() {
 
     // The route decides before the length of the body does.
     let big = vec![b' '; MAX_REQUEST_BYTES + 1];
-    let (status, body) = served.client().post("/v1/nope", big).await.unwrap();
+    let (status, body) = bounded(
+        "the answer to a large request for no command",
+        served.client().post("/v1/nope", big),
+    )
+    .await
+    .unwrap();
     assert_eq!(status, 404);
     assert_eq!(error_of(&body).code, ErrorCode::UnknownCommand);
 
     // A query is part of the target.
-    let (status, _) = served
-        .client()
-        .post("/v1/run_start?x=1", Vec::new())
-        .await
-        .unwrap();
+    let (status, _) = bounded(
+        "the answer to a target with a query",
+        served.client().post("/v1/run_start?x=1", Vec::new()),
+    )
+    .await
+    .unwrap();
     assert_eq!(status, 404);
 
     assert!(dispatch.calls.borrow().is_empty());
@@ -127,7 +133,12 @@ async fn a_body_beyond_the_limit_is_too_large_and_the_limit_itself_is_passed_on_
     let served = start(Rc::clone(&dispatch)).await;
 
     let big = vec![b' '; MAX_REQUEST_BYTES + 1];
-    let (status, body) = served.client().post("/v1/run_start", big).await.unwrap();
+    let (status, body) = bounded(
+        "the answer to a body beyond the limit",
+        served.client().post("/v1/run_start", big),
+    )
+    .await
+    .unwrap();
     assert_eq!(status, 413);
     let error = error_of(&body);
     assert_eq!(error.code, ErrorCode::TooLarge);
@@ -138,11 +149,12 @@ async fn a_body_beyond_the_limit_is_too_large_and_the_limit_itself_is_passed_on_
     assert!(dispatch.calls.borrow().is_empty());
 
     let full = vec![b'x'; MAX_REQUEST_BYTES];
-    let (status, body) = served
-        .client()
-        .post("/v1/run_start", full.clone())
-        .await
-        .unwrap();
+    let (status, body) = bounded(
+        "the answer to a body of the limit itself",
+        served.client().post("/v1/run_start", full.clone()),
+    )
+    .await
+    .unwrap();
     assert_eq!((status, body.as_slice()), (418, b"xyz".as_slice()));
     let calls = dispatch.calls.borrow();
     assert_eq!(calls.len(), 1);
@@ -225,11 +237,12 @@ async fn two_requests_on_one_connection_get_one_answer() {
 async fn serve_returns_and_removes_the_socket_file_when_shutdown_completes() {
     let served = start(Recording::new(418, b"xyz")).await;
     assert!(served.socket.exists());
-    served
-        .client()
-        .post("/v1/run_start", Vec::new())
-        .await
-        .unwrap();
+    bounded(
+        "the answer to a request before the stop",
+        served.client().post("/v1/run_start", Vec::new()),
+    )
+    .await
+    .unwrap();
 
     let socket = served.socket.clone();
     let folder = served.temp.path().to_path_buf();
@@ -251,11 +264,12 @@ async fn bytes_that_are_not_http_leave_the_server_serving() {
     // What `hyper` answers by itself is not in the error format.
     assert!(answer.is_empty() || answer.starts_with(b"HTTP/1.1 400"));
 
-    let (status, body) = served
-        .client()
-        .post("/v1/run_start", b"abc".to_vec())
-        .await
-        .unwrap();
+    let (status, body) = bounded(
+        "the answer to a request after bytes that are not HTTP",
+        served.client().post("/v1/run_start", b"abc".to_vec()),
+    )
+    .await
+    .unwrap();
     assert_eq!((status, body.as_slice()), (418, b"xyz".as_slice()));
     assert!(!served.task.is_finished());
     assert_eq!(dispatch.started(), 1);
@@ -268,7 +282,12 @@ async fn every_command_of_the_table_reaches_the_dispatch() {
     let served = start(Rc::clone(&dispatch)).await;
     for info in COMMANDS {
         let target = format!("/v1/{}", info.name);
-        served.client().post(&target, Vec::new()).await.unwrap();
+        bounded(
+            "the answer to a request of a command of the table",
+            served.client().post(&target, Vec::new()),
+        )
+        .await
+        .unwrap();
     }
     let names: Vec<&str> = dispatch.calls.borrow().iter().map(|call| call.0).collect();
     let expected: Vec<&str> = COMMANDS.iter().map(|info| info.name).collect();
@@ -438,17 +457,16 @@ async fn serve_through_door(
 /// connection, before a byte of it is read, also for one that waited in the queue.
 #[tokio::test(flavor = "local")]
 async fn with_owner_a_peer_that_is_not_the_user_of_the_daemon_is_closed_unread() {
-    let mine = pero_platform::current_uid();
-    if mine == 0 {
-        // 154, T4: for the user id 0 the listener admits the peer whatever user id it holds
-        // (150, I4), and the test would wait for a close that never comes. A skipped test is
-        // counted as passed: the message is seen only with `--nocapture`.
-        eprintln!(
-            "with_owner_a_peer_that_is_not_the_user_of_the_daemon_is_closed_unread: skipped \
-             for the user id 0, which a listener admits whatever user id it holds"
-        );
+    // 154, T4: for the user id 0 the listener admits the peer whatever user id it holds (150,
+    // I4), and the test would wait for a close that never comes. A skipped test is counted as
+    // passed, and the helper says that it was skipped.
+    if skipped_for_root(
+        "with_owner_a_peer_that_is_not_the_user_of_the_daemon_is_closed_unread",
+        "which a listener admits whatever user id it holds",
+    ) {
         return;
     }
+    let mine = pero_platform::current_uid();
     captured::start();
     let other = another_uid();
     let whole = request_bytes("POST", "/v1/run_start", b"abc");
