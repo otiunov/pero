@@ -289,3 +289,122 @@ No container of this design runs, and none is left: the five of iteration 2 ran 
 - `target/design1-136/`, 2.4 MB, from iteration 1.
 - The Docker volume `pero-linux-target-136`, made by design 1: the build output of the probe on Linux, about 100 MB. The integration tester can use it for case 63. It is the person’s to remove.
 - The volumes `pero-linux-cargo` and `pero-linux-ext4` were used and hold nothing of this design: each run made a folder of its own on `/e` and removed it with `rmdir` at its end, and the listing at the end of run 11 shows `/e` empty.
+
+## Acceptance tests
+
+Step 2a, written from `spec.md` and `test-cases.md` as design review 2 approved them, before the code. The branch was first updated with main `6f11752` (merge commit `3907454`, no conflict). The implementation code of `pero-config` and the folder `probe/` were not read.
+
+### Files
+
+All nine are new, in the new target `config_open`. No file under `tests/acceptance/` that existed on main was changed, the manifest `tests/acceptance/Cargo.toml` included (W2): Cargo finds the target by its folder. No frozen test of another task was changed, and none has to change.
+
+| File | What it holds |
+| --- | --- |
+| `tests/acceptance/tests/config_open/main.rs` | The rules T1 to T7 of the target and the list of modules |
+| `tests/acceptance/tests/config_open/support.rs` | The conventions of `test-cases.md`: the folders `t` and `c`, the case folder, `named`, `file`, `link`, `hard`, `pipe`, `put`, the guard of a mode, `ready`, `scan`, `kept`, `threaded`, `as_user_0`, and the comparisons of the answers |
+| `tests/acceptance/tests/config_open/support/pipe.rs` | “A writer on a pipe”: the tested pipe, the witness pipe, 2 000 calls and 2 000 calls of the control, and the `did not run` line |
+| `tests/acceptance/tests/config_open/support/swap.rs` | “The swap”: the turn lock, the rounds by system, the swapper with its pause, the floors, the line of numbers of a case and the line of the system on Linux |
+| `tests/acceptance/tests/config_open/owner.rs` | Cases 1 to 4. The only file that names `SecretsError::ForeignOwner` |
+| `tests/acceptance/tests/config_open/secrets.rs` | Cases 5 to 9 |
+| `tests/acceptance/tests/config_open/workflow.rs` | Cases 10 to 15 |
+| `tests/acceptance/tests/config_open/refusals.rs` | Cases 16 to 18 |
+| `tests/acceptance/tests/config_open/swapped.rs` | Cases 20 to 23 and 30 to 38 |
+
+### Tests
+
+31 tests, one for each case of kind A.
+
+| Case | Test |
+| --- | --- |
+| 1 | `case_01_foreign_owner_has_the_fields_and_the_text_of_the_specification` |
+| 2 | `case_02_a_file_of_another_owner_is_refused_although_the_user_can_read_it` |
+| 3 | `case_03_the_owner_is_that_of_what_a_link_leads_to` |
+| 4 | `case_04_a_secrets_file_that_its_owner_may_not_read_is_a_read_error` |
+| 5 | `case_05_a_secrets_file_behind_links_is_read_as_the_one_file_behind_them` |
+| 6 | `case_06_what_the_links_lead_to_decides_the_refusal` |
+| 7 | `case_07_forty_links_are_read_and_forty_one_are_refused_on_both_systems` |
+| 8 | `case_08_a_secrets_file_that_is_a_named_pipe_is_refused_and_not_opened` |
+| 9 | `case_09_a_secrets_link_that_is_moved_is_followed_to_where_it_leads_now` |
+| 10 | `case_10_a_workflow_file_behind_links_is_read_and_nothing_of_the_walk_shows` |
+| 11 | `case_11_a_kept_workflow_file_walks_its_text_anew_at_every_call` |
+| 12 | `case_12_a_workflow_file_that_became_a_link_is_read_by_what_the_link_leads_to` |
+| 13 | `case_13_the_dots_in_the_text_of_a_path_are_walked` |
+| 14 | `case_14_no_owner_and_no_mode_of_a_workflow_file_is_checked` |
+| 15 | `case_15_a_workflow_file_that_became_a_named_pipe_is_refused_and_not_opened` |
+| 16 | `case_16_a_link_of_the_user_in_a_sticky_folder_that_everybody_may_write_is_followed` |
+| 17 | `case_17_a_link_that_may_not_be_read_is_refused_with_an_error_that_names_it` |
+| 18 | `case_18_a_closed_folder_named_with_a_slash_at_its_end_may_not_be_searched` |
+| 20 | `case_20_a_secrets_path_that_crosses_the_replaced_link_twice_names_no_third_file` |
+| 21 | `case_21_a_workflow_path_that_crosses_the_replaced_link_twice_names_no_third_file` |
+| 22 | `case_22_a_secrets_file_and_a_link_in_turn_are_read_as_one_of_the_two` |
+| 23 | `case_23_a_workflow_file_and_a_link_in_turn_are_read_as_one_of_the_two` |
+| 30 | `case_30_a_secrets_link_that_is_replaced_gives_the_bytes_and_the_mode_of_one_file` |
+| 31 | `case_31_a_link_above_a_secrets_file_that_is_replaced_never_leads_to_the_decoy` |
+| 32 | `case_32_a_secrets_folder_that_is_moved_away_at_once_is_never_missing` |
+| 33 | `case_33_a_secrets_name_that_is_two_files_in_turn_gives_the_bytes_and_the_mode_of_one` |
+| 34 | `case_34_a_secrets_name_that_is_a_file_and_a_named_pipe_in_turn_never_holds_the_call` |
+| 35 | `case_35_a_workflow_link_that_is_replaced_gives_one_of_the_two_files` |
+| 36 | `case_36_a_link_above_a_workflow_file_that_is_replaced_never_leads_to_the_decoy` |
+| 37 | `case_37_a_workflow_folder_that_is_moved_away_at_once_is_never_missing` |
+| 38 | `case_38_a_workflow_name_that_is_a_file_and_a_named_pipe_in_turn_never_holds_the_call` |
+
+### The name the developer must provide
+
+One: the variant `pero_config::SecretsError::ForeignOwner { space: SpaceName, file: String, owner: u32, daemon: u32 }`, as section 4 of the specification gives it. Until it exists the target does not compile, so `scripts/check.sh` is red on this branch, and that is the state the developer starts from.
+
+`cargo clippy -p pero-acceptance --test config_open --locked -- -D warnings` in the worktree ends with exactly four errors and no warning, all four `error[E0599]: no variant named ForeignOwner found for enum pero_config::SecretsError`, at `owner.rs` lines 33, 79, 98 and 115. Everything else the target uses is on main already: the frozen surface of `pero-config` of 130 to 135, `pero_platform::{Platform, LastLink, open_regular, current_uid}` and the helper `pero_acceptance::wait::wait_for`.
+
+### What was verified, and how
+
+The tests could not run against the code of the task, so they ran against a throwaway model of the specification: a scratch workspace under `target/acc-136/model/`, never committed, with a package named `pero-config` that has the surface the tests use and the walk X1 to X14 as the specification words it, and with the real test files as its test target, by path. An environment variable makes the model faulty in one way at a time. A second scratch target has the same test files but `owner.rs`, against the merged `pero-config` of main.
+
+- *Lints.* `cargo fmt --all -- --check` is clean. `cargo clippy --all-targets -- -D warnings` on the model workspace, with the `clippy.toml` of this worktree, passes on the same sources; on the real target it cannot pass before the variant exists (above).
+- *The correct model on macOS* (Darwin 27.3 on arm64, 12 processors, APFS, an ordinary user): 13 runs, each `31 passed; 0 failed` in 22 to 29 seconds. Each run wrote the 13 lines of numbers, each with `2 of 2 rounds passed`, and no other line: no `did not run`, no `did not check`.
+- *The correct model on Linux* (the container `pero-linux-136-acc1` of `ubuntu:26.04`, kernel 7.0.12-linuxkit on arm64, 12 processors, Rust 1.101.0, the user `pero` with the id 1001): three runs with the temporary folder on ext4 (62, 60 and 62 seconds), one on tmpfs (55 seconds) and one on overlayfs (60 seconds), each `31 passed; 0 failed`, each with the line of the system and 13 lines with `20 of 20 rounds passed`. On ext4 a run of case 20 was 400 000 calls and about 1 080 000 moves, and one of case 31 was 1 000 000 calls.
+- *The merged crate of main, without `owner.rs`, on macOS:* 16 of 27 pass (5, 6, 8, 9, 10, 11, 13, 14, 15, 16, 23, 31, 32, 35, 36, 37), which shows that the configuration, the scan and the paths with `//`, `/./` and a `/` at the end work with the real interface. The 11 that fail are what 136 changes: 7 and 12 (the system’s own error at 40 links on macOS), 17 (the link is followed), 18 (`NotAFile` and not `PermissionDenied`), 20 and 21 (a third file, `made-up-three` and `three`), 22, 30 and 33 (`made-up-wide`), 34 and 38 (the watchdog of the reader: an open that waits).
+- *The faulty models.* Each row is one run of the whole target, but the last two, which ran their two cases alone.
+
+  | Fault of the model | Cases that failed on macOS | Cases that failed on Linux, ext4 |
+  | --- | --- | --- |
+  | The read lets the system follow the links (`open_regular(path, Follow)` on the path as given) | not run | 7, 8, 12, 15, 18, 20, 21, 22, 23, 30, 31, 32, 35, 36, 37 |
+  | A walk that asks the system again for a link that it has read (no X12) | 20, 21 | 20, 21 |
+  | No second attempt after “out of date” | 22, 23 | 22, 23 |
+  | No second attempt after `NotFound` | **none**, in one run of the target and six more of the cases 32 and 37, about 560 000 calls | 32, 37 |
+  | The look takes a link for something that is no file | 22, 23 | 22, 23 |
+  | The open step takes a link for something that is no file | 22, 23 | 22, 23 |
+  | The values of the look in the place of those of the handle | 33 | 33 |
+  | The look follows a link and its error is returned | 7, 12, 18 | 7, 12, 18, 20, 21, 30, 31, 36, 37 |
+  | The look follows a link and the read goes on | not run | 18, 31, 36 |
+  | No rule X4 (a `/` at the end, a part after a file) | 6, 13, 18 | 6, 13, 18 |
+  | No owner check | 2, 3 | 2, 3 |
+  | `Follow` at the open of the walked path | none, as case 52 says | none |
+  | No look before the open (cases 8 and 15 alone) | 8, 15, by the text of the wait for the witness | 8, 15 |
+  | An open that waits (cases 34 and 38 alone) | 34, 38, by the watchdog of the reader | 34, 38 |
+
+### What was not verified
+
+- Nothing ran against the code of 136, which does not exist yet, and the real target was never linted as a whole.
+- Nothing ran as the user 0: the branches of the cases 2, 3, 4, 6, 17 and 18 for that user were only read.
+- Case 17 meets the refusal of X14 only on macOS; on Linux no link can be made unreadable, and the case checks there that both links are followed.
+- The refusal of X13 for a link of another user cannot be staged without a second user; case 16 is the side that an ordinary user can stage.
+- No xfs, no btrfs, and not the runner of the pull request check.
+- The model is mine, written from the same specification as the tests. It shows that the tests agree with one reading of the specification and that they catch the faults above; it cannot show that the reading is the designer’s.
+
+### For the designer: what the specification and the test cases leave open
+
+None of these stopped the work, and none is settled here.
+
+1. *T6, the row “No second attempt after `NotFound`”, on macOS.* The row gives about 3 in 40 000 calls. Against my model with that fault the cases 32 and 37 caught nothing on this Mac in about 560 000 calls; on Linux, ext4, one run caught it in both cases. So on macOS these two cases may not guard X8 (b) at all, and the rate of the row should be measured again or the row corrected: the row names M15, and the row M15 of section 2 lists ext4, tmpfs and overlayfs, and no macOS. It may also be my model: its three steps of a move and its pause are those of the rows 32 and 37.
+2. *The conventions `hard(p, entry)` and `pipe(p)` do not say that the folders above `p` are made*, as `file` and `link` say it. The cases 8, 23 and 38 need it. The helpers make them.
+3. *The cases 4, 6 and 18 and a user whom a mode does not stop.* The rows give the answers for the user 0, and `as_user_0` writes its line only for the id 0. A user of another id whom a mode does not stop, for example one with a capability in a container, gets the answers of the user 0 and no line. The tests follow the rows as written: they ask the file system whether the mode stops the user, and write the line by the id.
+4. *What the tests add to the conventions,* because a test needed a decision: a writer of a pipe whose own open fails fails the case; the line of numbers of a case is written also when no round passed, with zeros; a move of three steps (cases 32 and 37) counts as one move, after its third step; the folder of a test must hold no single quote and no control character, because `named` writes it into a TOML text in single quotes, and the test fails with that reason if it does; the answers in a line of numbers hold no comma, so that the line can be split at its commas.
+5. *The text `a symbolic link took the place of a part of the path while it was read` is expected by no case of kind A.* The swap cases name it in the message of a failure when they meet it, and that is all; only the unit cases 43 and 46 hold it.
+
+### Leftovers
+
+No container of this step runs, and none is left: the one container, `pero-linux-136-acc1`, ran with `--rm` and a time limit and ended by itself. No image was built or pulled, nothing was deleted on the Mac but build output with `cargo clean`, and no process was ended with a signal.
+
+- `target/acc-136/` in the task worktree, ignored by git, 652 KB after `cargo clean` of the model workspace removed 440 MB: the model (`model/`, with symbolic links to seven of the test files in `model/tests-real/`), the scripts of the runs, and their output (`out/` of the Mac, `linux-out/` of the container).
+- The Docker volume `pero-linux-target-136` holds one more folder, `acc-136`: the build output of the model on Linux. It is the person’s to remove with the volume.
+- The volume `pero-linux-ext4` holds nothing of this step: the run emptied its folder `/e/acc-136` and removed it with `rmdir`, and its log ends with that line. The volume `pero-linux-cargo` gave the toolchain and the crates it already held: the build log names no download.
+- The temporary folder of the Mac holds no folder of these runs: none there is newer than the merge commit of this step.
