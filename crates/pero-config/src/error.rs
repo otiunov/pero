@@ -422,9 +422,16 @@ pub enum SecretsError {
         /// The space that was asked for.
         space: SpaceName,
     },
-    /// The secrets file cannot be read: the question about what the path names, the open or
-    /// the read failed. A file that is named and does not exist is this error, with the kind
-    /// `NotFound`.
+    /// The secrets file cannot be read: a question about the path, the open or the read
+    /// failed. The questions are the text of every symbolic link of the path, which is read
+    /// and never followed by the system, and what the path without links names. A file that
+    /// is named and does not exist is this error, with the kind `NotFound`, and a file that
+    /// the user of the daemon may not read with the kind `PermissionDenied`. Four causes are
+    /// built here and not by the system: more than 40 symbolic links on the path, and a
+    /// symbolic link that took the place of a part of the path at both attempts of a read,
+    /// both of the kind `Other`; a path that ends in a symbolic link of another user in a
+    /// folder that every user may write, and a symbolic link that the user of the daemon
+    /// may not read, both of the kind `PermissionDenied` and with the link in their text.
     #[error("cannot read the secrets file {} of the space {space}", one_line(.file))]
     Read {
         /// The space whose space file names the file.
@@ -436,7 +443,9 @@ pub enum SecretsError {
         source: std::io::Error,
     },
     /// The path names something that is not a regular file: a folder, a named pipe, a socket
-    /// or a device. It was not opened.
+    /// or a device. It was not opened, with one exception: an entry of such a kind that came
+    /// under the name between the look and the open was opened without waiting, found out
+    /// and closed.
     #[error("the secrets file {} of the space {space} is not a regular file", one_line(.file))]
     NotAFile {
         /// The space whose space file names the file.
@@ -444,8 +453,24 @@ pub enum SecretsError {
         /// The path of the secrets file, as the space file has it.
         file: String,
     },
-    /// The mode of the file gives a permission to the group or to others. The file was not
-    /// opened.
+    /// The file belongs to another user than the one the daemon runs as. No byte of it was
+    /// read.
+    #[error(
+        "the secrets file {} of the space {space} belongs to the user with the id {owner}, not to the user with the id {daemon} that the daemon runs as",
+        one_line(.file)
+    )]
+    ForeignOwner {
+        /// The space whose space file names the file.
+        space: SpaceName,
+        /// The path of the secrets file, as the space file has it.
+        file: String,
+        /// The user id of the owner of the file.
+        owner: u32,
+        /// The effective user id of the daemon.
+        daemon: u32,
+    },
+    /// The mode of the file gives a permission to the group or to others. No byte of it was
+    /// read.
     #[error(
         "the secrets file {} of the space {space} has the mode {mode:04o}, which lets other users reach it: only its owner may have a permission, as with the mode 0600",
         one_line(.file)
