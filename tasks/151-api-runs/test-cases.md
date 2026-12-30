@@ -1,16 +1,16 @@
 # 151-api-runs: test cases
 
-Design iteration 1. The statement numbers refer to `spec.md`, section 6, and RU1 to RU4 to its section 8; “5.1” to “5.7” are sections of it. “154, V4” is a statement of 154; “013, B11” is a rule of the specification of 013, in the wording that 021 gave it.
+Design iteration 2, which resolves `design-review-1.md`. No case has a new number. Case 58 is new and stands with the cases of `run_list`, after case 30; cases 7, 12, 51, 52 and 56 got a sentence each; and `walk` has the bound of RL8. The statement numbers refer to `spec.md`, section 6, and RU1 to RU4 to its section 8; “5.1” to “5.7” are sections of it. “154, V4” is a statement of 154; “013, B11” is a rule of the specification of 013, in the wording that 021 gave it.
 
 Kinds:
 
-- **A**: acceptance test, written in `tests/acceptance/tests/api_stub_runs/` from the specification, before development. The folder is one new test target, `api_stub_runs`, with a `main.rs` that lists its modules and with helpers and values of its own; Cargo finds it by its folder, and no manifest changes. Cases 1 to 7 call the builders and the seed alone, and cases 8 to 37 call the stub in the test process. Cases 38 and 39 serve it on a socket through `Served`.
+- **A**: acceptance test, written in `tests/acceptance/tests/api_stub_runs/` from the specification, before development. The folder is one new test target, `api_stub_runs`, with a `main.rs` that lists its modules and with helpers and values of its own; Cargo finds it by its folder, and no manifest changes. Cases 1 to 7 call the builders and the seed alone, and cases 8 to 37 and case 58 call the stub in the test process. Cases 38 and 39 serve it on a socket through `Served`.
 - **U**: unit test next to the code, written by the developer, in `crates/pero-api/src/tests/`.
 - **C**: a command that the integration tester or the code reviewer runs in the task worktree; it changes no tracked file.
 - **R**: read by the code reviewer in the local diff between main and the task branch.
 - **I**: what the integration tester runs in the task worktree.
 
-Counts: 39 A, 8 U, 5 C, 4 R, 1 I.
+Counts: 40 A, 8 U, 5 C, 4 R, 1 I.
 
 ## What an acceptance case may check
 
@@ -30,9 +30,9 @@ Cases 40 to 47, of kind U, hold what these rules leave out.
 
 - No test of this target starts a process: `pero` is never started, and no test sends a signal.
 - No test uses the network. The only socket is the Unix socket of a `Sandbox`, in its temporary folder, in cases 38 and 39.
-- No test sleeps and none measures time. Time is a `ManualClock` that the test owns, and no case of this task moves it but case 33, for the `accepted_at` of an apply. Cases 1 to 37 wait for nothing: `call` polls the future of a call once and fails when it is pending (RG4), so none of them has a runtime and none can hang. Cases 38 and 39 wait only inside `Served::start`, `Served::stop` and `http_request`, which have the watchdog of the harness.
-- Every walk is bounded: `walk` (below) fails when it has sent more requests than the seed has addresses, plus one. So a stub that never ends a walk fails the test and does not hang it.
-- No test depends on the user that runs it. Cases 1 to 37 name their callers by user ids of the seed. Cases 38 and 39 seed the user id of the test itself, whatever it is, the user id 0 included.
+- No test sleeps and none measures time. Time is a `ManualClock` that the test owns, and no case of this task moves it but case 33, for the `accepted_at` of an apply. Cases 1 to 37 and 58 wait for nothing: `call` polls the future of a call once and fails when it is pending (RG4), so none of them has a runtime and none can hang. Cases 38 and 39 wait only inside `Served::start`, `Served::stop` and `http_request`, which have the watchdog of the harness.
+- Every walk is bounded: `walk` (below) fails when it has sent more requests than the scope of its request has addresses, plus one (RL8). So a stub that never ends a walk fails the test and does not hang it.
+- No test depends on the user that runs it. Cases 1 to 37 and 58 name their callers by user ids of the seed. Cases 38 and 39 seed the user id of the test itself, whatever it is, the user id 0 included.
 - The code of a test and the code of the stub write and read no file. A `Sandbox` is made in cases 38 and 39 only for its temporary folder and the path of its socket.
 - No case depends on the time zone database of the machine: a seed and a copy are read with `pero_workflow::parse`, which looks no zone up, and the one text that a case applies, `YM2B` of 156, names no zone.
 - No test has a value of a secret.
@@ -55,7 +55,7 @@ New in this task:
 - `ref(a)`, for an address `a`, is the JSON object `{"space":…,"workflow":…,"run_id":…}`.
 - `list(uid, body)` is `call(uid, "run_list", body)`. `show(uid, a)` is `call(uid, "run_show", ref(a))`. Both fail the test when the status of the answer is none of 200, 400, 401, 404 and 413: the two commands have no other (`spec.md`, 5.6).
 - `addrs(answer)` is the list of the addresses of the members of `runs` of a body that reads as `RunListResponse`. “→ runs `[a, b]`, next `c`” means: the status is 200, `addrs` is that list, and `next` is `ref(c)`. “No next” means that the body has no member `next`.
-- `walk(uid, body)` sends `list(uid, body)` and then the same body with the member `after` set to the `next` of the answer before, until an answer has no `next`. It fails when an answer is not 200, and when it has sent more requests than the seed has addresses, plus one. It returns the answers.
+- `walk(uid, body)` sends `list(uid, body)` and then the same body with the member `after` set to the `next` of the answer before, until an answer has no `next`. It fails when an answer is not 200, and when it has sent more than `n + 1` requests, where `n` is the number of addresses of the seed that are in the scope of the request (`spec.md`, RL2 and RL8): those whose space is the `space` of the body or, without one, a space in which the caller has a level by the table of “Seeds”, and whose workflow is the `workflow` of the body when it names one. A `Seed` lists no addresses, so the helpers of this target keep, beside every seed that they build, the addresses that they gave it, the unusable ones among them. It returns the answers.
 - `refused(C, body)` is `encode_error(&decode_request::<C>(body).unwrap_err())`, and the case asserts that its status is 400, or 413 where the case says so. The prototype put every such body of the cases through `decode_request`: each is refused (`notes.md`).
 - `form(m)` holds for a message `m` when `m` is not empty, its first character is not an upper-case letter, it does not end with `.` and it holds no line break. “→ not found naming `v`” means: the status is 404, the body reads as an `ErrorBody` whose `error.code` is `not_found`, `form(error.message)` holds, and the message contains the text `v` (FS3).
 - `json(x)` is `serde_json::to_value(x).unwrap()`. A document of a builder is compared as `json(run.state())`, `json(run.context())` and `json(&run.step_states())` with a text of “Values”.
@@ -236,6 +236,18 @@ The families, for a limit `L`, with what the first answers of `list(alice, {"lim
 | `GONE(L)` | `r×L`, `u×(S+2)` | the `L` runs, next `item(L+S)` | no run, no next |
 
 `ACT` is `LINE("rfcr" + "a" + u×(S+2) + "q")`, and `QUIET` is `LINE("a" + r×(S+5) + "q")`. `MANY` is `LINE(r×501)`. `SIX` is `LINE("qanrfc")`.
+
+The seed of case 58, for the scope of a request: `RUNS` with two groups of unusable addresses between its runs.
+
+```text
+far(k)  = addr(system, prune,        RunId::new(ts("2026-12-25T00:00:00.000Z") minus k seconds, 0))
+            far(0) is system/prune/2026-12-25T00-00-00Z_0000, far(1) is …/2026-12-24T23-59-59Z_0000
+near(k) = addr(team,   nightly-sync, RunId::new(ts("2026-12-15T00:00:00.000Z") minus k seconds, 0))
+            near(0) is team/nightly-sync/2026-12-15T00-00-00Z_0000, near(1) is …/2026-12-14T23-59-59Z_0000
+OUT     = RUNS, and .unusable_run(&far(k)) for k of 0 to S, and .unusable_run(&near(k)) for k of 0 to S + 1
+```
+
+The list order of `OUT` is `XR`, `Q1`, `S1`, `far(0)` to `far(S)`, `PB`, `near(0)` to `near(S + 1)`, `PA`, `E1`, `E2`, `E3`, `E4`, for every value of the constant below 50 000. `far` is in `system`, where only `carol` has a level. `near` is in `team`, in the workflow of `XR`, which is not the workflow of `PB`, `PA`, `E3` or `E4`. There are `S + 1` of the first and `S + 2` of the second: with the limit 1 the window is `S + 2` addresses, so `S + 1` unusable addresses behind a run fill it, and `S + 2` fill it alone.
 
 ## Values
 
@@ -483,7 +495,7 @@ The other summaries and details, and the documents that the builders give. Each 
 
 ## The seed and the stub as a value
 
-**7 (A; RS7).** `EMPTY.run_seed(&XR)` is none. `BASE.run(R_Q1).run_seed(&Q1) == Some(&R_Q1)`, and `run_seed` of `E1`, of `addr(team, adhoc-report, Q1.run_id)` and of `addr(sandbox, zeta-wf, Q1.run_id)` is none. A later call takes the place: `BASE.run(R_Q1).run(Q1_RUN).run_seed(&Q1) == Some(&Q1_RUN)`; `BASE.run(R_Q1).unusable_run(&Q1).run_seed(&Q1)` is none; `BASE.unusable_run(&Q1).run(R_Q1).run_seed(&Q1) == Some(&R_Q1)`. Runs with one run id do not touch each other: `BASE.run(R_E1).run(R_E2)` has both. Equality: `BASE.run(R_E1).run(R_Q1) == BASE.run(R_Q1).run(R_E1)`; `EMPTY.run(R_XR).space(team, Folder) == EMPTY.space(team, Folder).run(R_XR)`; `BASE.run(R_Q1) != BASE`; `BASE.unusable_run(&Q1) != BASE`; `BASE.unusable_run(&Q1) != BASE.run(R_Q1)`; `BASE.run(R_Q1).unusable_run(&Q1) == BASE.unusable_run(&Q1)`; `BASE.unusable_run(&Q1).unusable_run(&Q1) == BASE.unusable_run(&Q1)`; `BASE.run(R_Q1) != BASE.run(Q1_RUN)`. No stub is started.
+**7 (A; RS7).** `EMPTY.run_seed(&XR)` is none. `BASE.run(R_Q1).run_seed(&Q1) == Some(&R_Q1)`, and `run_seed` of `E1`, of `addr(team, adhoc-report, Q1.run_id)` and of `addr(sandbox, zeta-wf, Q1.run_id)` is none. A later call takes the place: `BASE.run(R_Q1).run(Q1_RUN).run_seed(&Q1) == Some(&Q1_RUN)`; `BASE.run(R_Q1).unusable_run(&Q1).run_seed(&Q1)` is none; `BASE.unusable_run(&Q1).run(R_Q1).run_seed(&Q1) == Some(&R_Q1)`. Runs with one run id do not touch each other: `BASE.run(R_E1).run(R_E2)` has both. Equality: `BASE.run(R_E1).run(R_Q1) == BASE.run(R_Q1).run(R_E1)`; `EMPTY.run(R_XR).space(team, Folder) == EMPTY.space(team, Folder).run(R_XR)`; `BASE.run(R_Q1) != BASE`; `BASE.unusable_run(&Q1) != BASE`; `BASE.unusable_run(&Q1) != BASE.run(R_Q1)`; `BASE.run(R_Q1).unusable_run(&Q1) == BASE.unusable_run(&Q1)`; `BASE.unusable_run(&Q1).run(R_Q1) == BASE.run(R_Q1)`, so the run leaves no mark beside it; `BASE.unusable_run(&Q1).unusable_run(&Q1) == BASE.unusable_run(&Q1)`; `BASE.run(R_Q1) != BASE.run(Q1_RUN)`. No stub is started.
 
 **8 (A; RS8, RS9 step 6).** `Stub::new` of each is `Err(SeedError::NoSpace { space })`: `EMPTY.run(R_XR)` with `team`; `BASE.run(G(ghost))` with `ghost`; `BASE.unusable_run(&addr(ghost, portal-export, E))` with `ghost`; `BASE.run(G(zeta)).run(G(alpha)).unusable_run(&addr(beta, x, E))` with `alpha`, the least; `BASE.run(G(beta)).unusable_run(&addr(aaa, x, E))` with `aaa`. The steps of 154 come first: `BASE.run(G(ghost)).workflow(AA, YM2A)` is `Err(SeedError::Hash { .. })` for `adhoc-report` of `sandbox`; `BASE.run(G(ghost)).parent(archive, archive)` is `Err(SeedError::OwnParent { space })` with `archive`; and `BASE.run(G(aaa)).parent(archive, zzz)` is `NoSpace` with `zzz`, the space that step 1 finds, though `aaa` is less. `Stub::new(BASE.run(G(archive)))` is `Ok`: a run in a space without workflows.
 
@@ -499,7 +511,7 @@ The other summaries and details, and the documents that the builders give. Each 
 3. Backwards: `set_run(R_Q1)` is `Ok`; `show(bob, Q1)` → 200 `D_Q1`; `stub.snapshot() == before`.
 4. Another copy: `set_run(Q1_C)` is `Ok`; `show(bob, Q1)` → 200 `D_Q1_C`, with the two steps of `YM2C`, both `waiting`, the version 4 and the hash of `YM2C`. `snapshot().accepted_workflow(sandbox, adhoc-report)` is still `AA`, and `snapshot().workflow_yaml(sandbox, adhoc-report)` is still `YM2`.
 5. A new address: `set_run(R_NEW)` is `Ok`; `list(alice, {"limit":1})` → runs `[NEW]`, next `NEW`; `snapshot().run_seed(&NEW) == Some(&R_NEW)`.
-6. In the place of a mark: `show(alice, DEAD)` is 404 before; `set_run(R_DEAD)` is `Ok`; `show(alice, DEAD)` is 200 with `run.status` equal to `success`; `snapshot().run_seed(&DEAD) == Some(&R_DEAD)`.
+6. In the place of a mark: `show(alice, DEAD)` is 404 before, and `mid = stub.snapshot()`; `set_run(R_DEAD)` is `Ok`; `show(alice, DEAD)` is 200 with `run.status` equal to `success`; `snapshot().run_seed(&DEAD) == Some(&R_DEAD)`; and `stub.snapshot() == mid.run(R_DEAD)`, the whole value, so the state holds the run and no mark at that address.
 7. A workflow that the seed does not know, in a space without workflows: `set_run(RunSeed::new(&addr(archive, ghost-wf, E), 1, ONE(ghost-wf), Queued, NOW_E).manual("bob"))` is `Ok`, and `list(bob, {"space":"archive"})` has one run.
 8. The clones share the state: `other = stub.clone()`; after `other.set_run(Q1_RUN)`, `stub.snapshot().run_seed(&Q1) == Some(&Q1_RUN)`.
 
@@ -542,6 +554,29 @@ The other summaries and details, and the documents that the builders give. Each 
 **29 (A; RL8).** The lines `W1` = `r`, `u×(S+3)`, `rr`, `u×(2S+5)`, `a`, `u×(S+1)`, `q`, `u×(S+4)`; `W2` = `u×(3S+7)`; `W3` = the empty text; `W4` = `af`, `u×(S+2)`, `cqunrrr`. For each, for each limit of 1 to 5, with and without `"active":true`: `walk(alice, …)` ends (the bound of `walk`); the runs of its answers, one after the other, are the runs of the line that the request asks for, each once, in the list order; no answer has more runs than the limit; and every `next` follows the `after` of its request. The same for `RUNS_U` as each of the five callers with the limits 1, 2 and 3, where the runs are those of the table of “Seeds”. No case calls `set_run` during a walk. Unchanged.
 
 **30 (A; RL9, RG3; the cells without an error).** `start(BASE)`, a seed without runs: `list(carol, "{}")` and `list(carol, {"space":"team","workflow":"portal-export"})` → 200 exactly `{"runs":[]}`. `start(RUNS)`: `list(carol, {"space":"system","workflow":"ghost"})` → exactly `{"runs":[]}`. `start(HIST.unusable_run(&item(0)).unusable_run(&item(1)))`: `list(alice, "{}")` and `list(alice, {"space":"team","workflow":"portal-export","limit":1})` → exactly `{"runs":[]}`. Read-only, on `start(RUNS_U)`: after each of a `list` that is 200, a `list` that is 404, a `show` that is 200, a `show` that is 404 for a run, one that is 404 for a space, one that is 401 and one that is 400, `stub.snapshot() == RUNS_U`.
+
+**58 (A; RL10, RL2, RL6, RC3; added by design 2).** `start(OUT)`. Each answer of a walk is given as its runs and its `next`. The values are those that the prototype of design 2 printed (`notes.md`, “Design 2”); it holds them, by these formulas, for the slack 0, 1, 2, 3, 5 and 32.
+
+Neither group is in the scope. No answer is cut: every `next` is the address of the last run of its answer.
+
+- `walk(erin, {"limit":1})`: `[Q1]` next `Q1`; `[E1]` next `E1`; `[E2]`, no next.
+- `walk(bob, {"space":"sandbox","limit":2})`: `[Q1, E1]` next `E1`; `[E2]`, no next.
+- `walk(erin, {"active":true,"limit":1})`: `[Q1]`, no next.
+- `walk(carol, {"space":"team","workflow":"portal-export","limit":1})`, and the same as `alice`: `[PB]` next `PB`; `[PA]`, no next.
+- `walk(carol, {"space":"team","workflow":"alpha-wf","active":true,"limit":1})`: `[E3]`, no next.
+- `walk(alice, {"space":"team","workflow":"old-import","limit":1})`: `[E4]`, no next.
+- `list(dave, {"limit":1})` → 200 exactly `{"runs":[]}`.
+
+`near` is in the scope and `far` is not. `near` cuts an answer, and no `next` is an address of `system`.
+
+- `walk(alice, {"limit":1})`: `[XR]` next `XR`; `[PB]` next `near(S)`; `[PA]` next `PA`; `[E3]` next `E3`; `[E4]`, no next.
+- `walk(alice, {"active":true,"limit":1})`: `[XR]` next `near(S)`; `[E3]`, no next.
+
+Both groups are in the scope, and each cuts an answer.
+
+- `walk(carol, {"limit":1})`: `[XR]` next `XR`; `[Q1]` next `Q1`; `[S1]` next `far(S)`; `[PB]` next `near(S)`; `[PA]` next `PA`; `[E1]` next `E1`; `[E2]` next `E2`; `[E3]` next `E3`; `[E4]`, no next.
+
+In every answer of the case a `next` is an address of the scope of its request. What the case fails for: a stub that counts the unusable addresses of every space answers the first walk with `[Q1]` next `far(S)`, and the walk of `alice` with `[XR]` next `far(S)`, an address of a space that she may not see; a stub that keeps the space and forgets the workflow of a request answers the walk for `portal-export` with `[PB]` next `near(S)`, and the two for `alpha-wf` and `old-import` with no run and next `near(S + 1)`. Unchanged.
 
 ## `run_show`
 
@@ -593,9 +628,9 @@ The other summaries and details, and the documents that the builders give. Each 
 
 **50 (C; RG7, D13; 154, M1 and M2).** `crates/pero-api/src/lib.rs` has the line `pub mod stub;` without a `cfg` above it, and `crates/pero-api/Cargo.toml` has no `[features]`. `grep -rn "stub::" crates/pero/src crates/pero-api/src/server crates/pero-api/src/client.rs crates/pero-api/src/cli.rs` finds nothing. After `cargo build -p pero`: `nm target/debug/pero | grep -c 'pero_api4stub'` prints `0`, and `nm target/debug/pero | grep -c 'pero_api6server'` prints a number above 0.
 
-**51 (C; RC4; 154, X5).** `grep -rn "is visible to the caller\|needs the level\|no user has the user id" crates/pero-api/src/stub/` finds nothing.
+**51 (C; RC4; 154, X5).** `grep -rn "is visible to the caller\|needs the level\|no user has the user id" crates/pero-api/src/stub/` prints no line and exits with the status 1. The status 2, which a path that does not exist gives, fails the check. The control, so that a pattern with a mistake does not pass: the same pattern over `crates/pero-access/src/` prints at least one line, with the status 0, because the three texts are written there.
 
-**52 (C; RG2, FS2, RU3).** `grep -n "validate(" crates/pero-api/src/stub/*.rs` finds no line of code. `grep -rn "of the space [^ ]* has no run" tests/acceptance/tests/api_stub_runs` finds nothing: the message of `spec.md`, 5.5 is no literal there. `ls crates/pero-api/src/stub/*.rs` names the files that the search of the source of case 41 reads, no more and no fewer.
+**52 (C; RG2, FS2, RU3).** Each search below has a control that must find something, and the status 2 of a `grep`, which a path that does not exist gives, fails the check. `grep -n "validate(" crates/pero-api/src/stub/*.rs` exits with the status 0 or 1 and prints no line of code: a line that it prints is a comment line. Its control: `grep -l "RUN_LIST_SLACK" crates/pero-api/src/stub/*.rs` names at least one file, so the files that are searched hold the code of this task. `grep -rn "of the space [^ ]* has no run" tests/acceptance/tests/api_stub_runs` prints no line and exits with the status 1: the message of `spec.md`, 5.5 is no literal there. Its two controls: the same pattern over `crates/pero-api/src/` prints at least one line, because the stub writes the message there and unit case 43 holds it as a literal; and `grep -rl "RUN_LIST_SLACK" tests/acceptance/tests/api_stub_runs` names at least one file, so the folder of the target is the one that was searched. `ls crates/pero-api/src/stub/*.rs` names the files that the search of the source of case 41 reads, no more and no fewer.
 
 ## Read by the code reviewer
 
@@ -605,7 +640,7 @@ The other summaries and details, and the documents that the builders give. Each 
 
 **55 (R; RU1, RU2, RU3).** By reading `crates/pero-api/src/tests/stub.rs`, `stub_runs.rs` and `tests.rs`: the two lists hold six and thirteen commands; the tests of the new file await nothing but `Handle::handle` and `Commands::dispatch`, polled once, and open no socket; `until`, `rest` and `exchange` are neither called by them nor changed; and the search of the source writes no number of `.await`.
 
-**56 (R; D2, 5.7; the notes for 019 and 024).** By reading the module of the stub: each of `RunState`, `RunContext`, `StepState`, `Attempt`, `Invocation` and `ProcessRef` is built in one place; `StepResult` is not named; the fields of the three builders are private; `RUN_LIST_SLACK` is a `pub const`; and the doc comment of the module names the thirteen commands that are served.
+**56 (R; D2, 5.7; the notes for 019 and 024).** By reading the module of the stub: each of `RunState`, `RunContext`, `StepState`, `Attempt`, `Invocation` and `ProcessRef` is built in one place; `StepResult` is not named; the fields of the three builders are private; `RUN_LIST_SLACK` is a `pub const`; the doc comment of the module names the thirteen commands that are served; and the doc comment of `Stub::snapshot` says that the snapshot follows a call of `set_run` as it follows a command (`spec.md`, 5.4 and section 10, point 2).
 
 ## Integration
 
@@ -617,7 +652,7 @@ The eight cells of the two rows (`spec.md`, section 4):
 
 | Command | Effect and answer | `not_found` | `invalid` | `conflict` |
 | --- | --- | --- | --- | --- |
-| `run_list` | 17 to 29 | 30 | 30 | 30 |
+| `run_list` | 17 to 29, 58 | 30 | 30 | 30 |
 | `run_show` | 31 to 35 | 36 | 37 | 37 |
 
 A “none” cell is covered by a case that puts the command into the states in which a neighbouring command gives that code, and sees a success: for the list, a seed without runs, a workflow that the seed does not know, an `after` that names nothing (20) and a scope in which every address is unusable (30); for `run_show`, a run in each of the six statuses, with and without requests, of a paused workflow and of a deleted one (31 to 35, 37).
@@ -638,11 +673,12 @@ A “none” cell is covered by a case that puts the command into the states in 
 | RG5 | 45 |
 | RG6 | 14, 33, 34 |
 | RG7 | 50, 53 |
-| RC1 to RC5 | 15 and 39; 16; 17; 51; 17 and 31 |
-| RL1 to RL5 | 17, 18, 19, 20, 21 |
-| RL6, RL7 | 22 to 28; 46 for the value of the slack |
+| RC1 to RC5 | 15 and 39; 16; 17 and 58; 51; 17 and 31 |
+| RL1 to RL5 | 17; 18 and 58; 19; 20; 21 |
+| RL6, RL7 | 22 to 28; 58 for the unusable addresses that are no candidates; 46 for the value of the slack |
 | RL8 | 29; 54 for what no case does |
 | RL9 | 30, 35 |
+| RL10 | 58 |
 | RH1 to RH4 | 31 and 32; 33, 34 and 35; 36 and 43; 37 |
 | RU1 to RU4 | 40; 55; 41 and 55; 42 |
 | 5.1, 5.5, 5.6 | 46; 43; 15, 16 and 36 |
@@ -655,4 +691,4 @@ A “none” cell is covered by a case that puts the command into the states in 
 - 158 gives an attempt a log: `RunSeed`s that call none of its functions compare as today (RS6), and no case above reads a log.
 - 159 lets commands create runs and add requests: no case above expects the number of runs of a seed to stay what it is after a command of 159, because none calls one; and the loads of `daemon_status` stay those of the seed (154, Q10; case 14).
 - A task that changes the value of `RUN_LIST_SLACK` breaks no case of kind A: every line is built from the constant. Case 46, a unit test, holds the value.
-- If the person refuses assumption A2 of 114, the cut answers go: cases 24 to 28 and parts of 23 and 29 change through a specification review (`spec.md`, section 12).
+- If the person refuses assumption A2 of 114, the cut answers go: cases 24 to 28 and parts of 23, 29 and 58 change through a specification review (`spec.md`, section 12).
