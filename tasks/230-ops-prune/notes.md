@@ -349,3 +349,113 @@ Under `target/acc-230/` of this worktree, ignored by git; nothing was removed wi
 - `model/`, under 100 KB: the throwaway model (`pero-ops/src/lib.rs`, with the switch for the faults set to 0), the stand-in package whose test target points at the real `main.rs`, and `mutants.sh`. Not to be committed.
 - `build/`, about 740 MB: the build output of that workspace. It goes with `cargo clean --target-dir target/acc-230/build`, with `cargo clean` in the worktree, or with the worktree.
 - `out/`: the output of the builds, the runs, clippy and the faults.
+
+## Development 1
+
+Step 3, iteration 1, 2026-12-30, on the acceptance tests frozen at 84b8cd3. Built in `crates/pero-ops/` alone; no file under `tests/acceptance/` and no file of another crate was changed (`git diff --exit-code 84b8cd3 HEAD -- tests/acceptance/` prints nothing).
+
+### What was built, and where
+
+| File | Lines | What |
+| --- | --- | --- |
+| `Cargo.toml` | | The dependencies of OX1 and no other: `clap`, `pero-config`, `pero-contracts`, `pero-platform`, `pero-state`, `thiserror`; for the tests `tempfile` and `tokio` with `macros` and `rt`. `Cargo.lock` gained the list of these names under the package `pero-ops` and no `[[package]]` entry |
+| `src/lib.rs` | 77 | The crate documentation of L5 and the exports of L1; no public module |
+| `src/prune.rs` | 82 | `PruneArgs`, `PruneContext`, `prune`: the rules of zero (OV10), the checks of the root, the one `FileStore` over the text that passed them (OR9), then the cleanup |
+| `src/prune/root.rs` | 278 | OR1 to OR7 and OR10 as one function, `check`, over the trait `Looks` (L6): `metadata` and `canonicalize`, a path in, the answer of the system out. `SystemLooks` is `std::fs`; it only looks |
+| `src/prune/settings.rs` | 200 | `PruneSettings`, `from_config`, `from_step`, `step_vars`, the constants of the variables |
+| `src/prune/cleanup.rs` | 482 | The trim call, the sweep and the two walks, generic over `S: PruneStore` (L2), with the lines written as they arise |
+| `src/prune/daemon_log.rs` | 255 | `daemon_log_path`, the bounds, and the trim of OL2 to OL16 |
+| `src/prune/report.rs` | 355 | `PruneReport` and its parts, and every line of section 5.8 |
+| `src/prune/error.rs` | 307 | The errors of sections 5.3 and 5.7 |
+| `src/prune/tests.rs` and `src/prune/tests/` | 3 116 | The unit tests: `root.rs`, `script.rs` (`SCRIPT`), `walks.rs`, `daemon_log.rs`, `texts.rs`, `args.rs`, `settings.rs` |
+
+How the points of safety are built:
+
+- **The order in `prune`.** `check_rules`, then `root::check`, then `FileStore::new` over `settings.data_root`, then `cleanup`. Before `check` has returned `Ok`, nothing is written to `out`, no store exists and the trim is not reachable. A look that fails refuses, but for a home folder that is not there and a tail of OR10 that is not there or lies behind something that is no folder.
+- **Removal.** The crate has no call of `remove_file`, `remove_dir`, `remove_dir_all`, `rename` or of anything that creates. What goes below the data root goes through `remove_run`, `remove_run_logs` and `sweep_leftovers` of the store that `prune` built.
+- **The one file that is written** is the one at `daemon_log_path(settings.data_root)`, and only for `Platform::Macos` in the context: a look with `symlink_metadata`, an open for reading and writing without `create`, `truncate` and `append`, the comparison of what was opened with the look, reads and writes at positions, one `set_len` to a length that is less than the length read last.
+- **The platform** is the value of the context: both branches are compiled and tested on both systems, and the crate has no `cfg(target_os)`.
+- **Every look once (OR11).** `check` keeps the answers it got, so a path that comes up twice, the data root as a folder above the canonical home folder and `/` at the end of that chain, is looked at once and compared with the answer of OR4 or OR5.
+
+### Departures from the specification
+
+None in behaviour that a statement fixes. Four points that the specification leaves open were taken the simplest way and are in `docs/open-questions.md`, section `## 230-ops-prune`, "Development 1":
+
+1. **A read of the search of OL7 that gives no byte** ends the trim with `Changed` at once (design review 2, F18). The specification names only the reads of OL8 and OL9 in OL16; a search that went on would get the same answer one read later. Unit case 83 (f) holds both moments.
+2. **A writer that fails at the line `stopped:` or at the last line after the store stopped the cleanup:** the answer stays `Stopped` with the cause of the store.
+3. **`by_age` is `Some`, with all counts 0, when the first listing of the time rules fails:** the pass has begun when it is entered.
+4. **A removal that keeps a run with the standing `Finished`** counts nowhere; the merged store gives no such answer.
+
+Two smaller things a reviewer should know:
+
+- The size pass asks for a further page only while its rule is not met (OZ3: it compares before every run, and so before the listing that would bring the next one). Unit case 74 (f) therefore has `met` false at its stop: a later listing of a pass whose estimate is within the rule is never asked.
+- The doc comment of `from_step` holds the text `std::env::vars_os()`, word for word from section 5.3, so command 94 matches that one comment line. The crate reads no variable.
+
+### The unit cases of kind U
+
+All in `src/prune/tests/`; a test is named by its case.
+
+| Case | Tests |
+| --- | --- |
+| 73 | `walks::case_73_the_calls_of_a_cleanup_in_their_order` |
+| 74 | `walks::case_74_a_…` to `case_74_g_…`, seven tests; (e) runs on `#[tokio::test(flavor = "local")]`, because only a runtime makes the `JoinError` of `PruneError::Worker` |
+| 75 | `walks::case_75_a_failure_at_one_run_is_counted_and_the_walk_goes_on` |
+| 76 | `walks::case_76_a_run_that_is_gone_is_counted_nowhere_by_the_time_rules` |
+| 77 | `walks::case_77_a_removal_that_keeps_a_run_counts_it_by_its_new_standing` |
+| 78 | `walks::case_78_the_failures_of_the_sweep_are_counted_and_the_first_is_named` |
+| 79 | `walks::case_79_the_size_rule_removes_until_its_estimate_is_within_the_rule` |
+| 80 | `walks::case_80_the_report_holds_twenty_failures_and_counts_all` |
+| 81 | `walks::case_81_a_writer_that_fails_stops_the_cleanup_where_it_failed`, and `case_81_on_linux_…` |
+| 82 | `walks::case_82_a_run_is_noted_once_and_the_report_names_twenty_runs` |
+| 83 | `daemon_log::case_83_a_…` to `case_83_g_…`, seven tests; "no read was tried again" is held by `a_read_that_gives_no_byte_ends_the_copy_at_once`, over a file of the test that records its reads |
+| 84 | `root::case_84_the_text_of_a_data_root_follows_the_rules_of_the_configuration_for_a_path` |
+| 85 | `args::case_85_the_command_has_the_one_flag_step_and_nothing_else` |
+| 86 | `walks::case_86_what_is_foreign_is_what_the_first_listing_of_the_cleanup_saw` |
+| 87 | `walks::case_87_the_walk_of_the_time_rules_asks_page_after_page_and_ends_at_a_young_run` |
+| 88 | `texts::case_88_…`, four tests |
+| 89 | `walks::case_89_a_rule_that_passes_the_largest_time_reaches_no_run` |
+| 114 | `root::case_114_a_…` to `case_114_g_…`, seven tests, over a table of the test |
+| 115 | `walks::case_115_a_b_…` and `case_115_c_…` |
+
+Beside the cases there are tests of what the cases leave: a path that is looked at once, the checks of the text that look at nothing, the looks of the system over folders of a `TempDir`, the copy in rising order with short reads, the sums that stop at the largest number, the step variables that are no UTF-8, the order of the rules of zero.
+
+Reading for case 84: for the texts `/` and `/.` the load of the configuration answers `Overlap`, because the data root then holds the other two roots. That is no `ValueError`, so the test takes it as "the text passed the rules for a path", which is what the check of OR1 says of both.
+
+Reading for case 83 (c): the test keeps the first file open before it moves the other file over the name, so that it can prove afterwards that neither was written.
+
+### Safety of the unit tests (OT1 to OT7)
+
+- The walks run over `SCRIPT`, which touches no file; their data root is a text that names nothing and that nothing looks at, because the context has `Platform::Linux`. The one walk with `Platform::Macos`, case 81, has a data root in its own `TempDir`, with no log, and asserts at its end that the folder is still empty.
+- The trim runs only on a file `data/daemon.log` in the `TempDir` of its test. What a test does to such a file itself, it does as a writer or a hand would: it appends, cuts with `set_len`, and in case 83 (c) moves another file of the same folder over the name.
+- The checks of the root run over a table of the test, or over folders and links of the test's `TempDir`; they only look. `/` is named as a data root in one test, `the_checks_of_the_text_look_at_nothing`, which fails at its start for the user 0, expects the refusal, and gives the checks a table without an entry, so that a look would be recorded and fail the test.
+- No test reads or sets a variable of its process, starts a process, sends a signal, changes a mode, sleeps or reads a clock. No path comes from an argument, the working directory, `$HOME`, the repository or `target/`.
+
+### What ran
+
+All on macOS, as the normal user (502), each run with a time limit and its output in a file under `target/dev1-230/`. The order was the one asked for: the checks of the root were written first, and only their unit tests and the frozen tests with `root` in their name ran until both were green; then the rest.
+
+| What | Times | Result |
+| --- | --- | --- |
+| `cargo test -p pero-ops`, with the tests of the root checks alone | 3 | 11 of 12 at first: case 84 of the test met `Overlap` for the text `/` (see the reading above), a fault of the test; then 12 of 12 |
+| `cargo test -p pero-acceptance --test ops_prune -- root` | 1 | 28 passed: the 25 of `root.rs` and 3 whose name holds the word |
+| `cargo test -p pero-acceptance --test ops_prune` | 1 whole, then every file 3 times | 93 passed at the first run of the product, and in each of the 21 runs by file: 4, 10, 25, 18, 9, 9 and 18 |
+| `cargo test -p pero-ops` | 1, and once more inside the check | 58 passed |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | 1, and once more inside the check | Clean |
+| `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | 1 | Clean |
+| `scripts/check.sh` (case 90) | 1 | Green: 65 lines `test result: ok.`, 3 283 tests passed in sum, which is the 3 132 of main, the 93 frozen tests and the 58 unit tests; no line `FAILED` |
+| Commands 93, 94 and 96 | 1 | 93: no match of the first list outside test code; of the second, outside test code, only `OpenOptions`, `set_len` and `write_all_at` in `src/prune/daemon_log.rs`. 94: two comment lines at first, the doc comment of `from_step` named above and the word "unsafe" in a sentence of `cleanup.rs`, which was reworded; no match in code. 96: `FileStore` only in `src/prune.rs`; no other trait of the store is named |
+| Command 95 | 1 | Only files of section 11; `Cargo.lock` gains no `[[package]]` entry |
+
+Both `ALIAS` cases, 106 and 107, ran with the first form in every run: the line of the helper names `/System/Volumes/Data`.
+
+No run showed anything looked at, removed or trimmed outside the temporary folder of a test, and I have no reason to suspect one.
+
+### What did not run
+
+- Nothing on Linux: no container was started. The Linux build is held by clippy for the Linux target alone; the tests run there first in the check of the pull request.
+- Nothing as the user 0 or as a second user; no `pero prune` as a command, which the binary does not have; two cleanups as two processes; anything under launchd.
+- The frozen tests were not run against a product with faults put in: the acceptance test author did that against the model.
+
+### Leftovers
+
+Under `target/dev1-230/` of this worktree, ignored by git: the logs of the runs above (`unit-root-1.log` to `unit-root-3.log`, `acc-root-1.log`, `acc-all-1.log`, `acc-files.log`, `unit-1.log`, `clippy-mac-1.log`, `clippy-linux-1.log`, `check-1.log`). They go with `cargo clean` or with the worktree. Nothing was removed with `rm`, nothing I started still runs, and no test left a folder behind that I know of: every `TempDir` removes itself.
