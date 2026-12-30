@@ -8,9 +8,9 @@ This task removes files. Please treat as **P0**, in the specification, in the te
 - any way for it to remove anything of a run that is active, which is a run with a marker, or of a run that is being created;
 - any test, command or probe of this task that removes or trims at a path it did not make itself in a temporary folder, or that could do harm when it runs as the user root.
 
-Section 6 of `spec.md`, “Removal safety”, holds what the code and the tests promise (OS1 to OS6, OT1 to OT7), and the statements OR1 to OR9, OL3, OL5 and ON1 to ON8 hold the checks. The promise has the limits that 113 wrote down and that the person accepted (113, A16): the store is as strong as the rights of the owner of the data root against a process that swaps folders during a call, and the two premises of 113 (the owner of the data root is the user of the daemon; nobody else can write below it) are not checked by the code beyond the owner. A finding that shows a way around a check without such a swap is P0.
+Section 6 of `spec.md`, “Removal safety”, holds what the code and the tests promise (OS1 to OS6, OT1 to OT8), and the statements OR1 to OR11, OL3, OL5 and ON1 to ON8 hold the checks. The promise has the limits that 113 wrote down and that the person accepted (113, A16): the store is as strong as the rights of the owner of the data root against a process that swaps folders during a call, and the two premises of 113 (the owner of the data root is the user of the daemon; nobody else can write below it) are not checked by the code beyond the owner. A finding that shows a way around a check without such a swap is P0.
 
-When you run anything for this task: never as root, never on a data root that was not made for the run in a temporary folder, and never with `rm`.
+When you run anything for this task: never as root, never on a data root that was not made for the run in a temporary folder, and never with `rm`. Once the command is in a binary (233), never start a bare `pero prune`: it works on `.pero/data` in the home folder of the account. OT8 of the specification binds every test that starts the command as a process to the sandbox with all three roots inside its `TempDir`.
 
 ## Design 1
 
@@ -76,3 +76,57 @@ All below `target/design1-230/` of this worktree, ignored by git. They go with `
 - `scratch/`: what the probes left, 8.5 MB: `looks-17386/`, `cost-17401/`, `cost-17641/`, `trim-20901/`, `trim-21378/`, `trim-22603/`, `trim-noappend-22500/`.
 - The logs and text files of the design: `build-1.log`, `build-2.log`, `clean-1.log`, `looks-1.log`, `cost-small-1.log`, `cost-1.log`, `trim-1.log`, `trim-slow-1.log`, `trim-slow-2.log`, `trim-noappend-1.log`, `grep-230.txt`, `reread-1.txt` to `reread-3.txt`, `ot-refs.txt`, `consistency-1.txt`, `consistency-2.txt`.
 - The build folder of the prototype, `build/`, was cleared with `cargo clean --target-dir`.
+
+## Design 2
+
+Design pass 1, iteration 2, 2026-12-30, on `design-review-1.md` (one P0, one P2, fourteen P3). Changed: `spec.md`, `test-cases.md`, the section `## 230-ops-prune` of `docs/open-questions.md`, and this file. No file under `crates/` or `tests/` was changed. No decision, statement, assumption or case lost or changed its number; what is new has a new number, and the head of `spec.md` and of `test-cases.md` lists what changed.
+
+### The findings, one by one
+
+- **F1 (P0), the home check passed by a second name: closed.** Every check that compares the data root with another folder now compares what the folders are, the device number and the file number of `std::fs::metadata`, and not how they are spelled: D26; OR5 for `/`; OR6 for the home folder and every folder above it by its canonical path; the new OR10 for the other direction, the data root joined with every tail of that path, because `/System/Volumes/Data` is on no chain above a home folder and the home folder lies below it all the same (measured). OR11 says at which moment the looks are made and that nothing holds the folder afterwards; OR4 to OR10 say what a look that fails gives. L6 makes the comparison testable with identities of the test. A8 is reworded. Cases: 106 (the path of the review, both ways), 107 (a folder above the home folder by a second spelling), 20 (a link to the home folder; (d) is new), 108 (OR10), 110 (a home folder that cannot be looked at), 114 (unit, on both systems), 116 (by reading). How a test names such a path without touching anything real: `ALIAS` in the conventions of `test-cases.md`, with OT1, OT2 and OT4; the path leads into the test’s own `TempDir`, which the case proves by device and file number before it calls the product. What OR6 and OR10 still do not find is written into OR10, and the marker (below) is the check that closes it.
+- **F2 (P2), two cleanups and the size rule: closed by a remedy, with what the merged store returns and no task elsewhere.** The size pass lists the oldest runs before it measures (OZ2) and ends at the first run of its listing that is gone (OZ7, OZ8): `BySize::yielded`, the line `yielded:`, a fourth text of `Incomplete`, the exit code 1. D3, D11, section 9 and A10 no longer say that two cleanups keep what one alone would keep; section 9 gives the bound that remains, exactly. Cases: 111 (acceptance: a writer of the test removes a run through the store after the pass has listed and measured; a build without OZ7 removes one megabyte too much), 115 (unit), 73 and 79 (the order of the calls).
+- **F3, a read that gives no byte: taken.** OL16, with OL8 and OL9: the trim ends with `Changed`, is not cut, and tries no read again. Case 83 (f) and (g).
+- **F4, two trims understated: taken.** Section 9, “The log of the daemon”: more than the lines of one instant can go, and a cut above the present length adds zero bytes. Also in A7 and A10.
+- **F5, three gaps in the cases of the checks: taken.** Case 15 has a home folder of the test, so a build without OR2 answers `HomeFolder`; case 16 has one, so OR5 before OR6 is held; case 20 (d) holds OR6 before OR7, and case 108 (b) OR10 before OR7. OR4 names `NotFound` as “nothing there”; case 109 holds `Inspect` with a path through a regular file.
+- **F6, the home check rests on `HOME`: taken as a statement.** D18, OR3, sections 5.4 and 5.10, A8: no check without `HOME`, with an empty one or with one that is no absolute path; a home folder that does not exist is passed over; one that cannot be looked at refuses the cleanup; with `sudo -u` it can be the caller’s. Cases 21 (c), (d), (e) and (g), and 110. The home folder from the user database is not asked for: see “Left for the backlog”.
+- **F7, the notification fires once: taken.** D16, A4 with its choices (a) and (c), the notes for 231, and the entry in `docs/open-questions.md`.
+- **F8, `daemon_log` on an early stop: taken.** `DaemonLog::NotReached`; OL1 and OE3; cases 1, 57 (b) and 81.
+- **F9, three gaps in the cases of the trim: taken.** Case 112 copies a kept part that overlaps its target over three buffers; case 113 holds `Io` with a log file of the mode `0o400`; the paragraph on file systems names the cases 36, 43 and 49 beside 44 to 51.
+- **F10, the wording of D19: taken.** D19 and the comment of `PruneContext::user` say that the field must be the effective user and what a wrong value could do to the trim.
+- **F11, no function takes `PruneArgs`: resolved by 233**, as the review rules. Section 12 gives 233 in the form of the board with its cases; section 5.10 says which inputs they hold.
+- **F12, the notes for 231: taken.** A timeout is required; the variables of the main file are kept out of the system space, or a `[vars]` key that begins with `PRUNE_` is refused at the load.
+- **F13, the cost is not linear: taken.** Section 10, OB2, A13 and the note for 231 on the timeout.
+- **F14, the archive and `remove_run_logs`: taken.** One sentence in D24.
+- **F15, `daemon.log` as a taken name: taken.** D21, “Notes for the owner of the state store” in section 12, and the scope of 117.
+- **F16, the third premise: taken.** D20, OR11, L5 and the notes for 232.
+
+### The rulings of the review
+
+- **233-ops-wire-prune** is in section 12 in the form of the board. The rule for process tests is OT8 and is written as binding into the notes for 233, 300 and 301: the sandbox, the environment cleared, all three roots inside the `TempDir`.
+- **No root configured** is D27 and A15: the default of 130, a missing one refused and never created, no treatment of its own, and no proof that it is a data root until the marker exists.
+- **The marker** is D28 and A16: `117-state-root-marker` (State store) and `235-ops-prune-root-marker` (Operations) in the form of the board, with the check that 235 adds written out in section 12, so that it needs no new design. 230 waits for neither; 232 waits for both.
+
+### What was measured or run, and what not
+
+All on macOS, as the normal user, under `target/design2-230/` of this worktree.
+
+- `looks-1.log`, with `stat`, looking only: a scratch folder and the same path with `/System/Volumes/Data` in front have one device and file number; `/bin/realpath` and the `realpath` of Python return the second spelling unchanged; `/Users/..` and `/System/Volumes/Data/Users/..` are both `/`; `/System/Volumes/Data` has a file number of its own; `/private/var/folders` and `/System/Volumes/Data/private/var/folders` are one folder.
+- `probe/home.rs`, built with `rustc`, a program that only looks (`metadata`, `canonicalize`) and writes nothing; `home-1.log`. OR5, OR6 and OR10 as specified, on folders and links made for it below `scratch/alias-1/`: the home folder, its second spelling, the second spelling of two folders above it and a link to it are refused by OR6; a data root below which a link leads to the home folder under its own names is refused by OR10; `/System/Volumes/Data` and `/System/Volumes` were looked at only: the first is found by OR10, the second is not, which is the limit that OR10 states; a path through a regular file refuses with `NotADirectory`; a home folder that does not exist with `NotFound`; one behind a folder of the mode 0 with `PermissionDenied` (the mode was set back).
+- Read, not run: `crates/pero-state/src/file/prune.rs`, for what a removal answers when somebody else took the run (`Kept(Absent)` at each of its four steps) and for what `runs_size` counts.
+- Not run: two cleanups as two processes and two trims at once (section 9 is by reading); anything on Linux, as the user root or as a second user; the product, which does not exist; whether `sudo` keeps `HOME` on macOS. No real path was written to, created in or removed from.
+
+### Left for the backlog, with the reason
+
+- The home folder from the user database and not from `HOME` (F6): a function of `pero-platform` with `unsafe`. Not asked for, because 235 answers the question behind the check for every caller.
+- What OR6 and OR10 do not find: a folder above the home folder under a name that the system does not report, such as `/System/Volumes`; a home folder below the data root under other names; one export mounted twice. The marker closes them.
+- The rest of F2: the weight of one run in the usual case, and what the other cleanup removed during one measurement in two rare layouts (section 9). Closing it takes a lock or a measurement before every removal.
+- Two trims at once (F4): stated, not prevented.
+- OT8 and OB3 have no case in this task: the first binds later tasks, the second says that there is no bound.
+
+### Leftovers of iteration 2
+
+Under `target/design2-230/` of this worktree, ignored by git, 0.6 MB; they go with `cargo clean` in the worktree or with the worktree. Nothing was removed with `rm`.
+
+- `probe/home.rs` and the program built from it.
+- `scratch/alias-1/`: a few folders, two links to folders beside them and one empty file.
+- `looks-1.log`, `home-1.log`, `build-home-1.log`, `consistency-1.txt`, `reread-root.txt`, and `edit1.py` to `edit8.py`, the scripts that replaced text in the two files and in `docs/open-questions.md`.
