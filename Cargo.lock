@@ -719,6 +719,7 @@ dependencies = [
  "pero-api",
  "pero-config",
  "pero-contracts",
+ "pero-dashboard",
  "pero-platform",
  "pero-state",
  "pero-workflow",

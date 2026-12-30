@@ -231,3 +231,178 @@ All of it is about 200 KB. It can only be removed with `rm`, so it stays.
 - Nothing of this task has run on Linux. Case 87 is for the developer who publishes: the first run of `check (ubuntu-latest)` proves case 41, case 3 and the cases that rest on `hyper`.
 - The three 403 texts stay, as said above under finding 2.
 - For the person, all in `docs/open-questions.md` and none of them holding the task: A1, A2, A5 and A13, each with the reviewer's leaning to keep it; A3, whether a link that nobody opened should expire; the line of `scripts/check.sh`, a decision of the main session to confirm or change; 162-dashboard-wire-ui, which the person may strike; one look in a browser once `pero ui` can be started; two optional lines for `CLAUDE.md`.
+
+## Acceptance tests
+
+Step 2a, written from `spec.md` and `test-cases.md` as approved in design review 2, before any code of the task exists. No implementation code was read: there is none.
+
+The target is `dashboard_ui`, with 49 tests, one for each case of kind A, the cases 1 to 49. No case is left out, and no disagreement between the specification and a test case was found. The name of every test starts with `case_<number>_`.
+
+### The tests
+
+| File under `tests/acceptance/tests/dashboard_ui/` | Tests |
+| --- | --- |
+| `start.rs` | `case_1_the_one_line_of_output_is_the_link_and_the_port_serves`, `case_2_a_named_port_is_the_port_of_the_link_and_serves`, `case_3_a_port_that_is_held_gives_the_bind_error_and_no_output`, `case_4_the_keys_are_the_hexadecimal_digits_of_the_two_halves_of_the_entropy`, `case_5_the_constants_and_the_default_limits` |
+| `gate_key.rs` | `case_6_every_address_without_a_valid_key_gets_one_and_the_same_refusal`, `case_7_a_refusal_comes_after_the_body_was_read`, `case_8_the_link_is_answered_once_with_the_redirect_to_the_session`, `case_9_only_a_whole_get_spends_the_link`, `case_10_of_eight_requests_of_the_link_at_once_exactly_one_is_redirected`, `case_11_a_request_that_host_or_origin_refuses_does_not_spend_the_link` |
+| `gate_host_origin.rs` | `case_12_the_host_is_the_loopback_address_or_localhost_with_any_port`, `case_13_every_other_host_is_refused`, `case_14_a_request_without_one_host_or_without_a_target_in_origin_form_is_refused`, `case_15_no_origin_and_the_origin_of_the_host_pass`, `case_16_every_other_origin_is_refused`, `case_17_the_first_check_that_fails_answers`, `case_18_a_preflight_request_is_a_request_like_every_other` |
+| `pages.rs` | `case_19_the_table_of_the_pages_is_what_the_folder_of_the_pages_holds`, `case_20_every_address_of_the_first_page_is_relative_and_served`, `case_21_every_embedded_file_is_served_under_its_exact_path`, `case_22_a_path_that_is_no_embedded_file_is_no_page`, `case_23_a_page_is_read_with_get_only`, `case_24_every_kind_of_answer_has_the_fixed_headers` |
+| `forward.rs` | `case_25_only_the_read_only_commands_reach_the_daemon`, `case_26_the_route_decides_first_and_sees_the_target_without_the_key`, `case_27_the_daemon_receives_the_target_and_the_body_and_nothing_else_of_the_request`, `case_28_a_body_up_to_the_limit_is_forwarded_whole_and_a_longer_one_is_not`, `case_29_an_answer_of_the_daemon_passes_with_its_status_and_its_body`, `case_30_the_dashboard_answers_as_the_socket_does_and_changes_nothing`, `case_31_a_large_answer_of_the_daemon_passes_whole`, `case_32_without_a_daemon_a_command_is_unavailable_and_the_rest_works`, `case_33_a_daemon_that_closes_without_an_answer_is_unavailable`, `case_34_connections_do_not_wait_for_each_other`, `case_35_a_client_that_goes_frees_its_connection_and_drops_its_forward` |
+| `no_request.rs` | `case_36_bytes_that_are_no_request_get_no_page_and_do_not_end_the_server`, `case_37_a_connection_carries_one_request` |
+| `time_limits.rs` | `case_38_an_idle_server_and_an_ended_connection_hold_no_sleep`, `case_39_a_request_has_30_seconds_from_the_moment_its_connection_is_accepted`, `case_40_a_forward_holds_no_sleep_and_has_no_time_limit`, `case_41_an_answer_that_its_client_does_not_take_is_cut_after_the_answer_time`, `case_42_a_connection_beyond_the_limit_is_accepted_only_when_an_open_one_has_ended`, `case_43_a_limit_of_no_connection_is_taken_as_one` |
+| `stop_and_log.rs` | `case_44_after_the_stop_the_port_is_gone`, `case_45_a_stop_waits_for_nothing`, `case_46_no_connection_to_the_socket_at_the_start_or_for_what_ui_answers_itself`, `case_47_the_log_holds_the_records_of_the_table_and_nothing_of_a_request` |
+| `added.rs` | `case_48_a_websocket_handshake_is_a_request_like_every_other`, `case_49_a_status_of_the_daemon_that_is_not_from_200_to_599_is_not_sent` |
+
+`main.rs` holds the rules of the target and the one logger of the test process, `support.rs` the fixtures, the texts and the checks that the cases share. Neither holds a test.
+
+### The files under `tests/acceptance/` that the task adds or changes
+
+New:
+
+- `tests/acceptance/src/ui.rs`: `ServedUi`, `tcp_connect` and `tcp_request`, as section 5.5 of the specification gives them (HU1 to HU9).
+- `tests/acceptance/tests/dashboard_ui/`: `main.rs`, `support.rs`, `start.rs`, `gate_key.rs`, `gate_host_origin.rs`, `pages.rs`, `forward.rs`, `no_request.rs`, `time_limits.rs`, `stop_and_log.rs`, `added.rs`.
+
+Changed, three lines in all, each an added line:
+
+- `tests/acceptance/src/lib.rs`, after `mod state;`: `mod ui;`
+- `tests/acceptance/src/lib.rs`, after `pub use state::{StateDocs, tree};`: `pub use ui::{ServedUi, tcp_connect, tcp_request};`
+- `tests/acceptance/Cargo.toml`, under `[dependencies]`, after `pero-contracts`: `pero-dashboard = { workspace = true }`
+
+No other file under `tests/acceptance/` is touched.
+
+Outside `tests/acceptance/`, `Cargo.lock` gains one line: `"pero-dashboard",` in the dependency list of the package `pero-acceptance`, after `"pero-contracts",`. `cargo metadata --offline` wrote it. It is the dependency list of an existing package and no new package, and it has to be committed, because `scripts/check.sh` runs Cargo with `--locked`. The acceptance commit of task 140 (89779a0) carried the same kind of line.
+
+### The acceptance crate does not build until development
+
+`src/ui.rs` calls `pero_dashboard::ui` and names `UiArgs`, `UiLimits` and `ENTROPY_BYTES`, which do not exist yet. So from this commit until the developer has built the interface of section 5.1, the library of `pero-acceptance` does not compile, and with it no target of the acceptance crate, the merged ones included: `cargo build --workspace`, `cargo test --workspace` and `scripts/check.sh` are red on this branch. That is the designed state of this step and no fault of a merged target. `cargo check -p pero-acceptance --lib --locked --offline` in the worktree ends with exactly two errors: `cannot find function ui in crate pero_dashboard` and `unresolved imports pero_dashboard::ENTROPY_BYTES, pero_dashboard::UiArgs, pero_dashboard::UiLimits`. `cargo build --workspace --exclude pero-acceptance --locked --offline` is green, and so is `cargo fmt --all -- --check`.
+
+### What stood in for the crate
+
+A stand-in of the interface of section 5.1, written from the specification, under `target/acc-160/` only and not committed: a `hyper` server with the gate, the pages, the forward, the limits and the stop, and with switches that put one deliberate fault into it, most of them read from an environment variable when `ui` starts. Two scratch workspaces under `target/acc-160/` hold it, `ws` with the page of E5 and `wsb` with a made-up `pages/dist` of five files. Their manifests name the real `tests/acceptance/src/lib.rs` and the real test targets by path, so what was compiled and run is the committed text and no copy. The lint section of the scratch acceptance manifest is that of the real one. Nothing was created in `crates/pero-dashboard`, and `crates/pero-dashboard/pages/dist` does not exist.
+
+What ran, all on macOS, each built test binary under `perl -e 'alarm shift; exec @ARGV' 300`:
+
+- `dashboard_ui` against the stand-in in the state "not built": 49 passed, in 30 runs, two of them with `--test-threads=1`. A run takes about 0.1 s.
+- `dashboard_ui` against the stand-in with the made-up built pages: 49 passed, in 7 runs. So the cases 19, 20 and 47 pass in both states of the pages.
+- `cargo clippy --offline -p pero-acceptance --all-targets -- -D warnings` in the scratch workspace, with `CLIPPY_CONF_DIR` set to the worktree so that `clippy.toml` applies: no finding in the library, in `dashboard_ui` or in any of the 27 merged targets.
+- `cargo test --offline -p pero-acceptance --no-run` in the scratch workspace: all 28 targets and the library compile and link against the harness with the addition.
+- Five merged targets that start no process were run against the harness with the addition: `access` 56 passed, `api_stub` 59 passed, `state_runs` 76 passed, `state_workflows` 95 passed, `api_server` 47 passed with case 37 left out, because it starts `curl`. The other merged targets were compiled and not run: they start `pero`, steps or `curl`, or read the manifests of the workspace, which the scratch workspace does not have. The addition changes no existing item of the harness: one new module and one new line of exports.
+- A search of the new files for `Instant`, `SystemTime`, `thread::sleep`, `tokio::time`, `todo!`, `unimplemented!`, `unreachable!`, `unsafe`, `println!`, `eprintln!` and `dbg!` finds only the text `'unsafe-inline'` of the content security policy.
+
+What did not run: the real crate, which does not exist; anything on Linux; `scripts/check.sh`; Bun, Vite and `bun install`; any case against built pages of the real tree. Nothing ran as root, and no signal was sent.
+
+### The deliberate faults, and which cases catch them
+
+Each line is one fault of the stand-in and the cases that failed with it. Without a fault all 49 pass.
+
+The gate:
+
+| Fault | Cases that fail |
+| --- | --- |
+| The `Host` is not checked | 11, 13, 14, 17, 24 |
+| The `Origin` is not checked | 11, 16, 17, 18, 24, 48 |
+| The key is compared by prefix: a longer first part that starts with `S` is taken | 6, 7 |
+| The key is compared by prefix: a shorter first part that `S` starts with is taken | 6, by the two addresses that the test adds to the list of the case (below) |
+| The link opens twice | 8, 9, 10, 47 |
+| A command that is not read-only is forwarded | 24, 25, 28, 30, 32, 46 |
+| The listener binds `0.0.0.0` | 3, and only on macOS (below) |
+| The key is checked before `Host` and `Origin` | 14, 17 |
+| The key is compared without regard to case | 6 |
+| The key is percent-decoded | 6 |
+| A method other than `GET` spends the link | 9 |
+| The spent link gets a text of its own | 8, 9, 10 |
+| The session key is valid only after the link was opened | 35 cases, 8 among them |
+| A `Host` passes only with the port of the listener | 12, 15 |
+| The `Origin` is compared with regard to case | 15 |
+| `Origin: null` passes | 16 |
+| The redirect names the scheme and the host | 8, 10, 11 |
+
+The answers and the pages:
+
+| Fault | Cases that fail |
+| --- | --- |
+| A `Date` header; a CORS header; a cookie; no content security policy; no `Referrer-Policy` (five faults) | each: 6, 8, 9, 13, 16, 18, 21, 22, 23, 24, 48 |
+| An unknown path is answered with `index.html` | 22, 24 |
+| A page path with a query is served | 22 |
+| `HEAD` of a page is answered as `GET` is | 23 |
+| A wrong constant and one more entry in the table of the pages (built in, not switched) | 5, 19 |
+| `Debug` of `Keys` shows the keys | 4 |
+| A second line of output | 1, 2, 44 |
+
+The forward:
+
+| Fault | Cases that fail |
+| --- | --- |
+| The size of the body is checked before the read-only rule | 28 |
+| The body is forwarded as text, not as its bytes | 27 |
+| The status of the daemon is replaced by 200 | 24, 29, 30 |
+| An answer of the daemon is cut at 64 KiB | 31, 41 |
+| A status outside 200 to 599 is passed on | 49 |
+| No `warn` record for such a status | 49 |
+| A daemon that cannot be reached is `internal`, not `unavailable` | 24, 32, 33, 49 |
+| The forward goes on when its client has gone | 35 |
+| A client that closed its sending half keeps its connection | 35 |
+| The route sees the target with `/api` | 21 cases, 26 among them |
+
+Connections, time, the stop and the log:
+
+| Fault | Cases that fail |
+| --- | --- |
+| More than one request on a connection | 44 cases, 37 among them |
+| An idle server holds a sleep | 38, 39, 40, 42 |
+| The sleep of the request is kept during the forward | 40, 42 |
+| No limit for an answer that is not taken | 41 |
+| One connection at a time | 34, 42, 45 |
+| No limit of connections, and no record of it | 42 |
+| A limit of 0 is taken as 0 | 43 |
+| A stop waits for the open connections | 45 |
+| The log names the target; the key; the body (three faults) | each: 47 |
+| No `info` record; no `warn` for the second asking of the link (two faults) | each: 47 |
+| The `warn` of E5 although the pages are built | 47, against the stand-in with built pages |
+
+Every case was seen to fail with at least one fault. The cases 20 and 36 failed only with the two broad faults (the session key that is valid only after the link, and more than one request on a connection), so nothing here shows that they catch a fault of their own subject.
+
+### Faults that no case catches
+
+- **An answer before the body was read (B1).** With a stand-in that answers a refused request at once, case 7 still passes on macOS: the client writes a body of `MAX_REQUEST_BYTES + 1` bytes and reads the answer all the same. The case asserts only that the answer came, as `test-cases.md` writes it, and the write error is ignored as HU9 says for `tcp_request`. Four runs with this fault passed all 49. No case can tell the two servers apart on macOS. On Linux the result is not known.
+- **A server without the limit of connections that still writes the record.** Case 42 passes against it. The case tells the two servers apart by the deadline of the third connection, and that depends on whether the server accepts the connection before or after the test moves the clock: nothing can be waited for, because the right server does nothing at that moment. In all eleven runs with this fault the server without the limit accepted after the clock had moved, and all 49 passed. The record of the level `warn` is what case 42 catches reliably: a server that neither limits nor logs fails it. The merged case 53 of `api_server` has the same form.
+- **A listener on `0.0.0.0`.** No case asserts the address that the listener is bound to; the specification gives the tests no way to read it, and no test may connect to another address. Case 3 failed with this fault here only because macOS lets a wildcard listener bind a port that is held on `127.0.0.1`, so the expected bind error did not come. On Linux case 3 is expected to pass with this fault. The address is covered by case 90, of kind R (one bind, to `Ipv4Addr::LOCALHOST`), not by a case of kind A.
+
+A shorter key was the fourth such fault with the list of case 6 as written: see the first entry below.
+
+### Where a test says more or less than its case
+
+None of these is a disagreement; each is a reading that the specification carries.
+
+- **Case 6, two more addresses.** G6 names "a key of another length", and the list of the case holds only a longer one, `/<S>x/`. The test adds `/<S without its last character>/` and `/<K without its last character>`. Without them a server that compares only as many characters as it was sent passed all 49 tests; with them case 6 fails for it. The test also asserts that `K` holds a letter, as the case asserts for `S`, because `/<K in upper case>` is another key only then.
+- **Case 23.** For the `HEAD` request the test asserts the `content-length` of `METHOD_TEXT`, by H3 and as case 9 does; case 23 does not name it.
+- **Case 22.** For the `HEAD` request of a path that is no page the test asserts the status 404 and an empty body, and no more.
+- **Case 26.** The header `allow: POST` is asserted for all three 405 answers, by F2.
+- **Case 47.** The test also asserts the statuses 303 and 403 of the two requests of the link, so that a missing record cannot come from a request that did not arrive.
+- **Case 49, minor 22 of design review 2.** The `warn` record is looked for with `wait_for`, never at the moment the answer is in hand.
+- **Case 2.** The bounded retry is as specified: a lost try is detected and repeated, and the test fails after twenty losses in a row. No other case retries, and none names a port: every listener of a test binds `127.0.0.1` with the port 0.
+- **"The port is gone" (cases 44, 45).** A connection to the port must be refused, or be accepted by some other program and not answered with 200. A connection that is accepted and then left without an end fails the test at the watchdog; it does not pass.
+- **`ServedUi`.** The result of `ui` is recorded the moment `ui` returns, before the runtime of the thread is dropped, so `ended` and `wait_end` see it as soon as it exists. `Drop` begins the stop and waits for nothing.
+- **The texts.** `HOST_TEXT`, `ORIGIN_TEXT`, `KEY_TEXT`, `PAGE_TEXT` and `METHOD_TEXT` are names of the specification and no exported constants, so `support.rs` writes them out, as section 5.2 has them. A change of a text is a change of the frozen tests. Minor 24 (the wording of `KEY_TEXT`) is backlog; the text is asserted as it stands.
+- **The other minor findings of design review 2.** 17, 19 and 20 concern cases that are not of kind A (83; 80, 81 and 86; 82), and 21 a note for task 301. 18 and 23 name what no case covers; no test was added for them.
+
+### Case 41 on Linux
+
+Case 41 holds a client that reads nothing of an answer of 16 MiB and expects the server to cut the answer at the answer time. It rests on one fact of the system, as the case itself says: a loopback connection without a reader takes less than 16 MiB. On macOS the designer measured 637 988 bytes; on Linux nobody has measured it. The test is written as the case has it, and its Linux expectation is unverified until the first Linux run (case 87). Where the fact does not hold, the first wait of the test does not end and the test fails at the watchdog; it cannot pass. **If `check (ubuntu-latest)` fails in `dashboard_ui`, look at case 41 first**, then at case 3 (the bind error) and case 7 (the body beyond the limit, above).
+
+### What is left under `target/`
+
+Everything of this step is under `target/acc-160/`, which git ignores. No file was written elsewhere outside the tracked files named above, and no temporary folder is left: the tests make theirs with `tempfile`.
+
+- `target/acc-160/make_ws.py`, `run.sh`, `ws.bin`, `wsb.bin`, `wsbad.bin`: the script that wrote the scratch workspaces, the script that runs a built test binary under the alarm, and the paths of the binaries.
+- `target/acc-160/ws/` and `target/acc-160/wsb/`: the two scratch workspaces with the stand-in (`crates/pero-dashboard/src/lib.rs` in `ws`), the made-up pages of `wsb`, manifests and copies of the lock file.
+- `target/acc-160/logs/` and the logs next to it (`build-*.log`, `clippy-*.log`, `real-*.log`, `metadata.json`, `metadata.err`): the output of every run named above, one file for each fault.
+- The build output of the scratch workspaces, `target/acc-160/build/` (3.1 GiB) and `target/acc-160/ws/target/` (612.5 MiB), was cleared with `cargo clean` at the end of the step; both folders are gone, so the paths in the `*.bin` files name nothing any more. The stand-in can be built again with the commands that the logs show.
+
+What remains is about 2 MiB. It can only be removed with `rm`, so it stays.
+
+### For the main session
+
+- The frozen files are the eleven of `tests/acceptance/tests/dashboard_ui/`, `tests/acceptance/src/ui.rs`, `tests/acceptance/src/lib.rs` and `tests/acceptance/Cargo.toml`.
+- Until development has built the interface, no target of the acceptance crate compiles on this branch (above). The first thing the developer needs is the items of section 5.1.
+- Three faults are caught by no case of kind A (above). The first two follow from how the cases 7 and 42 are written and would need a change of `test-cases.md` to close; the third needs a way to read the bound address.
+- Case 6 has two addresses more than `test-cases.md` lists, by G6.
