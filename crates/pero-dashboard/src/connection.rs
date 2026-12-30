@@ -90,7 +90,7 @@ pub(crate) async fn connection(
 }
 
 /// The body of a request, as far as the server keeps it.
-enum Read {
+pub(crate) enum Read {
     /// The whole body, of at most `MAX_REQUEST_BYTES` bytes. Empty when it is not kept.
     Whole(Vec<u8>),
     /// The body has more than `MAX_REQUEST_BYTES` bytes; the rest was not read.
@@ -99,7 +99,10 @@ enum Read {
 
 /// Reads the body to its end, or until more than `MAX_REQUEST_BYTES` bytes of it are read
 /// (B1). With `keep` false the bytes are dropped as they are read (N5).
-async fn read_body<B: Body<Data = Bytes>>(body: B, keep: bool) -> Result<Read, B::Error> {
+pub(crate) async fn read_body<B: Body<Data = Bytes>>(
+    body: B,
+    keep: bool,
+) -> Result<Read, B::Error> {
     let mut body = pin!(body);
     let mut kept = Vec::new();
     let mut total = 0_usize;

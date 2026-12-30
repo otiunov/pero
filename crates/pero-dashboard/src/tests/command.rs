@@ -7,13 +7,15 @@ use std::rc::Rc;
 
 use clap::Parser;
 use clap::error::ErrorKind;
+use log::Level;
 use pero_api::client::Client;
 use pero_contracts::ManualClock;
 
 use crate::keys::Keys;
+use crate::pages::pages_built;
 use crate::serving::{UiArgs, UiError, UiLimits, listen, ui};
 
-use super::{assert_port_gone, chain, entropy, shared_clock, t0};
+use super::{assert_port_gone, bounded, captured, chain, entropy, shared_clock, t0};
 
 /// The calls of `write` of a writer of a test, each with the bytes it was handed.
 type Calls = Rc<RefCell<Vec<Vec<u8>>>>;
@@ -76,14 +78,18 @@ async fn case_60_a_link_that_cannot_be_written_ends_ui_and_closes_the_listener()
             fail_write,
             fail_flush,
         };
-        let result = ui(
-            UiArgs { port: 0 },
-            &client,
-            shared_clock(&ManualClock::new(t0())),
-            entropy(seed),
-            UiLimits::default(),
-            std::future::pending(),
-            &mut writer,
+        // Bounded: a `ui` that swallowed the error would serve for ever.
+        let result = bounded(
+            "`ui` to return the error of its output",
+            ui(
+                UiArgs { port: 0 },
+                &client,
+                shared_clock(&ManualClock::new(t0())),
+                entropy(seed),
+                UiLimits::default(),
+                std::future::pending(),
+                &mut writer,
+            ),
         )
         .await;
 
@@ -155,18 +161,23 @@ fn case_61_the_arguments_are_the_one_option_port() {
 /// line, accepts nothing and returns.
 #[tokio::test(flavor = "local")]
 async fn case_62_a_stop_that_is_complete_at_the_call_ends_ui_after_its_line() {
+    captured::start();
     let (_temp, client) = no_daemon();
     let keys = Keys::from_entropy(entropy(62));
     let clock = ManualClock::new(t0());
     let mut out = Vec::new();
-    let result = ui(
-        UiArgs { port: 0 },
-        &client,
-        shared_clock(&clock),
-        entropy(62),
-        UiLimits::default(),
-        std::future::ready(()),
-        &mut out,
+    // Bounded: a `ui` that did not look at `shutdown` would serve for ever.
+    let result = bounded(
+        "`ui` to return after a stop that was complete at the call",
+        ui(
+            UiArgs { port: 0 },
+            &client,
+            shared_clock(&clock),
+            entropy(62),
+            UiLimits::default(),
+            std::future::ready(()),
+            &mut out,
+        ),
     )
     .await;
 
@@ -174,6 +185,106 @@ async fn case_62_a_stop_that_is_complete_at_the_call_ends_ui_after_its_line() {
     let port = port_of(&out, keys.link());
     assert_port_gone(port, keys.session()).await;
     assert_eq!(clock.pending_sleeps(), 0);
+
+    // C3, 5.3, K5: the record of the start, the record of unbuilt pages exactly when the
+    // pages are not built, and no key in any record.
+    let start = format!(
+        "serving the dashboard on 127.0.0.1:{port} until this command is stopped; the link opens once, and it stays valid until it is opened or the command stops"
+    );
+    assert_eq!(captured::at(Level::Info), [start]);
+    let unbuilt =
+        "the dashboard pages are not built into this binary: pero ui serves a page that says so";
+    let warned = captured::at(Level::Warn);
+    if pages_built() {
+        assert!(warned.is_empty(), "{warned:?}");
+    } else {
+        assert_eq!(warned, [unbuilt]);
+    }
+    for record in captured::all() {
+        assert!(!record.contains(keys.link()), "{record}");
+        assert!(!record.contains(keys.session()), "{record}");
+    }
+}
+
+/// C1, D3 and case 90, for `ui` itself and on every system: the product sources hold one
+/// bind, in `listen`, to the loopback address and the port it is given; `ui` gets its
+/// listener from `listen` and from nowhere else; and no product file names another way to
+/// an address. A `ui` that bound another address would have to write one of these texts.
+/// The test binds nothing and reads only the sources of the crate, as they were compiled.
+#[test]
+fn the_product_sources_hold_one_bind_and_it_is_the_loopback_address() {
+    let serving = include_str!("../serving.rs");
+    let sources = [
+        ("lib.rs", include_str!("../lib.rs")),
+        ("answer.rs", include_str!("../answer.rs")),
+        ("connection.rs", include_str!("../connection.rs")),
+        ("embed.rs", include_str!("../embed.rs")),
+        ("gate.rs", include_str!("../gate.rs")),
+        ("keys.rs", include_str!("../keys.rs")),
+        ("pages.rs", include_str!("../pages.rs")),
+        ("serving.rs", serving),
+    ];
+    // Every module of the library is in the list, the tests apart.
+    let modules: Vec<&str> = sources[0]
+        .1
+        .lines()
+        .filter_map(|line| line.strip_prefix("mod ")?.strip_suffix(';'))
+        .filter(|module| *module != "tests")
+        .collect();
+    assert_eq!(modules.len(), sources.len() - 1, "{modules:?}");
+    for module in modules {
+        let file = format!("{module}.rs");
+        assert!(sources.iter().any(|(name, _)| *name == file), "{file}");
+    }
+
+    let count = |text: &str| -> usize {
+        sources
+            .iter()
+            .map(|(_, source)| source.matches(text).count())
+            .sum()
+    };
+    // One bind in the product, and one listener type.
+    assert_eq!(count("bind("), 1);
+    assert_eq!(count("TcpListener::bind((Ipv4Addr::LOCALHOST, port))"), 1);
+    for (name, source) in sources {
+        for other in [
+            "UNSPECIFIED",
+            "Ipv6Addr",
+            "IpAddr",
+            "SocketAddr",
+            "lookup_host",
+            "ToSocketAddrs",
+            "UdpSocket",
+            "TcpSocket",
+            "from_std",
+            "0.0.0.0",
+            "[::",
+            "connect(",
+        ] {
+            assert!(!source.contains(other), "{name} holds the text {other}");
+        }
+    }
+
+    // The bind is in `listen`, and `ui` takes its listener from `listen(args.port)`.
+    let body = |start: &str| {
+        let from = serving.find(start).unwrap_or_else(|| panic!("no {start}"));
+        let rest = &serving[from..];
+        &rest[..rest.find("\n}\n").unwrap()]
+    };
+    let listen_body = body("pub(crate) async fn listen(port: u16)");
+    assert!(listen_body.contains("TcpListener::bind((Ipv4Addr::LOCALHOST, port))"));
+    let ui_body = body("pub async fn ui(");
+    assert!(ui_body.contains("let (listener, port) = listen(args.port).await?;"));
+    assert_eq!(ui_body.matches("listen(").count(), 1);
+    assert!(ui_body.contains("serve_from(listener, port, shared, shutdown).await;"));
+    // No other function hands a listener to the loop.
+    assert_eq!(serving.matches("serve_from(").count(), 1);
+    assert_eq!(serving.matches("listen(").count(), 2);
+    assert_eq!(
+        serving.matches("TcpListener").count(),
+        5,
+        "the uses of the listener type"
+    );
 }
 
 /// C1, C2 and case 90, as far as a test can hold them: the listener is bound to the

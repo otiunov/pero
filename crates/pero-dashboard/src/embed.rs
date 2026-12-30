@@ -239,6 +239,9 @@ fn walk(
             walk(&folder.join(&name), &format!("{path}/"), files, bytes)?;
             continue;
         }
+        // A file that cannot be read is refused here, with its path, and not later by the
+        // compiler at the `include_bytes!` of the table (E4). The file is closed at once.
+        std::fs::File::open(folder.join(&name)).map_err(unread(shown.clone()))?;
         if files.len() >= MAX_PAGE_FILES {
             return Err(EmbedError::TooManyFiles);
         }

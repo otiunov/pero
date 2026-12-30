@@ -3,7 +3,7 @@
 
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 
 use crate::embed::{
@@ -383,4 +383,76 @@ fn the_table_of_this_binary_is_the_plan_of_the_folder_of_the_crate() {
             format!("/pages/{}", planned.source)
         )));
     }
+}
+
+/// Takes every permission from a path of a test and gives the old ones back when it is
+/// dropped, also when the test fails, so that the temporary folder can remove itself.
+struct Locked {
+    path: PathBuf,
+    before: std::fs::Permissions,
+}
+
+impl Locked {
+    fn new(path: PathBuf) -> Locked {
+        let before = std::fs::metadata(&path).unwrap().permissions();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+        Locked { path, before }
+    }
+}
+
+impl Drop for Locked {
+    fn drop(&mut self) {
+        // Never a panic in a drop: a mode that cannot be put back shows as a temporary
+        // folder that is left behind.
+        let _ = std::fs::set_permissions(&self.path, self.before.clone());
+    }
+}
+
+/// E4, the last sentence: a file and a folder of the pages that cannot be read fail the
+/// build like every other fault, with the one line, the path below `pages` and the error of
+/// the system. The file is met by the rule function and not by the compiler.
+///
+/// The case needs a user whom the system denies something. For the user id 0 a mode of 000
+/// denies nothing, and the case cannot run: it then fails and says so; it never passes
+/// without having seen the refusal.
+#[test]
+fn a_file_or_a_folder_of_the_pages_that_cannot_be_read_is_refused_with_its_path() {
+    // The file.
+    let pages = Pages::built();
+    pages.file("assets/secret.js", b"x");
+    let locked = Locked::new(pages.dist("assets/secret.js"));
+    assert!(
+        std::fs::File::open(&locked.path).is_err(),
+        "this user reads a file of the mode 000, as the user id 0 does: the case cannot run here"
+    );
+    let text = refused(&pages);
+    let denied = std::fs::File::open(&locked.path).unwrap_err().to_string();
+    assert_eq!(text, format!("cannot read dist/assets/secret.js: {denied}"));
+    assert!(matches!(
+        pages.plan().unwrap_err(),
+        EmbedError::Read { path, .. } if path == "dist/assets/secret.js"
+    ));
+    drop(locked);
+    // With its mode back the file is a page like every other.
+    assert_eq!(pages.plan().unwrap().files.len(), 7);
+
+    // The folder.
+    let pages = Pages::built();
+    pages.file("locked/x.js", b"x");
+    let locked = Locked::new(pages.dist("locked"));
+    assert!(
+        std::fs::read_dir(&locked.path).is_err(),
+        "this user lists a folder of the mode 000, as the user id 0 does: the case cannot run here"
+    );
+    let text = refused(&pages);
+    let denied = std::fs::read_dir(&locked.path).unwrap_err().to_string();
+    assert_eq!(text, format!("cannot read dist/locked/: {denied}"));
+    drop(locked);
+    assert_eq!(pages.plan().unwrap().files.len(), 7);
+
+    // A file of the mode 000 in a part that starts with `.` is no part of the pages.
+    let pages = Pages::built();
+    let locked = Locked::new(pages.dist(".DS_Store"));
+    assert_eq!(pages.plan().unwrap().files.len(), 6);
+    drop(locked);
 }

@@ -28,6 +28,10 @@ fn a_host_is_the_loopback_address_or_localhost_with_any_port() {
         "",
         ":80",
         "example.com",
+        // A name that only ends with a name of ours.
+        "xlocalhost",
+        "x.localhost:80",
+        "x127.0.0.1",
         "127.0.0.1.example.com",
         "127.0.0.2",
         "0.0.0.0:80",
@@ -56,6 +60,11 @@ fn an_origin_is_http_and_the_host() {
         "",
         "null",
         "127.0.0.1:80",
+        // A host that only ends with the `Host`, and seven other bytes for the scheme.
+        "http://x127.0.0.1:80",
+        "http://x.127.0.0.1:80",
+        "xttp://127.0.0.1:80",
+        "ws://x127.0.0.1:80",
         "https://127.0.0.1:80",
         "http://127.0.0.1",
         "http://127.0.0.1:81",
@@ -111,6 +120,15 @@ fn the_checks_answer_in_the_order_host_origin_key() {
     refused(get("*", &host), Refusal::Host);
     refused(
         planned(&keys, Method::CONNECT, "127.0.0.1:80", &host),
+        Refusal::Host,
+    );
+
+    // A wrong `Host` answers before a wrong `Origin` (G1).
+    refused(
+        get(
+            &page,
+            &[("host", "example.com"), ("origin", "http://other.example")],
+        ),
         Refusal::Host,
     );
 

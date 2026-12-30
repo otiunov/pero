@@ -18,10 +18,10 @@ use pero_contracts::{Clock, ManualClock};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinHandle;
 
-use crate::answer::{HOST_TEXT, KEY_TEXT};
-use crate::connection::respond;
+use crate::answer::{HOST_TEXT, KEY_TEXT, METHOD_TEXT, ORIGIN_TEXT, PAGE_TEXT};
+use crate::connection::{Read, read_body, respond};
 use crate::keys::Keys;
-use crate::serving::{ACCEPT_PAUSE, Source, UiLimits, listen, serve_from};
+use crate::serving::{ACCEPT_PAUSE, MAX_HEAD_BYTES, Source, UiLimits, listen, serve_from};
 
 use super::{
     after, captured, connect, entropy, get, get_bytes, rest, send, settle, shared_for, t0, until,
@@ -500,4 +500,457 @@ async fn no_record_holds_anything_of_a_request() {
     }
     assert_eq!(captured::at(Level::Warn).len(), 1);
     assert!(captured::at(Level::Warn)[0].contains("127.0.0.1:49147"));
+}
+
+/// Twenty frames of 65 536 bytes: the seventeenth holds the first byte beyond the limit.
+fn long_body() -> Vec<Result<Bytes, std::io::Error>> {
+    (0..20)
+        .map(|_| Ok(Bytes::from(vec![b' '; 65_536])))
+        .collect()
+}
+
+/// A request of the test below and its answer: the method, the target, an `Origin` or none,
+/// the status, and the body.
+type Asked<'a> = (&'a str, &'a str, Option<&'a str>, u16, &'a [u8]);
+
+/// B1 for the kinds of answer that the test above does not send: an `Origin` refusal, a
+/// page, no such page, a page with another method, the link with another method, the link,
+/// the spent link and an error of the route. Each is answered after exactly seventeen of
+/// twenty frames, never before the body was read and never after reading on. P3 to P5 and
+/// H1 next to it: what each answer is.
+#[tokio::test(flavor = "local")]
+async fn every_kind_of_answer_waits_for_the_body() {
+    let temp = tempfile::tempdir().unwrap();
+    let keys = Keys::from_entropy(entropy(108));
+    let clock = ManualClock::new(t0());
+    let shared = shared_for(&temp, &clock, &keys, 1, UiLimits::default());
+    let (link, session) = (keys.link(), keys.session());
+    let index = crate::pages::page("").unwrap();
+
+    let page = format!("/{session}/");
+    let missing = format!("/{session}/nope");
+    let entry = format!("/{link}");
+    let unknown = format!("/{session}/api/v1/nope");
+    let not_post = format!("/{session}/api/v1/daemon_status");
+    let asked: [Asked<'_>; 10] = [
+        (
+            "POST",
+            &page,
+            Some("http://example.com"),
+            403,
+            ORIGIN_TEXT.as_bytes(),
+        ),
+        ("GET", &page, None, 200, index.bytes),
+        ("GET", &missing, None, 404, PAGE_TEXT.as_bytes()),
+        ("POST", &missing, None, 404, PAGE_TEXT.as_bytes()),
+        ("POST", &page, None, 405, METHOD_TEXT.as_bytes()),
+        ("HEAD", &page, None, 405, METHOD_TEXT.as_bytes()),
+        ("POST", &entry, None, 405, METHOD_TEXT.as_bytes()),
+        ("GET", &entry, None, 303, b""),
+        ("GET", &entry, None, 403, KEY_TEXT.as_bytes()),
+        ("POST", &unknown, None, 404, b""),
+    ];
+    for (method, target, origin, status, body) in asked {
+        let what = format!("{method} {target} with the origin {origin:?}");
+        let limit = RefCell::new(None);
+        let (mut request, taken, ended) = request(method, target, "127.0.0.1", long_body());
+        if let Some(origin) = origin {
+            request
+                .headers_mut()
+                .insert("origin", origin.parse().unwrap());
+        }
+        let answer = respond(&shared, &limit, request).await.unwrap();
+        assert_eq!((taken.get(), ended.get()), (17, false), "{what}");
+        assert_eq!(answer.status().as_u16(), status, "{what}");
+        // H1: the four headers of every answer, and the length of the body.
+        let header = |name: &str| {
+            answer
+                .headers()
+                .get(name)
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .to_owned()
+        };
+        assert_eq!(header("cache-control"), "no-store", "{what}");
+        assert_eq!(header("x-content-type-options"), "nosniff", "{what}");
+        assert_eq!(header("referrer-policy"), "same-origin", "{what}");
+        assert!(header("content-security-policy").starts_with("default-src 'self'; "));
+        let length = header("content-length");
+        assert_eq!(
+            answer.headers().contains_key("allow"),
+            status == 405,
+            "{what}"
+        );
+        assert_eq!(
+            answer.headers().contains_key("location"),
+            status == 303,
+            "{what}"
+        );
+        let sent = body_of(answer).await;
+        assert_eq!(length, sent.len().to_string(), "{what}");
+        if !target.contains("/api/") {
+            assert_eq!(sent, body, "{what}");
+        }
+    }
+
+    // A command with another method: the route answers, with `Allow: POST`.
+    let limit = RefCell::new(None);
+    let (request, taken, _) = request("GET", &not_post, "127.0.0.1", long_body());
+    let answer = respond(&shared, &limit, request).await.unwrap();
+    assert_eq!(taken.get(), 17);
+    assert_eq!(answer.status(), StatusCode::METHOD_NOT_ALLOWED);
+    assert_eq!(answer.headers().get("allow").unwrap(), "POST");
+}
+
+/// N5: the bytes of a body are kept only when the caller says so; a body that is not
+/// forwarded is dropped as it is read. And B1: the reading stops at the first byte beyond
+/// the limit, also when nothing is kept.
+#[tokio::test(flavor = "local")]
+async fn a_body_is_kept_only_when_it_is_asked_for() {
+    let frames = || -> Vec<Result<Bytes, std::io::Error>> {
+        vec![
+            Ok(Bytes::from_static(b"ab")),
+            Ok(Bytes::from_static(b"cde")),
+        ]
+    };
+    let (dropped, taken, ended) = request("POST", "/", "127.0.0.1", frames());
+    match read_body(dropped.into_body(), false).await.unwrap() {
+        Read::Whole(kept) => assert!(kept.is_empty() && kept.capacity() == 0),
+        Read::TooLong => panic!("five bytes are not too long"),
+    }
+    assert_eq!((taken.get(), ended.get()), (2, true));
+
+    let (kept, _, _) = request("POST", "/", "127.0.0.1", frames());
+    assert!(matches!(
+        read_body(kept.into_body(), true).await.unwrap(),
+        Read::Whole(kept) if kept == b"abcde"
+    ));
+
+    for keep in [false, true] {
+        let (long, taken, ended) = request("POST", "/", "127.0.0.1", long_body());
+        assert!(matches!(
+            read_body(long.into_body(), keep).await.unwrap(),
+            Read::TooLong
+        ));
+        assert_eq!((taken.get(), ended.get()), (17, false));
+    }
+}
+
+/// N4, the second half: reaching the limit is logged once, and again only after the number
+/// of open connections has been at most half the limit.
+#[tokio::test(flavor = "local")]
+async fn reaching_the_limit_is_logged_again_only_after_half_of_it_was_free() {
+    captured::start();
+    let limits = UiLimits {
+        max_connections: 4,
+        ..UiLimits::default()
+    };
+    let server = flaky(144, &[], limits).await;
+    let clock = server.clock.clone();
+    // A connection that sends nothing is open and holds the one sleep of its request, so
+    // the number of sleeps is the number of open connections.
+    let warnings = || captured::at(Level::Warn).len();
+
+    let mut open = Vec::new();
+    for _ in 0..4 {
+        open.push(connect(server.port).await);
+    }
+    until("four connections to hold a sleep", || {
+        clock.pending_sleeps() == 4
+    })
+    .await;
+    assert_eq!(warnings(), 1);
+
+    // Three are open, then four again: three is more than half of four.
+    open.pop();
+    until("three connections to hold a sleep", || {
+        clock.pending_sleeps() == 3
+    })
+    .await;
+    open.push(connect(server.port).await);
+    until("four connections to hold a sleep again", || {
+        clock.pending_sleeps() == 4
+    })
+    .await;
+    assert_eq!(warnings(), 1);
+
+    // Two are open, which is half the limit, then four again.
+    open.pop();
+    open.pop();
+    until("two connections to hold a sleep", || {
+        clock.pending_sleeps() == 2
+    })
+    .await;
+    open.push(connect(server.port).await);
+    open.push(connect(server.port).await);
+    until("four connections to hold a sleep a third time", || {
+        clock.pending_sleeps() == 4
+    })
+    .await;
+    assert_eq!(
+        captured::at(Level::Warn),
+        ["the limit of 4 open connections is reached, further connections wait"; 2]
+    );
+}
+
+/// Z1: `shutdown` is looked at before the first connection is asked for. With a stop that
+/// is complete at the call the source is never asked, in any of many runs: a loop that
+/// looked at its waits in a random order would ask in some of them.
+#[tokio::test(flavor = "local")]
+async fn a_stop_that_is_complete_is_found_before_the_source_is_asked() {
+    for run in 0..64_u8 {
+        let temp = tempfile::tempdir().unwrap();
+        let (inner, port) = listen(0).await.unwrap();
+        let keys = Keys::from_entropy(entropy(run));
+        let clock = ManualClock::new(t0());
+        // A connection waits in the queue of the listener: an `accept` would have it.
+        let waiting = connect(port).await;
+        let asked = Rc::new(Cell::new(0));
+        let source = Flaky {
+            inner,
+            plan: RefCell::new(VecDeque::new()),
+            asked: Rc::clone(&asked),
+        };
+        let shared = shared_for(&temp, &clock, &keys, port, UiLimits::default());
+        super::bounded(
+            "the serving loop to end",
+            serve_from(source, port, shared, std::future::ready(())),
+        )
+        .await;
+        assert_eq!(asked.get(), 0, "run {run}");
+        assert_eq!(clock.pending_sleeps(), 0, "run {run}");
+        drop(waiting);
+    }
+}
+
+/// Z3: when the loop returns, the task of an open connection has ended, not only been told
+/// to end: nothing but the test holds what the connections share, and no sleep is left.
+#[tokio::test(flavor = "local")]
+async fn when_the_loop_returns_no_task_of_a_connection_is_left() {
+    let temp = tempfile::tempdir().unwrap();
+    let (listener, port) = listen(0).await.unwrap();
+    let keys = Keys::from_entropy(entropy(146));
+    let clock = ManualClock::new(t0());
+    let shared = shared_for(&temp, &clock, &keys, port, UiLimits::default());
+
+    // Two connections that send nothing; the stop completes once both are open. The loop
+    // runs in the task of the test, so the assertions come right after its return, before
+    // the runtime has run anything else.
+    let first = connect(port).await;
+    let second = connect(port).await;
+    let shutdown = until("two connections to be accepted", || {
+        clock.pending_sleeps() == 2
+    });
+    super::bounded(
+        "the serving loop to end",
+        serve_from(listener, port, Rc::clone(&shared), shutdown),
+    )
+    .await;
+    assert_eq!(Rc::strong_count(&shared), 1);
+    assert_eq!(clock.pending_sleeps(), 0);
+    assert!(rest(&first).await.is_empty());
+    assert!(rest(&second).await.is_empty());
+}
+
+/// T1, M1: the request of a connection has `request_timeout` from the moment it was
+/// accepted, whatever the answer time is; and a head just below `MAX_HEAD_BYTES` is a
+/// request, while one beyond it is none.
+#[tokio::test(flavor = "local")]
+async fn a_connection_has_the_request_time_and_a_head_below_the_limit_is_served() {
+    let limits = UiLimits {
+        max_connections: 4,
+        request_timeout: pero_contracts::Duration::from_secs(7),
+        answer_timeout: pero_contracts::Duration::from_secs(20),
+    };
+    let server = flaky(141, &[], limits).await;
+
+    let silent = connect(server.port).await;
+    until("the connection to be accepted", || {
+        server.clock.pending_sleeps() == 1
+    })
+    .await;
+    assert_eq!(server.clock.next_deadline(), Some(after(7)));
+    server.clock.advance(pero_contracts::Duration::from_secs(7));
+    assert!(rest(&silent).await.is_empty());
+
+    let head = |fill: usize| {
+        let start = format!(
+            "GET {} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nX-Fill: ",
+            server.page(),
+            server.port
+        );
+        let mut bytes = start.into_bytes();
+        let rest = fill - bytes.len() - 4;
+        bytes.extend(std::iter::repeat_n(b'a', rest));
+        bytes.extend_from_slice(b"\r\n\r\n");
+        assert_eq!(bytes.len(), fill);
+        bytes
+    };
+    // 16 000 bytes of head, which is below the 16 384 of the limit and far above half.
+    const { assert!(MAX_HEAD_BYTES > 16_000 && MAX_HEAD_BYTES / 2 < 16_000) };
+    let stream = connect(server.port).await;
+    send(&stream, &head(16_000)).await;
+    assert!(rest(&stream).await.starts_with(b"HTTP/1.1 200 OK\r\n"));
+
+    // 20 000 bytes of head: no page, whatever `hyper` answers by itself.
+    let stream = connect(server.port).await;
+    let _ = stream.try_write(&head(20_000));
+    assert!(!rest(&stream).await.starts_with(b"HTTP/1.1 200"));
+}
+
+/// A stand-in for the daemon on the socket of the client: it takes one connection, reads
+/// the head of the request, says so, waits for the release and writes these bytes.
+async fn daemon_once(
+    listener: &tokio::net::UnixListener,
+    received: &RefCell<Option<Vec<u8>>>,
+    release: &tokio::sync::Notify,
+    answer: &[u8],
+) {
+    let (stream, _) = listener.accept().await.unwrap();
+    let mut head = Vec::new();
+    let mut chunk = [0_u8; 4096];
+    while !head.windows(4).any(|window| window == b"\r\n\r\n") {
+        stream.readable().await.unwrap();
+        match stream.try_read(&mut chunk) {
+            Ok(0) => panic!("the request of the forward ended early"),
+            Ok(count) => head.extend_from_slice(&chunk[..count]),
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {}
+            Err(error) => panic!("cannot read the request of the forward: {error}"),
+        }
+    }
+    received.replace(Some(head));
+    release.notified().await;
+    let mut left = answer;
+    while !left.is_empty() {
+        stream.writable().await.unwrap();
+        match stream.try_write(left) {
+            Ok(count) => left = &left[count..],
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {}
+            Err(error) => panic!("cannot write the answer of the stand-in: {error}"),
+        }
+    }
+}
+
+/// F5 to F8, T2 to T4 around a forward: the daemon gets the target without the key and
+/// nothing of the browser; while it works the connection holds no sleep; a status from 200
+/// to 599 passes, 600 does not; and the answer time is `answer_timeout`, counted from the
+/// moment the answer is ready.
+#[tokio::test(flavor = "local")]
+async fn a_forward_holds_no_sleep_and_passes_only_a_status_from_200_to_599() {
+    captured::start();
+    let temp = tempfile::tempdir().unwrap();
+    let keys = Keys::from_entropy(entropy(149));
+    let clock = ManualClock::new(t0());
+    let limits = UiLimits {
+        max_connections: 4,
+        request_timeout: pero_contracts::Duration::from_secs(7),
+        answer_timeout: pero_contracts::Duration::from_secs(20),
+    };
+    let shared = shared_for(&temp, &clock, &keys, 1, limits);
+    let target = format!("/{}/api/v1/daemon_status", keys.session());
+    let ask = || {
+        let (mut asked, _, _) = request(
+            "POST",
+            &target,
+            "127.0.0.1",
+            vec![Ok(Bytes::from_static(b"{\"case\":149}"))],
+        );
+        asked
+            .headers_mut()
+            .insert("cookie", "cookie-149".parse().unwrap());
+        asked
+    };
+
+    // F8: nothing listens at the socket. The answer names the cause.
+    let limit = RefCell::new(None);
+    let answer = respond(&shared, &limit, ask()).await.unwrap();
+    assert_eq!(answer.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let body = String::from_utf8(body_of(answer).await).unwrap();
+    let start = format!(
+        "{{\"error\":{{\"code\":\"unavailable\",\"message\":\"cannot connect to the daemon on the socket {}: ",
+        temp.path().join("pero.sock").display()
+    );
+    assert!(body.starts_with(&start), "{body}");
+    assert!(body.len() > start.len() + 4, "{body}");
+    drop(limit);
+
+    let listener = tokio::net::UnixListener::bind(temp.path().join("pero.sock")).unwrap();
+    let internal = br#"{"error":{"code":"internal","message":"the daemon answered daemon_status with the status 600, which is not from 200 to 599"}}"#;
+    let cases: [(&str, u16, &[u8]); 4] = [
+        ("200 OK", 200, b"xy"),
+        ("599 X", 599, b"xy"),
+        ("600 X", 500, internal),
+        ("999 X", 500, b""),
+    ];
+    for (line, status, body) in cases {
+        let sent =
+            format!("HTTP/1.1 {line}\r\ncontent-type: text/html\r\ncontent-length: 2\r\n\r\nxy");
+        let received = RefCell::new(None);
+        let release = tokio::sync::Notify::new();
+        let start = clock.now();
+        // The sleep of the request, which `respond` drops before it forwards (T2).
+        let limit = RefCell::new(Some(
+            clock.sleep_until(start.saturating_add(pero_contracts::Duration::from_secs(7))),
+        ));
+        let driver = async {
+            until("the stand-in to have the request", || {
+                received.borrow().is_some()
+            })
+            .await;
+            // T3: the forward runs, and the connection holds no sleep.
+            assert_eq!(clock.pending_sleeps(), 0, "{line}");
+            assert!(limit.borrow().is_none(), "{line}");
+            clock.advance(pero_contracts::Duration::from_secs(100));
+            release.notify_one();
+        };
+        let (answer, (), ()) = tokio::join!(
+            respond(&shared, &limit, ask()),
+            daemon_once(&listener, &received, &release, sent.as_bytes()),
+            driver,
+        );
+        let answer = answer.unwrap();
+
+        // F5: the target without the key, the three headers of the client, nothing else.
+        let head = String::from_utf8(received.take().unwrap()).unwrap();
+        assert!(
+            head.starts_with("POST /v1/daemon_status HTTP/1.1\r\n"),
+            "{head}"
+        );
+        assert!(
+            !head.contains(keys.session()) && !head.contains("cookie"),
+            "{head}"
+        );
+        assert_eq!(head.matches("\r\n").count(), 5, "{head}");
+
+        // F6, F7.
+        assert_eq!(answer.status().as_u16(), status, "{line}");
+        assert_eq!(
+            answer.headers().get("content-type").unwrap(),
+            "application/json"
+        );
+        let got = body_of(answer).await;
+        if !body.is_empty() {
+            assert_eq!(got, body, "{line}");
+        }
+
+        // T4: the answer time, from the moment the answer was ready.
+        assert_eq!(clock.pending_sleeps(), 1, "{line}");
+        let ready = start.saturating_add(pero_contracts::Duration::from_secs(100));
+        assert_eq!(
+            clock.next_deadline(),
+            Some(ready.saturating_add(pero_contracts::Duration::from_secs(20))),
+            "{line}"
+        );
+    }
+
+    // 5.3: a status outside 200 to 599 is logged, with the name of the command and the
+    // status and nothing of the request.
+    assert_eq!(
+        captured::at(Level::Warn),
+        [
+            "the daemon answered daemon_status with the status 600, which is not from 200 to 599",
+            "the daemon answered daemon_status with the status 999, which is not from 200 to 599",
+        ]
+    );
 }

@@ -526,3 +526,92 @@ None found. All 49 frozen cases pass, in both states of the pages.
 
 - `target/dev1-160/`: the logs of the runs named above. They can only be removed with `rm`, so they stay; `cargo clean` does not take them.
 - `crates/pero-dashboard/pages/dist/` and `crates/pero-dashboard/ui/node_modules/`: written by `scripts/check.sh`, ignored by git, and what every later check rewrites or reuses.
+
+## Development 2
+
+Development, iteration 2. It closes `code-review-1.md`: finding 1 (P1) and, in the same round, the test gaps of findings 2 to 7 and 9. No new test showed a fault in the gate, the bind or the key handling: nothing of them changed.
+
+### Product lines that changed
+
+Two places, and nothing else of the product (`git diff cac818a -- crates/pero-dashboard/src/{answer,connection,embed,gate,keys,lib,pages,serving}.rs crates/pero-dashboard/build.rs`):
+
+- `src/embed.rs`, in `walk`: one statement and its two-line comment, the open of finding 1.
+- `src/connection.rs`: `Read` and `read_body` became `pub(crate)` (and `rustfmt` broke the signature into four lines), so that the unit test of N5 can call `read_body`. No behaviour changed.
+
+### The findings
+
+| Finding | What closes it | Where |
+| --- | --- | --- |
+| 1 (P1), E4: a file that cannot be read | `walk` opens every regular file before it is counted: `std::fs::File::open(folder.join(&name)).map_err(unread(shown.clone()))?`, between the look at `kind.is_dir()` and the two limits. The error is `EmbedError::Read` with `dist/<path>` and the error of the system, so the build script prints the one `cargo::error=` line. The test locks a file and then a folder with the mode 000 in its own `tempfile` folder; each is refused with `cannot read dist/assets/secret.js: <error of the system>` and `cannot read dist/locked/: <error of the system>`, and `refused` asserts the line. A guard puts the mode back when it is dropped, also when the test fails. Where the system denies nothing (the user id 0), the test fails with a message that says the case cannot run there; it does not pass | `src/embed.rs`; `tests/embed.rs`, `a_file_or_a_folder_of_the_pages_that_cannot_be_read_is_refused_with_its_path` |
+| 2, `Host` and `Origin` | The five values of the review and two more: the hosts `xlocalhost`, `x.localhost:80`, `x127.0.0.1`; the origins `http://x127.0.0.1:80`, `http://x.127.0.0.1:80`, `xttp://127.0.0.1:80`, `ws://x127.0.0.1:80` | `tests/gate.rs`, `a_host_is_the_loopback_address_or_localhost_with_any_port`, `an_origin_is_http_and_the_host` |
+| 3, no other address for `ui` itself | A test over the product sources as they were compiled (`include_str!`): one `bind(` in all eight product files, and it is `TcpListener::bind((Ipv4Addr::LOCALHOST, port))` inside `listen`; `ui` holds `let (listener, port) = listen(args.port).await?;`, one call of `listen`, and hands that listener to `serve_from`, which is called once; no product file holds `UNSPECIFIED`, `Ipv6Addr`, `IpAddr`, `SocketAddr`, `lookup_host`, `ToSocketAddrs`, `UdpSocket`, `TcpSocket`, `from_std`, `0.0.0.0`, `[::` or `connect(`; the list of files is checked against the `mod` lines of `lib.rs`. The test binds nothing, so it is the same on Linux. The other way of the review, the line formed from `local_addr()`, would have changed product code and the letter of C3, so it was not taken | `tests/command.rs`, `the_product_sources_hold_one_bind_and_it_is_the_loopback_address` |
+| 4, B1 for the other kinds of answer | Ten requests of twenty frames, each answered after exactly seventeen: an `Origin` refusal, `GET /<S>/` (200), `GET` and `POST` of `/<S>/nope` (404), `POST` and `HEAD` of `/<S>/` (405), `POST /<K>` (405), `GET /<K>` (303), `GET /<K>` again (403), an unknown command (404); and a command with `GET` (405, `Allow: POST`). The same test asserts the status, the body, the four headers of H1, `Content-Length`, and `Allow` and `Location` only where they belong | `tests/serving.rs`, `every_kind_of_answer_waits_for_the_body` |
+| 5, N4, second half | A limit of 4: four open, one record; three, then four again, still one; two, then four, two records | `tests/serving.rs`, `reaching_the_limit_is_logged_again_only_after_half_of_it_was_free` |
+| 6, N5 | `read_body` with `keep` false returns no byte and allocates none, with `keep` true the bytes; both stop at the seventeenth frame of a long body. See “left” below for the half that stays with reading | `tests/serving.rs`, `a_body_is_kept_only_when_it_is_asked_for` |
+| 6, Z1 | 64 runs of the loop over a counting source, each with a connection waiting in the queue and a stop that is complete: the source is never asked | `tests/serving.rs`, `a_stop_that_is_complete_is_found_before_the_source_is_asked` |
+| 6, Z3 | The loop runs in the task of the test with two connections open; right after its return `Rc::strong_count` of the shared state is 1 and no sleep is left | `tests/serving.rs`, `when_the_loop_returns_no_task_of_a_connection_is_left` |
+| 6, F7 | A stand-in for the daemon on a Unix socket of the test answers 200, 599, 600 and 999: the first two pass, the last two are `internal`, with the `warn` record | `tests/serving.rs`, `a_forward_holds_no_sleep_and_passes_only_a_status_from_200_to_599` |
+| 6, M1 | A head of 16 000 bytes is answered with 200; one of 20 000 bytes gets no page | `tests/serving.rs`, `a_connection_has_the_request_time_and_a_head_below_the_limit_is_served` |
+| 7, unbounded waits | Both calls of `ui` in cases 60 and 62 are inside `bounded` | `tests/command.rs` |
+| 9, the four readings | Recorded as assumptions in `docs/open-questions.md`, section `160-dashboard-ui-command`, one added entry | `docs/open-questions.md` |
+
+From the statement table of the review, lines without a unit test that got one because it was cheap:
+
+- **T1, T2, T3, T4** (faults T01, A01, A02): the forward test uses limits of 7 and 20 seconds. While the stand-in holds the request, the connection holds no sleep; after the answer the one sleep is 20 seconds after the moment the answer was ready. The connection test asserts the deadline of a silent connection, 7 seconds after the accept, and that it is closed then.
+- **F5, F6, F8** (fault F06): the same test reads the head that the stand-in received (`POST /v1/daemon_status`, the three headers of the client, no key, no `Cookie`), the `Content-Type` of the forwarded answer, and that the `unavailable` message names the cause after the socket.
+- **G1** (fault G12b): a wrong `Host` with a wrong `Origin` is refused by `Host`.
+- **P3 to P5, H1, H3** (fault P01): in the test of finding 4.
+- **C3, K5, 5.3** (faults G10c, U02; U01 where the pages are not built): case 62 now asserts the `info` record of the start, the record of the unbuilt pages exactly when `pages_built()` is false, and that no record holds a key.
+
+### Left, and why
+
+- **Finding 6, N5, the half in `respond`.** A `respond` that keeps the bytes of every body (`let keep = true`) still passes: what it keeps is dropped before it returns and shows nowhere. Holding it needs a change of the product code, which this round was not to make. It stays with case 93.
+- **Finding 6, the arm that collects ended tasks** (`serving.rs`, `connections.join_next()`): not held, as in 150.
+- **Finding 8**, the three edges (a fragment in the target, `Expect: 100-continue`, a 204 or 304 of the daemon with a body): backlog, as the review says. None was examined further.
+- **C5, G6, K2, K4, L2, L3, E1, SC1 to SC3**: held by acceptance cases or by the cases of kind C and R, as the table of the review shows; no unit test was added.
+
+### The faults of the review, run again
+
+Each fault was put into one product file, the unit tests of the crate were built and run (`cargo test -p pero-dashboard --locked --lib`, under a time limit), the file was restored with `git checkout -- <file>`, and `git status --porcelain` was empty before the next (`target/dev2-160/faults.py`, its output in `faults.out`, one log for each fault). The faults are my reading of the review's names; its own patches are not in the repository.
+
+Of the 13 that passed both test sets in the review, 11 now fail a unit test, one is half held, and one is no fault of behaviour:
+
+| Fault | Unit test that fails now |
+| --- | --- |
+| G11b `ui` binds `UNSPECIFIED` itself | `command::the_product_sources_hold_one_bind_and_it_is_the_loopback_address`. Only this test was run for this fault, so that no wildcard listener was made |
+| H01 a name that ends with `localhost` | `gate::a_host_is_the_loopback_address_or_localhost_with_any_port` |
+| O01 the scheme of `Origin` not compared | `gate::an_origin_is_http_and_the_host` |
+| O03 the host of `Origin` compared as a suffix | `gate::an_origin_is_http_and_the_host` |
+| B01b an `Origin` refusal before the body | `serving::every_kind_of_answer_waits_for_the_body` |
+| B01c a page request before the body | `serving::every_kind_of_answer_waits_for_the_body` |
+| B03 every body kept | In `read_body`: `serving::a_body_is_kept_only_when_it_is_asked_for`. In `respond`: **none**, see “left” |
+| N02 the record armed at every end | `serving::reaching_the_limit_is_logged_again_only_after_half_of_it_was_free` |
+| Z02 the tasks ended but not waited for | `serving::when_the_loop_returns_no_task_of_a_connection_is_left` |
+| Z03 `shutdown` not looked at first | `serving::a_stop_that_is_complete_is_found_before_the_source_is_asked` |
+| F05 the status 600 passed on | `serving::a_forward_holds_no_sleep_and_passes_only_a_status_from_200_to_599` |
+| M01 half the limit of the head | `serving::a_connection_has_the_request_time_and_a_head_below_the_limit_is_served` |
+| DC1 the `allow(dead_code)` removed | Not run: it is no fault of behaviour, the linter reports it |
+
+Faults that failed only an acceptance case in the review and now fail a unit test too: G12b (`gate::the_checks_answer_in_the_order_host_origin_key`), G10c (`command::case_62_…`), T01, A01 and F06 (the forward test), A02 (the connection test), P01 (the test of finding 4). And the new line itself: with the open of `walk` removed, the test of finding 1 fails. U01 and U02 were not run: this tree has the built pages.
+
+### What was run
+
+All on this Mac, in the task worktree; logs under `target/dev2-160/`. Nothing ran as root, no signal was sent, no server was started by hand, no browser. `crates/pero-dashboard/pages/dist` was written only by `scripts/check.sh`.
+
+- `scripts/check.sh`: green, exit code 0, with the code of this commit. 60 `test result` lines, 2 689 passed, 0 failed; `dashboard_ui` 49 passed; the unit tests of `pero-dashboard` 38 passed (29 before, 9 new tests). The pages were built, so cases 19, 20 and 47 saw the built pages.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: green.
+- The unit test binary of the check, ten runs under `perl -e 'alarm shift; exec @ARGV' 300`, three with `--test-threads=1`: 38 passed in every run. The binary `dashboard_ui`, five runs the same way, two with one thread: 49 passed in every run.
+- The 21 fault runs above.
+- `git diff --exit-code 88c0196 -- tests/acceptance`: no difference.
+- `pgrep -fl "pero_dashboard|dashboard_ui"` at the end: no process.
+
+### What was not run
+
+- **Linux**: nothing but the linter for its target. The test of finding 1 uses modes, which Linux and macOS treat alike for a user that is not the user id 0; a CI job that runs as the user id 0 would fail that test with its message, by design. The runners of GitHub Actions run as a user that is not 0; that was not tried.
+- **The real `build.rs` on a file of the mode 000**: the reviewer's probe was not repeated, because nothing may be put into `pages/dist` by hand and no scratch package was made. The rule function that `build.rs` calls is what the test runs.
+- A browser, a release build, and the unbuilt state of this worktree, as in development 1.
+
+### Leftovers
+
+- `target/dev2-160/`: logs, `faults.py` and `faults.out`. It can only be removed with `rm` and stays.
+- No temporary folder of a test is left: the guard of the mode test put the modes back in every run, also in the run with the seeded fault.
