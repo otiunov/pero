@@ -331,3 +331,16 @@ Nothing is left in the source tree. These cannot be removed without `rm`:
 - `target/debug/` (4.6 GiB) and `target/x86_64-unknown-linux-gnu/` (364 MiB): ordinary build output.
 - Docker: the folder `/dev1` on the volume `pero-linux-target-124` (a build of the committed code of this branch at `0c47a99`) and the empty folder `/dev1-124` on the volume `pero-linux-ext4`. The container is gone.
 
+
+## Code review 1
+
+Written by the code reviewer on 2026-12-31. The result is `code-review-1.md`: approved, no finding of the levels P0, P1 or P2, four P3 findings. Nothing was fixed and no source file was changed: 21 faults were seeded one at a time, each removed with `git checkout`, and `scripts/check.sh` was green before the first and after the last.
+
+### Leftovers
+
+Nothing in the source tree. No process and no container of this session is left. These cannot be removed without `rm`, which no session runs:
+
+- `target/cr1-124/` in this worktree, 3 MiB, ignored by git: the outputs of the runs (`out/`, `linux/`), the scripts (`scripts/`), the differences and the outputs of the seeded faults (`seeds/`), and a pure program with its binary (`proto/`). No link, pipe or socket is in it.
+- `target/debug/` in this worktree: ordinary build output, built last from the committed tree.
+- Docker, volume `pero-linux-target-124`: the folder `/cr1`, a build of the committed code, and the folder `/cr1-seed`, which holds a build **of a seeded fault** (the opener without its look for a folder): the unit tests of `pero-wrapper` and the three pure targets, and no `pero` binary. Nobody should run what is in `/cr1-seed`.
+- Docker, volume `pero-linux-ext4`: the empty folder `/cr1-124`. The containers `pero-linux-124c-look1`, `-tests1` and `-seed1` ran with `--rm` and are gone.
