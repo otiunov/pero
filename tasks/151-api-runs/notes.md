@@ -322,3 +322,67 @@ What the `Box` changes for a reader, shown by a test of the scratch: `Error::sou
 Scratch under `target/design3-151/` (240 KB), ignored by git: `gen/` with `make_seed_error.sh`, `run_all.sh`, the three patch scripts, `final_check.py` and three text files that `make_seed_error.sh` joins; `sizes/` with the manifests of the scratch workspace, a copy of `Cargo.lock`, the two crates and `acc/tests/extract/` with the lines taken from the repository; `out/` with the outputs. Two files of it are not what a name suggests: `sizes/acc/tests/extract/api_stub_runs_seed_158_200.rs` is a first cut that ended one line early and is used by nothing, and `sizes/stub/src/seed_error_today.rs` was written by a script that was typed into the shell and is not in `gen/`.
 
 The build output, `target/design3-151/build/`, was cleared with `cargo clean --manifest-path target/design3-151/sizes/Cargo.toml --target-dir <worktree>/target/design3-151/build` (5154 files, 648.7 MiB), and it is gone. Nothing was removed in another way, and nothing of another session was touched: `target/acc-151/`, `target/dr1-151/` and `target/dr2-151/` are as they were. No process of this session is left running.
+
+## Development 1
+
+Step 3, iteration 1, on the branch at b2f15f0 (main 18f3b9d merged). Everything is inside the files of `spec.md`, section 10.
+
+### Files
+
+| File | Lines | What |
+| --- | --- | --- |
+| `crates/pero-api/src/stub/runs.rs` (new) | 380 | The three builders `AttemptSeed`, `StepSeed`, `RunSeed` (5.2, RS1 to RS6) |
+| `crates/pero-api/src/stub/list.rs` (new) | 154 | `run_list` and `run_show` (RL1 to RL10, RH1 to RH4), the message of 5.5 |
+| `crates/pero-api/src/stub/mod.rs` | 1092 (was 915) | `RUN_LIST_SLACK`; the runs of the seed with `Seed::run`, `unusable_run`, `run_seed`; steps 6 and 7 of the check; `SeedError::RunCopy` and `RunName`; the definitions of the copies in the state; `Stub::set_run`; the list of `not_served!` (six); the doc comments of the module and of `Stub::snapshot` |
+| `crates/pero-api/src/lib.rs` | 19 | The doc comment of the crate |
+| `crates/pero-api/src/tests/stub.rs` | 1790 (was 1687) | RU1 (six and thirteen), RU3 (the search of the source), RU4 (nine messages), RU5 (case 59) |
+| `crates/pero-api/src/tests/stub_runs.rs` (new) | 608 | The unit cases 43 to 47 and three tests for finding 6 of design review 2 |
+| `crates/pero-api/src/tests.rs` | 843 | One line, `mod stub_runs;` |
+
+No manifest and no line of `Cargo.lock` changed. Nothing under `tests/acceptance/` changed.
+
+### Structure
+
+- A builder holds the documents themselves. `AttemptSeed` holds an `Attempt`; `StepSeed` holds the members of a step state and builds the `StepState` for a run id in one private function; `RunSeed` holds a `RunState`, a `RunContext`, the text of the copy and a map of `StepSeed` by `StepKey`. Each of the six documents is built in one place of `runs.rs`, named at the head of the file (case 56). `StepResult` is not named. Equality is derived, which is RS6 because every setter overwrites or appends a member.
+- The seed holds one map from `(space, workflow, run id)` to a run or a mark. That order is the order of step 7 of RS9; the list order is made in `list.rs` with `RunRef::list_order`. A run is boxed inside the map so the two forms of an entry do not differ much in size.
+- `Seed::check` of 154 is unchanged. A second function, `check_runs`, makes steps 6 and 7 after it and returns the definition of every copy; `Stub::new` calls one after the other (RS8). One function, `read_copy`, parses a copy and compares its name, for `Stub::new` and for `set_run`: `pero_workflow::parse(` stands in two places of the module.
+- The state keeps the definitions of the copies beside the seed. `set_run` takes the lock once, checks the space, reads the copy and only then inserts both (RV2 to RV4). `run_show` reads the kept definition and parses nothing.
+- `run_list`: one function, `in_scope`, decides whether an address is in the scope, for runs and for marks alike and before the window is counted; `active` then drops finished runs only; `after` is compared by the list order; the candidates are sorted and `page` examines the window and ends full, end or cut (RL6). The window is computed in `usize` with saturating additions.
+
+### Departures from the specification
+
+None in behaviour or interface. Two things a reader may ask about:
+
+- `json_of` in `runs.rs` turns a `ParamValue` into its JSON value by matching its three variants and does not call `serde_json::to_value`, which returns a `Result` that the code could only unwrap. The value is the same: the `Serialize` of `ParamValue` writes exactly these three.
+- For a request that names a space the scope that `admit` returns holds that space alone, so the comparison with `request.space` in `in_scope` is redundant today. It is kept so that the function is the whole rule of RL2 by itself.
+
+### Where a test and the specification disagreed
+
+Nowhere. The 40 frozen tests passed on their first run against the implementation.
+
+### Finding 6 of design review 2: the three narrower wrong stubs
+
+Three unit tests in `stub_runs.rs`, each built from `RUN_LIST_SLACK` so they hold at any value of it:
+
+- `unusable_addresses_of_the_named_workflow_in_another_space_have_no_part` (the first stub);
+- `the_addresses_of_another_workflow_of_the_named_space_do_not_count_toward_the_window`, with runs and with marks, with `active` and without it (the second stub, also in its `active`-only form);
+- `with_active_the_unusable_addresses_of_the_other_spaces_of_the_caller_have_no_part`, with a control that the same seed does cut an answer without a space (the third stub).
+
+Checked by switching each wrong stub on in `list.rs` (scratch: `target/dev1-151/mutate.py`; the file was put back from a copy and compared byte for byte): the first and the third pass all 40 acceptance tests and fail two of these unit tests each; the second, always and only with `active`, fails its unit test (and case 58 at the slack of today). The sentence that the review asked for in case 53 is at the head of `list.rs`.
+
+### What ran
+
+All on the final tree; outputs under `target/dev1-151/`.
+
+- `scripts/check.sh`: green, 2 916 tests, none failed, none ignored (main has 2 866; plus the 40 and ten unit tests). `api_stub_runs` 40, `api_stub` 59, `api_stub_apply` 38, `api_server` 48, unit tests of `pero-api` 84 (were 74). No flaky test showed; `platform_open` and case 41 of `dashboard_ui` passed.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: clean.
+- `api_stub_runs` five times in a row and three rounds of four copies at once: 40 passed every time.
+- `git diff --exit-code 17479f8 HEAD -- tests/acceptance/` prints nothing, and `git status` names no file under `tests/acceptance/`, no manifest and no `Cargo.lock`.
+
+### What did not run
+
+The checks 50 to 52 of `test-cases.md` (the `nm` and `grep` commands) were not run as commands; they are the reviewer's. Nothing ran on a Linux machine: for Linux only the lint was run, for the target.
+
+### Leftovers
+
+Scratch under `target/dev1-151/` (outputs, `mutate.py`, `list.rs.orig`), ignored by git; `cargo clean` clears it. No process of this session is left (`pgrep -fl "api_stub|target/debug/pero"` finds none).

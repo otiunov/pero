@@ -14,6 +14,7 @@ mod limits;
 mod server;
 mod socket;
 mod stub;
+mod stub_runs;
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
