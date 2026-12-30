@@ -1,7 +1,5 @@
 # 151-api-runs: specification
 
-**Work in progress, not ready for review.** The design was paused by the person before it was finished. The sections below are complete as a draft; `test-cases.md` is a draft without its long JSON texts, and the section `151-api-runs` of `docs/open-questions.md`, which section 13 refers to, is not written yet. `notes.md`, section “Work in progress (paused)”, says what is settled, what is open and the next steps.
-
 Design iteration 1. Board line: “Run command group: start with parameters, rerun from a step, resume, cancel, list, show a run, step logs with tail, search and following”. Part: API, CLI, MCP, crate `pero-api`. Depends on 154, 114 and 021, all merged; the design also reads 013, 016, 110, 112, 140 and 156, which are merged too, so nothing waits. By the design of 154 this task is “the seven run commands of the stub”.
 
 The design splits the board line (section 11). This task is the runs of the seed, the way a test moves a run on, and the two commands that read runs: `run_list` and `run_show`. The step log becomes 158, and the four commands that change a run become 159.
@@ -442,6 +440,8 @@ No frozen line of 154 or 156 must change. How that was checked, at main e03e266:
 - A frozen test that expects a refused seed names the variant that it expects, so two more variants of `SeedError` break none; and the bounds of `Seed` that `api_stub/value.rs` asserts are kept (5.3).
 - No frozen seed calls a function of this task, so 154, 5.6 and 156, 5.6 promise its answers.
 
+The task branch was made from main e03e266. Before this design was committed main had one commit more, 18f3b9d, which is 019. `git diff --name-only e03e266 main` names 26 files, and none of them is under `crates/pero-api/`, `crates/pero-contracts/src/api/`, `crates/pero-workflow/`, `crates/pero-access/`, `tests/acceptance/tests/api_stub/`, `tests/acceptance/tests/api_stub_apply/` or `tests/acceptance/tests/api_server/`. In the state contract it changes `StepResult` and adds `LogStopCause`; `RunState`, `RunContext`, `StepState`, `Attempt`, `Invocation` and `ProcessRef` are as they were. So the check holds at 18f3b9d as well, and the design needs nothing of 019.
+
 ## 11. Split
 
 The board line does not fit one pull request. Measured on what is merged: 154 and 156 together are 1 354 lines of the stub, 1 687 lines of unit tests and 5 519 lines of acceptance tests, for eleven commands of which three have a model. The seven run commands with the runs of the seed are estimated at 1 650 lines of product code, 1 100 of unit tests and 6 000 of acceptance tests, about 8 750 lines: more than 154 and 156 together.
@@ -454,21 +454,30 @@ The lines between the parts follow what a part rests on:
 
 This task, 151, is then about 650 lines of product code, 400 of unit tests and 2 400 of acceptance tests, a little less than each of 154 and 156.
 
-For the main session to put on the board:
+For the main session to put on the board, once the design reviewer has agreed to the split. The lines are in the form of the board (`Id`, `Part (crate)`, `Scope`, `Depends on`); the main session fills in the other columns.
 
-| Id | Scope | Depends on |
-| --- | --- | --- |
-| 158-api-stub-run-log | `run_log` of the stub engine of `pero-api`: the log of a seeded attempt, stated through new functions of `AttemptSeed`; the tail, the search and the read from a position on, with 013, B12 to B20; the cut forward read of note 151.5 of 021; following a log that a test lets grow with `Stub::set_run`; one test for every cell of the row of `run_log` | 151 |
-| 159-api-stub-run-changes | `run_start`, `run_rerun`, `run_resume` and `run_cancel` of the stub engine of `pero-api`: what the daemon records when it accepts each command and nothing after it; parameters, the copy and the variables of a new run; the run id from the clock and from an entropy of the seed; 016, B31 to B33 for a new run; one test for every cell of the four rows. Its design freezes only what 013 fixes, because it models 201, 202, 210 and 211, which are not built | 151 |
+The line of this task, with its scope as the design leaves it:
+
+| Id | Part (crate) | Scope | Depends on |
+| --- | --- | --- | --- |
+| 151-api-runs | API, CLI, MCP | The run command group of the stub engine of `pero-api`, first part, split by its design into 151, 158 and 159: the runs of the seed, stated through builders; `Stub::set_run`, with which a test moves a run on; `run_list` with the cursor and the cut answers of 021, and `run_show`; one test for every cell of the two rows | 154, 114, 021 |
+
+The two new lines:
+
+| Id | Part (crate) | Scope | Depends on |
+| --- | --- | --- | --- |
+| 158-api-stub-run-log | API, CLI, MCP | Split from 151 by its design: `run_log` of the stub engine of `pero-api`: the log of a seeded attempt, stated through new functions of `AttemptSeed`; the tail, the search and the read from a position on, with 013, B12 to B20; the cut forward read of note 151.5 of 021; following a log that a test lets grow with `Stub::set_run`; one test for every cell of the row of `run_log` | 151 |
+| 159-api-stub-run-changes | API, CLI, MCP | Split from 151 by its design: `run_start`, `run_rerun`, `run_resume` and `run_cancel` of the stub engine of `pero-api`: what the daemon records when it accepts each command and nothing after it; parameters, the copy and the variables of a new run; the run id from the clock and from an entropy of the seed; 016, B31 to B33 for a new run; one test for every cell of the four rows. Its design freezes only what 013 fixes, because it models 201, 202, 210 and 211, which are not built | 151 |
 
 158 and 159 do not depend on each other. Both change `crates/pero-api/src/stub/mod.rs` (the list of `not_served!`) and `crates/pero-api/src/tests/stub.rs` (the two lists of RU1), so whichever is merged second updates its branch first; with RU3 the counts of the search no longer collide.
 
-Dependency lines that change:
+The later tasks that would depend on the two, and the dependency lines that change:
 
-- 152-cli: 158, 159 and 155, in the place of 151 and 155. `pero run`, `pero rerun`, `pero resume` and `pero cancel` need 159, and `pero logs` needs 158.
-- 153-mcp: unchanged (152).
-- 161-dashboard-pages: 160 and 016 as the board has it. The run pages need the runs of the seed, which are in this task; a log view needs 158.
-- 155-api-stub-reload: unchanged (156). It touches the same two files as 158 and 159, and the same sentence about the second to merge holds.
+- 152-cli: `158, 159, 155`, in the place of `151, 155`. `pero run`, `pero rerun`, `pero resume` and `pero cancel` need 159, and `pero logs` needs 158; both hold 151.
+- 153-mcp: unchanged (`152`), so it comes after both through 152.
+- 161-dashboard-pages: unchanged (`160, 016`) as far as this design can say. If its pages are tested against the stub engine of `pero-api`, its run pages need 151 and its log view needs 158; its own design says whether they are, and names the dependency then.
+- 155-api-stub-reload: unchanged (`156, 023`). It touches the same two files as 158 and 159, and the same sentence about the second to merge holds.
+- 300, the assembly, replaces the stub and depends on none of the three.
 
 ## 12. Notes for other tasks
 
@@ -479,7 +488,7 @@ The main session passes these on.
   - No frozen line of 154 or 156 changes (section 10). The acceptance tests are a new target, `tests/acceptance/tests/api_stub_runs/`.
   - The files of section 10. Beside this task, 157 can run at any time: this task touches no file of `crates/pero-api/src/server/` and none of the test files `server.rs`, `socket.rs` and `limits.rs`, and of `tests.rs` only one `mod` line. 155 touches `stub/mod.rs` and `tests/stub.rs` like this task, in other places but for the list of `not_served!` and the two lists of RU1.
   - **The run commands of the daemon have no task.** The notes that 021 (section 12, 151.1 to 151.4 and 151.6), 114 (section 12), 112 (N1 to N6) and 110 (section 12) address to “151” are about the code that answers `run_list`, `run_show` and `run_log` from the state store: one page of `list_runs` sent as it is, the two checks on a forward read, what to do with a cut tail, what an address without a run means, and that one damaged document must not fail a list. By the design of 154 this task is the stub, and the stub reads no file. Until the board says otherwise these notes are 300’s (assumption A12): either 300 carries them out, or a task of their own is put before it, for example “the read commands of the run group over the state store”, which needs 110, 112, 114 and 140 and nothing of the engine.
-  - The stub’s run list depends on assumption A2 of 114 (a page may be cut), which is still a question for the person. If the answer is no, 021, section 3.4 takes the cut page out of 013, and one small task of `pero-api` takes it out of the stub: RL6, case 3 goes, `RUN_LIST_SLACK` goes, and the frozen cases that expect a cut answer change through a specification review. Until then the clients are built against cut answers, as note 151.5 asks.
+  - The stub’s run list depends on assumption A2 of 114 (a page may be cut), which is still a question for the person. If the answer is no, 021, section 3.4 takes the cut page out of 013, and one small task of `pero-api` takes it out of the stub: point 3 of RL6 goes, `RUN_LIST_SLACK` goes, and the frozen cases that expect a cut answer (24 to 28, and parts of 23 and 29) change through a specification review. Until then the clients are built against cut answers, as note 151.5 asks.
 - **158.** The frame is here. What the design of this task would pass on, for your designer to decide:
   - The log of an attempt is stated through new functions of `AttemptSeed`, entry by entry: a line with its time, its stream and its text, a line that continues the one before, and the note of a gap. An attempt that calls none has a log with no entry; one more function says that the log was removed (013, B13). 5.7 lets you add them, and RS6 then compares the log too.
   - Positions are those that 015 gives the file that holds those entries, so a test of a client computes them with the functions of the contract. Refuse in the check of a seed what `LogEntry::encode` refuses, a second note, and a log whose end does not fit below the largest position: then the two checks of note 151.2 of 021 are not needed, and the stub never answers `internal`.
@@ -491,7 +500,7 @@ The main session passes these on.
   - A command changes only what the daemon records when it accepts the command: a new run with its two documents and no step state, or one request added to a run. Nothing happens afterwards; a test moves the run on with `set_run` (D1, D8).
   - The run id of a new run is `RunId::new(clock.now(), entropy)`, with the clock of the stub read once and an entropy that the seed gives through a new function, counted up for every run that a command creates and past an address that is taken. `started_by` is `Admitted::identity.actor()`, as in 154, W7. The new run is a `RunSeed` in the snapshot.
   - The copy of a new run is the accepted text of the workflow and its version that of the record (016, B31); its variables are those of 154, Q8 at that moment; a parameter that the request names is checked with `ParamDef::check_value`.
-  - The concept gives a manual run “the last completed interval” (“Intervals and memory between runs”); what that is for a workflow without a schedule, and where a stub without a scheduler takes it from, is open. This task records the question in `docs/open-questions.md` and decides nothing.
+  - The concept gives a manual run “the last completed interval” (“Intervals and memory between runs”); what that is for a workflow with a schedule in a stub without a scheduler is open, and for a workflow without a schedule 020, A9 assumes the empty interval at the moment the run is created, with 210 as the owner of the answer. This task creates no run, so it passes the question on in `docs/open-questions.md` and decides nothing; its fixtures state such runs with the empty interval of 020, A9.
   - Everything about the limit on parallel runs, the base of a rerun and what follows a resume or a cancel is *shown*.
   - Yours with 016: `run_start` of a paused workflow starts (B33), of a deleted one is `not_found` (B32), and after an apply it starts from the new copy (B31).
   - 154, Q10 stays: no command changes a load of `daemon_status`, also when it creates a run. The frozen cases of 154 seed their loads and expect them back.

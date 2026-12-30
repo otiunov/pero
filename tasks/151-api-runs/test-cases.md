@@ -1,18 +1,16 @@
 # 151-api-runs: test cases
 
-**Work in progress, not ready for review.** The design was paused by the person before this file was finished. Every case is planned and written in short; the long JSON texts of the section “Values” are not spliced in yet, and no case was read against `spec.md` a second time. `notes.md`, section “Work in progress (paused)”, lists what is missing.
-
 Design iteration 1. The statement numbers refer to `spec.md`, section 6, and RU1 to RU4 to its section 8; “5.1” to “5.7” are sections of it. “154, V4” is a statement of 154; “013, B11” is a rule of the specification of 013, in the wording that 021 gave it.
 
 Kinds:
 
-- **A**: acceptance test, written in `tests/acceptance/tests/api_stub_runs/` from the specification, before development. The folder is one new test target, `api_stub_runs`, with a `main.rs` that lists its modules and with helpers and values of its own; Cargo finds it by its folder, and no manifest changes. Cases 1 to 37 call the stub in the test process. Cases 38 and 39 serve it on a socket through `Served`.
+- **A**: acceptance test, written in `tests/acceptance/tests/api_stub_runs/` from the specification, before development. The folder is one new test target, `api_stub_runs`, with a `main.rs` that lists its modules and with helpers and values of its own; Cargo finds it by its folder, and no manifest changes. Cases 1 to 7 call the builders and the seed alone, and cases 8 to 37 call the stub in the test process. Cases 38 and 39 serve it on a socket through `Served`.
 - **U**: unit test next to the code, written by the developer, in `crates/pero-api/src/tests/`.
 - **C**: a command that the integration tester or the code reviewer runs in the task worktree; it changes no tracked file.
 - **R**: read by the code reviewer in the local diff between main and the task branch.
 - **I**: what the integration tester runs in the task worktree.
 
-Counts, as planned: 39 A, 8 U, 5 C, 4 R, 1 I.
+Counts: 39 A, 8 U, 5 C, 4 R, 1 I.
 
 ## What an acceptance case may check
 
@@ -55,15 +53,16 @@ New in this task:
 
 - `ts(text)` is `text.parse::<Timestamp>().unwrap()`. `iv(a, b)` is `Interval::new(ts(a), ts(b)).unwrap()`. `id(text)` is `text.parse::<RunId>().unwrap()`. `key(text)` is `text.parse::<StepKey>().unwrap()`, for the command of a hook: `key("on_failure.0")`. `addr(space, workflow, run_id)` is the `RunRef` of the three.
 - `ref(a)`, for an address `a`, is the JSON object `{"space":…,"workflow":…,"run_id":…}`.
-- `list(uid, body)` is `call(uid, "run_list", body)`. `show(uid, a)` is `call(uid, "run_show", ref(a))`.
+- `list(uid, body)` is `call(uid, "run_list", body)`. `show(uid, a)` is `call(uid, "run_show", ref(a))`. Both fail the test when the status of the answer is none of 200, 400, 401, 404 and 413: the two commands have no other (`spec.md`, 5.6).
 - `addrs(answer)` is the list of the addresses of the members of `runs` of a body that reads as `RunListResponse`. “→ runs `[a, b]`, next `c`” means: the status is 200, `addrs` is that list, and `next` is `ref(c)`. “No next” means that the body has no member `next`.
 - `walk(uid, body)` sends `list(uid, body)` and then the same body with the member `after` set to the `next` of the answer before, until an answer has no `next`. It fails when an answer is not 200, and when it has sent more requests than the seed has addresses, plus one. It returns the answers.
-- `bad(C, body)` is `encode_error(&decode_request::<C>(body).unwrap_err())`, and the case asserts that its status is 400, or 413 where the case says so.
+- `refused(C, body)` is `encode_error(&decode_request::<C>(body).unwrap_err())`, and the case asserts that its status is 400, or 413 where the case says so. The prototype put every such body of the cases through `decode_request`: each is refused (`notes.md`).
 - `form(m)` holds for a message `m` when `m` is not empty, its first character is not an upper-case letter, it does not end with `.` and it holds no line break. “→ not found naming `v`” means: the status is 404, the body reads as an `ErrorBody` whose `error.code` is `not_found`, `form(error.message)` holds, and the message contains the text `v` (FS3).
 - `json(x)` is `serde_json::to_value(x).unwrap()`. A document of a builder is compared as `json(run.state())`, `json(run.context())` and `json(&run.step_states())` with a text of “Values”.
 - `S` is `RUN_LIST_SLACK` as a number. `x×n` is the mark `x` written `n` times.
 - `ok(from, to)` is `AttemptSeed::new(1, ts(from)).ended_at(ts(to)).exit_code(0)`.
-- The workflow commands of 154 and 156 are called as their cases call them: `apply(uid, space, yaml)`, `delete(uid, space, workflow)`, `pause(…)`, `resume(…)` and `wshow(uid, space, workflow)` for `workflow_show`.
+- The workflow commands of 154 and 156, written again in the helpers of this target: `apply(uid, space, yaml)` is `call(uid, "workflow_apply", {"space":…,"yaml":…})`, with the body written by `serde_json` so that the text is escaped; `delete(uid, space, workflow)`, `pause(…)`, `resume(…)` and `wshow(…)` are `call` with `workflow_delete`, `workflow_pause`, `workflow_resume` and `workflow_show` and the body `{"space":…,"workflow":…}`.
+- `G(space)` is `RunSeed::new(&addr(space, portal-export, "2026-12-20T00-00-00Z_g001"), 1, ONE(portal-export), Queued, DAY).manual("alice")`: a sound run in the space that a case names. `unread(a)` is `RunSeed::new(&a, 1, UNREAD, Queued, DAY)`, a run whose copy does not read, and `misnamed(a)` is `RunSeed::new(&a, 1, YM3, Queued, DAY)`, a run whose copy names `prune`; no address of a case that uses them has that workflow.
 
 ## Seeds
 
@@ -240,7 +239,7 @@ The families, for a limit `L`, with what the first answers of `list(alice, {"lim
 
 ## Values
 
-Every text below was written by the prototype of this design (`notes.md`), and every workflow text was put through `pero_workflow::parse` and `pero_workflow::check_bytes` there: each reads and has no finding of layer 1.
+Every text below was written by the prototype of this design (`notes.md`), and every workflow text was put through `pero_workflow::parse` and `pero_workflow::check_bytes` there: each but `UNREAD` reads and has no finding of layer 1.
 
 `YML`, `YM2`, `YM3`, `AW`, `AA`, `AS` and `PP` are the texts of those names of 154, `test-cases.md`, section “Values”, byte for byte. `YM2B` is the text of that name of 156, `test-cases.md`, byte for byte.
 
@@ -292,11 +291,181 @@ Every text below was written by the prototype of this design (`notes.md`), and e
 {"run":{"space":"sandbox","workflow":"adhoc-report","run_id":"2026-12-25T02-59-30Z_zzzz","status":"queued","started_at":"2026-12-25T02:59:30.000Z","cancel_requested":false,"trigger":{"kind":"manual"},"started_by":{"kind":"user","name":"bob"},"interval":{"start":"2026-12-25T02:59:30.000Z","end":"2026-12-25T02:59:30.000Z"},"workflow_version":3},"workflow_hash":"sha256:87a146f07a8fb4d32e85b3f379d7dd81d85d6aaf9f18aae2b84aa667f375cd3f","run_attempt":1,"params":{},"overridden":[],"vars":{"BUCKET":"scratch","NOTE":"","PORTAL_API_URL":"https://portal.example/api"},"requests":[],"steps":[{"step":"report","needs":[],"status":"waiting","attempts":[]}]}
 ```
 
-**Still to be spliced in, each as one JSON text on one line, from the output of the prototype** (`target/design1-151/proto-out4.txt` in the task worktree, or a new run of the prototype from the builder calls of “Seeds”):
+The other summaries and details, and the documents that the builders give. Each is one JSON text on one line, as the prototype printed it.
 
-- the summaries `S_S1`, `S_PB`, `S_PA`, `S_E1`, `S_E2`, `S_E3`, `S_E4` and `S_Q1_RUN` (the lines `S_… = `);
-- the details `D_S1`, `D_PB`, `D_PA`, `D_E1`, `D_E2`, `D_E3`, `D_E4`, `D_Q1_RUN`, `D_Q1_DONE` and `D_Q1_C` (the lines `D_… = `);
-- the documents of the builders: `RS_XR`, `RC_XR`, `SS_XR` (two step states) from the lines `state = `, `context = ` and `step = `; `RS_S1` and `RC_S1`; `RS_PB`, `RC_PB` and `SS_PB` (three); `SS_PA` (three); and `RS_NEW_PA` and `RC_NEW_PA`, the documents of `RunSeed::new(&PA, 7, YML, Failed, FIRST)` with nothing set (the lines `NEW_PA state = ` and `NEW_PA context = `).
+`S_S1`, the summary of `S1`:
+
+```json
+{"space":"system","workflow":"prune","run_id":"2026-12-25T02-30-00Z_sys1","status":"running","started_at":"2026-12-25T02:30:00.000Z","cancel_requested":false,"trigger":{"kind":"schedule","scheduled_for":"2026-12-25T02:30:00.000Z"},"started_by":{"kind":"daemon"},"interval":{"start":"2026-12-24T02:30:00.000Z","end":"2026-12-25T02:30:00.000Z"},"workflow_version":1}
+```
+
+`S_PB`, the summary of `PB`:
+
+```json
+{"space":"team","workflow":"portal-export","run_id":"2026-12-24T09-30-00Z_b0b0","status":"failed","started_at":"2026-12-24T09:30:00.100Z","ended_at":"2026-12-24T09:41:30.000Z","cancel_requested":false,"trigger":{"kind":"manual"},"started_by":{"kind":"user","name":"alice"},"interval":{"start":"2026-12-23T02:00:00.000Z","end":"2026-12-24T02:00:00.000Z"},"workflow_version":7}
+```
+
+`S_PA`, the summary of `PA`:
+
+```json
+{"space":"team","workflow":"portal-export","run_id":"2026-12-09T02-00-01Z_aaaa","status":"failed","started_at":"2026-12-09T02:00:01.250Z","ended_at":"2026-12-09T02:04:10.000Z","cancel_requested":false,"trigger":{"kind":"schedule","scheduled_for":"2026-12-09T02:00:00.000Z"},"started_by":{"kind":"daemon"},"interval":{"start":"2026-12-08T02:00:00.000Z","end":"2026-12-09T02:00:00.000Z"},"workflow_version":7}
+```
+
+`S_E1`, the summary of `E1`:
+
+```json
+{"space":"sandbox","workflow":"adhoc-report","run_id":"2026-12-05T00-00-00Z_0000","status":"success","started_at":"2026-12-05T00:00:00.000Z","ended_at":"2026-12-05T00:05:00.000Z","cancel_requested":false,"trigger":{"kind":"manual"},"started_by":{"kind":"user","name":"bob"},"interval":{"start":"2026-12-05T00:00:00.000Z","end":"2026-12-05T00:00:00.000Z"},"workflow_version":2}
+```
+
+`S_E2`, the summary of `E2`:
+
+```json
+{"space":"sandbox","workflow":"zeta-wf","run_id":"2026-12-05T00-00-00Z_0000","status":"cancelled","started_at":"2026-12-05T00:00:00.000Z","ended_at":"2026-12-05T00:01:00.000Z","cancel_requested":true,"trigger":{"kind":"manual"},"started_by":{"kind":"user","name":"bob"},"interval":{"start":"2026-12-05T00:00:00.000Z","end":"2026-12-05T00:00:00.000Z"},"workflow_version":1}
+```
+
+`S_E3`, the summary of `E3`:
+
+```json
+{"space":"team","workflow":"alpha-wf","run_id":"2026-12-05T00-00-00Z_0000","status":"needs_attention","started_at":"2026-12-05T00:00:00.000Z","cancel_requested":false,"trigger":{"kind":"schedule","scheduled_for":"2026-12-05T00:00:00.000Z"},"started_by":{"kind":"daemon"},"interval":{"start":"2026-12-04T00:00:00.000Z","end":"2026-12-05T00:00:00.000Z"},"workflow_version":1}
+```
+
+`S_E4`, the summary of `E4`:
+
+```json
+{"space":"team","workflow":"old-import","run_id":"2026-12-05T00-00-00Z_0000","status":"success","started_at":"2026-12-05T00:00:00.000Z","ended_at":"2026-12-05T00:02:00.000Z","cancel_requested":false,"trigger":{"kind":"schedule","scheduled_for":"2026-12-05T00:00:00.000Z"},"started_by":{"kind":"daemon"},"interval":{"start":"2026-12-04T00:00:00.000Z","end":"2026-12-05T00:00:00.000Z"},"workflow_version":2}
+```
+
+`S_Q1_RUN`, the summary of `Q1_RUN`:
+
+```json
+{"space":"sandbox","workflow":"adhoc-report","run_id":"2026-12-25T02-59-30Z_zzzz","status":"running","started_at":"2026-12-25T02:59:30.000Z","cancel_requested":false,"trigger":{"kind":"manual"},"started_by":{"kind":"user","name":"bob"},"interval":{"start":"2026-12-25T02:59:30.000Z","end":"2026-12-25T02:59:30.000Z"},"workflow_version":3}
+```
+
+`D_S1`, the detail of `S1`:
+
+```json
+{"run":{"space":"system","workflow":"prune","run_id":"2026-12-25T02-30-00Z_sys1","status":"running","started_at":"2026-12-25T02:30:00.000Z","cancel_requested":false,"trigger":{"kind":"schedule","scheduled_for":"2026-12-25T02:30:00.000Z"},"started_by":{"kind":"daemon"},"interval":{"start":"2026-12-24T02:30:00.000Z","end":"2026-12-25T02:30:00.000Z"},"workflow_version":1},"workflow_hash":"sha256:86470dda18adfb6350a18ac037b648faaeb9c4a64cce1b4b16b2624bfcb6a05a","run_attempt":1,"params":{},"overridden":[],"vars":{},"requests":[],"steps":[{"step":"prune","needs":[],"status":"running","attempts":[{"number":1,"started_at":"2026-12-25T02:30:01.000Z"}]}]}
+```
+
+`D_PB`, the detail of `PB`:
+
+```json
+{"run":{"space":"team","workflow":"portal-export","run_id":"2026-12-24T09-30-00Z_b0b0","status":"failed","started_at":"2026-12-24T09:30:00.100Z","ended_at":"2026-12-24T09:41:30.000Z","cancel_requested":false,"trigger":{"kind":"manual"},"started_by":{"kind":"user","name":"alice"},"interval":{"start":"2026-12-23T02:00:00.000Z","end":"2026-12-24T02:00:00.000Z"},"workflow_version":7},"workflow_hash":"sha256:fc7c0e3d24a1b7e9fa866847a83a25f504d78d1fdc9a09f862cbc8f904883f1f","run_attempt":1,"params":{"full_refresh":false,"region":"us"},"overridden":["region"],"vars":{"BUCKET":"exports","PORTAL_API_URL":"https://portal.example/api"},"requests":[],"steps":[{"step":"fetch","needs":[],"status":"failed","attempts":[{"number":1,"started_at":"2026-12-24T09:30:01.000Z","ended_at":"2026-12-24T09:40:01.000Z","signal":15,"reason":"timeout","detail":"the step ran longer than its timeout of 10m"}]},{"step":"load","needs":["fetch"],"status":"not_run","not_run":{"kind":"step_failed","step":"fetch"},"attempts":[]},{"step":"on_failure.0","needs":[],"status":"success","attempts":[{"number":1,"started_at":"2026-12-24T09:40:02.000Z","ended_at":"2026-12-24T09:41:29.000Z","exit_code":0}]}]}
+```
+
+`D_PA`, the detail of `PA`:
+
+```json
+{"run":{"space":"team","workflow":"portal-export","run_id":"2026-12-09T02-00-01Z_aaaa","status":"failed","started_at":"2026-12-09T02:00:01.250Z","ended_at":"2026-12-09T02:04:10.000Z","cancel_requested":false,"trigger":{"kind":"schedule","scheduled_for":"2026-12-09T02:00:00.000Z"},"started_by":{"kind":"daemon"},"interval":{"start":"2026-12-08T02:00:00.000Z","end":"2026-12-09T02:00:00.000Z"},"workflow_version":7},"workflow_hash":"sha256:fc7c0e3d24a1b7e9fa866847a83a25f504d78d1fdc9a09f862cbc8f904883f1f","run_attempt":1,"params":{"full_refresh":false,"region":"eu"},"overridden":[],"vars":{"BUCKET":"old-exports","PORTAL_API_URL":"https://portal.example/api"},"requests":[],"steps":[{"step":"fetch","needs":[],"status":"success","invocation":{"command":"uv run fetch.py","workdir":"/srv/pero/apps/tasks/portal","machine":"etl-1","env":{"PATH":"/usr/local/bin:/usr/bin:/bin","PERO_RUN_ID":"2026-12-09T02-00-01Z_aaaa"}},"attempts":[{"number":1,"started_at":"2026-12-09T02:00:02.000Z","ended_at":"2026-12-09T02:02:00.000Z","exit_code":0,"process":{"pid":4242,"start":"linux:2b0e8f6c-7d0a-4d39-9d7e-0c2f8d1c6a51:8412345"}}]},{"step":"load","needs":["fetch"],"status":"failed","attempts":[{"number":1,"started_at":"2026-12-09T02:02:01.000Z","ended_at":"2026-12-09T02:04:05.000Z","exit_code":3,"reason":"exit_code"}]},{"step":"on_failure.0","needs":[],"status":"success","attempts":[{"number":1,"started_at":"2026-12-09T02:04:06.000Z","ended_at":"2026-12-09T02:04:09.500Z","exit_code":0}]}]}
+```
+
+`D_E1`, the detail of `E1`:
+
+```json
+{"run":{"space":"sandbox","workflow":"adhoc-report","run_id":"2026-12-05T00-00-00Z_0000","status":"success","started_at":"2026-12-05T00:00:00.000Z","ended_at":"2026-12-05T00:05:00.000Z","cancel_requested":false,"trigger":{"kind":"manual"},"started_by":{"kind":"user","name":"bob"},"interval":{"start":"2026-12-05T00:00:00.000Z","end":"2026-12-05T00:00:00.000Z"},"workflow_version":2},"workflow_hash":"sha256:f5631c9d8dae264d28c11d1df4c00809698cf0210e4fb9b32518b894209ab924","run_attempt":1,"params":{},"overridden":[],"vars":{},"requests":[],"steps":[{"step":"report","needs":[],"status":"success","attempts":[{"number":1,"started_at":"2026-12-05T00:00:01.000Z","ended_at":"2026-12-05T00:04:59.000Z","exit_code":0}]}]}
+```
+
+`D_E2`, the detail of `E2`:
+
+```json
+{"run":{"space":"sandbox","workflow":"zeta-wf","run_id":"2026-12-05T00-00-00Z_0000","status":"cancelled","started_at":"2026-12-05T00:00:00.000Z","ended_at":"2026-12-05T00:01:00.000Z","cancel_requested":true,"trigger":{"kind":"manual"},"started_by":{"kind":"user","name":"bob"},"interval":{"start":"2026-12-05T00:00:00.000Z","end":"2026-12-05T00:00:00.000Z"},"workflow_version":1},"workflow_hash":"sha256:deb283fca55e724a295342aff94c180c9fe5a761bae8942af9c88a331a52897e","run_attempt":1,"params":{},"overridden":[],"vars":{},"requests":[{"kind":"cancel","by":{"kind":"user","name":"bob"},"at":"2026-12-05T00:00:30.000Z"}],"steps":[{"step":"only","needs":[],"status":"failed","attempts":[{"number":1,"started_at":"2026-12-05T00:00:01.000Z","ended_at":"2026-12-05T00:00:31.000Z","signal":15,"reason":"stopped"}]}]}
+```
+
+`D_E3`, the detail of `E3`:
+
+```json
+{"run":{"space":"team","workflow":"alpha-wf","run_id":"2026-12-05T00-00-00Z_0000","status":"needs_attention","started_at":"2026-12-05T00:00:00.000Z","cancel_requested":false,"trigger":{"kind":"schedule","scheduled_for":"2026-12-05T00:00:00.000Z"},"started_by":{"kind":"daemon"},"interval":{"start":"2026-12-04T00:00:00.000Z","end":"2026-12-05T00:00:00.000Z"},"workflow_version":1},"workflow_hash":"sha256:e3226258804a7b9dbcd9e04de494fcbcbf00fa5e69d291b629a1b4aa13d8f20f","run_attempt":1,"params":{},"overridden":[],"vars":{},"requests":[],"steps":[{"step":"only","needs":[],"status":"lost","attempts":[{"number":1,"started_at":"2026-12-05T00:00:01.000Z","ended_at":"2026-12-05T00:10:00.000Z","reason":"lost","process":{"pid":777,"start":"linux:2b0e8f6c-7d0a-4d39-9d7e-0c2f8d1c6a51:1234"}}]}]}
+```
+
+`D_E4`, the detail of `E4`:
+
+```json
+{"run":{"space":"team","workflow":"old-import","run_id":"2026-12-05T00-00-00Z_0000","status":"success","started_at":"2026-12-05T00:00:00.000Z","ended_at":"2026-12-05T00:02:00.000Z","cancel_requested":false,"trigger":{"kind":"schedule","scheduled_for":"2026-12-05T00:00:00.000Z"},"started_by":{"kind":"daemon"},"interval":{"start":"2026-12-04T00:00:00.000Z","end":"2026-12-05T00:00:00.000Z"},"workflow_version":2},"workflow_hash":"sha256:48506b46b95641ef4c9d2e9eefa3028c1ab01709c500871e2f8b09dc4f4569db","run_attempt":1,"params":{},"overridden":[],"vars":{},"requests":[],"steps":[{"step":"only","needs":[],"status":"success","attempts":[{"number":1,"started_at":"2026-12-05T00:00:01.000Z","ended_at":"2026-12-05T00:01:59.000Z","exit_code":0}]}]}
+```
+
+`D_Q1_RUN`, the detail of `Q1_RUN`:
+
+```json
+{"run":{"space":"sandbox","workflow":"adhoc-report","run_id":"2026-12-25T02-59-30Z_zzzz","status":"running","started_at":"2026-12-25T02:59:30.000Z","cancel_requested":false,"trigger":{"kind":"manual"},"started_by":{"kind":"user","name":"bob"},"interval":{"start":"2026-12-25T02:59:30.000Z","end":"2026-12-25T02:59:30.000Z"},"workflow_version":3},"workflow_hash":"sha256:87a146f07a8fb4d32e85b3f379d7dd81d85d6aaf9f18aae2b84aa667f375cd3f","run_attempt":1,"params":{},"overridden":[],"vars":{"BUCKET":"scratch","NOTE":"","PORTAL_API_URL":"https://portal.example/api"},"requests":[],"steps":[{"step":"report","needs":[],"status":"running","attempts":[{"number":1,"started_at":"2026-12-25T03:00:01.000Z"}]}]}
+```
+
+`D_Q1_DONE`, the detail of `Q1_DONE`:
+
+```json
+{"run":{"space":"sandbox","workflow":"adhoc-report","run_id":"2026-12-25T02-59-30Z_zzzz","status":"success","started_at":"2026-12-25T02:59:30.000Z","ended_at":"2026-12-25T03:04:00.000Z","cancel_requested":false,"trigger":{"kind":"manual"},"started_by":{"kind":"user","name":"bob"},"interval":{"start":"2026-12-25T02:59:30.000Z","end":"2026-12-25T02:59:30.000Z"},"workflow_version":3},"workflow_hash":"sha256:87a146f07a8fb4d32e85b3f379d7dd81d85d6aaf9f18aae2b84aa667f375cd3f","run_attempt":1,"params":{},"overridden":[],"vars":{"BUCKET":"scratch","NOTE":"","PORTAL_API_URL":"https://portal.example/api"},"requests":[],"steps":[{"step":"report","needs":[],"status":"success","attempts":[{"number":1,"started_at":"2026-12-25T03:00:01.000Z","ended_at":"2026-12-25T03:03:59.000Z","exit_code":0}]}]}
+```
+
+`D_Q1_C`, the detail of `Q1_C`:
+
+```json
+{"run":{"space":"sandbox","workflow":"adhoc-report","run_id":"2026-12-25T02-59-30Z_zzzz","status":"queued","started_at":"2026-12-25T02:59:30.000Z","cancel_requested":false,"trigger":{"kind":"manual"},"started_by":{"kind":"user","name":"bob"},"interval":{"start":"2026-12-25T02:59:30.000Z","end":"2026-12-25T02:59:30.000Z"},"workflow_version":4},"workflow_hash":"sha256:9ca82295d49e35a26082f7e0a4125cf20e3403f3b29497ebe3fa74024697a51a","run_attempt":1,"params":{},"overridden":[],"vars":{},"requests":[],"steps":[{"step":"report","needs":[],"status":"waiting","attempts":[]},{"step":"publish","needs":["report"],"status":"waiting","attempts":[]}]}
+```
+
+`RS_XR`, the run state of `R_XR`, which is `json(R_XR.state())`:
+
+```json
+{"format":1,"run_id":"2026-12-25T02-59-58Z_cccc","space":"team","workflow":"nightly-sync","status":"running","started_at":"2026-12-25T02:59:58.250Z","requests":[{"kind":"cancel","by":{"kind":"user","name":"alice"},"at":"2026-12-25T02:59:59.000Z"},{"kind":"resume","by":{"kind":"user","name":"carol"},"at":"2026-12-25T02:59:59.500Z"}]}
+```
+
+`RC_XR`, the run context of `R_XR`, which is `json(R_XR.context())`:
+
+```json
+{"format":1,"run_id":"2026-12-25T02-59-58Z_cccc","space":"team","workflow":"nightly-sync","workflow_version":4,"workflow_hash":"sha256:2ed0e6f9d8ef27eb0c0abaa8addec67f317dd513564c1ff242fd4e5088fb11ef","trigger":{"kind":"rerun","based_on":"2026-12-24T02-00-00Z_n1gh","from_step":"transform"},"started_by":{"kind":"user","name":"alice"},"started_at":"2026-12-25T02:59:58.250Z","interval":{"start":"2026-12-23T02:00:00.000Z","end":"2026-12-24T02:00:00.000Z"},"run_attempt":2,"params":{"full_refresh":false,"region":"us"},"overridden":["region"],"vars":{"BUCKET":"exports"}}
+```
+
+`SS_XR`, the step states of `R_XR`, which is `json(&R_XR.step_states())`:
+
+```json
+[{"format":1,"run_id":"2026-12-25T02-59-58Z_cccc","step":"fetch","status":"reused","reused_from":"2026-12-24T02-00-00Z_n1gh","attempts":[]},{"format":1,"run_id":"2026-12-25T02-59-58Z_cccc","step":"transform","status":"waiting_for_retry","retry_at":"2026-12-25T03:00:59.250Z","invocation":{"command":"uv run transform.py","workdir":"/srv/pero/apps","machine":"etl-1","env":{"PERO_PARAM_REGION":"us","PERO_RUN_ATTEMPT":"2"}},"attempts":[{"number":1,"started_at":"2026-12-25T02:59:58.500Z","ended_at":"2026-12-25T02:59:59.250Z","signal":9,"reason":"signal","detail":"killed by the signal 9","process":{"pid":5151,"start":"linux:2b0e8f6c-7d0a-4d39-9d7e-0c2f8d1c6a51:9000001"}}]}]
+```
+
+`RS_S1`, the run state of `R_S1`, and of `RunSeed::new(&S1, 1, YM3, Running, SYS)`:
+
+```json
+{"format":1,"run_id":"2026-12-25T02-30-00Z_sys1","space":"system","workflow":"prune","status":"running","started_at":"2026-12-25T02:30:00.000Z","requests":[]}
+```
+
+`RC_S1`, the run context of `R_S1`, and of `RunSeed::new(&S1, 1, YM3, Running, SYS)`:
+
+```json
+{"format":1,"run_id":"2026-12-25T02-30-00Z_sys1","space":"system","workflow":"prune","workflow_version":1,"workflow_hash":"sha256:86470dda18adfb6350a18ac037b648faaeb9c4a64cce1b4b16b2624bfcb6a05a","trigger":{"kind":"schedule","scheduled_for":"2026-12-25T02:30:00.000Z"},"started_by":{"kind":"daemon"},"started_at":"2026-12-25T02:30:00.000Z","interval":{"start":"2026-12-24T02:30:00.000Z","end":"2026-12-25T02:30:00.000Z"},"run_attempt":1,"params":{},"overridden":[],"vars":{}}
+```
+
+`RS_PB`, the run state of `R_PB`:
+
+```json
+{"format":1,"run_id":"2026-12-24T09-30-00Z_b0b0","space":"team","workflow":"portal-export","status":"failed","started_at":"2026-12-24T09:30:00.100Z","ended_at":"2026-12-24T09:41:30.000Z","requests":[]}
+```
+
+`RC_PB`, the run context of `R_PB`:
+
+```json
+{"format":1,"run_id":"2026-12-24T09-30-00Z_b0b0","space":"team","workflow":"portal-export","workflow_version":7,"workflow_hash":"sha256:fc7c0e3d24a1b7e9fa866847a83a25f504d78d1fdc9a09f862cbc8f904883f1f","trigger":{"kind":"manual"},"started_by":{"kind":"user","name":"alice"},"started_at":"2026-12-24T09:30:00.100Z","interval":{"start":"2026-12-23T02:00:00.000Z","end":"2026-12-24T02:00:00.000Z"},"run_attempt":1,"params":{"full_refresh":false,"region":"us"},"overridden":["region"],"vars":{"BUCKET":"exports","PORTAL_API_URL":"https://portal.example/api"}}
+```
+
+`SS_PB`, the step states of `R_PB`:
+
+```json
+[{"format":1,"run_id":"2026-12-24T09-30-00Z_b0b0","step":"fetch","status":"failed","attempts":[{"number":1,"started_at":"2026-12-24T09:30:01.000Z","ended_at":"2026-12-24T09:40:01.000Z","signal":15,"reason":"timeout","detail":"the step ran longer than its timeout of 10m"}]},{"format":1,"run_id":"2026-12-24T09-30-00Z_b0b0","step":"load","status":"not_run","not_run":{"kind":"step_failed","step":"fetch"},"attempts":[]},{"format":1,"run_id":"2026-12-24T09-30-00Z_b0b0","step":"on_failure.0","status":"success","attempts":[{"number":1,"started_at":"2026-12-24T09:40:02.000Z","ended_at":"2026-12-24T09:41:29.000Z","exit_code":0}]}]
+```
+
+`SS_PA`, the step states of `R_PA`:
+
+```json
+[{"format":1,"run_id":"2026-12-09T02-00-01Z_aaaa","step":"fetch","status":"success","invocation":{"command":"uv run fetch.py","workdir":"/srv/pero/apps/tasks/portal","machine":"etl-1","env":{"PATH":"/usr/local/bin:/usr/bin:/bin","PERO_RUN_ID":"2026-12-09T02-00-01Z_aaaa"}},"attempts":[{"number":1,"started_at":"2026-12-09T02:00:02.000Z","ended_at":"2026-12-09T02:02:00.000Z","exit_code":0,"process":{"pid":4242,"start":"linux:2b0e8f6c-7d0a-4d39-9d7e-0c2f8d1c6a51:8412345"}}]},{"format":1,"run_id":"2026-12-09T02-00-01Z_aaaa","step":"load","status":"failed","attempts":[{"number":1,"started_at":"2026-12-09T02:02:01.000Z","ended_at":"2026-12-09T02:04:05.000Z","exit_code":3,"reason":"exit_code"}]},{"format":1,"run_id":"2026-12-09T02-00-01Z_aaaa","step":"on_failure.0","status":"success","attempts":[{"number":1,"started_at":"2026-12-09T02:04:06.000Z","ended_at":"2026-12-09T02:04:09.500Z","exit_code":0}]}]
+```
+
+`RS_NEW_PA`, the run state of `RunSeed::new(&PA, 7, YML, Failed, FIRST)`, with nothing set:
+
+```json
+{"format":1,"run_id":"2026-12-09T02-00-01Z_aaaa","space":"team","workflow":"portal-export","status":"failed","started_at":"2026-12-09T02:00:01.000Z","requests":[]}
+```
+
+`RC_NEW_PA`, the run context of `RunSeed::new(&PA, 7, YML, Failed, FIRST)`, with nothing set:
+
+```json
+{"format":1,"run_id":"2026-12-09T02-00-01Z_aaaa","space":"team","workflow":"portal-export","workflow_version":7,"workflow_hash":"sha256:fc7c0e3d24a1b7e9fa866847a83a25f504d78d1fdc9a09f862cbc8f904883f1f","trigger":{"kind":"schedule","scheduled_for":"2026-12-09T02:00:00.000Z"},"started_by":{"kind":"daemon"},"started_at":"2026-12-09T02:00:01.000Z","interval":{"start":"2026-12-08T02:00:00.000Z","end":"2026-12-09T02:00:00.000Z"},"run_attempt":1,"params":{},"overridden":[],"vars":{}}
+```
 
 ## The builders
 
@@ -306,7 +475,7 @@ Every text below was written by the prototype of this design (`notes.md`), and e
 
 **3 (A; RS3).** `R_PB` of “Seeds”: `json(state())` is `RS_PB` and `json(context())` is `RC_PB`: `params` is `{"full_refresh":false,"region":"us"}`, `overridden` is `["region"]`, and `vars` holds the two variables. A later call takes the place of an earlier one: `.given_param("region", String("us")).default_param("region", String("eu"))` has `params.region` equal to `"eu"` and no `region` in `overridden`; the two calls in the other order have `"us"` and `region` in `overridden`; `.var("BUCKET", "a").var("BUCKET", "b")` has `b`. A number stays the number that was given: `given_param("count", ParamValue::Number(3.into()))` gives the JSON value `3`, and `Number` of `2.5` gives `2.5`; `Bool(true)` gives `true`. These runs are given to no stub.
 
-**4 (A; RS4, RS5).** `R_XR` of “Seeds”: `json(state())` is `RS_XR`, with the cancel request before the resume request; `json(context())` is `RC_XR`; `json(&step_states())` is the list of the two texts of `SS_XR`, `fetch` before `transform`, each with the format 1 and the run id of `XR`. The requests stand in the order of the calls: with the two `request` calls in the other order the resume request is first, though its time is later; the same request given twice stands twice. `step` replaces by key: `.step(StepSeed::new(fetch, Waiting)).step(StepSeed::new(fetch, Reused).reused_from(&N1))` has one state for `fetch`, the second. The order of calls with different keys does not matter: `R_PA` with its three `step` calls in the order `on_failure.0`, `load`, `fetch` has `json(&step_states())` equal to the list of the three texts of `SS_PA`, in the order `fetch`, `load`, `on_failure.0`, and equals `R_PA`.
+**4 (A; RS4, RS5).** `R_XR` of “Seeds”: `json(state())` is `RS_XR`, with the cancel request before the resume request; `json(context())` is `RC_XR`; `json(&step_states())` is `SS_XR`: the state of `fetch` before that of `transform`, each with the format 1 and the run id of `XR`. The requests stand in the order of the calls: with the two `request` calls in the other order the resume request is first, though its time is later; the same request given twice stands twice. `step` replaces by key: `.step(StepSeed::new(fetch, Waiting)).step(StepSeed::new(fetch, Reused).reused_from(&N1))` has one state for `fetch`, the second. The order of calls with different keys does not matter: `R_PA` with its three `step` calls in the order `on_failure.0`, `load`, `fetch` has `json(&step_states())` equal to `SS_PA`, in the order `fetch`, `load`, `on_failure.0`, and equals `R_PA`. `json(&R_PB.step_states())` is `SS_PB`: the command of the hook stands after the two steps.
 
 **5 (A; RS5).** Through `RunSeed::new(&PA, 7, YML, Failed, FIRST).step(x).step_states()[0]`, as JSON. `StepSeed::new(fetch, Waiting)` → `{"format":1,"run_id":"2026-12-09T02-00-01Z_aaaa","step":"fetch","status":"waiting","attempts":[]}`. `StepSeed::new(key("on_failure.0"), Success)` has the `step` `"on_failure.0"`. `not_run`, `reused_from` and `retry_at` set their member and leave the status: `StepSeed::new(load, NotRun).not_run(NotRunReason::Cancelled)` has `"not_run":{"kind":"cancelled"}` and the status `not_run`. `invocation` with the pairs `[("A","1"),("B","2"),("A","3")]` has the `env` `{"A":"3","B":"2"}`; with no pair, `{}`; a second call replaces the command, the folder, the machine and the variables together. `attempt` keeps the order of the calls: the attempts of `.attempt(AttemptSeed::new(2, t)).attempt(AttemptSeed::new(1, t))` have the numbers 2 and 1. `AttemptSeed::new(1, t)` is `{"number":1,"started_at":t}` and nothing else; each of `ended_at`, `exit_code`, `signal`, `reason`, `detail` and `process` adds its member, as the texts of `SS_XR` and `SS_PA` show, and a second call of one replaces the first (`.exit_code(1).exit_code(0)` has 0). These values are given to no stub.
 
@@ -316,13 +485,13 @@ Every text below was written by the prototype of this design (`notes.md`), and e
 
 **7 (A; RS7).** `EMPTY.run_seed(&XR)` is none. `BASE.run(R_Q1).run_seed(&Q1) == Some(&R_Q1)`, and `run_seed` of `E1`, of `addr(team, adhoc-report, Q1.run_id)` and of `addr(sandbox, zeta-wf, Q1.run_id)` is none. A later call takes the place: `BASE.run(R_Q1).run(Q1_RUN).run_seed(&Q1) == Some(&Q1_RUN)`; `BASE.run(R_Q1).unusable_run(&Q1).run_seed(&Q1)` is none; `BASE.unusable_run(&Q1).run(R_Q1).run_seed(&Q1) == Some(&R_Q1)`. Runs with one run id do not touch each other: `BASE.run(R_E1).run(R_E2)` has both. Equality: `BASE.run(R_E1).run(R_Q1) == BASE.run(R_Q1).run(R_E1)`; `EMPTY.run(R_XR).space(team, Folder) == EMPTY.space(team, Folder).run(R_XR)`; `BASE.run(R_Q1) != BASE`; `BASE.unusable_run(&Q1) != BASE`; `BASE.unusable_run(&Q1) != BASE.run(R_Q1)`; `BASE.run(R_Q1).unusable_run(&Q1) == BASE.unusable_run(&Q1)`; `BASE.unusable_run(&Q1).unusable_run(&Q1) == BASE.unusable_run(&Q1)`; `BASE.run(R_Q1) != BASE.run(Q1_RUN)`. No stub is started.
 
-**8 (A; RS8, RS9 step 6).** `G(space)` is `RunSeed::new(&addr(space, portal-export, "2026-12-20T00-00-00Z_g001"), 1, ONE(portal-export), Queued, DAY).manual("alice")`. `Stub::new` of each is `Err(SeedError::NoSpace { space })`: `EMPTY.run(R_XR)` with `team`; `BASE.run(G(ghost))` with `ghost`; `BASE.unusable_run(&addr(ghost, portal-export, E))` with `ghost`; `BASE.run(G(zeta)).run(G(alpha)).unusable_run(&addr(beta, x, E))` with `alpha`, the least; `BASE.run(G(beta)).unusable_run(&addr(aaa, x, E))` with `aaa`. The steps of 154 come first: `BASE.run(G(ghost)).workflow(AA, YM2A)` is `Err(SeedError::Hash { .. })` for `adhoc-report` of `sandbox`; `BASE.run(G(ghost)).parent(archive, archive)` is `Err(SeedError::OwnParent { space })` with `archive`; and `BASE.run(G(aaa)).parent(archive, zzz)` is `NoSpace` with `zzz`, the space that step 1 finds, though `aaa` is less. `Stub::new(BASE.run(G(archive)))` is `Ok`: a run in a space without workflows.
+**8 (A; RS8, RS9 step 6).** `Stub::new` of each is `Err(SeedError::NoSpace { space })`: `EMPTY.run(R_XR)` with `team`; `BASE.run(G(ghost))` with `ghost`; `BASE.unusable_run(&addr(ghost, portal-export, E))` with `ghost`; `BASE.run(G(zeta)).run(G(alpha)).unusable_run(&addr(beta, x, E))` with `alpha`, the least; `BASE.run(G(beta)).unusable_run(&addr(aaa, x, E))` with `aaa`. The steps of 154 come first: `BASE.run(G(ghost)).workflow(AA, YM2A)` is `Err(SeedError::Hash { .. })` for `adhoc-report` of `sandbox`; `BASE.run(G(ghost)).parent(archive, archive)` is `Err(SeedError::OwnParent { space })` with `archive`; and `BASE.run(G(aaa)).parent(archive, zzz)` is `NoSpace` with `zzz`, the space that step 1 finds, though `aaa` is less. `Stub::new(BASE.run(G(archive)))` is `Ok`: a run in a space without workflows.
 
-**9 (A; RS9 step 7).** `Stub::new(BASE.run(RunSeed::new(&PA, 7, UNREAD, Failed, FIRST)))` is `Err(SeedError::RunCopy { space, workflow, run_id, source })` with `team`, `portal-export` and the run id of `PA`; `source.to_string()` equals the text of the error that `pero_workflow::parse(UNREAD)` returns in the test, and `std::error::Error::source` of the error is some. `Stub::new(BASE.run(RunSeed::new(&PA, 7, YM2, Failed, FIRST)))` is `Err(SeedError::RunName { space, workflow, run_id, found })` with the same three and `found` equal to `adhoc-report`. The order, with `bad(a)` a run of the address `a` with the copy `UNREAD` and `other(a)` one with the copy `YM3`, each with a text that fits no address of the three seeds: `BASE.run(bad(E3)).run(other(E2))` gives `RunName` for `sandbox` (the space first); `BASE.run(bad(PA)).run(other(E3))` gives `RunName` for `alpha-wf` (then the workflow); `BASE.run(other(PB)).run(bad(PA))` gives `RunCopy` with the run id of `PA` (then the run id, rising, which is not the list order). Step 6 comes before step 7: `BASE.run(bad(PA)).run(G(ghost))` is `NoSpace` with `ghost`. The steps of 154 come before both: `BASE.run(bad(PA)).workflow(AA, YM2A)` is `Hash`. An unusable address has no copy: `Stub::new(BASE.unusable_run(&PA))` is `Ok`.
+**9 (A; RS9 step 7).** `Stub::new(BASE.run(unread(PA)))` is `Err(SeedError::RunCopy { space, workflow, run_id, source })` with `team`, `portal-export` and the run id of `PA`; `source.to_string()` equals the text of the error that `pero_workflow::parse(UNREAD)` returns in the test, and `std::error::Error::source` of the error is some. `Stub::new(BASE.run(RunSeed::new(&PA, 1, YM2, Queued, DAY)))` is `Err(SeedError::RunName { space, workflow, run_id, found })` with the same three and `found` equal to `adhoc-report`. The order of the runs: `BASE.run(unread(E3)).run(misnamed(E2))` gives `RunName` for `zeta-wf` of `sandbox` (the space first); `BASE.run(unread(PA)).run(misnamed(E3))` gives `RunName` for `alpha-wf` (then the workflow); `BASE.run(misnamed(PB)).run(unread(PA))` gives `RunCopy` with the run id of `PA` (then the run id, rising, which is not the list order). Step 6 comes before step 7: `BASE.run(unread(PA)).run(G(ghost))` is `NoSpace` with `ghost`. The steps of 154 come before both: `BASE.run(unread(PA)).workflow(AA, YM2A)` is `Hash`. An unusable address has no copy: `Stub::new(BASE.unusable_run(&PA))` is `Ok`.
 
 **10 (A; RS10, the promise of 5.7).** `start` is `Ok` for: `RUNS` (runs of four workflows without a record; `E1` with another version and text than the record; four runs with one run id; a rerun based on a run that the seed does not hold, with a step reused from it; requests of both kinds); `RUNS_U.unusable_run(&addr(archive, ghost-wf, E))` (an unusable address beside the runs of its workflow, and one of a workflow that the seed does not know, in a space without workflows); `LINE("qanrfcaaqq")` (ten runs of one workflow, several of them running); `LINE(u×5)` (no run at all). For each, `list(carol, "{}")` is 200.
 
-**11 (A; RV1; 154, V3 and V4).** `start(RUNS_U)`: `stub.snapshot() == RUNS_U`, `snapshot().run_seed(&XR) == Some(&R_XR)`, and `snapshot().run_seed(&DEAD)` is none. Then `stub.set_run(Q1_RUN)` and `pause(bob, sandbox, adhoc-report)`, both successful. `copy = Stub::new(stub.snapshot(), Arc::new(clock.clone()))` is `Ok` and `copy.snapshot() == stub.snapshot()`. The same status and the same bytes from `copy` and from `stub` for: `list` with `{}` as `carol`, `bob`, `erin` and `dave`; `list(carol, {"active":true,"limit":1})`; `list(alice, {"space":"team","workflow":"portal-export","limit":1})`; `show(carol, a)` for each of the nine addresses and for `DEAD`. State: `RUNS_U.run(Q1_RUN)` with the paused state of the pause.
+**11 (A; RV1; 154, V3 and V4).** `start(RUNS_U)`: `stub.snapshot() == RUNS_U`, `snapshot().run_seed(&XR) == Some(&R_XR)`, and `snapshot().run_seed(&DEAD)` is none. Then `stub.set_run(Q1_RUN)` and `pause(bob, sandbox, adhoc-report)`, both successful. `copy = Stub::new(stub.snapshot(), Arc::new(clock.clone()))` is `Ok` and `copy.snapshot() == stub.snapshot()`. The same status and the same bytes from `copy` and from `stub` for: `list` with `{}` as `carol`, `bob`, `erin` and `dave`; `list(carol, {"active":true,"limit":1})`; `list(alice, {"space":"team","workflow":"portal-export","limit":1})`; `show(carol, a)` for each of the nine addresses and for `DEAD`. State: the snapshot differs from `RUNS_U` by the run of `Q1` and by the paused state of `adhoc-report`: `snapshot().run_seed(&Q1) == Some(&Q1_RUN)`, and `snapshot().paused_state(sandbox, adhoc-report)` is some.
 
 **12 (A; RV2, RV4).** `start(RUNS_U)`; `before = stub.snapshot()`.
 1. `stub.set_run(Q1_RUN)` is `Ok(())`. `stub.snapshot() == before.run(Q1_RUN)`. `show(bob, Q1)` → 200 `D_Q1_RUN`; `list(erin, {"space":"sandbox","active":true})` → 200 `{"runs":[S_Q1_RUN]}`.
@@ -334,13 +503,13 @@ Every text below was written by the prototype of this design (`notes.md`), and e
 7. A workflow that the seed does not know, in a space without workflows: `set_run(RunSeed::new(&addr(archive, ghost-wf, E), 1, ONE(ghost-wf), Queued, NOW_E).manual("bob"))` is `Ok`, and `list(bob, {"space":"archive"})` has one run.
 8. The clones share the state: `other = stub.clone()`; after `other.set_run(Q1_RUN)`, `stub.snapshot().run_seed(&Q1) == Some(&Q1_RUN)`.
 
-**13 (A; RV3).** `start(RUNS_U)`; `before = stub.snapshot()`. `set_run(G(ghost))` is `Err(SeedError::NoSpace { space })` with `ghost`. `set_run(RunSeed::new(&Q1, 3, UNREAD, Queued, NOW_Q))` is `Err(SeedError::RunCopy { .. })` with `sandbox`, `adhoc-report` and the run id of `Q1`. `set_run(RunSeed::new(&Q1, 3, YM3, Queued, NOW_Q))` is `Err(SeedError::RunName { .. })` with `found` equal to `prune`. `set_run(RunSeed::new(&DEAD, 7, UNREAD, Success, DAY))` is `RunCopy`. After each: the snapshot is as before, `show(bob, Q1)` → 200 `D_Q1`, and `show(alice, DEAD)` is 404. Unchanged.
+**13 (A; RV3).** `start(RUNS_U)`; `before = stub.snapshot()`. `set_run(G(ghost))` is `Err(SeedError::NoSpace { space })` with `ghost`. `set_run(unread(Q1))` is `Err(SeedError::RunCopy { .. })` with `sandbox`, `adhoc-report` and the run id of `Q1`. `set_run(misnamed(Q1))` is `Err(SeedError::RunName { .. })` with `found` equal to `prune`. `set_run(unread(DEAD))` is `RunCopy`, at an address that holds a mark. After each: the snapshot is as before, `show(bob, Q1)` → 200 `D_Q1`, and `show(alice, DEAD)` is 404. Unchanged.
 
-**14 (A; RG6; 154, Q1 and Q10).** Two stubs, `plain = start(BASE)` and `full = start(RUNS_U)`, both at `T(0)`. The same status, which is 200, and the same bytes from both for: as `carol`, `daemon_status`, `workflow_list` with `{}`, `workflow_show` of each of the three workflows of `BASE`, `workflow_schema`, and `secret_names` and `space_vars` of `team` and of `sandbox`; as `bob`, `daemon_status` and `workflow_list`; as `dave`, `daemon_status`. From `full`, `daemon_status` as `dave` → 200 exactly `{"version":"0.1.0","steps":{"limit":8,"running":3,"waiting":2},"spaces":[]}`, the text `ST_DAVE` of 154: the loads are those of the seed, whatever runs it holds. Then `pause(bob, sandbox, adhoc-report)` on both: the same status, 200, and the same bytes. `plain` and `full` each differ from their seed by that pause alone: `full.snapshot().run_seed(&Q1) == Some(&R_Q1)`.
+**14 (A; RG6; 154, Q1 and Q10).** Two stubs, `plain = start(BASE)` and `full = start(RUNS_U)`, both at `T(0)`. The same status, which is 200, and the same bytes from both for: as `carol`, `daemon_status`, `workflow_list` with `{}`, `workflow_show` of each of the three workflows of `BASE`, `workflow_schema` with `{}`, and `secret_names` and `space_vars` of `team` and of `sandbox`; as `bob`, `daemon_status` and `workflow_list`; as `dave`, `daemon_status`. From `full`, `daemon_status` as `dave` → 200 exactly `{"version":"0.1.0","steps":{"limit":8,"running":3,"waiting":2},"spaces":[]}`, the text `ST_DAVE` of 154: the loads are those of the seed, whatever runs it holds. Then `pause(bob, sandbox, adhoc-report)` on both: the same status, 200, and the same bytes. `plain` and `full` each differ from their seed by that pause alone: `full.snapshot().run_seed(&Q1) == Some(&R_Q1)`.
 
 ## Callers and the order of the checks
 
-**15 (A; RC1, RG2; 5.6).** `start(RUNS)`. The caller: `list(1999, "{}")`, `list(1999, {"space":"ghost"})`, `show(1999, XR)` and `show(1999, addr(ghost, x, E))` → `no_user(1999)`; the same four for the user id 0 → `no_user(0)`. A request that does not read is answered before the caller is looked at, so for the user id 1999 and for `alice` alike, `call(u, "run_list", b)` is `bad(RunListRequest, b)` for each `b` of: `[]`, `{"limit":0}`, `{"limit":-1}`, `{"limit":"3"}`, `{"limit":4294967296}`, `{"workflow":"portal-export"}`, `{"unknown":1}`, `{"space":"Bad Name"}`, `{"active":"yes"}`, `{"after":{"space":"team","workflow":"portal-export"}}`, `{"after":{"space":"team","workflow":"portal-export","run_id":"nope"}}`; and `call(u, "run_show", b)` is `bad(RunShowRequest, b)` for each of: no body, `{}`, `[]`, `{"space":"team","workflow":"portal-export"}`, `{"space":"team","workflow":"portal-export","run_id":"2026-12-25"}`, and `ref(PA)` with one more member `"extra":1`. A body of `MAX_REQUEST_BYTES + 1` bytes, sent as `run_list` by the user id 1999, is `bad(RunListRequest, body)` with the status 413. Then the space before the run: `show(dave, XR)` → `no_space("team")`; `show(alice, Q1)` → `no_space("sandbox")`; `show(alice, addr(sandbox, ghost-wf, E))` → `no_space("sandbox")`; `show(alice, addr(ghost, nightly-sync, XR.run_id))` → `no_space("ghost")`. Unchanged.
+**15 (A; RC1, RG2; 5.6).** `start(RUNS)`. The caller: `list(1999, "{}")`, `list(1999, {"space":"ghost"})`, `show(1999, XR)` and `show(1999, addr(ghost, x, E))` → `no_user(1999)`; the same four for the user id 0 → `no_user(0)`. A request that does not read is answered before the caller is looked at, so for the user id 1999 and for `alice` alike, `call(u, "run_list", b)` is `refused(RunListRequest, b)` for each `b` of: `[]`, `{"limit":0}`, `{"limit":-1}`, `{"limit":"3"}`, `{"limit":4294967296}`, `{"workflow":"portal-export"}`, `{"unknown":1}`, `{"space":"Bad Name"}`, `{"active":"yes"}`, `{"after":{"space":"team","workflow":"portal-export"}}`, `{"after":{"space":"team","workflow":"portal-export","run_id":"nope"}}`; and `call(u, "run_show", b)` is `refused(RunShowRequest, b)` for each of: no body, `{}`, `[]`, `{"space":"team","workflow":"portal-export"}`, `{"space":"team","workflow":"portal-export","run_id":"2026-12-25"}`, and `ref(PA)` with one more member `"extra":1`. A body of `MAX_REQUEST_BYTES + 1` letters `a`, sent as `run_list` and as `run_show` by `alice` and by the user id 1999, is `refused` of that body, and the case asserts that the error has the code `too_large`, so the status is 413. Then the space before the run: `show(dave, XR)` → `no_space("team")`; `show(alice, Q1)` → `no_space("sandbox")`; `show(alice, addr(sandbox, ghost-wf, E))` → `no_space("sandbox")`; `show(alice, addr(ghost, nightly-sync, XR.run_id))` → `no_space("ghost")`. Unchanged.
 
 **16 (A; RC2).** `start(RUNS)`. `list(alice, {"space":"sandbox"})` → `no_space("sandbox")`; `list(alice, {"space":"ghost"})` → `no_space("ghost")`; `list(dave, {"space":"team"})` → `no_space("team")`; `list(erin, {"space":"team","workflow":"portal-export","active":true,"limit":1,"after":ref(PB)})` → `no_space("team")`. `show(erin, PA)` → `no_space("team")`; `show(bob, S1)` → `no_space("system")`. Any level passes: `show(bob, PA)` (reader), `show(alice, PA)` (member), `show(erin, Q1)` (reader), `show(carol, S1)` (administrator, without a grant) → 200 each; `list(bob, {"space":"team"})` and `list(erin, {"space":"sandbox"})` → 200. No answer of this target has the status 403. Unchanged.
 
@@ -360,7 +529,7 @@ Every text below was written by the prototype of this design (`notes.md`), and e
 
 **23 (A; RL6, RL7; the slack).** For each `L` of 1, 2 and 3: `start(SLACK(L))` and `start(EDGE(L))`, as `alice` with `{"limit":L}`: the answers of the table of “Seeds”. So `S` unusable addresses bring no cut, and a window that ends at the last address is the end of the list. Unchanged.
 
-**24 (A; RL6 cut, RL7; an answer without a run).** For each `L` of 1, 2 and 3: `start(NONE(L))`: `list(alice, {"limit":L})` → 200 exactly `{"runs":[],"next":ref(item(L+S))}`; with `after` set to it → runs `[item(L+1+S)]`, no next; and `list(alice, {"limit":L+1})` → runs `[item(L+1+S)]`, no next, in one answer. With the default limit: `start(NONE(50))`, `list(alice, "{}")` → no run, next `item(50+S)`. Every answer is 200: an unusable address is never an error. Unchanged.
+**24 (A; RL6 cut, RL7; an answer without a run).** For each `L` of 1, 2 and 3: `start(NONE(L))`: `list(alice, {"limit":L})` → 200 `{"runs":[],"next":ref(item(L+S))}`, a body with no run and with a `next`; with `after` set to it → runs `[item(L+1+S)]`, no next; and `list(alice, {"limit":L+1})` → runs `[item(L+1+S)]`, no next, in one answer. With the default limit: `start(NONE(50))`, `list(alice, "{}")` → no run, next `item(50+S)`. Every answer is 200: an unusable address is never an error. Unchanged.
 
 **25 (A; RL6 cut; a `next` that is not the last run).** For each `L` of 1, 2 and 3: `start(AHEAD(L))`: the two answers of the table, and the `next` of the first is not the address of its last run; `list(alice, {"limit":L+1})` → the `L + 1` runs of the line in one answer, no next. Unchanged.
 
@@ -394,7 +563,7 @@ Every text below was written by the prototype of this design (`notes.md`), and e
 
 `sb`, `me`, `served` and `post(name, body)` are as in 154, `test-cases.md`, section “On the socket”: the stub is served with `Served::start(sb.socket(), SocketAccess::Owner, clock.clone(), Limits::default(), move || Commands::new(served_stub))`, the test keeps `stub`, and each case ends with `served.stop()`.
 
-**38 (A; RG1, RG2, RC1, RC2, RC3).** `start(RUNS.user(me, "me").grant(sandbox, "me", Reader))`, served. `post("run_list", no body)` → 200 `{"runs":[S_Q1,S_E1,S_E2]}`. `post("run_list", {"active":true,"limit":1})` → 200 `{"runs":[S_Q1]}`. `post("run_show", ref(Q1))` → 200 `D_Q1`. `post("run_show", ref(XR))` → `no_space("team")`. `post("run_show", {"space":"sandbox","workflow":"adhoc-report"})` → `bad(RunShowRequest, body)`, with the status 400. `post("run_show", ref(addr(sandbox, adhoc-report, NONE.run_id)))` → not found naming that run id. Unchanged.
+**38 (A; RG1, RG2, RC1, RC2, RC3).** `start(RUNS.user(me, "me").grant(sandbox, "me", Reader))`, served. `post("run_list", no body)` → 200 `{"runs":[S_Q1,S_E1,S_E2]}`. `post("run_list", {"active":true,"limit":1})` → 200 `{"runs":[S_Q1]}`. `post("run_show", ref(Q1))` → 200 `D_Q1`. `post("run_show", ref(XR))` → `no_space("team")`. `post("run_show", {"space":"sandbox","workflow":"adhoc-report"})` → `refused(RunShowRequest, body)`, with the status 400. `post("run_show", ref(addr(sandbox, adhoc-report, NONE.run_id)))` → not found naming that run id. Unchanged.
 
 **39 (A; RV2, RV4, RC1).** `start(RUNS.user(me, "me").administrator("me"))`, served. On the thread of the test, while the server runs: `stub.set_run(Q1_RUN)` is `Ok`; `post("run_show", ref(Q1))` → 200 `D_Q1_RUN`. `stub.set_run(Q1_DONE)` is `Ok`; `post("run_list", {"space":"sandbox","active":true})` → 200 exactly `{"runs":[]}`; `post("run_show", ref(Q1))` → 200 `D_Q1_DONE`; and `stub.snapshot().run_seed(&Q1) == Some(&Q1_DONE)`. Then `start(EMPTY)`, served: `post("run_list", no body)` and `post("run_show", ref(Q1))` → `no_user(me)`.
 
@@ -402,7 +571,7 @@ Every text below was written by the prototype of this design (`notes.md`), and e
 
 **40 (U; RG1, RU1; 154, N1 and N2).** The cases 60 to 62 of 154 for six and thirteen: each of `run_start`, `run_rerun`, `run_resume`, `run_cancel`, `run_log` and `daemon_reload`, with a request that reads, → `err(Unavailable, "the stub engine does not serve the command <name>")`, the same for `alice` and for the user id 1999, at the first poll; with the body `[]` → `bad_request`; and a walk over `COMMANDS` as `carol` has exactly six answers with the status 503, thirteen with 200 and none with 500. The seed of these tests has a run, and the request of `run_show` names it.
 
-**41 (U; RU3).** The search of the source as RU3 says: comment lines are left out; the two numbers of `.await` are compared with the number of served commands and are not written; `.now()` and `clock.now()` stand twice each; `check_bytes(` once; `pero_workflow::parse(` in the places that the test names; and the list of words is the one of 156. Beside it, one test of the filter itself: a line that starts with `//` after its indentation is not searched, and a line of code with a comment at its end is.
+**41 (U; RU3).** The search of the source as RU3 says: comment lines are left out; the two numbers of `.await` are compared with the number of served commands and are not written; `.now()` and `clock.now()` stand twice each; `check_bytes(` once; `pero_workflow::parse(` in the places that the test names; and the list of words is the one of 156. That its list of files is the folder is checked by case 52, with a command. Beside it, one test of the filter itself: a line that starts with `//` after its indentation is not searched, and a line of code with a comment at its end is.
 
 **42 (U; RU4, 5.4).** The messages of the nine variants of `SeedError`: for the two new ones, `the copy seeded for the run 2026-12-09T02-00-01Z_aaaa of the workflow portal-export of the space team does not read` and `the copy seeded for the run 2026-12-09T02-00-01Z_aaaa of the workflow portal-export of the space team names the workflow adhoc-report`; `source()` is present for `RunCopy` and absent for `RunName`.
 
@@ -426,7 +595,7 @@ Every text below was written by the prototype of this design (`notes.md`), and e
 
 **51 (C; RC4; 154, X5).** `grep -rn "is visible to the caller\|needs the level\|no user has the user id" crates/pero-api/src/stub/` finds nothing.
 
-**52 (C; RG2, FS2, RU3).** `grep -n "validate(" crates/pero-api/src/stub/*.rs` finds no line of code. `grep -rn "has no run" tests/acceptance/tests/api_stub_runs` finds nothing. `ls crates/pero-api/src/stub/*.rs` names the files that the search of the source of case 41 reads, no more and no fewer.
+**52 (C; RG2, FS2, RU3).** `grep -n "validate(" crates/pero-api/src/stub/*.rs` finds no line of code. `grep -rn "of the space [^ ]* has no run" tests/acceptance/tests/api_stub_runs` finds nothing: the message of `spec.md`, 5.5 is no literal there. `ls crates/pero-api/src/stub/*.rs` names the files that the search of the source of case 41 reads, no more and no fewer.
 
 ## Read by the code reviewer
 

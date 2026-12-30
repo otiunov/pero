@@ -1,53 +1,72 @@
 # 151-api-runs: notes
 
-## Work in progress (paused)
+## Design 1
 
-Design, iteration 1. The person paused the loop before the design was finished. Nothing here is ready for review: `spec.md` and `test-cases.md` both say so in their first lines. The design reviewer is not started on this commit.
+Design, iteration 1. The session was paused once by the person and resumed; the commit `8cf0bc9` holds the unfinished state of the pause, and this section replaces the notes of that commit. The design is complete and ready for review.
 
-### What is settled
+### What was written
 
-In `spec.md`, complete as a draft (sections 1 to 13):
+- `tasks/151-api-runs/spec.md`: 13 sections, 18 decisions (D1 to D18), 48 statements, 13 assumptions (A1 to A13).
+- `tasks/151-api-runs/test-cases.md`: 57 cases: 39 A, 8 U, 5 C, 4 R, 1 I. Every statement has a case; the table “Statements and their cases” at its end is the index.
+- `docs/open-questions.md`, section `151-api-runs`: A1 to A13 with the same numbers, three points for the person to decide, one question passed on, and five points for information.
+- No file under `crates/` or `tests/`, and no file of another task’s folder.
 
-- **The split.** The board line does not fit one pull request. This task keeps the runs of the seed, `Stub::set_run`, `run_list` and `run_show`. Proposed: 158-api-stub-run-log (`run_log`) and 159-api-stub-run-changes (`run_start`, `run_rerun`, `run_resume`, `run_cancel`), both depending on 151 and not on each other; 152 then depends on 158, 159 and 155. Section 11 has the table for the board and the measurements behind it.
-- **Runs do not execute** (D1). A run is what the test stated through three builders with private fields, `RunSeed`, `StepSeed` and `AttemptSeed` (D2, section 5.2); `Stub::set_run` is how a test moves a run on (D8). The stub builds no `StepResult`, so 019 changes nothing here.
-- **The check of a seed** gets two steps after those of 154, with two new variants of `SeedError`, `RunCopy` and `RunName` (D5, RS9). A seed without runs behaves as before.
-- **`run_list`** is the page of 114 in memory with the public constant `RUN_LIST_SLACK` (value 2) and `Seed::unusable_run`, so that a small seed leads to the cut answers of note 151.5 of 021 (D6, D7, RL1 to RL9). **`run_show`** answers from the copy that the run carries (D4, RH1 to RH4).
-- **Access** goes through `pero_access::admit`; both commands need `reader`, so `forbidden` cannot occur (D9, RC1 to RC5).
-- **No clock and no randomness** in the code of this task (D10). Both come with 159.
-- **No frozen line of 154 or 156 changes** (D18, section 10, with how it was checked). The acceptance tests are a new target, `api_stub_runs` (D14).
-- **The unit tests**: the lists of served commands become six and thirteen, and the search of the source is put on the footing of code review 2 of 156, finding 13 (section 8).
-- **The real run commands over the state store are not this task** (D17): the notes that 021, 114, 112 and 110 address to “151” are passed to 300 or to a task of their own (section 12, the note for the main session). This is for the person to confirm.
+### The split, for the main session
 
-Changed in the last session before the pause, and consistent across the file: FS2 (which comparisons of two answers are allowed, among them RG6), RS10 with point 3 of section 5.7 (the promise is “no refusal beyond the two steps”, with one closed list that a later task may refuse), the last sentence of RL8, and the note for 200 to 203 about the fixture.
+The board line does not fit one pull request (`spec.md`, section 11, with the measurements). This task keeps the runs of the seed, `Stub::set_run`, `run_list` and `run_show`. Proposed, in the form of the board, to be added only after the design reviewer has agreed:
 
-In `test-cases.md`, as a draft: the kinds and the planned counts (39 A, 8 U, 5 C, 4 R, 1 I), what an acceptance case may check, safety and waiting, the conventions, the seeds with every builder call of the nine runs and the families of lines, the workflow texts with their sizes and hashes, four of the JSON texts, all 57 cases in short, the table of the cells, and the table of statements and cases.
+| Id | Part (crate) | Scope | Depends on |
+| --- | --- | --- | --- |
+| 158-api-stub-run-log | API, CLI, MCP | Split from 151 by its design: `run_log` of the stub engine of `pero-api` (the log of a seeded attempt, tail, search, the read from a position on, the cut forward read of note 151.5 of 021, following a log that a test lets grow) | 151 |
+| 159-api-stub-run-changes | API, CLI, MCP | Split from 151 by its design: `run_start`, `run_rerun`, `run_resume` and `run_cancel` of the stub engine of `pero-api` (what the daemon records when it accepts each command and nothing after it) | 151 |
 
-### What is still open
+The full scope texts are in `spec.md`, section 11. 158 and 159 do not depend on each other. 152-cli would depend on `158, 159, 155` in the place of `151, 155`; 153 (`152`), 155 (`156, 023`) and 161 (`160, 016`) keep their lines; 300 depends on none of the three.
 
-1. **The long JSON texts of `test-cases.md`, section “Values”.** The section names each one that is missing and the line of the prototype output that holds it. They are in `target/design1-151/proto-out4.txt` of the task worktree, which is scratch and is lost with `cargo clean`. If it is gone, the prototype is written again from the builder calls of the section “Seeds”: it needs `pero-contracts`, `pero-workflow` and `serde_json` only, and prints `RunSummary::new` and `RunDetail::new` of the documents.
-2. **A second reading of every case against `spec.md`**, statement by statement, was not made. Known points to look at:
-   - case 8: that `BASE.parent(archive, zzz)` is the right call for “a space that step 1 of 154 finds”, and that `.workflow(AA, YM2A)` gives `SeedError::Hash` and not `Name` (the order inside step 5 of 154);
-   - case 14: which level `secret_names` and `space_vars` need, so that every call named there is 200;
-   - case 15: that `Commands::dispatch` in the test process answers a body above `MAX_REQUEST_BYTES` with 413 (through `decode_request`), as the server does;
-   - cases 33 to 35: the helpers `apply`, `delete`, `pause`, `resume` are those of the frozen target of 156, written again here; their bodies must be stated in the conventions;
-   - case 10 and FS2: that no run given to a stub falls into the list that ends RS10 (the fixture was checked by hand, not by the prototype).
-3. **`docs/open-questions.md`, section `151-api-runs`, is not written.** `spec.md`, section 13, lists the assumptions A1 to A13 that go there with the same numbers. For the person to decide: A1 (the split), A12 (who builds the run commands of the daemon over the state store), and that A8 rests on assumption A2 of 114. Passed on without a decision: the interval of a manual run of a workflow without a schedule (for 159 and 210). For information: the stub never answers `internal`; an unusable address is `not_found` for `run_show`; the guesses in the fixture.
-4. **The section “Design 1” of this file** is not written: the answers to the six points of the launch message in short, what became of each note that earlier tasks left for 151 (021, notes 151.1 to 151.7; 114, 112 and 110; the note of 154 with Q10; the notes of 156 with the search of the source; 150, section 12; 013, code review 1, finding 5), what the prototype showed, and what was run and not run.
-5. Not decided yet, small: whether case 41 also checks its list of files against the folder at run time, or leaves that to case 52.
+### The six points of the launch message, in short
 
-### Next steps, in order
+1. **What a stub may model.** Runs do not execute (D1). A run is the documents that a test stated through three builders with private fields (D2, 5.2); the stub derives nothing from them. `Stub::set_run` is how a test moves a run on (D8). What `run_start`, `run_rerun`, `run_resume` and `run_cancel` change is 159’s; section 12 passes on what this design would say about them. Every statement carries a tag, `[frozen: …]`, `[shown]` or `[default: 5.7]` (FS1), and an acceptance case checks no shown statement (FS2).
+2. **`run_list`, `run_show`, the log.** `run_list` is the page of 114 in memory, with the public constant `RUN_LIST_SLACK` and `Seed::unusable_run`, so that a seed of a few addresses leads to the cut answers of note 151.5 of 021 (D6, D7, RL1 to RL9). `run_show` answers from the copy that the run carries (D4, RH1 to RH4). The step log, with following in a model that has no time, is 158’s; the note for 158 says how a test drives a follow with `set_run` and without real time.
+3. **Access.** Both commands need `reader` and pass `pero_access::admit` (D9, RC1 to RC5): `unauthenticated` for an unknown user id, `not_found` for a space that the caller does not see, never `forbidden`. The eight cells of the two rows are in section 4, each with its statements, and in the table “The cells, case by case” with its cases. Who started a run and who sent a request are what the seed states (RC5).
+4. **The seed.** `Seed::run`, `Seed::unusable_run`, `Seed::run_seed`, and two more steps of the check with `SeedError::RunCopy` and `SeedError::RunName` (5.3, 5.4, RS7 to RS10). A seed without runs behaves as before (RG6; 154, Q10 stays: the loads of `daemon_status` are those of the seed). Later tasks build runs through the builders; 5.7 says what a later task may change and what it keeps.
+5. **Time and randomness.** No code of this task reads the clock or needs a random number (D10): the run id of a seeded run is in the address that the test gives. The clock and the entropy of a run that a command creates come with 159, and the note for 159 says how they come in from the test.
+6. **A test double.** D13 and RG7: 154, M1 to M3 hold as they stand, no file of the crate `pero` names the stub, and case 50 looks for its symbols in the built binary.
 
-1. Splice the missing JSON texts into `test-cases.md` from the prototype output, by a script and not by hand, and take the list “Still to be spliced in” out.
-2. Read every case against its statements; settle the points of item 2 above from the code and the specifications of 154, 156 and 140; correct `spec.md` where a case shows a gap.
-3. Write the section `151-api-runs` of `docs/open-questions.md`.
-4. Write “Design 1” in this file, and take this section and the two marks “Work in progress” out.
-5. Commit, and report: the decisions, the cases by kind, that no frozen line changes, the assumptions, what is for the person, the split, what was run.
+### What became of the notes that earlier tasks left for 151
+
+| Note | What this design does with it |
+| --- | --- |
+| 021, notes 151.1 to 151.4 and 151.6 | Not carried out: they are about a backend over the state store, and the stub reads no file (D17, A12). Passed to 300, or to a task of its own if the person wants one. The stub answers as a daemon that follows 151.1 would |
+| 021, note 151.5 | Kept for `run_list`: an answer with no run and a `next`, and one whose `next` is not its last run (cases 24 to 27). The cut forward read of `run_log` is 158’s |
+| 021, note 151.7 | Kept: no case calls `set_run` between two answers of a walk, and none expects a run that appears in between to be absent or present (RL8, FS2, case 54) |
+| 114, section 12; 112, N1 to N6; 110, section 12 | As 151.1 to 151.4: for the code over the state store (D17). Of 110, “an address can have no run, and one damaged document must not fail a list”, the stub shows the first half as an unusable address (D6) |
+| 154, the note “151”, N1 to N3 and Q10 | N1 is replaced for `run_list` and `run_show` and stays for six commands (RG1). The runs come into the seed through new functions. Q10 stays (RG6, case 14) |
+| 156, code review 2, finding 13 (the search of the source, with the counts 12 and 11) | RU3: comment lines are left out, the list of files is the folder, and the two numbers become a comparison with the number of served commands |
+| 150, section 12 and code review 1 (waits without a bound) | RU2: the new unit tests poll a future once and call none of `until`, `rest` and `exchange`; the acceptance helper `walk` is bounded by the number of addresses plus 1 |
+| 013, code review 1, finding 5 (nine unguarded places) | FS4: the views are compared with JSON texts of `test-cases.md`, which hold six of the nine places. One (the search `" "`) goes to 158, and two are about no run command |
+| 016, B21, B33 and section 11 | B21 kept for `run_list` without a space (RC3). Of B33, “a pause stops no run” is case 35; “refuses no `run_start`” is 159’s |
+| 019 and 024 | The stub builds no step result. An `Attempt` is built in one place, so a member that 024 adds is one line and one setter |
+
+### No frozen line of another task must change
+
+`spec.md`, section 10 has the check: no line of `tests/acceptance/tests/api_stub/` or `api_stub_apply/` names a run command, the answer of 154, N1 or a name that this task adds; the tests that expect a refused seed name their variant. The acceptance tests of this task are a new target, `tests/acceptance/tests/api_stub_runs/`. The check was made at the branch point e03e266 and repeated against main 18f3b9d: its one new commit, 019, touches none of the files that the design stands on.
+
+### What the prototype showed
+
+A scratch crate under `target/design1-151/proto/`, with `pero-contracts` and `pero-workflow` of the worktree as path dependencies and `serde_json`. It is a model written from the statements of `spec.md`, not the stub. Built offline five times and run five times, each with the exit code 0 and nothing on standard error; the last output is `target/design1-151/proto-out5.txt`.
+
+- Every workflow text of the cases reads with `pero_workflow::parse` and has no finding of layer 1 with `check_bytes`; `UNREAD` does not read. The sizes and hashes of “Values” are those it printed, and a script compared them again with SHA-256 of the texts.
+- The JSON texts of “Values” (29 spliced by a script, 4 written by hand and compared) are `RunSummary::new` and `RunDetail::new` of the documents that the prototype built from the builder calls of “Seeds”.
+- The model of the list with the slack 2: the seven families of lines hold for the limits 1 to 5; the walk rule (RL8) holds for all 88 573 lines of up to ten marks over a run, an unusable address and an active run, in both modes, with the limits 1 to 4, and for the four lines of case 29 with the limits 1 to 5; the largest limit ends with three unusable addresses after 500 runs and is cut with four.
+- The 18 runs that the cases give to a stub are none of the list that ends RS10.
+- The 11 bodies of `run_list` and the 7 of `run_show` that cases 15 and 38 call bad are refused by `decode_request` with 400; a body of `MAX_REQUEST_BYTES + 1` letters is `too_large`; the 12 good bodies read, with the limits 50, 1 and 500.
+
+What that does not show, for the reviewer: the texts were written by the same reading of RS1 to RS5 as the specification, so a statement that is wrong about what a builder gives would be wrong in the text too. The texts were checked against the contract functions, not against a second reading.
 
 ### What was run, and what was not
 
-- Run, all in the task worktree: `git status` and `git log`; `grep` and `wc` over the frozen targets `api_stub` and `api_stub_apply` (no frozen line names a run command, the answer of 154, N1, or a name of this task); the scratch prototype under `target/design1-151/proto/`, built offline with `CARGO_TARGET_DIR=target/design1-151/build` and run four times, each with the exit code 0 and nothing on standard error. Its last output, `proto-out4.txt`, holds: the nine runs with their documents, summaries and details; the model of the list with the slack 2 (the seven families hold for the limits 1 to 5; the walk rule holds for all 88 573 lines of up to ten marks over `r`, `u` and `a`, in both modes, with the limits 1 to 4, and for the four lines of case 29 with the limits 1 to 5); that every workflow text of the cases reads and has no finding of layer 1; that `UNREAD` does not read.
+- Run, all in the task worktree, each under a time limit: `git status`, `git log`, `git diff --name-only e03e266 main`; `grep` and `wc` over the frozen targets `api_stub` and `api_stub_apply` and over `crates/pero-api/src`; the scratch prototype (above); the scratch scripts `values.py`, `splice.py`, `patch1.py` and `patch2.py`, which read the prototype output and rewrote `test-cases.md` and `spec.md`; a scratch check (`final_check.py`) that the cases are numbered 1 to 57 with the counts above, that the assumptions of `spec.md` and of `docs/open-questions.md` carry the same numbers, that every statement is named by a case and stands in the table, and that every named text is defined and used.
 - Not run: `scripts/check.sh`, a build of the workspace, and every test target. The design changes no file under `crates/` or `tests/`.
 
 ### Leftovers
 
-Scratch of this design, all inside the task worktree and ignored by git, under `target/design1-151/`: `board.md`, `board.err`, `gen/values.py`, `proto/` (a scratch crate: `Cargo.toml`, `Cargo.lock`, `src/main.rs`), `build/` (its build output), `proto-build.log`, `proto-build2.log`, `proto-build3.log`, `proto-build4.log`, `proto-out.txt`, `proto-out2.txt`, `proto-out3.txt`, `proto-out4.txt` and the empty `proto-err*.txt`. Nothing of it was removed: no session runs `rm`. `cargo clean` in the worktree clears all of it, and it should not be run before step 1 above is done. No process of this session is left running.
+Scratch of this design, all inside the task worktree and ignored by git, under `target/design1-151/` (325 MB, of which 324 MB are build output): `board.md` and `board.err`; `gen/` with `values.py`, `splice.py`, `patch1.py`, `patch2.py` and `final_check.py`; `proto/` with `Cargo.toml`, `Cargo.lock` and `src/main.rs`; `build/`, the build output of the prototype; `proto-build.log` and `proto-build2.log` to `proto-build5.log`; `proto-out.txt` and `proto-out2.txt` to `proto-out5.txt`; the empty `proto-err.txt` and `proto-err2.txt` to `proto-err5.txt`; `splice.log`, `patch1.log`, `patch2.log`, `patch3.log`, `names.log` and `final-check.log`. Nothing of it was removed: no session runs `rm`. `cargo clean` in the worktree clears all of it. No process of this session is left running (`pgrep -fl design1-151` finds none).
