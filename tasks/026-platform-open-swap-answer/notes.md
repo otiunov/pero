@@ -130,3 +130,166 @@ Not run: `scripts/check.sh`; the changed target in its real place, since no froz
 - `target/design1-026/`, 290 MB: the scratch of iteration 1, unchanged in this iteration.
 - `target/dr1-026/`, 441 MB: the scratch of design review 1, only read. `target/evidence-026/`, 1.2 MB: the three logs, only read.
 - Processes: after the last run, `pgrep -fl "platform_open|run-final|design2-026"` printed nothing. Nothing was killed.
+
+## Design 3
+
+Design iteration 3, on `design-review-2.md`: changes requested, one P2 and seven P3. It is the last iteration that the limit allows, so the change is words only. No line of `frozen-change.diff` changed, section 6 of the specification is the committed text byte for byte, and no test of the target was run again. Every number is kept. Added: the first place of section 5, the amendments 8.1 (m) and (n), and section 14.
+
+### The findings of design review 2, one line each
+
+| Finding | What was done | Where |
+| --- | --- | --- |
+| 1 (P2). Two sentences still say that an `Ok` is never affected | Both amended, each with an old and a new text. Then every file that speaks of `open_regular` was searched for the same claim; the list is below | Specification, section 5, the first place; 8.1 (m); D10; F2; cases 46 and 48 |
+| 2 (P3). C1 of 135 says “the one that the path named at the open” | Closed with finding 1: C1 says “the one that the system opened for the path” | 8.1 (n); the pointer paragraph 8.1 (a) |
+| 3 (P3). Case 59 does not hold the longest mount point against the last matching line | Left for the backlog: one more line in the built text of case 59 is a line of code in the diff | Section 14 |
+| 4 (P3). The row of 9.3 for another file system asks too much | Closed: the row is for any type other than ext4, whether or not (c) came | 9.3 |
+| 5 (P3). “Replaced” should be “replaced or removed” in the condition on the operator | Closed. The condition names both everywhere it is stated, and the two texts that describe the mechanism say, in their half that is read from the sources, that a link which is removed is given up in the same way. The lines of the sources were read for it: `fs/namei.c`, `vfs_unlink`, line 5491; `fs/dcache.c`, `d_delete`, lines 2517 to 2536. The step between them, `d_delete_notify`, is in a header that is not in the worktree and was not read | D10; section 5, the third limit; 8.1 (g), (h), (i); section 10; section 13, A9 and point 2 for the person; scope; `docs/open-questions.md` |
+| 6 (P3). How the judges call `folder_on_linux` is held by reading alone | The words of case 49 name the two checks. A test of it needs a seam in the judges, which is code of the diff: left for the backlog | Case 49; section 14 |
+| 7 (P3). The pointer paragraph of 8.2 (a) does not name the paragraph of 8.2 (e) | Closed | 8.2 (a) |
+| 8 (P3). Three layouts in which the line of the system names another mount | Left for the backlog and said in the specification: matching them changes `mount_of`, and naming what `available_parallelism()` reads changes the header of `main.rs`, both lines of the diff | Section 14 |
+
+### The pairs of old and new text that iteration 3 added
+
+1. **Section 5, the first place**: `crates/pero-platform/src/open.rs`, lines 160 to 162 at 18f3b9d. Old: “… and with `Refuse` a link can then be an `Io`; a file that is handed out is never affected.” New: “… can then be an `Io`. A file that is handed out is always the file that the system opened, with the values and the bytes of that one file. For a symbolic link on the path that is replaced during the call, the third limit below applies on Linux, to the error and to the file that is opened.” Line 160 is quoted unchanged; two lines become four.
+2. **8.1 (m)**: `tasks/135-config-secrets-open/spec.md`, line 335, the point of section 12 on the kind in an error. “No `Ok` is affected.” becomes “An `Ok` is always the file that the system opened, with the values and the bytes of that one file (V4). For a symbolic link on the path that is replaced during the call, the next point applies on Linux, to the error and to the file that is opened.”, with its mark.
+3. **8.1 (n)**: the same file, line 228, C1. “the one that the path named at the open” becomes “the one that the system opened for the path”, and one sentence at the end says when that is the file that the path names (K1) and where to read what the system can open otherwise (K5, section 12), with its mark.
+
+New texts that changed in words, with their old texts as they were: the third limit of section 5 (“a link that is removed does the same”; “replacing or removing no link”); the pointer paragraph 8.1 (a) (C1 and the point of section 12 named); 8.1 (g) (“replaced or removed”, and one sentence on CS2 of the draft); 8.1 (h) and (i) (“replaced or removed”; in (i) also “as a link that is removed is too”); the pointer paragraph 8.2 (a) (the paragraph of (e) named).
+
+### The search for the withdrawn claim
+
+The claim: an `Ok`, or a file that is handed out, is never affected, or never touched, when the path changes during the call; and the same in other words, such as “the file that the path named”, “the one before or the one after”, “never a grant”, “cannot fail”.
+
+**Where.** `git grep -l open_regular` names 21 tracked files, and all of them were searched: `crates/pero-platform/src/lib.rs` and `open.rs`; `docs/open-questions.md`; the eight documents of `tasks/135-config-secrets-open/`; the four frozen files `interface.rs`, `main.rs`, `support.rs` and `support/swap.rs` of `tests/acceptance/tests/platform_open/`; and the six files of this folder. Searched beside them: every other source of `crates/pero-platform/src/` and of `crates/pero-config/src/`, and the six other frozen files of the target. The frozen target was searched as it will stand after the diff: a copy of the ten files at 18f3b9d with `frozen-change.diff` applied by `patch` in `target/design3-026/patched/`, whose three changed files are equal, by `cmp`, to the ones that the runs of iteration 2 used.
+
+**With which words.** `affected`, `touched`, `grant`, `handed out`, `hands out`, `very file`, `whatever the path`, `wrong file`, `another file`, `other file`, `same file`, `one and the same`, `either entry`, `the path named`, `named at`, `before or the one after`, `during the call`, `while it is`, `replaced`, `no window`, `cannot fail`, `correct function`, `never an`, `never a`, `at every moment`, `one step`, `of the handle`, `from the handle`, `behind the link`, `no error`. Every hit was read in its sentence. The specification of 135, its test cases and the three headers of the changed frozen files were also read from the first line to the last, not only at the hits. The outputs are in `target/design3-026/out/hits-*.txt`.
+
+**Every hit, and what was done.** “Amended” means an old and a new text in the specification; “true” means that the sentence stands as it is, with the reason. Lines are those at 18f3b9d unless the row says otherwise.
+
+`crates/pero-platform/src/open.rs`:
+
+| Lines | The sentence | What was done |
+| --- | --- | --- |
+| 160 to 162 | “… a file that is handed out is never affected.” | **Amended in iteration 3**: section 5, the first place |
+| 164 to 172 | “Two limits:” and the two points | Amended since iteration 1: section 5, the second place, the third limit |
+| 1 | “An open for reading that never waits and hands out only a regular file.” | True: it says what kind of entry is handed out (D3 and O5 of 135), not which file |
+| 3 to 5 | “… the kind, the mode, the owner and the size are those of the very file that is read afterwards, whatever the path comes to name meanwhile.” | True: V4 of 135. The values and the bytes are of one handle. It does not say that the handle is the file that the path names |
+| 84 to 86 | “They are those of the very file that `OpenedFile::into_file` reads, whatever the path names later” | True: V4 and V5 of 135, for the same reason |
+| 153 to 155 | “… only a regular file is handed out, with its mode, its owner and its size from that answer.” | True: O5 of 135 |
+| 137 and 142 | “The path names something that is not a regular file.”, “What the path names.” | Not the claim: they are about the kind in an error and say nothing of an `Ok`. They are the short form of K2 of 135, and the comment of the function says where an error is of another entry or, on Linux, of none (the lines 160 to 162 and the third limit). Left as they are |
+| 248 and 269 | The comments of the unit tests 27 and 28: “the values and the bytes are those of the handle, not of the path”, “the kind is that of the handle, not of the path” | True |
+
+Other sources of the two crates:
+
+| File and lines | The sentence | What was done |
+| --- | --- | --- |
+| `crates/pero-platform/src/lib.rs`, 10 and 11 | “an open for reading that never waits and hands out only a regular file” | True, as line 1 of `open.rs` |
+| `crates/pero-platform/src/sys/mod.rs`, 147 to 151 | The documentation of `open_flags` | Not the claim: it is about the flags |
+| The other sources of `pero-platform` | | No sentence about `open_regular` |
+| `crates/pero-config/src/` | | No source names `open_regular`, `OpenedFile` or `LastLink`: 136 is not built. `secrets.rs`, 219 to 221 (“what the path names at the open is not looked at again”), and `sources.rs`, 254, speak of the reads of 132 and 134 as they are merged, a look and then an open; section 10 of the specification has the note on them |
+
+`tasks/135-config-secrets-open/spec.md`:
+
+| Line | The sentence | What was done |
+| --- | --- | --- |
+| 335 | Section 12: “… No `Ok` is affected.” | **Amended in iteration 3**: 8.1 (m) |
+| 228 | C1: “… the one that the path named at the open.” | **Amended in iteration 3**: 8.1 (n) |
+| 179 | K5: “An `Ok` is never touched by any of this (V4, L2).” | Amended in iteration 2: 8.1 (b) |
+| 243 | Section 7, point 3: “A correct function cannot fail these cases, on any machine and under any load” | Amended in iteration 1: 8.1 (d), “Apart from that answer” |
+| 367 | Section 14, the row of `rename(2)`: “a lookup of the name never fails meanwhile” | Amended in iteration 1: 8.1 (j) |
+| 315, 320 | The notes for 136 and for 115 | Amended in iteration 2: 8.1 (g) and (h) |
+| 184 | L2: “no `OpenedFile` is ever what such a link leads to, whatever the path names at that moment” | True, also by the sources of Linux: with `Refuse` the text of a link at the last part is never read. `fs/namei.c`, `step_into_slowpath`, lines 2105 to 2107, does not pick such a link, and `may_open`, lines 4226 to 4228, answers it with `ELOOP`. Links above the last part are L3, and for those the third instance of K5 holds |
+| 192, 193 | V4 and V5: “the values of the very file that `into_file()` reads, whatever the path names during or after the call” | True: of the handle. K5 as amended names V4 for exactly this |
+| 155 to 174 | K1, with the row “A link to a regular file … `Ok`, with the values and the bytes of that file” | True: K1 is headed “when nothing changes the path during the call” |
+| 44 | D2: “With the open first there is no window: one handle is asked and read.” | True: the window is the one between a look and the read. C1 as amended says the same of the checks and the read |
+| 45, 147, 150 | D3, O5, O8: only a regular file is handed out; no `OpenedFile` comes from the question of O7 | True |
+| 48 | D6: “Its answer can only turn one refusal into another.” | True: the question after a failed open gives no file, whatever the system answers |
+| 13 | Scope: “hands out only a regular file, with its mode, its owner and its size taken from the opened handle” | True |
+| 241, 242, 245 | Section 7, points 1 and 2 and the paragraph after point 3 | True: point 1 is after the call has returned, point 2 is `look`, and the paragraph says what holds `Refuse`, which is L2 |
+| 310, 318, 321 | Section 10 and the notes for 115 (first sentence) and for 232 and 302 | True: none says which file is opened. The condition on the operator is in the new point of section 12 (8.1 (i)) |
+| 75 and 124 | The interface: “What a path names when it is not a regular file”, “The path names something that is not a regular file” | Not the claim: the kind in an error, as the lines 137 and 142 of `open.rs` |
+
+`tasks/135-config-secrets-open/test-cases.md`:
+
+| Line | The sentence | What was done |
+| --- | --- | --- |
+| 46 | “The swap”: “at every moment to one of the two” | Amended in iteration 1: 8.2 (d) |
+| 104 | “These three cases cannot fail for a correct function” | Amended in iteration 1: 8.2 (e) |
+| 108, 109 | The cases 24 and 25: “No error …” | Amended in iteration 1: 8.2 (f) and (g). “No `Ok` with the mode of one file and the size or the bytes of the other” stays and is true: V4 |
+| 175, 180, 197 | Coverage of K5, V4 and C1 | Amended: 8.2 (k) |
+| 110 | Case 43: “Never an `Ok` with the mode, the size or the bytes of `x`, the file behind the link” | True: L2, as above |
+| 69, 122, 123, 130 | The cases 7, 27, 28 and 30 | True: after the call has returned, and of the handle |
+| 177 | Coverage of L2 | True |
+
+`tasks/135-config-secrets-open/draft-136.md`:
+
+| Line | The sentence | What was done |
+| --- | --- | --- |
+| 75 | CS2: “Which file that is, when the path is changed during the call, is not fixed: the one before or the one after.” | **Not true as it stands, and not amended.** It is the claim in other words. The file is a draft and no specification: by its header, lines 3 to 9, nothing in it is approved, it binds nobody, it is not kept up to date, and where it and the specification of 135 disagree, the specification is right. So the sentence is named where it binds: in the note for 136 of the specification of 135 (8.1 (g), a sentence added in iteration 3) and in section 10 of this specification, which say that 136 does not take it over as it stands |
+| 198 to 200 | The draft cases 105 to 107: “Every answer is one of two” | Named in 8.1 (g) and in section 10 since iteration 2: on Linux they can meet the answer that was seen |
+| 163 to 165 | 10.8: a user who may write the folder cannot make the daemon wait, cannot make it read a file that it did not check, cannot give it a file of their own | True: they rest on the open that does not wait and on the one handle |
+| 24, 31 | The notes of design review 1 of 135 for the designer of 136 | Not the claim |
+
+The other documents of 135 are history and stay: `design-review-1.md`, lines 73 and 78 (“the target is not touched”; “It reopens no window”), and `design-review-2.md`, line 39 (its finding 4, “‘Cannot fail’ is said without its limit”), are the only hits. `notes.md`, `code-review-1.md` and `integration-1.md` have none of the wordings `never affected`, `not affected`, `never touched`, `never a grant`, `cannot fail`, `no window`.
+
+The frozen target `tests/acceptance/tests/platform_open/`, as it will stand after the diff. **No comment of a frozen file must change, so the diff does not change.**
+
+| File and lines after the diff | The sentence | What was done |
+| --- | --- | --- |
+| `swapped.rs`, 5 to 8 (the same lines at 18f3b9d) | “A correct function gives no answer that is not allowed, on any machine and under any load: the entries are never changed, only the name moves, and a rename is one step.” | True as it will stand. It is about the answers that a case allows, and the paragraph that the diff puts under it, lines 10 to 14, says which answer is allowed since 026 and that it is not of the function. It says nothing of an `Ok` |
+| `swapped.rs`, 51 to 53 (20 to 22 at 18f3b9d, one sentence added by the diff) | Case 24: “no error, and no `Ok` with the mode of one file and the size or the bytes of the other. On Linux the answer (c) is allowed as well.” | True: V4 |
+| `swapped.rs`, 138 to 142 (95 to 99 at 18f3b9d) | Case 43: “Never an `Ok` with the mode, the size or the bytes of `x`, the file behind the link” | True: L2 |
+| `swapped.rs`, 193 to 196 (added by the diff) | Case 44: “Every answer is the mode, the size and the bytes of one and the same file. No error on either system” | True: no link is followed |
+| `support/swap.rs`, 8 to 14 (8 to 10 at 18f3b9d, changed by the diff) | “… so the name is one of the two at every moment. The entries themselves are never changed. What the system opens through a symbolic link that is being replaced is another matter …” | Already amended by the diff (swap-2) |
+| `main.rs`, 3 and 4 (the same at 18f3b9d) | “hands out only a regular file, with its mode, its owner and its size taken from the opened handle” | True |
+| `regular.rs`, 95 and 96, 141 and 142 (unchanged file) | Case 7: “The values and the bytes stay those of the file that was opened.” Case 8: “stay the values of the open” | True: after the call has returned |
+| `kinds.rs`, 34 and 52 (unchanged file) | “the handle gives it” | Not the claim |
+| The test names `case_24_…_give_the_values_and_the_bytes_of_one_file`, `case_43_…_never_give_the_file_behind_the_link` | | True: V4 and L2 |
+
+`docs/open-questions.md`:
+
+| Line | The sentence | What was done |
+| --- | --- | --- |
+| 769, the section of 135, A13 | “A correct function cannot fail them.” | Not rewritten: the section is the record of 135, and this task writes only its own section (W1). A3 of the section of 026, line 811, now says that the answer of Linux is the one exception to that sentence |
+| 757 and 759, the section of 135, A1 and A3 | “asks the opened handle what it is”; “The answer can only turn one refusal into another.” | True |
+| 817, the section of 026, A9 | “K5 of 135 no longer says that an `Ok` is never touched …” | Amended in iteration 3: it names the three other texts, and the condition says “replaced or removed” |
+| 810, 811, 821, the section of 026 | A2 (“nothing is handed out”, of the answer that was seen), A3, and the second entry for the person | A2 is true. A3 and the entry were amended in words: the sentence on A13, and “replaced or removed” |
+| 770 to 773, the section of 135, its four entries for the person | The owner check, the entry that is opened for a moment, what the daemon does not check, `LastLink::Refuse` | Not the claim; true |
+| 22 other lines before line 753 | | Words of the search (`swap`, `grant`, `touched`, `wrong file`) in the sections of other tasks: the flush, the listing, the logs of 112, access, the cleanup. None speaks of `open_regular` |
+
+This folder:
+
+| File and lines | What they are | What was done |
+| --- | --- | --- |
+| `spec.md`, 5, 154, 171, 173, 585 | The top, D10, the lead of section 5, F2: they name the claim as withdrawn | Written or amended in iteration 3 |
+| `spec.md`, 177 and 178, 642, 666, 768, 782, 886 | Old texts, quoted for the developer | They must stand as they are |
+| `spec.md`, 185 and 186, 648, 672, 708, 726, 774, 788, 892 | New texts | 185, 708, 726, 774 and 788 are of iteration 3 or changed in it |
+| `spec.md`, 14, 120, 220, 1092 | The top, 3.5, the third limit, A9: “nothing is handed out” of the answer that was seen, and an `Ok` of another file as read from the sources | True: the position of D10 |
+| `spec.md`, 143, 161, 586 | D2 (“no file is handed out, so no wrong grant follows from it”), the agreement with the concept, F3 | True: each is about the refusal `NotRegular` with `Folder`. The next lines, 144 and 162, say what the sources add for a link above the last part |
+| `spec.md`, 1058 | Section 10, on CS2 of the draft | Written in iteration 3 |
+| `test-cases.md`, 61, 69, 71 | The cases 45, 46 and 48 | 45 is true (a folder handle). 46 and 48 were amended in iteration 3: they now ask the reviewer for the absence of the claim |
+| `frozen-change.diff` | | Unchanged; its added lines are the lines of the frozen files listed above |
+| `design-review-1.md`, `design-review-2.md`, and “Design 1” and “Design 2” above | | History; not changed |
+
+### What was run
+
+All on this Mac (Darwin 27.3, arm64), as an ordinary user, in `target/design3-026/`, every command under a time limit. Nothing on Linux, nothing as the user 0, no network, no process signalled.
+
+- `target/design3-026/check3.py`, the last run in `out/check3-run2.txt`: every code block of the sections 5, 8.1 and 8.2 was counted in its file as `git show 18f3b9d:<file>` gives it. Section 5: 2 old texts, each exactly once, and 2 new texts. 8.1: 12 old texts, each exactly once, and 14 new texts, which are the places (a) to (n). 8.2: 17 old texts, each exactly once, and 20 new texts; the words of case 39, which are in no block, stand once. An old text that stood twice or a new text that already stood in the file would have failed the script.
+- The two pairs of section 5 applied to `open.rs` (`out/open-with-new-comment.rs`, `out/open-comment.diff`): 15 added and 3 removed lines, which is what section 5, section 12 and case 46 state; all 18 are lines of a documentation comment; the longest added line has 94 characters, as the longest line of the file today; none holds `unsafe`, `target_os` or `libc::`; the file no longer holds `never affected`.
+- That file in a stand-in crate, `target/design3-026/doc-check/`, with the lints of the workspace in its manifest, the `clippy.toml` of the worktree, the toolchain of the worktree (1.101.0) and a stub of the two functions of `src/sys/` that `open.rs` uses: `cargo clippy --offline --all-targets -- -D warnings` ended with 0 for this host and for `--target x86_64-unknown-linux-gnu`; `cargo doc --offline --no-deps --document-private-items` with `RUSTDOCFLAGS="-D warnings"` ended with 0, so the links of the comment resolve; `rustfmt --edition 2024 --check` ended with 0; `cargo test --offline` passed the three unit tests of the file, the cases 27 and 28 of 135 among them. Iteration 2 had checked the comment with `rustfmt` alone.
+- The specification of 135 with the pairs of 8.1 applied and the two new points added: `never touched`, `affected` and `named at the open` stand three times, each inside a mark “(Text of 026: …)” that quotes the old words.
+- `git apply --check tasks/026-platform-open-swap-answer/frozen-change.diff`: exit 0. `git apply --numstat`: 15 and 7, 205 and 20, 220 and 11. `git diff --quiet HEAD -- tasks/026-platform-open-swap-answer/frozen-change.diff`: the file is the committed one. Section 6 of the specification is equal to the committed text (`check3.py`). `git diff --quiet 18f3b9d -- tests crates`: no file under `tests/` or `crates/` differs from main.
+- Not run: the target `platform_open`, because nothing that it is built from changed; `scripts/check.sh`; anything on Linux.
+
+### For the next roles, beside those of Design 2
+
+- **The developer** changes the comment of `open_regular` in the two places of section 5 and the specification of 135 in the fourteen places (a) to (n) of 8.1. The point of section 12 that (m) changes is the one after which (i) puts its new point. `python3 target/design3-026/check3.py <worktree>` counts the old texts and shows the diff of `open.rs` that the two pairs give.
+- **The code reviewer**: the cases 46 and 48 now ask for the absence of the claim, not only for the new texts.
+- **The design reviewer**: the list above is meant to be checked and not searched again; each row names its line.
+
+### Scratch and leftovers
+
+- `target/design3-026/`, 88 MB, ignored by git: `check3.py`; `orig/` and `patched/` (the ten frozen files at 18f3b9d, and the same with the diff applied); `doc-check/` (the stand-in crate with its build output); `open-18f3b9d.rs`; `out/` (the outputs); an empty `tmp/`. Outside the build output of the stand-in it is 55 files. Left in place; it goes with the worktree.
+- `target/design1-026/` (290 MB) and `target/design2-026/` (427 MB) are unchanged. `target/dr1-026/` (441 MB), `target/dr2-026/` (457 MB) and `target/evidence-026/` (1.2 MB) were only read.
+- Processes: after the last command, `pgrep -fl "design3-026|doc-check"` printed nothing. Nothing was killed, and no `rm` was run.
