@@ -1,6 +1,6 @@
 # 158-api-stub-run-log: test cases
 
-Design iteration 1. The statement numbers refer to `spec.md`, section 6, and LU1 to LU5 to its section 8; “5.1” to “5.8” are sections of it. “151, RS9” is a statement of 151; “013, B15” is a rule of the specification of 013, in the wording that 021 gave it.
+Design iteration 2; `notes.md`, “Design 2” lists what changed since iteration 1, case by case. The statement numbers refer to `spec.md`, section 6, and LU1 to LU5 to its section 8; “5.1” to “5.8” are sections of it. “151, RS9” is a statement of 151; “013, B15” is a rule of the specification of 013, in the wording that 021 gave it.
 
 Kinds:
 
@@ -18,11 +18,11 @@ Counts: 42 A, 9 U, 5 C, 4 R, 1 I.
 
 - A message of `spec.md`, 5.6 is checked with `form` (below) and for the one value that the case names, and never compared with a text.
 - No case writes the value of `RUN_LOG_SLACK`, written `S` below. A log that is meant to lead to a cut answer is built from the constant (cases 22 to 25). Every other case that sends `after` together with `search` sends no `limit` for a log of at most 200 entries, or a `limit` that is at least the number of entries of its log: the window of LF2 is then larger than the log, whatever the constant is.
-- No case gives a stub a log of the list that ends LS5: in every log that a stub gets, the times of the lines do not go back, no entry is earlier than the start of its attempt, an entry with `continued` follows an entry of its stream or stands in a log with a note, and a note has at least 30 `bytes` for each of its `lines`. The builders are called with other values in cases 1 to 3, which give the result to no stub. A log that a case expects to be refused (cases 4, 5 and 7) has its one fault and is a log of this kind otherwise; the one exception is the note `gap(X, 0, 2)` of case 4, whose fault is its `bytes`.
+- No case gives a stub a log of the list that ends LS5, the logs that a later task may refuse: in every log that a stub gets, an entry with `continued` follows an entry of its stream or stands in a log with a note, and a note has at least 30 `bytes` for each of its `lines`. The logs of this file also keep what a wrapper with a steady clock keeps, though LS5 promises to accept the other too: the times of the lines do not go back, and no entry is earlier than the start of its attempt. The builders are called with other values in cases 1 to 3, which give the result to no stub. A log that a case expects to be refused (cases 4, 5 and 7) has its one fault and is a log of this kind otherwise; the one exception is the note `gap(X, 0, 2)` of case 4, whose fault is its `bytes`.
 - No case gives a stub a run of the list that ends RS10 of 151.
 - Where a case calls `set_run` between two answers of a walk, the new log is a later version of the one before it, as 015, F7 and F6.3 describe one (cases 26, 28, 30 and 42). Case 7, which is no walk, replaces a log by a shorter one, to hold LS6.
 - Two answers of the stub are compared with each other nowhere. An answer of a stub and of the stub made from its snapshot, and an answer before and after something that changes nothing it reads, are compared with the same value of this file both times.
-- An answer with the status 200 is compared whole, as JSON, with a value that this file gives: the entries by their names of “Values”, each with its position as a number of this file. No position is taken from an answer of the stub or computed from `AttemptSeed::log()`, except by the formulas of cases 21 to 25.
+- An answer with the status 200 is compared whole, as JSON, with a value that this file gives: the entries by their names of “Values”, each with its position as a number of this file. No position is taken from an answer of the stub or computed from `AttemptSeed::log()`. The two exceptions: the formulas of cases 21 to 25; and case 13, the one case that FS4 lets encode `AttemptSeed::log()` and read the positions of that file through `LogMap`, beside the numbers of this file.
 - An error of a request that does not read is compared with what `decode_request` returns for the same body in the test, and never with a text.
 
 Cases 43 to 51, of kind U, hold what these rules leave out.
@@ -36,7 +36,7 @@ Cases 43 to 51, of kind U, hold what these rules leave out.
 - No test depends on the user that runs it. Cases 7 to 40 name their callers by user ids of the seed. Cases 41 and 42 seed the user id of the test itself, whatever it is, the user id 0 included.
 - The code of a test and the code of the stub write and read no file. A `Sandbox` is made in cases 41 and 42 only for its temporary folder and the path of its socket.
 - No case depends on the time zone database of the machine: the copy `YL` names no zone.
-- No test has a value of a secret. The logs `HELD1` and `HELD2` have the shape of a line that a mask held back, with no secret in them.
+- No test has a value of a secret, and no log of this file holds one.
 - A case that cannot run fails: no test is skipped by a condition, and none is ignored.
 
 ## Conventions
@@ -59,7 +59,7 @@ New in this task:
 - `log(uid, a, step; members)` is `call(uid, "run_log", body)` with the body `{"space":…,"workflow":…,"run_id":…,"step":…}` of the address `a` and the step key, and after them the members that the case names, in this order: `attempt` as a number, `after` as a text of digits, `search` as a text that `serde_json` wrote, `limit` and `max_bytes` as numbers. `log(alice, RO, fetch; attempt 1, after 97, limit 2)` sends `{"space":"team","workflow":"portal-export","run_id":"2026-12-10T03-00-00Z_k7f2","step":"fetch","attempt":1,"after":"97","limit":2}`. A request without `after` is called *a tail*.
 - `log` fails the test when the status of the answer is none of 200, 400, 401, 404, 413 and 422: the command has no other (`spec.md`, 5.7). For an answer with the status 200 it also holds LT2, with `budget = LogBudget::of(&decode_request::<RunLogRequest>(body).unwrap())` and `bytes` the sum of `log_entry_bytes` of the entries of the answer: the answer has at most `budget.limit()` entries; `bytes` is at most `budget.max_bytes()`, or the answer has one entry; and the body has at most `6 × bytes + 128` bytes.
 - “→ `[e1@0, e2@45]`, next 97, more” means: the status is 200, and the body, read as JSON, equals `{"attempt":1,"entries":[{"position":"0","entry":J(e1)},{"position":"45","entry":J(e2)}],"next":"97","more":true,"ended":false}`, with `J` of “Values”. “No more” stands for `"more":false`. `attempt` is 1 and `ended` is false unless the case says “attempt 2” or “ended”. “→ `[]`” is an answer with no entry. “All of `L`” is every entry of the log `L` with its position of the table of “Seeds”, the end of `L` as `next`, and no more.
-- “→ not found naming `v`” means: the status is 404, the body reads as an `ErrorBody` whose `error.code` is `not_found`, `form(error.message)` holds, and the message contains the text `v`. “→ invalid naming `v`” is the same with the status 422 and the code `invalid` (FS3).
+- “→ not found naming `v`” means: the status is 404, the body reads as an `ErrorBody` whose `error.code` is `not_found`, `form(error.message)` holds, and the message contains the text `v`. “→ invalid naming `v`” is the same with the status 422 and the code `invalid` (FS3). Every `v` of this file stands nowhere else in the message that `spec.md`, 5.6 gives for its request, so the assertion fails for a message that does not name it: a position that is sent to be named has digits that are neither in the run id of the request nor its attempt number, such as 5 and 44 for the run `RO` and 7 for the run `RR`.
 - `follow(uid, a, step, n; members)` sends `log(uid, a, step; attempt n, after 0, members)` and then the same request with `after` set to the `next` of the answer before, as long as that answer has `more` true. It fails when an answer is not 200; when a `next` is below the `after` that was sent; when `more` is true and `next` is not above that `after`; and when it has sent more than `k + 1` requests, where `k` is the number of entries of the log (LF5). It returns the answers.
 - `S` is `RUN_LOG_SLACK` as a number. `x×n` is the entry `x` added `n` times, and `"a"×n` is the text of `n` letters `a`.
 
@@ -171,7 +171,7 @@ The logs, each as a function of an attempt, with the positions of its entries an
 | `MANY(a)` | `a.q×1001` | `34 × k` for the entry number `k`, from 0 | 34034 |
 | `BIG(a)` | `a.big×65` | `16414 × k` | 1066910 |
 
-`E2`, `E3` and `E4` are three versions of one log, the examples of 015, section 7: in `E3` the wrapper has dropped `e2` and `e3` and written `e6`, and in `E4` it has dropped `e4` too and written `e7`. `HELD2` is a later version of `HELD1`.
+`E2`, `E3` and `E4` are three versions of one log, the examples of 015, section 7: in `E3` the wrapper has dropped `e2` and `e3` and written `e6`, and in `E4` it has dropped `e4` too and written `e7`. The times of `g3` and `g4` are those of 015; the wrapper of 123 gives a note the time of the entry that made the drop necessary (123, CD11), which would be 03:00:05.000 and 03:00:06.000. `HELD2` is a later version of `HELD1`: a first part of 14 bytes of a line, and then the rest of the line in an entry with `continued`. 015 allows that log, and the wrapper of 121 does not write it today: it writes a line that has not ended only when the line fills an entry, so the first part of a cut line has 16 381 to 16 384 bytes (121, D4 and V4), as the first entry of `LONG`. The same holds for `e5` after `e4` in the examples of 015. `EDGE` has a note with more bytes than one line can hold. The stub compares none of this (LS5), so no answer of a case depends on it.
 
 The logs of cases 22 to 25, for a number `L`; the position of every entry follows from the bytes of `q` and `n`:
 
@@ -220,7 +220,9 @@ The positions in `STEPS`: `t1` 0, `t2` 47, end 100; `t3` 0, end 47; `f1` 0, end 
 
 `WF` is `one(E2(A)).run(R_RS).workflow(record(AW_L), YL).workflow(record(AW_S), YL).paused(paused(PP))`, where `record(text)` and `paused(text)` read the JSON text as an `AcceptedWorkflow` and as a `PausedState`.
 
-The prototype gave `USERS`, `one(A)`, `STEPS`, `SIX` and `WF`, without their logs, to the stub of today: each is accepted (`notes.md`).
+`REUSE` is `STEPS.run(run_done(E1(A)))`: the run `RO`, which the step `fetch` of `RR` is reused from, with a log for its own step `fetch`. `REQ` is `USERS.run(run_of(E2(A)).request(RunRequestKind::Cancel, "carol", ts("2026-12-10T03:00:04.500Z")))`: the run of `one(E2(A))` with a cancel request.
+
+The prototype gave `USERS`, `one(A)`, `STEPS`, `SIX` and `WF`, without their logs, to the stub of today: each is accepted (`notes.md`). `REUSE` and `REQ` were added by design 2 and were not run; they hold only what 151, RS10 promises to accept: one more run at an address of its own, and a request in a run.
 
 ## Values
 
@@ -331,7 +333,7 @@ Two more seeds, for the names of the place. `USERS.run(R)` with `R` equal to `R_
 4. The order of the steps. A step before a command of a hook: `USERS.run(R)` with `R` equal to `R_RF` with `.f1.bad(ts("2026-12-09T03:00:01.600Z"))` for `fetch` and `.m1.bad(ts("2026-12-09T03:00:05.300Z"))` for `on_failure.0` → `step: fetch`, with the names of `RF`. Two steps by their ids, set in the other order: `USERS.run(RunSeed::new(&RO, 7, YL, Running, DAY).manual("alice").step(StepSeed::new(transform, Running).attempt(AttemptSeed::new(1, ts("2026-12-10T03:00:08.000Z")).bad(03:00:08.500))).step(StepSeed::new(fetch, Success).attempt(done(A.e1.bad))))` → `Entry { step: fetch, attempt: 1, index: 1, .. }`. In both the test asserts that the expected key is the lesser of the two by `Ord` of `StepKey`.
 5. The order of the attempts: `USERS.run(R)` with `R` equal to `R_RR` whose two attempts of `transform` have `.t1.t2.bad(04:00:02.950)` and `.t3.bad(04:01:03.500)` → `attempt: 1, index: 2`.
 6. The order within a log, each as `one(a)`. `A.g3.g4.bad` → `SecondNote { index: 1 }`. `A.bad.g3.g4` → `Entry { index: 0, source: LineFeed { index: 3 } }`. `A.e1.g3.gap(X, 0, 0)` → `Entry { index: 2, source: EmptyGap { bytes: 0, lines: 0 } }`: `encode` is asked before the note is counted. `A.gap(X, 18446744073709551615, 1).bad` → `Entry { index: 1, .. }`: the entries before the end.
-7. `set_run` makes the same steps for its run, in the same order. `start(one(E2(A)))`: `stub.set_run(RunSeed::new(&addr(ghost, portal-export, RZ.run_id), 1, YL, Queued, DAY).step(StepSeed::new(fetch, Running).attempt(A.bad)))` → `NoSpace` with `ghost`; `stub.set_run(RunSeed::new(&RZ, 1, UNREAD, Queued, DAY).step(StepSeed::new(fetch, Running).attempt(A.bad)))` → `RunCopy`; `stub.set_run(run_of(A.bad))` → refused with `Entry { step: fetch, attempt: 1, index: 0, source: LineFeed { index: 3 } }`. Unchanged after the three.
+7. `set_run` makes the same steps for its run, in the same order. `start(one(E2(A)))`: `stub.set_run(RunSeed::new(&addr(ghost, portal-export, RZ.run_id), 1, YL, Queued, DAY).step(StepSeed::new(fetch, Running).attempt(A.bad)))` → `NoSpace` with `ghost`; `stub.set_run(RunSeed::new(&RZ, 1, UNREAD, Queued, DAY).step(StepSeed::new(fetch, Running).attempt(A.bad)))` → `RunCopy`; `stub.set_run(RunSeed::new(&addr(ghost, portal-export, RZ.run_id), 1, UNREAD, Queued, DAY))`, a run with the faults of step 6 and of step 7 → `NoSpace` with `ghost`, and not `RunCopy`: step 6 comes before step 7 (151, RV2 with RS9; code review 1 of 151, finding 1); `stub.set_run(run_of(A.bad))` → refused with `Entry { step: fetch, attempt: 1, index: 0, source: LineFeed { index: 3 } }`. Unchanged after the four.
 
 **6 (A; LS5).** `start` is `Ok`, and the snapshot equals the seed, for each of: `RETRY`, which is `USERS.run(RunSeed::new(&RO, 7, YL, Running, DAY).manual("alice").step(StepSeed::new(fetch, WaitingForRetry).retry_at(ts("2026-12-10T03:01:04.000Z")).attempt(E1(A).ended_at(ts("2026-12-10T03:00:04.000Z")).exit_code(3).reason(FailureReason::ExitCode))))`, a log of an attempt that has ended in a step that waits; `one(A.without_log())`; `one_done(A.without_log())`; `one_done(A)`; `one(NOTE_ONLY(A))`; `one(NOTE_FIRST(A))`; `one(NOTE_LAST(A))`; `one(E4(A))`, where an entry with `continued` follows the note; `one(TXT(A))`; `one(A.big)`; `one(MANY(A))`; `one(EDGE(A))`; `STEPS`, with a log for each of two attempts of one step and for a command of a hook; and `SIX`. For each of these seeds but `one_done(A.without_log())`, `STEPS` and `SIX`, `log(alice, RO, fetch)` is answered 200; cases 29, 32 and 38 read the logs of the two others.
 
@@ -375,7 +377,7 @@ Unchanged.
 | 131 | `[e4@131, e5@176]`, next 214, no more |
 | 176 | `[e5@176]`, next 214, no more |
 | 214 | `[]`, next 214, no more |
-| 1, 44, 46, 96, 213, 215, 18446744073709551615 | invalid naming the digits of `p` |
+| 5, 44, 46, 96, 213, 215, 18446744073709551615 | invalid naming the digits of `p` |
 
 `log(alice, RO, fetch; attempt 1, after 44, search "page")` and `…; attempt 1, after 44, limit 1` → invalid naming `44`. Unchanged.
 
@@ -604,7 +606,9 @@ The snapshot equals `USERS.run(R)`.
 - a state and no attempt: `log(alice, RR, fetch)` and `log(alice, RR, fetch; attempt 1)`, the reused step; `log(alice, RF, transform)` and `log(alice, RF, load; attempt 1)`, steps that were not run;
 - no such attempt: `log(alice, RR, transform; attempt 3)`, `…; attempt 0` and `…; attempt 4294967295`; `log(alice, RF, fetch; attempt 2)`.
 
-No message is compared with a text or with another answer. Unchanged.
+Then `start(REUSE)`, in which the run that `RR` reuses `fetch` from has a log for that step: `log(alice, RO, fetch)` → all of `E1`, ended; and `log(alice, RR, fetch)` and `log(alice, RR, fetch; attempt 1)` → not found naming `fetch`, as with `STEPS`: the stub does not follow `reused_from` to the log of the other run (112, N7).
+
+No message is compared with a text or with another answer. Unchanged, for both seeds.
 
 **32 (A; LR3, LE1; the command of a hook).** `start(STEPS)`. `log(alice, RF, on_failure.0)`, whose body has `"step":"on_failure.0"` → `[m1@0]`, next 57, no more, ended; `log(alice, RF, on_failure.0; attempt 1, after 57)` → `[]`, next 57, no more, ended. Unchanged.
 
@@ -616,9 +620,9 @@ No message is compared with a text or with another answer. Unchanged.
 | --- | --- | --- |
 | `one(A)`, a log with no entry | none, and `attempt 1, after 0` | 200 exactly `X_NONE` |
 | | `search "x", limit 1, max_bytes 1`, and `attempt 1, after 0, search "x"` | `[]`, next 0, no more |
-| | `attempt 1, after 1` | invalid naming `1` |
+| | `attempt 1, after 5` | invalid naming `5` |
 | `one_done(A)`, the same of an attempt that has ended | none, and `attempt 1, after 0` | `[]`, next 0, no more, ended |
-| | `attempt 1, after 1` | invalid naming `1` |
+| | `attempt 1, after 5` | invalid naming `5` |
 | `one(A.without_log())`, a missing log | none, and `attempt 1, after 0` | 200 exactly `X_NONE` |
 | | `attempt 1, after 5` | invalid naming `5` |
 | `one_done(A.without_log())`, a missing log of an attempt that has ended | none; `attempt 1`; `attempt 1, after 0`; `attempt 1, after 5`; `search "x"` | not found naming `fetch` |
@@ -662,9 +666,11 @@ Requests that read, as `alice`: `{B,"step":"transform","limit":4294967295,"max_b
 
 ## The codes, and what does not change
 
-**38 (A; LX1).** `start(SIX)`. `log(alice, SIX(0), fetch)` → not found naming `fetch`: the queued run has no step state, and the answer is not `conflict`. `log(alice, SIX(1), fetch)` → all of `E1`. `log(alice, SIX(k), fetch)` for `k` of 2 to 5, the runs with the statuses `needs_attention`, `success`, `failed` and `cancelled` → all of `E1`, ended. Unchanged.
+**38 (A; LX1, LR4).** `start(SIX)`. `log(alice, SIX(0), fetch)` → not found naming `fetch`: the queued run has no step state, and the answer is not `conflict`. `log(alice, SIX(1), fetch)` → all of `E1`. `log(alice, SIX(k), fetch)` for `k` of 2 to 5, the runs with the statuses `needs_attention`, `success`, `failed` and `cancelled` → all of `E1`, ended. Unchanged.
 
 Then `start(WF)`: `log(alice, RO, fetch)` → all of `E2`, for a run of a workflow that is paused, in a space that the folder manages. `call(carol, "workflow_resume", {"space":"team","workflow":"portal-export"})` is 200, and `log(alice, RO, fetch)` → all of `E2`. `log(erin, RS, fetch)` → `[s1@0]`, next 41, no more, in a space that the API manages. `call(carol, "workflow_delete", {"space":"sandbox","workflow":"portal-export"})` is 200, and `log(erin, RS, fetch)` → the same: a run of a workflow that has no record any more. The seeds `one(…)` and `STEPS` of every other case have no record at all for the workflow of their runs.
+
+Then `start(REQ)`, a run with a cancel request: `log(alice, RO, fetch)` → all of `E2`, and `log(alice, RO, fetch; attempt 1, after 97, limit 2)` → `[e3@97, e4@131]`, next 176, more: the answers of cases 8 and 11 for the same run without a request (LR4), and not `conflict`. Unchanged.
 
 **39 (A; LG3, LG6, LS7).** `start(STEPS)`.
 
@@ -682,7 +688,7 @@ Then `start(WF)`: `log(alice, RO, fetch)` → all of `E2`, for a run of a workfl
 
 - `plog(RS, fetch)` → `[s1@0]`, next 41, no more.
 - `plog(RS, fetch; attempt 1, after 41)` → `[]`, next 41, no more.
-- `plog(RS, fetch; attempt 1, after 7)` → invalid naming `7`.
+- `plog(RS, fetch; attempt 1, after 5)` → invalid naming `5`.
 - `plog(RR, transform)` → `no_space("team")`.
 - `plog(addr(sandbox, portal-export, NONE.run_id), fetch)` → not found naming that run id.
 - `post("run_log", {"space":"sandbox","workflow":"portal-export","run_id":"2026-12-10T03-00-00Z_k7f2"})` → `refused(RunLogRequest, body)`, with the status 400.
@@ -709,7 +715,7 @@ No step waits for anything but the answer of its own request.
 
 **46 (U; 5.6, D10).** The five messages, each as `err(code, text)`, for the seeds of this file: `the step load of the run 2026-12-10T04-00-00Z_r2r2 has no state`; `the step transform of the run 2026-12-10T04-00-00Z_r2r2 has no attempt 3`; `the step fetch of the run 2026-12-10T04-00-00Z_r2r2 has no attempt`, for the reused step without `attempt` in the request; `the attempt 1 of the step fetch of the run 2026-12-10T03-00-00Z_k7f2 has ended and has no log`; and `7 is not a position of the log of the attempt 1 of the step transform of the run 2026-12-10T04-00-00Z_r2r2`, with the code `invalid`. An address without a run → the text of 151, 5.5 with its run id. An address in a space that the caller does not see → `no_space`, the text of 140.
 
-**47 (U; LS5, the list that a later task may refuse).** `Stub::new` is `Ok`, and the tail is answered 200 with the entries as stated, for a seed with: `A.e3.e1`, two lines whose times go back; `A.line(ts("2026-12-10T03:00:01.000Z"), O, "early")`, a line before the start of its attempt; `A.e5`, an entry with `continued` that nothing precedes; and `A.e1.gap(ts("2026-12-10T03:00:05.100Z"), 1, 2).e4`, a note of 1 byte in 2 lines, whose next entry has the position 46.
+**47 (U; LS5).** `Stub::new` is `Ok`, and the tail is answered 200 with the entries as stated, for a seed with each of these logs. Under the promise of `spec.md`, 5.8, which no acceptance case holds: `A.e3.e1`, two lines whose times go back; `A.line(ts("2026-12-10T03:00:01.000Z"), O, "early")`, a line before the start of its attempt; and a log of a command of a notification: the copy of the run is `YL` with the block `notify:\n  failed:\n    - run: ./notify_slack.sh\n` at its end, and the run has a state for `notify_failed.0` with one attempt that has ended and a log of one line, which `run_log` with the step `notify_failed.0` returns. Of the list that a later task may refuse: `A.e5`, an entry with `continued` that nothing precedes; and `A.e1.gap(ts("2026-12-10T03:00:05.100Z"), 1, 2).e4`, a note of 1 byte in 2 lines, whose next entry has the position 46.
 
 **48 (U; LG5, D9).** With a clock whose `now`, `sleep` and `sleep_until` panic: `Stub::new` with logs, `set_run` (accepted, and refused by step 8) and `run_log` (a tail, a forward read that ends, one that is refused, one that is cut, a `not_found` of each of the four kinds and an `invalid`) complete. With a logger installed that fails the test on every record, the same calls write no record.
 
@@ -725,7 +731,7 @@ No step waits for anything but the answer of its own request.
 
 **53 (C; `spec.md`, sections 9 and 10).** `git diff --stat main...HEAD -- tests/acceptance` names only files under `tests/acceptance/tests/api_stub_log/`. `git diff --stat main...HEAD -- Cargo.toml Cargo.lock tests/acceptance/Cargo.toml tests/acceptance/src crates/pero-api/Cargo.toml crates/pero-api/src/server crates/pero-api/src/client.rs crates/pero-api/src/cli.rs crates/pero-api/src/stub/check.rs crates/pero-api/src/stub/change.rs crates/pero-api/src/stub/list.rs crates/pero-api/src/tests/server.rs crates/pero-api/src/tests/socket.rs crates/pero-api/src/tests/limits.rs crates/pero-api/src/tests/stub_runs.rs crates/pero crates/pero-contracts crates/pero-access crates/pero-workflow crates/pero-config crates/pero-state crates/pero-platform crates/pero-wrapper` prints nothing. `git diff main...HEAD -- crates/pero-api/src/tests.rs` adds one line, `mod stub_log;`, and removes none.
 
-**54 (C; LG7, D13; 154, M1 and M2).** `grep -rn "stub::" crates/pero/src crates/pero-api/src/server crates/pero-api/src/client.rs crates/pero-api/src/cli.rs` finds nothing. `grep -n "pero-state\|pero_state" crates/pero-api/Cargo.toml` and `grep -rn "pero_state" crates/pero-api/src` find nothing, each with the exit status 1. After `cargo build -p pero`: `nm target/debug/pero | grep -c 'pero_api4stub'` prints `0`, and `nm target/debug/pero | grep -c 'pero_api6server'` prints a number above 0.
+**54 (C; LG7, D13; 154, M1 and M2).** `grep -rn "stub::" crates/pero/src crates/pero-api/src/server crates/pero-api/src/client.rs crates/pero-api/src/cli.rs` finds nothing. The stub does not call the state store. `grep -n "pero-state\|pero_state" crates/pero-api/Cargo.toml` prints no line and exits with the status 1: without the dependency no code of the crate can name `pero_state`. And `grep -rn "pero_state" crates/pero-api/src | grep -v "^[^:]*:[0-9]*:[[:space:]]*//"` prints no line: whatever the first `grep` of the pipe finds is a comment line. Today it finds one, line 6 of `stub/change.rs`, a doc comment of 156 that names an error type of the store; this task does not touch that file (case 53). The two controls, so that a path or a filter with a mistake does not pass: `grep -c "pero-access" crates/pero-api/Cargo.toml` prints a number above 0, and `grep -rn "pero_access" crates/pero-api/src | grep -v "^[^:]*:[0-9]*:[[:space:]]*//"` prints at least one line, because the stub calls `pero_access::admit`: the filter keeps lines of code. A build that calls the state store fails both searches: it has the dependency, and a line of code that names the crate. The filter takes out only a line that is a comment from its first character on, so a line of code with a comment at its end that names the crate fails the check too. After `cargo build -p pero`: `nm target/debug/pero | grep -c 'pero_api4stub'` prints `0`, and `nm target/debug/pero | grep -c 'pero_api6server'` prints a number above 0.
 
 **55 (C; LC3; 154, X5).** `grep -rn "is visible to the caller\|needs the level\|no user has the user id" crates/pero-api/src/stub/` prints no line and exits with the status 1. The status 2, which a path that does not exist gives, fails the check. The control: the same pattern over `crates/pero-access/src/` prints at least one line.
 
@@ -735,7 +741,7 @@ No step waits for anything but the answer of its own request.
 
 **57 (R; LG4, LG5, LG7, D5, D9; 154, M3 and G6).** By reading the code of this task in the module of the stub: no `spawn`, no `std::thread`, no `std::process`, no `std::fs`, no `std::env::var`, no socket; `run_log` and the check of a log do not name the clock and call nothing of the `log` facade; no guard of the lock lives across an `.await`; the command builds its answer from one view of the state and with one `LogBudget::of(&request)`; `set_run` makes its checks before it changes the state; the positions are computed with sums that cannot overflow for a log that the check accepted; the search is `str::contains` or a search of the same cost; and no message is built from the search text or from the text of an entry.
 
-**58 (R; FS1 to FS4).** By reading `tests/acceptance/tests/api_stub_log/`: no text of `spec.md`, 5.6 stands there; the slack is always `RUN_LOG_SLACK` and never a number; every request with `after` and `search` on a log that is not built from the constant has no `limit` or one that is at least the number of entries of the log; no log that is given to a stub is of the list that ends LS5, outside the seeds that the test expects to be refused; no two answers of the stub are compared with each other; the answers are compared with the values of this file; every walk is bounded; no test waits, sleeps or sets a time limit; and no file is taken from another target with `#[path]`.
+**58 (R; FS1 to FS4).** By reading `tests/acceptance/tests/api_stub_log/`: no text of `spec.md`, 5.6 stands there; the slack is always `RUN_LOG_SLACK` and never a number; every request with `after` and `search` on a log that is not built from the constant has no `limit` or one that is at least the number of entries of the log; no log that is given to a stub is of the list that ends LS5, outside the seeds that the test expects to be refused; every value that a test looks for in a message stands nowhere else in that message; no two answers of the stub are compared with each other; the answers are compared with the values of this file; every walk is bounded; no test waits, sleeps or sets a time limit; and no file is taken from another target with `#[path]`.
 
 **59 (R; LU1, LU2, LU3).** By reading `crates/pero-api/src/tests/stub.rs`, `stub_log.rs` and `tests.rs`: the two lists hold the commands of case 43; the tests of the new file await nothing but `Handle::handle` and `Commands::dispatch`, polled once, and open no socket; `until`, `rest` and `exchange` are neither called by them nor changed; and the search of the source writes no number of `.await`.
 
@@ -743,7 +749,7 @@ No step waits for anything but the answer of its own request.
 
 ## Integration
 
-**61 (I; all).** In the task worktree: `scripts/check.sh` passes; `cargo test -p pero-acceptance --test api_stub_log` passes three times in a row with the same list of tests; `cargo test -p pero-acceptance --test api_stub`, `--test api_stub_apply`, `--test api_stub_runs` and `--test api_server` pass with their frozen files unchanged; and the end-to-end tests of the skeleton pass, the lightness budget among them.
+**61 (I; all).** In the task worktree: `scripts/check.sh` passes; `cargo test -p pero-acceptance --test api_stub_log` passes three times in a row with the same list of tests; `cargo test -p pero-acceptance --test api_stub`, `--test api_stub_apply`, `--test api_stub_runs`, `--test api_server` and `--test dashboard_ui`, the fourth frozen target that builds a `Stub` (160), pass with their frozen files unchanged; and the end-to-end tests of the skeleton pass, the lightness budget among them.
 
 ## The cells, case by case
 
@@ -781,7 +787,7 @@ No step waits for anything but the answer of its own request.
 | LR1 | 33, 41 |
 | LR2 | 31 |
 | LR3 | 29, 30, 31, 32 |
-| LR4 | 8, 29, 30 |
+| LR4 | 8, 29, 30, 38 |
 | LR5 | 34, 35 |
 | LR6 | 34 |
 | LT1 | 8, 9, 12, 25 |
