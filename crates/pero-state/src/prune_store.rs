@@ -177,9 +177,24 @@ pub struct Sweep {
 /// the operation, can lead that operation into the folder the link leads to; a swap of the
 /// entry itself cannot. The looks at `runs`, the space folder and the workflow folder are
 /// repeated directly before the rename and before every tree removal, so the time between
-/// them and the operation is a few system calls. The rule on the owner bounds what is left:
-/// whoever can make such a swap has the rights of the owner of the data root already, and
-/// the cleanup removes nothing that this user could not remove with a call of its own.
+/// them and the operation is a few system calls. For a file there are no repeated looks:
+/// the time runs from the look or the listing that last showed the folder above it.
+///
+/// What is left is bounded by the rule on the owner, and only under two premises, which the
+/// store does not check:
+///
+/// - the owner of the data root is the user the daemon runs as;
+/// - the folders of the layout keep the modes the daemon gave them, so that nobody but
+///   that user can write below the data root.
+///
+/// Under both, whoever can make such a swap has the rights of the owner of the data root
+/// already, and the cleanup removes nothing that this user could not remove with a call of
+/// its own. Where one of them fails, the bound does not hold. With a top folder that
+/// another user made, a mount point or a folder made as root for example, the three
+/// methods refuse the daemon's user and pass for that other user, and a process with the
+/// rights of the daemon can then lead a removal that runs with the rights of that other
+/// user. Whoever sets up the data root and whoever decides as which user the cleanup runs
+/// has to keep the two premises.
 ///
 /// The methods wait; the trait is used through generics and asks for no `Send`
 /// (`CLAUDE.md`, "Interfaces that wait").

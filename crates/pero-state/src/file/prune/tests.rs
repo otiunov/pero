@@ -1870,8 +1870,8 @@ fn the_times_of_a_finished_run_are_taken_from_the_run_state() {
     }
 }
 
-/// PS8 and PN2: a run with a marker is `Marked` whatever its run state is, a damaged one
-/// and a run state of a newer format included, and nothing of it is removed.
+/// PS8 and PN2: a run with a marker is `Marked` also when its run state is damaged, and
+/// nothing of it is removed.
 #[test]
 fn a_damaged_run_with_a_marker_is_marked_and_kept() {
     let tmp = Tmp::new();
@@ -2029,20 +2029,284 @@ fn a_sweep_leaves_the_temporary_files_inside_a_run_folder() {
     assert_eq!(tmp.seen(), before);
 }
 
-/// PW3: a temporary marker file is removed only when its run id is old, to the millisecond.
+/// What an action of the tests of the look puts at the name of a file that the listing of
+/// the call has: the file is moved aside, and a link to a file of `OUT` or a folder with a
+/// file takes its name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Instead {
+    Link,
+    Folder,
+}
+
+fn replacer(file: String, aside: String, target: String, instead: Instead) -> impl FnOnce() {
+    move || {
+        fs::rename(&file, &aside).unwrap();
+        match instead {
+            Instead::Link => symlink(&target, &file).unwrap(),
+            Instead::Folder => write(&format!("{file}/inside"), b"kept"),
+        }
+    }
+}
+
+/// PL3, PK1 and S4: the look that stands before the removal of a log decides. A log that
+/// the listing showed as a regular file and that is a link or a folder at its look is left
+/// as it is, is not counted and is no failure.
 #[test]
-fn a_temporary_marker_file_goes_exactly_when_its_run_id_is_old() {
+fn a_log_that_is_no_regular_file_at_its_look_is_left() {
+    for instead in [Instead::Link, Instead::Folder] {
+        let tmp = Tmp::new();
+        let out = Out::new();
+        let store = tmp.store();
+        let run = r(0);
+        tmp.hand(&run, RunStatus::Success);
+        tmp.empty_active();
+        let log = format!("{}/fetch/attempt-1.log", tmp.steps(&run));
+        write(&log, LOG);
+        write(&out.at("file"), b"outside");
+        let outside = out.seen();
+
+        // 1 the owner, 2 to 10 the examination, 11 the look at `STEPS(r)`, 12 its listing,
+        // 13 the listing of the step folder, 14 the look at the one log.
+        store.io.before(
+            14,
+            replacer(log.clone(), tmp.aside("log"), out.at("file"), instead),
+        );
+        assert_eq!(
+            ready(store.remove_run_logs(&run)).unwrap(),
+            LogsRemoval::Removed {
+                freed: TreeSize::default()
+            },
+            "{instead:?}"
+        );
+        assert_eq!(
+            store.io.calls(),
+            14,
+            "{instead:?}: no removal follows the look"
+        );
+        let found = fs::symlink_metadata(&log).unwrap().file_type();
+        match instead {
+            Instead::Link => assert!(found.is_symlink()),
+            Instead::Folder => {
+                assert!(found.is_dir());
+                assert_eq!(fs::read(format!("{log}/inside")).unwrap(), b"kept");
+            }
+        }
+        assert_eq!(fs::read(tmp.aside("log")).unwrap(), LOG);
+        assert_eq!(out.seen(), outside, "{instead:?}: OUT is unchanged");
+    }
+}
+
+/// PW3, PK1 and S4: the same for a temporary marker file in `ACTIVE`.
+#[test]
+fn a_temporary_marker_file_that_is_no_regular_file_at_its_look_is_left() {
+    for instead in [Instead::Link, Instead::Folder] {
+        let tmp = Tmp::new();
+        let out = Out::new();
+        let store = tmp.store();
+        let (parked, temporary) = two_parked(&tmp);
+        write(&out.at("file"), b"outside");
+        let outside = out.seen();
+
+        // The start of case 64: operation 19 is the look at the temporary marker file.
+        store.io.before(
+            19,
+            replacer(
+                temporary.clone(),
+                tmp.aside("temporary"),
+                out.at("file"),
+                instead,
+            ),
+        );
+        let sweep = ready(store.sweep_leftovers(Timestamp::MAX)).unwrap();
+        assert_eq!(
+            (sweep.parked, sweep.temporary, sweep.failed),
+            (2, 0, 0),
+            "{instead:?}"
+        );
+        assert!(sweep.first_failure.is_none(), "{instead:?}");
+        // Only the two parked folders are in what was freed: 2 and 4 entries, 5 and 3 bytes.
+        assert_eq!(
+            (sweep.freed.entries, sweep.freed.bytes),
+            (6, 8),
+            "{instead:?}"
+        );
+        assert_eq!(
+            store.io.calls(),
+            19,
+            "{instead:?}: no removal follows the look"
+        );
+        assert!(there(&parked).is_empty());
+        let found = fs::symlink_metadata(&temporary).unwrap().file_type();
+        match instead {
+            Instead::Link => assert!(found.is_symlink()),
+            Instead::Folder => {
+                assert!(found.is_dir());
+                assert_eq!(fs::read(format!("{temporary}/inside")).unwrap(), b"kept");
+            }
+        }
+        assert_eq!(fs::read(tmp.aside("temporary")).unwrap(), b"abc");
+        assert_eq!(out.seen(), outside, "{instead:?}: OUT is unchanged");
+    }
+}
+
+/// PW5: a refused listing of `RUNS` or of a space folder is counted, and the sweep goes on
+/// with `ACTIVE`.
+#[test]
+fn a_refused_listing_of_runs_or_of_a_space_folder_is_counted_and_the_sweep_goes_on() {
+    for at in [4, 5] {
+        let tmp = Tmp::new();
+        let store = tmp.store();
+        let (parked, temporary) = two_parked(&tmp);
+        let folder = if at == 4 {
+            tmp.runs()
+        } else {
+            tmp.space_of(&r(0))
+        };
+
+        store.io.set_fault(Some(Fault::At(at)));
+        let sweep = ready(store.sweep_leftovers(later())).unwrap();
+        assert_eq!(
+            (sweep.parked, sweep.temporary, sweep.failed),
+            (0, 1, 1),
+            "operation {at}"
+        );
+        let failure = sweep.first_failure.unwrap();
+        assert!(matches!(failure, PruneError::Storage(_)), "{failure:?}");
+        assert_eq!(refused(&failure), ("ListFolder", folder), "operation {at}");
+        assert_eq!(there(&parked).len(), 2, "operation {at}");
+        assert!(fs::symlink_metadata(&temporary).is_err());
+        assert_eq!((sweep.freed.entries, sweep.freed.bytes), (1, 3));
+    }
+}
+
+/// PW5: a refusal in the `ACTIVE` half of a sweep is counted: of the listing, of the look
+/// at a temporary marker file and of its removal.
+#[test]
+fn a_refusal_in_active_is_counted() {
+    for at in [18, 19, 20] {
+        let tmp = Tmp::new();
+        let store = tmp.store();
+        let (parked, temporary) = two_parked(&tmp);
+        let want = match at {
+            18 => ("ListFolder", tmp.active()),
+            19 => ("Inspect", temporary.clone()),
+            _ => ("Remove", temporary.clone()),
+        };
+
+        store.io.set_fault(Some(Fault::At(at)));
+        let sweep = ready(store.sweep_leftovers(later())).unwrap();
+        assert_eq!(
+            (sweep.parked, sweep.temporary, sweep.failed),
+            (2, 0, 1),
+            "operation {at}"
+        );
+        let failure = sweep.first_failure.unwrap();
+        assert!(matches!(failure, PruneError::Storage(_)), "{failure:?}");
+        assert_eq!(refused(&failure), want, "operation {at}");
+        assert!(there(&parked).is_empty(), "operation {at}");
+        assert_eq!(fs::read(&temporary).unwrap(), b"abc", "operation {at}");
+        assert_eq!(store.io.calls(), at, "operation {at}");
+    }
+}
+
+/// PW5: `first_failure` is the first refusal in the order they were met, and `failed`
+/// counts every one of them.
+#[test]
+fn the_first_of_several_refusals_is_kept_and_all_are_counted() {
     let tmp = Tmp::new();
     let store = tmp.store();
-    let temporary = tmp.temporary_marker(&r(3));
-    write(&temporary, b"abc");
-    let sweep = ready(store.sweep_leftovers(young(3))).unwrap();
-    assert_eq!((sweep.parked, sweep.temporary, sweep.failed), (0, 0, 0));
+    let (parked, temporary) = two_parked(&tmp);
+    let first = format!(
+        "{}/{}",
+        tmp.space_of(&r(0)),
+        first_listed(&tmp.space_of(&r(0)))
+    );
+    let before = tmp.seen();
+
+    // From the first tree removal on everything fails: that removal, the listing of the
+    // second workflow folder and the listing of `ACTIVE`.
+    store.io.set_fault(Some(Fault::From(11)));
+    let sweep = ready(store.sweep_leftovers(later())).unwrap();
+    assert_eq!((sweep.parked, sweep.temporary, sweep.failed), (0, 0, 3));
+    assert_eq!(sweep.freed, TreeSize::default());
+    assert_eq!(store.io.calls(), 13);
+    let failure = sweep.first_failure.unwrap();
+    let (variant, path) = refused(&failure);
+    assert_eq!(variant, "RemoveFolder", "the first refusal, not the last");
+    assert!(parked.contains(&path), "{path}");
+    assert!(path.starts_with(&format!("{first}/")), "{path}");
+    assert_eq!(tmp.seen(), before);
     assert!(fs::symlink_metadata(&temporary).is_ok());
-    let sweep = ready(store.sweep_leftovers(old(3))).unwrap();
-    assert_eq!((sweep.parked, sweep.temporary, sweep.failed), (0, 1, 0));
-    assert_eq!((sweep.freed.entries, sweep.freed.bytes), (1, 3));
-    assert!(fs::symlink_metadata(&temporary).is_err());
+}
+
+/// PO2: a name that starts with a dot is passed over in every folder that `old_runs`
+/// lists, in `RUNS` and in a space folder too: it is not counted and never opened.
+#[test]
+fn a_name_with_a_dot_in_runs_and_in_a_space_folder_is_passed_over() {
+    let tmp = Tmp::new();
+    let store = tmp.store();
+    tmp.empty(&r(0));
+    let space = tmp.space_of(&r(0));
+    for folder in [tmp.runs(), space.clone(), tmp.wf_of(&r(0))] {
+        write(&format!("{folder}/.x"), b"1");
+        // What would be runs if the folder were opened.
+        fs::create_dir_all(format!("{folder}/.hidden/portal-export/{}", id(7))).unwrap();
+        fs::create_dir_all(format!("{folder}/.hidden/{}", id(8))).unwrap();
+    }
+
+    store.io.set_fault(None);
+    let listed = page(&store, None, 10);
+    assert_eq!(listed.runs, [r(0)]);
+    assert_eq!(listed.next, None);
+    assert_eq!(listed.foreign, ForeignEntries::default());
+    assert_eq!(store.io.calls(), 4, "one look and three listings");
+
+    // An entry without a dot beside them is foreign, at each level.
+    write(&format!("{}/readme.txt", tmp.runs()), b"1");
+    write(&format!("{space}/Bad"), b"1");
+    let listed = page(&store, None, 10);
+    assert_eq!(listed.runs, [r(0)]);
+    assert_eq!(listed.foreign.count, 2);
+    assert_eq!(
+        listed.foreign.first,
+        Some(format!("{}/readme.txt", tmp.runs()))
+    );
+}
+
+/// Section 7: the sums of a weight stop at the largest `u64`.
+#[test]
+fn the_sums_of_a_weight_saturate() {
+    let one = TreeSize {
+        bytes: 1,
+        on_disk: 512,
+        entries: 1,
+    };
+    for field in 0..3 {
+        let mut total = TreeSize {
+            bytes: if field == 0 { u64::MAX } else { 7 },
+            on_disk: if field == 1 { u64::MAX } else { 1_024 },
+            entries: if field == 2 { u64::MAX } else { 3 },
+        };
+        total.add(one);
+        total.add(one);
+        assert_eq!(
+            total,
+            TreeSize {
+                bytes: if field == 0 { u64::MAX } else { 9 },
+                on_disk: if field == 1 { u64::MAX } else { 2_048 },
+                entries: if field == 2 { u64::MAX } else { 5 },
+            }
+        );
+    }
+    let mut most = TreeSize {
+        bytes: u64::MAX,
+        on_disk: u64::MAX,
+        entries: u64::MAX,
+    };
+    most.add(most);
+    assert_eq!(most.entries, u64::MAX);
+    assert_eq!(most.bytes, u64::MAX);
+    assert_eq!(most.on_disk, u64::MAX);
 }
 
 /// PT1 and PT2: on a runtime the five methods that walk or remove do all their file
