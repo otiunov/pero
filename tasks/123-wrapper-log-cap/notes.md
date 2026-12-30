@@ -643,3 +643,15 @@ No test that starts a wrapper is new, and the product is unchanged, so no wrappe
 
 - **Processes: none.** The looks `pgrep -fl` for `pero wrapper`, `pero daemon`, `pero_wrapper-`, `wrapper_log_cap`, `wrapper_logs-`, `wrapper_run-` and `wrapper_grace_group-` found nothing after the wrapper unit tests, after each of the three runs of `wrapper_log_cap`, after the frozen targets, and 30 seconds after the check. Nothing was signalled.
 - **Files:** the scratch folder `target/dev2-123/` in this worktree, ignored by git: the logs above and the two scripts `mutate.py` and `wrappers.sh`. It can only be removed with `rm`, which this session does not run. `target/dev1-123/` is as it was.
+
+## Publish
+
+Attempt 1, on the head `cd31478`. No product code and no test was changed.
+
+- `git fetch origin`, then `git merge origin/main` (`462ada2`): “Already up to date”, no merge commit.
+- `scripts/check.sh`: green, “all checks passed”. 3 176 tests passed, the sum of 66 lines `test result: ok. N passed`; no line `FAILED`.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: clean.
+- `cargo build --workspace --locked`: clean.
+- The freeze: `git diff --exit-code bb90e50 HEAD -- tests/acceptance/` prints nothing, and `git diff --name-status origin/main...HEAD -- tests/acceptance/` shows the 14 added files of `wrapper_log_cap/` and `wrapper_log_cap_pure/` and nothing else.
+- Not run: nothing on x86_64 Linux; the Linux linter compiles and runs nothing. The first Linux run is the GitHub Actions check of the pull request.
+- Leftovers: the scratch folder `target/publish-123/` in this worktree, ignored by git, with the outputs of the commands above and the body of the pull request. It can only be removed with `rm`, which this session does not run.
