@@ -212,3 +212,137 @@ Scratch, ignored by git, inside the task worktree. Nothing was written elsewhere
 - `target/design2-019/notes-commands.sh`, `notes-commands.out`: the commands of the block above, taken from these notes and run as written at the commit of design 2; they print 24 lines “same”, 23 lines “changed”, the five “same:” lines, 61 hunks and `15 0`.
 
 They go with the worktree when the main session removes it. If one is to go before that, it needs `rm`, which no session runs.
+
+## Acceptance tests
+
+Acceptance test author, step 2a, on the branch `task/019-contracts-step-log-state`, begun at 9e7a5f7 (design review 2, approved), which stands on main 29ab853. Written from `spec.md` and `test-cases.md`. The step added one target and changed seven lines in three frozen files; it changed no file under `crates/`, no manifest and no lock file.
+
+Until the developer has added the member, the acceptance crate does not compile on this branch, in any of its targets: the six literal lines name a field that does not exist yet (specification, section 9.5).
+
+### The files, for the freeze check
+
+Added, the new target `tests/acceptance/tests/contracts_step_log_state/` (8 files, 1 009 lines, 20 tests). Cargo finds it by its folder; `tests/acceptance/Cargo.toml` and `Cargo.lock` are unchanged.
+
+| File | Lines | Tests | What |
+| --- | --- | --- | --- |
+| `tests/acceptance/tests/contracts_step_log_state/main.rs` | 22 | 0 | The modules and the three rules of the target |
+| `tests/acceptance/tests/contracts_step_log_state/support.rs` | 175 | 0 | Reading with the named error, the changes of a text, the schemas |
+| `tests/acceptance/tests/contracts_step_log_state/examples.rs` | 211 | 0 | The texts of X1 and X2 (five blocks of section 6), of E4 and C10 to C12, their values, and the one complete `StepResult` literal, in `step_result` |
+| `tests/acceptance/tests/contracts_step_log_state/skeleton.rs` | 101 | 3 | Cases 1 to 3 |
+| `tests/acceptance/tests/contracts_step_log_state/values.rs` | 58 | 2 | Cases 4 and 5 |
+| `tests/acceptance/tests/contracts_step_log_state/writing.rs` | 116 | 4 | Cases 6 to 9 |
+| `tests/acceptance/tests/contracts_step_log_state/reading.rs` | 181 | 8 | Cases 10 to 17 |
+| `tests/acceptance/tests/contracts_step_log_state/schemas.rs` | 145 | 3 | Cases 18 to 20 |
+
+Changed, the seven lines of section 9.1 of the specification and nothing else. Each old text stood at its line at 9e7a5f7. `git diff --numstat 9e7a5f7` gives 5 added and 1 removed for the first file and 1 added and 0 removed for each of the other two: one changed line and six added lines.
+
+| # | File | Task | Line at 9e7a5f7 | Change |
+| --- | --- | --- | --- | --- |
+| 1 | `tests/acceptance/tests/contracts_state/examples.rs` | 012 | 110 | `    ["stop"]` became `    ["stop", "log_stop"]` |
+| 2 | The same | 012 | After 414, in `e4()` | Added `        log_stop: None,` |
+| 3 | The same | 012 | After 659, in `c10()` | The same line |
+| 4 | The same | 012 | After 675, in `c11()` | The same line |
+| 5 | The same | 012 | After 692, in `c12()` | The same line |
+| 6 | `tests/acceptance/tests/skeleton/harness.rs` | 020 | After 251, in case 38 | The same line |
+| 7 | `tests/acceptance/tests/state_runs/support.rs` | 110 | After 258, in `result()` | The same line |
+
+**Line 1 is an expected value.** It is the expected set of optional members of case 44 of 012 for `StepResult` (`contracts_state/schemas.rs`, the names in `properties` of the schema): the set gains `log_stop`, as T9 amends D1 of 012. Lines 2 to 7 change no expected value; they build the values that the cases built before.
+
+### The tests and their cases
+
+| Test | Case | Statements |
+| --- | --- | --- |
+| `skeleton::case_01_the_state_module_has_the_enum_and_the_step_result_has_the_member` | 1 | I1, I2 |
+| `skeleton::case_02_the_step_result_keeps_its_kind_and_format_version_1` | 2 | F1 |
+| `skeleton::case_03_the_types_have_the_traits_and_as_str_is_const` | 3 | I3, V1 |
+| `values::case_04_write_failed_is_written_and_read_as_its_text` | 4 | V1 |
+| `values::case_05_the_cause_reads_from_exactly_its_text` | 5 | V2 |
+| `writing::case_06_a_step_result_without_the_member_is_written_as_before` | 6 | W1 |
+| `writing::case_07_a_step_result_with_the_member_is_written_with_it_last` | 7 | W2 |
+| `writing::case_08_writing_with_the_member_keeps_the_rules_of_the_state_files` | 8 | W3 |
+| `writing::case_09_a_step_result_of_another_format_is_not_written` | 9 | W3, F1 |
+| `reading::case_10_a_step_result_without_the_member_reads_as_before` | 10 | R1 |
+| `reading::case_11_null_reads_as_no_member` | 11 | R2 |
+| `reading::case_12_the_member_reads_wherever_it_stands` | 12 | R3 |
+| `reading::case_13_another_value_of_the_member_is_invalid` | 13 | R4 |
+| `reading::case_14_the_member_twice_is_invalid` | 14 | R4 |
+| `reading::case_15_the_format_is_checked_before_the_member` | 15 | R5, F1 |
+| `reading::case_16_a_member_with_a_near_name_is_invalid` | 16 | R6 |
+| `reading::case_17_reading_returns_for_cut_and_for_deep_input` | 17 | R7 |
+| `schemas::case_18_the_schema_of_the_step_result_has_the_property` | 18 | S1 |
+| `schemas::case_19_the_schema_accepts_and_refuses_what_the_reader_does` | 19 | S2 |
+| `schemas::case_20_the_schema_of_the_cause_names_exactly_its_text` | 20 | S3 |
+
+Every case of kind A has its test, one test per case. Cases 21 to 39 are of the other kinds and have none here.
+
+### What the tests hold to, and where one goes beyond its case
+
+- **One literal.** `examples.rs`, the function `step_result`, holds the one complete `StepResult` struct literal of the target, with the nine fields in the order of case 1. Every value is built through it. Case 1 reads each of the nine fields of the value of X1.
+- **No `match` on `LogStopCause`**, no object in the place of the string of `log_stop`, and no assertion that `Attempt` or an API type lacks a member named `log_stop` (case 32).
+- **The texts.** The five blocks of section 6 of the specification are in `examples.rs` character for character; a scratch check compared each fenced block of the section with the file. The texts of E4 and C10 to C12 are those of `contracts_state/texts.rs`, compared the same way. Case 17 asserts that the text of X1 has 289 bytes and counts 288 prefixes.
+- **Case 16 has four more inputs than its row.** The row gives the four near names to X1, which has `log_stop`. A seeded fault showed that these four inputs do not catch a near name that is read as another name of the member (`alias`): in X1 such a name is refused as the member twice, so the test passed. The test therefore also gives the four members to the text of E4, which has no `log_stop`, and expects `Invalid` four more times. That is statement R6 as worded (“a member that the type does not have gives `Invalid`, also one whose name is near”) for a document without the member; it adds no behaviour. Case 19 keeps exactly the twenty-nine documents of its row, because S2 names its documents.
+- **Not tested, because a test cannot hold it:** that `LogStopCause` has exactly one variant (it needs a `match`, which the conventions forbid), and that nothing is re-exported from the crate root (it would be a line that must not compile). Both are of I1 and are read by the reviewer (case 24).
+
+### The search of section 9.4, repeated
+
+`grep -rn "StepResult {" tests crates --include="*.rs"` at 9e7a5f7, before the step: 25 hits, of which 11 are complete literals, 2 literals with `..`, the declaration and 11 function signatures, as the specification says. No complete literal besides those of section 9.1 and section 11, so no line by section 9.4 was made. With `git grep` on the local task branches: 25 on `task/113-state-prune` (b1a239d), `task/135-config-secrets-open` (ace0882), `task/156-api-stub-apply` (dd23827), `task/160-dashboard-ui-command` (a307227) and `task/220-preflight-layers` (29ab853), and 26 on `task/122-wrapper-grace-group` (79c514e), the extra one a function signature.
+
+After the step the search has 36 hits: the new target adds its one complete literal (`examples.rs`, in `step_result`) and ten function signatures.
+
+### How the tests were checked without the code
+
+**The stand-in was a temporary local change of the worktree**, not a scratch crate: the script `target/acc-019/standin.py` put the enum and the member into `crates/pero-contracts/src/state/step.rs` as section 4 of the specification gives them, the name into the re-export of `crates/pero-contracts/src/state/mod.rs`, and the line `log_stop: None,` into the literal of `crates/pero-wrapper/src/command.rs`, which the `pero` binary of the `skeleton` target needs. The three files were restored with `git checkout -- crates` before the commit. At the commit `git status --porcelain` names no file under `crates/`, and `git diff --stat 9e7a5f7 -- crates` prints nothing. The stand-in was written from section 4; the tests were written before it was applied and from the specification alone.
+
+Against the right stand-in, with `cargo test -p pero-acceptance --locked --offline`:
+
+| Target | Result |
+| --- | --- |
+| `contracts_step_log_state` | 20 passed, 0 failed |
+| `contracts_state` | 50 passed, 0 failed; case 44 passes with line 1 |
+| `skeleton` | 43 passed, 0 failed |
+| `state_runs` | 76 passed, 0 failed |
+
+`cargo clippy -p pero-acceptance --all-targets --locked --offline -- -D warnings` exits with 0 against the stand-in, so every target of the acceptance crate compiles with the seven lines. `cargo fmt --all -- --check` exits with 0 at the commit.
+
+**Seeded faults.** One fault at a time in the stand-in, then the new target (`target/acc-019/faults.sh`). Seventeen faults; each fails a named test.
+
+| Fault in the stand-in | Tests that fail |
+| --- | --- |
+| The JSON text of the value is `log_write_failed` | Cases 4, 7, 8, 12, 19, 20 |
+| `as_str` and `Display` give `write-failed` | Cases 3, 4 |
+| The member is written, as `null`, when it is absent | Case 6 |
+| `null` is refused | Case 11 |
+| Any string reads as the cause, and the schema follows | Cases 5, 13, 19, 20 |
+| Any string reads as the cause, with the right schema | Cases 5, 13 |
+| The cause also reads from `WRITE_FAILED` | Cases 5, 13 |
+| `FORMAT` is version 2 | Cases 2, 6, 7, 8, 9, 15 |
+| `KIND` is `result` | Cases 2, 9, 13, 14, 15, 16, 17 |
+| The schema has no property `log_stop` | Cases 18, 19 |
+| The schema lists `log_stop` as required | Cases 18, 19 |
+| The schema refuses `null` for the member | Case 19 |
+| The schema accepts any string for the member | Case 19 |
+| The member is declared before `stop` | Cases 7, 8 |
+| A document without the member does not read | Case 10 |
+| `log_stopped` reads as another name of the member | Case 16, by its four inputs on E4; not caught before they were added |
+| The enum has no `Hash` | Case 3: the target does not compile |
+
+A run of the script with no fault passes all 20, which shows that the script itself breaks nothing.
+
+### What was not run
+
+- `scripts/check.sh`, and the workspace as a whole: the unit tests of `pero-contracts`, `pero-wrapper` and `pero` have complete literals that only the developer changes, so `cargo test --workspace` and `cargo clippy --workspace --all-targets` do not build with the stand-in.
+- The other targets of the acceptance crate were compiled and linted with the stand-in but not run, among them `wrapper_run`, `wrapper_logs` and `wrapper_logs_pure`, which read results that the wrapper writes (specification, section 9.3, point 7).
+- No fault was seeded for a duplicate member that is accepted, for a deep input that overflows the stack, or for an `as_str` that is not `const`: `serde` and the macro `enum_text!` do not offer those faults without a reader written by hand. Cases 14, 17 and 3 passed against the right stand-in.
+- Nothing ran on Linux; the tests are pure and use no file, no clock and no process.
+
+### Left under `target/`
+
+Scratch and build output, ignored by git, inside the task worktree. Nothing was written elsewhere and nothing was deleted. After the `skeleton` runs `pgrep` found no `pero` process.
+
+- `target/acc-019/standin.py`, `faults.sh`: the stand-in and the loop over the faults. They replace text in three tracked files and remove nothing.
+- `target/acc-019/right-new.out`, `right-frozen.out`, `right-skeleton.out`, `right-clippy.out`, `final-four.out`, `final-clippy.out`: the runs against the right stand-in.
+- `target/acc-019/faults.out`, `faults-2.out` and the eighteen files `fault-<name>.out`: the runs with the faults. `fault-none_written_as_empty_text.out` is the run with no fault, under a name that says something else.
+- `target/acc-019/fmt-1.out`, `grep-head.txt`, and `target/acc-019-grep.txt`, a first copy of the search that was written one level too high.
+- `target/debug/` and `target/tmp/`: the build output of the runs, 1.7 GiB. `cargo clean` would take the scratch folders of the design and of the reviews with it, so it was not run.
+
+They go with the worktree when the main session removes it. If one is to go before that, it needs `rm`, which no session runs.
