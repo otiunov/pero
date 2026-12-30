@@ -1,0 +1,46 @@
+Wed Dec 30 19:21:37 UTC 2026
+Linux 7.0.12-linuxkit aarch64
+12
+0.87 1.62 1.17 4/307 11
+/e ext4 /dev/vda1[/docker/volumes/pero-linux-ext4/_data] rw,relatime,discard
+/t tmpfs tmpfs
+/ overlay
+drwxr-xr-x 3 pero root 4096 Dec 30 19:21 /e
+drwxr-xr-x 2 pero root 4096 Dec 30 19:21 /e/d136-design2e
+drwxrwxrwt 2 root root   40 Dec 30 19:21 /t
+drwxr-xr-x 3 pero root 4096 Dec 30 13:22 /tgt
+drwxrwxrwt 1 root root 4096 Dec 30 19:21 /tmp
+fs.protected_symlinks 1; fs.protected_hardlinks 1
+/t/links:
+total 0
+lrwxrwxrwx 1 1001 1001 19 Dec 30 19:21 tfd-slash -> /t/pub/foreign-dir/
+lrwxrwxrwx 1 1001 1001 14 Dec 30 19:21 to-foreign -> /t/pub/foreign
+lrwxrwxrwx 1 1001 1001 18 Dec 30 19:21 to-foreign-dir -> /t/pub/foreign-dir
+lrwxrwxrwx 1 1001 1001 20 Dec 30 19:21 via -> /t/pub/foreign-dir/f
+
+/t/open:
+total 0
+lrwxrwxrwx 1 1002 1002 8 Dec 30 19:21 foreign -> /t/own/f
+
+/t/own:
+total 4
+lrwxrwxrwx 1 1001 1001 18 Dec 30 19:21 back -> /t/pub/foreign-dir
+-rw------- 1 1001 1001 10 Dec 30 19:21 f
+
+/t/pub:
+total 0
+lrwxrwxrwx 1 1002 1002 8 Dec 30 19:21 foreign -> /t/own/f
+lrwxrwxrwx 1 1002 1002 6 Dec 30 19:21 foreign-dir -> /t/own
+lrwxrwxrwx 1 1001 1001 8 Dec 30 19:21 mine -> /t/own/f
+lrwxrwxrwx 1 0    0    8 Dec 30 19:21 of-root -> /t/own/f
+rustc 1.101.0 (4fe83d837 2026-12-22)
+1001
+runner exit 0
+total 8
+drwxr-xr-x 2 pero root 4096 Dec 30 19:28 .
+drwxr-xr-x 3 pero root 4096 Dec 30 19:21 ..
+the folder of the run on /e is removed
+total 8
+drwxr-xr-x 2 pero root 4096 Dec 30 19:28 .
+drwxr-xr-x 1 root root 4096 Dec 30 19:21 ..
+Wed Dec 30 19:28:19 UTC 2026

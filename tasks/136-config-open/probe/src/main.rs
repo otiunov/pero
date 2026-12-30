@@ -90,6 +90,8 @@ struct Shape {
     rule: bool,
     /// That rule for every link, and not only for one at the last part.
     rule_all: bool,
+    /// The last part as the runs 8 to 10 had it: one folder mark at most behind the link.
+    one_mark: bool,
     /// The look in front of the open.
     look: bool,
     /// The second attempt.
@@ -107,6 +109,7 @@ impl Shape {
         keep: true,
         rule: true,
         rule_all: false,
+        one_mark: false,
         look: true,
         second: true,
         look_other: false,
@@ -115,6 +118,7 @@ impl Shape {
     };
     const DESIGN_1: Shape = Shape { keep: false, rule: false, ..Shape::REMEDY };
     const RULE_ALL: Shape = Shape { rule_all: true, ..Shape::REMEDY };
+    const ONE_MARK: Shape = Shape { one_mark: true, ..Shape::REMEDY };
 }
 
 fn path_of(bytes: &[u8]) -> &Path {
@@ -152,9 +156,14 @@ fn walk(path: &[u8], shape: Shape) -> Result<Walked, Refusal> {
         let before = resolved.len();
         resolved.push(b'/');
         resolved.extend_from_slice(&part);
-        // The last part of what is still to go, or only the folder mark follows it: the
-        // one place where Linux asks whose link it is.
-        let trailing = pending.is_empty() || (pending.len() == 1 && pending[0] == b".");
+        // The last part of what is still to go, or only folder marks follow it: the one
+        // place where Linux asks whose link it is. A path and a link text that both end
+        // with `/` leave two marks, which the runs 8 to 10 did not take for the last part.
+        let trailing = if shape.one_mark {
+            pending.is_empty() || (pending.len() == 1 && pending[0] == b".")
+        } else {
+            pending.iter().all(|part| part.as_slice() == b".")
+        };
         let remembered = kept.iter().find(|(link, _)| *link == resolved).map(|(_, text)| text.clone());
         let fresh = remembered.is_none();
         let text = match remembered {
@@ -1083,11 +1092,12 @@ fn sticky_mode(options: &Options) {
         Err(error) => format!("{:?}", error.kind()),
     };
     println!(
-        "mode=sticky path={} | the user {me} | the system: {} | the walk of design 1: {} | the walk with the rule for every link: {} | the walk: {} | mount: {}",
+        "mode=sticky path={} | the user {me} | the system: {} | the walk of design 1: {} | the walk with the rule for every link: {} | the walk with one folder mark at most: {} | the walk: {} | mount: {}",
         asked.display(),
         by_system(asked),
         answer(asked, Shape::DESIGN_1),
         answer(asked, Shape::RULE_ALL),
+        answer(asked, Shape::ONE_MARK),
         answer(asked, Shape::REMEDY),
         mount_of(asked.parent().unwrap()),
     );
