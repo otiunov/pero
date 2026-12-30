@@ -721,6 +721,7 @@ dependencies = [
  "pero-contracts",
  "pero-dashboard",
  "pero-platform",
+ "pero-preflight",
  "pero-state",
  "pero-workflow",
  "pero-wrapper",
@@ -827,6 +828,12 @@ dependencies = [
 [[package]]
 name = "pero-preflight"
 version = "0.1.0"
+dependencies = [
+ "pero-config",
+ "pero-contracts",
+ "pero-workflow",
+ "tempfile",
+]
 
 [[package]]
 name = "pero-scheduler"
