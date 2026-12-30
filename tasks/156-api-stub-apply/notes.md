@@ -446,3 +446,63 @@ Scratch of this step, ignored by git and not removed, because no session runs `r
 - `target/dev1-156/edit_mod.py`, `edit2.py` to `edit6.py`, `measure.py` (the scripts that made the edits and the measurement), `unit_tests.rs.in`
 - `target/dev1-156/tests.rs.keep`, `tests.rs.sha`, `passes.txt`, `measure-1.log` to `measure-5.log`
 - `target/dev1-156/build-1.log`, `acc-1.log`, `unit-1.log`, `unit-2.log`, `clippy-1.log`, `clippy-linux.log`, `check-1.log`, `acc-run-1.log` to `acc-run-3.log`, `acc-list-1.txt` to `acc-list-3.txt`
+
+## Development 2
+
+Step 3, iteration 2, after `code-review-1.md` (changes requested: three P2, eight P3, all three P2 in the unit tests). The three P2 are closed, and four of the P3 were taken. Product code: one comment of three lines in `crates/pero-api/src/stub/change.rs`, and no change of what the stub does. No new test showed the code wrong. Nothing under `tests/acceptance/` and nothing outside `crates/pero-api` and this file was touched.
+
+### The three P2
+
+| Finding | What was added, in `crates/pero-api/src/tests/stub.rs` | Faults that now fail |
+| --- | --- | --- |
+| 1: the definition of a replaced workflow (GE7, AP9, GE5) | In unit case 49, `a_command_changes_what_its_statement_says_and_reads_the_clock_for_a_new_version_only`: after the apply that replaces `adhoc-report` with `YM2B`, `workflow_show` has `yaml` equal to `YM2B` and `definition` equal to the JSON of `pero_workflow::parse(YM2B)`, which the test shows to differ from that of `YM2`; then a second replacement, back to `YM2`, with the same check. The helper `copied` of that test now compares, for the stub and the stub made from its snapshot, the bytes of `workflow_list` and of `workflow_show` of every workflow, after each of the four commands. The same `workflow_show` check follows the apply that creates `nightly-load` | m61 |
+| 2: the entries of hooks and notifications (CK2, CK3) | A new test, `the_entries_of_the_five_lists_have_their_own_keys_and_their_own_folders`, with the text `HOOKS`: the five lists have one, two, three, four and five entries, and in the hooks and in the notifications one entry has a plain working directory and one a directory under the source. It compares the whole `commands` with a source root, and the whole `commands` and `findings` without one: four findings, each with the key of its own list | m02, m03, m04 |
+| 3 (a): the order of the refusals of a working directory (CK3 (2)) | In unit case 40, `the_folder_of_a_working_directory_is_made_from_its_text`, a second text, `TWICE`: `/etc\tx` (a control character, not an absolute path), `/etc/../x` (an absolute path, not a part `..`), `a\t/../b` and `./a\t/../b` (a control character, not a part `..`), with and without a source root. `DIRS` and its expectations are as they were | m07, m08 |
+| 3 (b): several missing secrets of one command (CK4 (3)) | A new test, `every_missing_secret_of_a_command_is_a_finding_in_the_order_of_the_file`, with the text `SECRETS`: a step with `[MID_KEY, ZED_KEY, PORTAL_TOKEN, ABC_KEY]` and a hook with `[NEXT_KEY, YET_KEY, REPORT_KEY, FIRST_KEY]`. Three findings for each, in the order of the file, which no sorting of the names gives; the secret that the space has is in the middle | m24, m81 |
+
+How I know that the eight fail: the reviewer's script, run from a copy whose only difference is the folder of its logs (`target/dev2-156/mutate.py`; `target/cr1-156/` was not written to), on the committed tree `c6bc27d`, one fault at a time, with a clean tree before and after each. All eight are `CAUGHT`, each by exactly the unit test named above, and no acceptance test fails for any (`target/dev2-156/mutants-run-1.txt`, `mutants.tsv`, `mut/`). At the end `git status --porcelain` is empty.
+
+### The P3 that were taken
+
+Each is a line or two beside what was touched anyway.
+
+- **4.** A comment at the fallback of the apply says why it is out of reach. It stands above the `Err(report)` arm, so the text that fault m58 looks for is unchanged.
+- **6.** Unit case 44 applies `YM2B` over `AXF`: the new record has no `source_file`. Fault m51 is now caught.
+- **7.** Unit case 45 deletes `adhoc-report` in `full().removed(sandbox, adhoc-report, 9)`: the removed version is 3 afterwards. Fault m79 is now caught.
+- **8.** `TWICE` has a directory with U+0085, written in the file as the YAML escape `\N`; layer 1 lets it through. Fault m14 is now caught.
+
+Not taken: 5 (the type of `folder`), 9 (one text three times, two seeds), 10 (for a specification review), 11 (the estimates).
+
+### Beyond the three: the table of the review, statement by statement
+
+Of the twelve faults that no test caught, eleven are caught now. The twelfth is m64, below. What the table shows as held by reading only, or by no unit case:
+
+| Statement | Now | Why no more |
+| --- | --- | --- |
+| GE6, held by the reading of case 58 | A new test, `the_source_of_the_stub_names_nothing_that_reads_beyond_its_state_and_its_clock`: the three source files of the module name no `std::fs`, `std::env`, `std::process`, `std::thread`, `std::net`, `std::time`, `std::os`, `tokio`, `spawn`, `Command::new`, `File::`, `Instant`, `SystemTime`, `jiff`, `Zone`, `Timetable` and no `validate(`; `.now()` stands in two places, both on the clock; `check_bytes(` in one, in `check.rs`; `parse(` in one; and every `.await` is the one on `admit` (eleven commands and the helper itself) | It is a search of the text, so it holds what the module names and not what it calls; the reading stays the check of that. A later task that adds an `await` or a read of the clock changes the count on purpose |
+| GE7, a removal that leaves the definition (m64) | No test | No command can see it, as the review says: a list, a show and a pause need the record too, the next apply of the name puts a new definition in its place, and a stub made from the snapshot reads its definitions from the texts. The map of the definitions is private to the module of the stub, and the tests are not inside it. Run again: m64 is still `NOT CAUGHT`. Held by reading `State::remove` |
+| GE5 and AP9 for a replaced workflow | Finding 1 | |
+| AP10, no audit trail, held by reading | No new test | There is nothing to ask: the stub has no such state. Unit case 49 compares the whole snapshot after each kind of change with a seed built by hand, so a command records nothing that a seed cannot hold |
+| GE2, CK2 (no default notifications), CK8, CK10, AP3: no unit case | No new test | Each is tagged *frozen* or *default* and is held by acceptance cases (1 and 2; 8; 7 and 10; 3, 4, 5, 7 and 12; 16 and 25). The new test of `HOOKS` adds to CK2 that the two notification lists are those of the file, entry for entry |
+| CK3 (1) for the entries, CK3 (2), CK4 (3) | Findings 2 and 3, and P3 8 | |
+| AP5 (`source_file`), DL5 (the last, not the greatest) | P3 6 and 7 | |
+| DL7, held by unit case 45 alone (design review 2, finding 14) | No new test | One test holds it, and fault m56 fails it |
+| UT2, the skip itself was not seen | No new test | It needs a run as the user id 0, which no session of this loop makes. Unit case 51 holds what the helper returns |
+| UT1, UT4, held by the reading of case 60 | No new test | A search for a call outside `bounded` would be a test of the tests; the reading is the check |
+
+### What was run
+
+All in the worktree, on this Mac, as the user id 502. Logs are under `target/dev2-156/`.
+
+- `scripts/check.sh` on the committed tree `c6bc27d`: exit 0, “all checks passed”. 60 lines `test result`, 2 655 tests passed, 0 failed, 0 ignored (before: 2 652). `pero-api` unit tests: 74 (before: 71; the three new tests). `api_stub_apply`: 38, as before (`check-1.log`).
+- `cargo clippy --workspace --all-targets --locked --offline --target x86_64-unknown-linux-gnu -- -D warnings`: exit 0 (`clippy-linux.log`).
+- The twelve faults m61, m02, m03, m04, m07, m08, m24, m81, m51, m79, m14 and m64: eleven caught, m64 not, as said above.
+- The freeze: `git diff --exit-code 707361d HEAD -- tests/acceptance/tests/api_stub_apply` gives no difference, and `git diff --name-status origin/main...HEAD -- tests/acceptance/` shows the nine added files and nothing else.
+
+Not run: anything on Linux (only the linter for the Linux target), anything as root, the other 53 faults of the review, and the measurement of the passes of case 52 (no wait was added or changed).
+
+No process was signalled and none is left. Nothing was pushed and main was not merged.
+
+### Left under `target/`
+
+Scratch of this step, ignored by git and not removed; `cargo clean` in the worktree removes it with the rest of `target/`: `target/dev2-156/edit1.py`, `mutate.py` (the copy), `mutants.tsv`, `mutants-run-1.txt`, `mut/`, `unit-1.log`, `clippy-1.log`, `clippy-linux.log`, `check-1.log`.
