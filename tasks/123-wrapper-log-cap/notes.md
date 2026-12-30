@@ -585,3 +585,61 @@ So each of the 29 frozen tests passed at least seven times (the pure ones) or se
 
 - **Processes: none.** The looks `pgrep -fl` for `pero wrapper`, `pero daemon`, `pero_wrapper-`, `wrapper_log_cap`, `wrapper_logs-`, `wrapper_run-` and `wrapper_grace_group-` found nothing: after each test that ran alone, after the five runs, 30 seconds after the frozen targets, and 20 seconds after the check. Nothing was signalled by this session.
 - **Files:** the scratch folder `target/dev1-123/` in this worktree, 448 KB, ignored by git: the logs of the runs above and the three scripts `amend.py`, `alone.sh` and `repeat.sh`. It can only be removed with `rm`, which this session does not run. The build output is in `target/` of the worktree.
+
+## Development 2
+
+Developer, iteration 2, on the head 64c9f6e, after code review 1 (changes requested; no fault found in the product code). **No product file was changed in this iteration**: the commit 2b3a95b changes `crates/pero-wrapper/src/tests/capture.rs`, `tests/document.rs` and `tests/logfile.rs` only, and the commit of this section changes this file. No `cfg(test)` switch was needed: every new failure is staged through the file system, in the temporary folder of one test.
+
+### The findings
+
+| Finding | What was done |
+| --- | --- |
+| F1 (a link at the temporary name is followed by a drop) | **Left to task 124-wrapper-links**, as the main session decided: the behaviour is specified (CL9, CR7) and merged (121 G1), and the product was not changed for it. CL9 and CR7 stand as written |
+| F2 (P2), no test makes a drop fail while it copies | Closed by two tests, below. The test the review proposed is the one written: the file is cut through a second handle, the drop then reads short |
+| F3 (P2), the exact bounds of the head and of the tail | Closed by two tests, below |
+| F4 (P3), two cases of CS2 without an assertion | One line in each of the four tests of `tests/capture.rs` that the review names (cases 84, 85, 88 and 135 of 121): the capture reported a log that was not given up, for a stream cut off at the bound of 121 H3 and for one cut off after a read that failed |
+| F5 (P3), frozen case 12 | Not changed: the test is frozen. For the acceptance test author if the target is opened again, as the review says |
+| F6 (P3), `"log_cap": null` | The member is an `Option<u64>` with `serde(default)`, so `null` reads as an absent cap, which is then `DEFAULT_LOG_CAP`. That is the rule of `CLAUDE.md`, “Contracts”, for a field that may be absent (“`null` is an error in both forms [of a list], while for an `Option` it reads as absent”), and the members `timeout` and `log_file` of the same document read `null` the same way. Nothing writes such a document: the builder leaves the member out. Unit case 41 now asserts it. CK5 says “not a whole number in the range of 4.4 … fails the reading”; a word there for `null` is for the backlog of the designer, P3 |
+
+### The new tests, and the fault each catches
+
+The names of the faults are those of the table of code review 1. Each was seeded again here, one at a time, in `logfile.rs` only, by `target/dev2-123/mutate.py`, and run against `cargo test -p pero-wrapper --lib -- --skip real::` and nothing else; the source was put back with `git checkout -- crates/pero-wrapper/src/logfile.rs` after each, and `git status --short` and `git diff` were empty before anything else ran. The outputs are `target/dev2-123/fault-<name>.log`, each with the diff of its fault at its head.
+
+| Test | Holds | Fails on |
+| --- | --- | --- |
+| `logfile::the_head_ends_exactly_at_a_quarter_of_the_cap` | CF4, point 2. Cap 65 536, entries of 1 024 bytes: a head of exactly 16 384 bytes (`gap=16384`); a first entry of 1 023 (head 16 383, 16 entries); a first entry of 1 025 (the 16th would end at 16 385: head of 15 entries, 15 361). Each file also equals the model | **L02** (`<` for `≤ Q`): 1 failed, 125 passed |
+| `logfile::the_tail_begins_exactly_at_three_quarters_of_the_cap` | CF4, point 4. A first entry of 1 013 bytes and then 1 024 each puts the entry i at the offset 1 024·i: the entry 48 begins at 49 152 and is kept (note 32 768 bytes, 32 lines, and the bytes behind the note are the entries 48 and 49). With 1 012 it begins at 49 151 and is dropped (33 792 and 33; the tail begins with the entry 49). With 1 014 it begins at 49 153 and is kept | **L03** (`>` for `≥ T`): 1 failed, 125 passed |
+| `logfile::a_copy_that_reads_short_fails_the_drop_and_leaves_the_log_and_no_temporary_file` | CR2, CE5, CE6, CR6, CY4. A log of 65 011 bytes is cut through a second handle to 60 000 bytes (inside the tail), 30 000 (between head and tail) and 5 000 (inside the head). The next entry does not fit: `Replace` with the kind `UnexpectedEof` and the path of the log; the bytes at the name of the log are those from before the call; no file has the temporary name and the folder holds only the log; the two later calls are `Append` and change nothing | **L26** (a short read is no error) and **L08** (rename before the copy of the tail) |
+| `capture::a_drop_that_fails_in_its_copy_gives_the_log_up_and_the_result_says_so` | CS1, CS2, CS6, CE5 on the result path. The capture of 121 over a scripted source and a real `LogFile` with the cap 65 536; the source cuts the file to 30 000 bytes just before the read whose entry does not fit. The capture reports the log as given up, `command::result` built from that report has `log_stop: Some(WriteFailed)` with `exit`, `stop` and the times unchanged, the source is read to its end (71 reads), the log is the 30 000 bytes without a note, and its folder holds nothing else. No process, no sender, a `ManualClock` | **L26** and **L08** |
+
+L26 and L08 each fail both tests: 2 failed, 124 passed. **L08 fails every time and not by chance**: the copy of the head succeeds and the copy of the tail then meets the end of the file, so with the rename in front of it the name of the log leads to the new file without its tail, and the comparison of the bytes fails. Nothing in it depends on a thread or on timing. Run five more times against the two tests alone (`fault-L08-repeat.log`): five times “0 passed; 2 failed”.
+
+### What ran
+
+Everything with a time limit, output in files under `target/dev2-123/`. The order of XC3 was kept: with a fault in the tree only the pure unit command ran; on the restored tree the three pure commands were green before anything started a wrapper.
+
+| What | Result | Times |
+| --- | --- | --- |
+| `cargo test -p pero-wrapper --lib -- --skip real::` | 126 passed, 11 filtered out (122 before, 4 new) | 1 on the clean tree |
+| The same with L02, L03, L26, L08 | fails as in the table | 1 each; L08 five times more on its two tests |
+| `cargo clippy -p pero-wrapper --all-targets -- -D warnings`, `cargo fmt --all -- --check` | clean | 1 |
+| `--test wrapper_logs_pure`, `--test wrapper_log_cap_pure` | 49 and 22 passed | 1, and once more inside the check |
+| `cargo test -p pero-wrapper` | 137 passed | 1, and once more inside the check |
+| `--test wrapper_log_cap` | 7 passed | 3 in a row, and once more inside the check |
+| `--test wrapper_logs`, `wrapper_run`, `wrapper_grace_group`, `state_logs`, `skeleton` | 25, 22, 5, 67 and 43 passed | 1, and once more inside the check |
+| `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | clean | 1 |
+| `scripts/check.sh` | green: 3 176 tests passed, the sum of 66 lines `test result: ok. N passed`, no line `FAILED` (3 172 in 66 before; 4 new unit tests) | 1 |
+| `git diff --exit-code bb90e50 HEAD -- tests/acceptance/`, and case 65 | print nothing | after the commit |
+
+No test that starts a wrapper is new, and the product is unchanged, so no wrapper test ran “for the first time”; each run above was under an alarm of at least ten minutes, with the looks of XC7 after it.
+
+### What did not run
+
+- Nothing on Linux by this session, and no container. The Linux linter compiles and runs nothing.
+- No fault other than the four that survived review 1, and none outside `logfile.rs`.
+- No fault against a target that starts a process.
+
+### Leftovers
+
+- **Processes: none.** The looks `pgrep -fl` for `pero wrapper`, `pero daemon`, `pero_wrapper-`, `wrapper_log_cap`, `wrapper_logs-`, `wrapper_run-` and `wrapper_grace_group-` found nothing after the wrapper unit tests, after each of the three runs of `wrapper_log_cap`, after the frozen targets, and 30 seconds after the check. Nothing was signalled.
+- **Files:** the scratch folder `target/dev2-123/` in this worktree, ignored by git: the logs above and the two scripts `mutate.py` and `wrappers.sh`. It can only be removed with `rm`, which this session does not run. `target/dev1-123/` is as it was.
