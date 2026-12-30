@@ -3,16 +3,23 @@
 //!
 //! In a test build, and only there, an [`Io`] can be told to fail: see [`Fault`]. There it
 //! can also be given one action that it runs directly before one of its operations, which a
-//! test uses to change files as another process would between two operations of one call.
+//! test uses to change files as another process would between two operations of one call,
+//! and it can be told which user id it answers as the user of the process.
+//!
+//! The cleanup has five operations of its own here: the rename of a folder, the removal of a
+//! tree, the weight of a tree, a look that also gives the length, and the owner of the data
+//! root. Each call of one of them is one file operation for the count of a test build and
+//! for its failure switch, also when it walks a tree.
 
 use std::borrow::Cow;
 use std::ffi::OsStr;
 use std::fs;
 use std::io;
-use std::os::unix::fs::FileExt;
-use std::path::Path;
+use std::os::unix::fs::{FileExt, MetadataExt};
+use std::path::{Path, PathBuf};
 
-use crate::error::StorageError;
+use crate::error::{PruneError, StorageError};
+use crate::prune_store::TreeSize;
 
 /// What is at a path, or what an entry of a folder is. No link is followed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,6 +73,104 @@ pub(crate) struct Opened {
     pub(crate) size: u64,
 }
 
+/// The weight of what is at a path: of the entry itself, and of everything below it when
+/// it is a folder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Weight {
+    /// The entry at the path.
+    pub(crate) own: TreeSize,
+    /// Everything below it. Zero for what is no folder.
+    pub(crate) inside: TreeSize,
+}
+
+impl Weight {
+    /// The entry with everything below it.
+    pub(crate) fn whole(self) -> TreeSize {
+        let mut whole = self.own;
+        whole.add(self.inside);
+        whole
+    }
+}
+
+/// How many bytes one block is in what the system reports as the blocks of an entry.
+const BLOCK: u64 = 512;
+
+/// The weight of one entry by itself, from a look that followed no link: one entry, the
+/// blocks the system reports for it, and its length when it is a regular file.
+fn weight_of(found: &fs::Metadata) -> TreeSize {
+    TreeSize {
+        bytes: if found.is_file() { found.len() } else { 0 },
+        on_disk: found.blocks().saturating_mul(BLOCK),
+        entries: 1,
+    }
+}
+
+/// A path as the text of a report. Nothing is opened through the text.
+fn report(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
+}
+
+/// Opens a folder inside a tree that is weighed, or `None` when it is gone.
+fn open_folder(path: &Path) -> Result<Option<fs::ReadDir>, StorageError> {
+    match fs::read_dir(path) {
+        Ok(reader) => Ok(Some(reader)),
+        Err(source) if source.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(source) => Err(StorageError::ListFolder {
+            path: report(path),
+            source,
+        }),
+    }
+}
+
+/// The weight of everything below the folder `top`, which a look showed to be a folder.
+///
+/// No link is followed: every entry is looked at without following one, and only what that
+/// look shows as a folder is opened. A name is taken as the system gives it, also when it is
+/// not UTF-8. An entry or a folder that is gone when its turn comes is passed over. The
+/// walk holds its sums and the open folders of one path from the top to the entry it is at.
+fn weight_inside(top: &Path) -> Result<TreeSize, StorageError> {
+    let mut inside = TreeSize::default();
+    let mut open: Vec<(PathBuf, fs::ReadDir)> = Vec::new();
+    if let Some(reader) = open_folder(top)? {
+        open.push((top.to_path_buf(), reader));
+    }
+    loop {
+        let Some((dir, reader)) = open.last_mut() else {
+            return Ok(inside);
+        };
+        let entry = match reader.next() {
+            None => {
+                open.pop();
+                continue;
+            }
+            Some(Err(source)) => {
+                return Err(StorageError::ListFolder {
+                    path: report(dir),
+                    source,
+                });
+            }
+            Some(Ok(entry)) => entry,
+        };
+        let path = entry.path();
+        let found = match fs::symlink_metadata(&path) {
+            Ok(found) => found,
+            Err(source) if source.kind() == io::ErrorKind::NotFound => continue,
+            Err(source) => {
+                return Err(StorageError::Inspect {
+                    path: report(&path),
+                    source,
+                });
+            }
+        };
+        inside.add(weight_of(&found));
+        if found.is_dir()
+            && let Some(reader) = open_folder(&path)?
+        {
+            open.push((path, reader));
+        }
+    }
+}
+
 /// The name of an entry of a folder as a text: a name that is not UTF-8 is written with the
 /// character U+FFFD for what is not text in it.
 fn entry_name(name: &OsStr) -> Cow<'_, str> {
@@ -108,6 +213,9 @@ pub(crate) struct Io {
     /// The number of a call and what runs once, directly before that call.
     #[cfg(test)]
     action: std::cell::RefCell<Option<(usize, Action)>>,
+    /// The user id that a test told this value to answer as the user of the process.
+    #[cfg(test)]
+    user: std::cell::Cell<Option<u32>>,
 }
 
 #[cfg(test)]
@@ -128,6 +236,12 @@ impl Io {
     pub(crate) fn before(&self, call: usize, action: impl FnOnce() + 'static) {
         self.action.replace(Some((call, Action(Box::new(action)))));
         self.calls.set(0);
+    }
+
+    /// Tells the value which user id it answers as the user of the process, or, with `None`,
+    /// to answer the real one again.
+    pub(crate) fn set_user(&self, user: Option<u32>) {
+        self.user.set(user);
     }
 
     /// Counts one call, runs the action of the test when it is due, and says whether the
@@ -206,6 +320,12 @@ impl Io {
 
     /// Removes a file. A file that is already gone is no failure.
     pub(crate) fn remove_file(&self, path: &str) -> Result<(), StorageError> {
+        self.remove_file_found(path).map(|_| ())
+    }
+
+    /// Removes a file, and says whether one was there: `false` when it was gone already,
+    /// which is no failure.
+    pub(crate) fn remove_file_found(&self, path: &str) -> Result<bool, StorageError> {
         let failed = |source| StorageError::Remove {
             path: path.to_owned(),
             source,
@@ -215,8 +335,8 @@ impl Io {
             return Err(failed(source));
         }
         match fs::remove_file(path) {
-            Ok(()) => Ok(()),
-            Err(source) if source.kind() == io::ErrorKind::NotFound => Ok(()),
+            Ok(()) => Ok(true),
+            Err(source) if source.kind() == io::ErrorKind::NotFound => Ok(false),
             Err(source) => Err(failed(source)),
         }
     }
@@ -365,6 +485,122 @@ impl Io {
             return Err(failed(source));
         }
         opened.file.read_exact_at(buffer, offset).map_err(failed)
+    }
+
+    /// Gives the folder at `from` the name `to`. `false` when nothing was at `from`, and
+    /// nothing was changed then. The system decides what a rename onto an existing entry
+    /// does. A link at `from` is moved as a link.
+    pub(crate) fn rename(&self, from: &str, to: &str) -> Result<bool, PruneError> {
+        let failed = |source| PruneError::Park {
+            from: from.to_owned(),
+            to: to.to_owned(),
+            source,
+        };
+        #[cfg(test)]
+        if let Some(source) = self.fails() {
+            return Err(failed(source));
+        }
+        match fs::rename(from, to) {
+            Ok(()) => Ok(true),
+            Err(source) if source.kind() == io::ErrorKind::NotFound => Ok(false),
+            Err(source) => Err(failed(source)),
+        }
+    }
+
+    /// Removes the folder at a path with everything below it. `false` when nothing was at
+    /// the path. No link is followed: a link below the path is removed as a link, and so is
+    /// a link at the path itself.
+    pub(crate) fn remove_tree(&self, path: &str) -> Result<bool, PruneError> {
+        let failed = |source| PruneError::RemoveFolder {
+            path: path.to_owned(),
+            source,
+        };
+        #[cfg(test)]
+        if let Some(source) = self.fails() {
+            return Err(failed(source));
+        }
+        match fs::remove_dir_all(path) {
+            Ok(()) => Ok(true),
+            Err(source) if source.kind() == io::ErrorKind::NotFound => Ok(false),
+            Err(source) => Err(failed(source)),
+        }
+    }
+
+    /// The weight of the entry at a path, or `None` when nothing is there. No link is
+    /// followed, at the path or below it, and every name is taken as the system gives it.
+    /// What is gone in the middle of the walk is passed over.
+    pub(crate) fn weigh(&self, path: &str) -> Result<Option<Weight>, StorageError> {
+        let failed = |source| StorageError::Inspect {
+            path: path.to_owned(),
+            source,
+        };
+        #[cfg(test)]
+        if let Some(source) = self.fails() {
+            return Err(failed(source));
+        }
+        let top = match fs::symlink_metadata(path) {
+            Ok(top) => top,
+            Err(source) if source.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(source) => return Err(failed(source)),
+        };
+        let inside = if top.is_dir() {
+            weight_inside(Path::new(path))?
+        } else {
+            TreeSize::default()
+        };
+        Ok(Some(Weight {
+            own: weight_of(&top),
+            inside,
+        }))
+    }
+
+    /// What is at a path, with the weight of that entry by itself, or `None` when nothing
+    /// is there. No link is followed. For a regular file the weight holds its length.
+    pub(crate) fn look_with_length(
+        &self,
+        path: &str,
+    ) -> Result<Option<(Kind, TreeSize)>, StorageError> {
+        let failed = |source| StorageError::Inspect {
+            path: path.to_owned(),
+            source,
+        };
+        #[cfg(test)]
+        if let Some(source) = self.fails() {
+            return Err(failed(source));
+        }
+        match fs::symlink_metadata(path) {
+            Ok(found) => Ok(Some((Kind::of(found.file_type()), weight_of(&found)))),
+            Err(source) if source.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(source) => Err(failed(source)),
+        }
+    }
+
+    /// The user id of the owner of what is at a path, or `None` when nothing is there. A
+    /// link at the path is followed: it is asked of the data root alone, which may be
+    /// reached through one.
+    pub(crate) fn owner(&self, path: &str) -> Result<Option<u32>, StorageError> {
+        let failed = |source| StorageError::Inspect {
+            path: path.to_owned(),
+            source,
+        };
+        #[cfg(test)]
+        if let Some(source) = self.fails() {
+            return Err(failed(source));
+        }
+        match fs::metadata(path) {
+            Ok(found) => Ok(Some(found.uid())),
+            Err(source) if source.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(source) => Err(failed(source)),
+        }
+    }
+
+    /// The effective user id of the process. It is no file operation.
+    pub(crate) fn user(&self) -> u32 {
+        #[cfg(test)]
+        if let Some(user) = self.user.get() {
+            return user;
+        }
+        pero_platform::current_uid()
     }
 }
 

@@ -106,12 +106,12 @@ impl Selection {
 
 /// The count of the foreign entries of one call, and the least of their paths.
 #[derive(Debug, Default)]
-struct Foreign(ForeignEntries);
+pub(super) struct Foreign(pub(super) ForeignEntries);
 
 impl Foreign {
     /// Counts one entry. It is given as its folder and its name, and nothing is done with
     /// it but to write its path.
-    fn add(&mut self, dir: &str, name: &str) {
+    pub(super) fn add(&mut self, dir: &str, name: &str) {
         self.add_path(layout::entry_of(dir, name));
     }
 

@@ -5,6 +5,7 @@ mod history;
 mod io;
 mod layout;
 mod logs;
+mod prune;
 #[cfg(test)]
 mod tests;
 mod workflows;
