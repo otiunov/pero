@@ -1,13 +1,17 @@
-//! “The swap” of the test cases 24, 25 and 43: a name that a thread gives to one of two
+//! “The swap” of the test cases 24, 25, 43 and 44: a name that a thread gives to one of two
 //! entries in turn, while another thread calls the function under test again and again.
 //!
 //! One round, as the convention of `test-cases.md` has it:
 //!
-//! - At the start `t/p` is a symbolic link to `other`.
+//! - At the start `t/p` is `other`, brought under the name as the case says: by a symbolic
+//!   link, or by a hard link, so that the name is the entry itself.
 //! - The swapper makes `t/next` and renames it over `t/p`, first for `one` and then for
 //!   `other`, until a flag tells it to stop, and counts its moves. A rename puts the new entry
-//!   in the place of the old one in one step, so the name leads to one of the two at every
-//!   moment. The entries themselves are never changed.
+//!   in the place of the old one in one step, so the name is one of the two at every moment.
+//!   The entries themselves are never changed. What the system opens through a symbolic link
+//!   that is being replaced is another matter: on Linux such a call was seen to be answered
+//!   as a folder (task 026). So the cases 24 and 25, which move two links, allow that answer
+//!   on Linux, and case 44 moves two hard links and allows no third answer anywhere.
 //! - The reader calls `open_regular(t/p, …)` and decides for every answer at once whether the
 //!   case allows it; for an `Ok` it reads the file through `take(64)` first. It ends at the
 //!   first of: an answer that is not allowed; the swapper has ended; or all three of at least
@@ -29,6 +33,13 @@
 //!   temporary folder removed: [`Round`] owns the folder, and its `Drop` runs before its
 //!   fields are dropped. The swapper never waits on anything, so the join cannot hold a test.
 //!
+//! A case is several rounds, one after the other, each in a temporary folder of its own and
+//! with a wait of its own (task 026): [`rounds`] runs them and writes the numbers of the case
+//! directly to standard error, so that the output of every run says how often each answer
+//! came. On Linux, where one answer more is allowed, the first round of a run also writes one
+//! line with what those numbers are read against: the kernel, the processors and the mount
+//! that holds the folder of the round ([`system_line`]).
+//!
 //! Nothing here sleeps or reads the time, and nothing asserts how long a round takes.
 
 use std::fs;
@@ -40,30 +51,41 @@ use std::sync::mpsc::{TryRecvError, channel};
 use std::thread::JoinHandle;
 
 use pero_acceptance::wait_for;
-use pero_platform::{LastLink, OpenError, open_regular};
+use pero_platform::{LastLink, OpenError, Platform, open_regular};
 use tempfile::TempDir;
 
-use super::{Answer, at, link};
+use super::{Answer, at};
 
 /// The floor of calls of every round.
 pub const CALLS_FLOOR: u64 = 20_000;
+
+/// The rounds of a case on Linux, where an answer that comes once in many thousand calls was
+/// seen and one run of the check has to show it.
+pub const ROUNDS_ON_LINUX: u64 = 20;
+
+/// The rounds of a case on macOS: more than one, so that every run walks from one round to
+/// the next.
+pub const ROUNDS_ON_MACOS: u64 = 2;
+
+/// The text of Linux with the release of the kernel.
+const KERNEL_RELEASE: &str = "/proc/sys/kernel/osrelease";
+
+/// The text of Linux with the mounts that this process sees (proc(5), `mountinfo`).
+const MOUNTS: &str = "/proc/self/mountinfo";
+
+/// Whether this run of the target has written the line of the system.
+static SYSTEM_WRITTEN: AtomicBool = AtomicBool::new(false);
 
 /// How an entry comes under the name `t/p`.
 pub enum Entry {
     /// `t/next` is a new symbolic link to the entry.
     Link(PathBuf),
-    /// `t/next` is a new hard link of the entry, so that the name is the file itself. Only
-    /// `one` of case 43.
+    /// `t/next` is a new hard link of the entry, so that the name is the file itself: `one`
+    /// of case 43 and both entries of case 44.
     HardLink(PathBuf),
 }
 
 impl Entry {
-    fn path(&self) -> &Path {
-        match self {
-            Entry::Link(path) | Entry::HardLink(path) => path,
-        }
-    }
-
     /// Makes `next` for this entry.
     fn put(&self, next: &Path) -> Result<(), String> {
         match self {
@@ -185,7 +207,7 @@ pub struct Plan {
     pub last_link: LastLink,
     pub one: Entry,
     pub other: Entry,
-    /// The floor of moves: 3 000 in the cases 24 and 25, 2 000 in case 43.
+    /// The floor of moves: 3 000 in the cases 24 and 25, 2 000 in case 43, 1 000 in case 44.
     pub moves_floor: u64,
     /// The allowed answers, as texts. The first two are the answers (a) and (b), which the
     /// reader must both have seen before it ends by its floors.
@@ -234,6 +256,157 @@ enum Outcome {
     SwapperEnded,
     /// The floors of calls and of moves were reached and both entries were seen.
     Floors,
+}
+
+/// The numbers of the rounds of a case that passed.
+pub struct Counts {
+    case: u32,
+    answers: &'static [&'static str],
+    rounds: u64,
+    calls: u64,
+    moves: u64,
+    /// How often each allowed answer came, in the order of `answers`.
+    times: Vec<u64>,
+}
+
+impl Counts {
+    fn add(&mut self, more: &Counts) {
+        self.rounds += more.rounds;
+        self.calls += more.calls;
+        self.moves += more.moves;
+        for (sum, times) in self.times.iter_mut().zip(&more.times) {
+            *sum += times;
+        }
+    }
+}
+
+/// The rounds of a case on the system that runs the tests.
+pub fn rounds_of_a_case() -> u64 {
+    match Platform::current() {
+        Platform::Linux => ROUNDS_ON_LINUX,
+        Platform::Macos => ROUNDS_ON_MACOS,
+    }
+}
+
+/// The numbers of the rounds of a case that have passed so far. Dropping it writes them in
+/// one line directly to `std::io::stderr()`, which the test runner does not hold back for a
+/// passing test: when the case has ended, and also while a later round fails.
+struct Passed {
+    of: u64,
+    sum: Option<Counts>,
+}
+
+impl Drop for Passed {
+    fn drop(&mut self) {
+        let Some(sum) = &self.sum else {
+            return;
+        };
+        let counts: Vec<String> = sum
+            .answers
+            .iter()
+            .zip(&sum.times)
+            .map(|(answer, times)| format!("{times} times {answer}"))
+            .collect();
+        let line = format!(
+            "platform_open: case {}: {} of {} rounds passed; the numbers of the reader: {} calls \
+             returned, {} moves, {}\n",
+            sum.case,
+            sum.rounds,
+            self.of,
+            sum.calls,
+            sum.moves,
+            counts.join(", ")
+        );
+        // One write, so that no other output lands inside the line. No panic here: the value
+        // may be dropped while a failed test unwinds.
+        let _ = io::stderr().write_all(line.as_bytes());
+    }
+}
+
+/// A case: [`rounds_of_a_case`] rounds, one after the other. `one_round` makes the temporary
+/// folder and the entries of the case and runs one [`round`] in them.
+pub fn rounds(mut one_round: impl FnMut() -> Counts) {
+    let mut passed = Passed {
+        of: rounds_of_a_case(),
+        sum: None,
+    };
+    for _ in 0..passed.of {
+        let counts = one_round();
+        match &mut passed.sum {
+            Some(sum) => sum.add(&counts),
+            None => passed.sum = Some(counts),
+        }
+    }
+}
+
+/// On Linux, and once in a run of the target, writes [`system_line`] for the folder of a
+/// round directly to `std::io::stderr()` (task 026). The numbers of a swap case are read
+/// against it: the answer that only Linux gives was seen on one runner, and its logs said
+/// nothing of the kernel, of the processors or of the file system of the folder. No verdict
+/// depends on the line: what cannot be read is written as its error, and nothing fails.
+fn write_the_system(folder: &Path) {
+    if Platform::current() != Platform::Linux || SYSTEM_WRITTEN.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let line = system_line(
+        fs::read_to_string(KERNEL_RELEASE),
+        std::thread::available_parallelism().map(|processors| processors.get()),
+        folder.canonicalize(),
+        fs::read_to_string(MOUNTS),
+    );
+    let _ = io::stderr().write_all(line.as_bytes());
+}
+
+/// The line of the system, from what was read: the release of the kernel, the processors,
+/// the folder of a round with its links resolved, and the text of `mountinfo`. A part that
+/// could not be read is written as `not read:` and its error.
+pub fn system_line(
+    release: io::Result<String>,
+    processors: io::Result<usize>,
+    folder: io::Result<PathBuf>,
+    mounts: io::Result<String>,
+) -> String {
+    let not_read = |error: io::Error| format!("not read: {error}");
+    let mount = match (&folder, mounts) {
+        (Ok(folder), Ok(mounts)) => mount_of(&mounts, folder),
+        (Ok(_), Err(error)) => not_read(error),
+        (Err(_), _) => "not looked for".to_owned(),
+    };
+    format!(
+        "platform_open: the system: kernel {}; processors {}; the folder of a round {}; its \
+         mount {mount}\n",
+        release.map_or_else(not_read, |release| release.trim().to_owned()),
+        processors.map_or_else(not_read, |processors| processors.to_string()),
+        folder.map_or_else(not_read, |folder| folder.display().to_string()),
+    )
+}
+
+/// The mount that holds `folder`, from the text of `mountinfo`: of the lines whose mount
+/// point is the folder or a folder above it, the one with the longest mount point, and of
+/// several such the last, which lies over the others. A mount point with a space or a
+/// backslash in its name, which the text writes as a number, is not matched.
+fn mount_of(mounts: &str, folder: &Path) -> String {
+    let mut found: Option<(usize, String)> = None;
+    for line in mounts.lines() {
+        // A line: two ids, the device, the root, the mount point, the options, optional
+        // fields up to a `-`, the type, the source, the options of the file system.
+        let mut fields = line.split(' ');
+        let (Some(point), Some(options)) = (fields.nth(4), fields.next()) else {
+            continue;
+        };
+        let mut rest = fields.skip_while(|field| *field != "-").skip(1);
+        let (Some(kind), Some(source), Some(more)) = (rest.next(), rest.next(), rest.next()) else {
+            continue;
+        };
+        let longest = found.as_ref().map_or(0, |(length, _)| *length);
+        if folder.starts_with(point) && point.len() >= longest {
+            found = Some((
+                point.len(),
+                format!("{point}, type {kind}, source {source}, options {options} and {more}"),
+            ));
+        }
+    }
+    found.map_or_else(|| "not found".to_owned(), |(_, mount)| mount)
 }
 
 /// The guard of a round. Dropping it sets the stop flag and joins the swapper; when the test
@@ -400,8 +573,8 @@ fn read_until_done(
 /// Runs one round in the temporary folder `t`, in which the case has made its entries, and
 /// fails the test unless the reader ended by its floors and the swapper ran to the end
 /// without an error. The folder is removed when the round is over, after the swapper has been
-/// joined.
-pub fn round(t: TempDir, plan: Plan) {
+/// joined. A round that passed returns its numbers.
+pub fn round(t: TempDir, plan: Plan) -> Counts {
     let Plan {
         case,
         last_link,
@@ -417,8 +590,11 @@ pub fn round(t: TempDir, plan: Plan) {
     );
     let name = at(&t, "p");
     let next = at(&t, "next");
-    // At the start the name is a symbolic link to `other`.
-    link(&name, other.path());
+    write_the_system(t.path());
+    // At the start the name is `other`, brought under it as the case says.
+    if let Err(error) = other.put(&name) {
+        panic!("case {case}: the start of the round: {error}");
+    }
 
     let numbers = Arc::new(Numbers {
         calls: AtomicU64::new(0),
@@ -472,6 +648,15 @@ pub fn round(t: TempDir, plan: Plan) {
         (_, Some(Err(error))) => panic!("case {case}: the swapper ended with an error: {error}"),
         (Outcome::SwapperEnded, _) => panic!("case {case}: the swapper ended before the reader"),
         (Outcome::Floors, None) => panic!("case {case}: the swapper was joined twice"),
-        (Outcome::Floors, Some(Ok(()))) => {}
+        (Outcome::Floors, Some(Ok(()))) => Counts {
+            case,
+            answers,
+            rounds: 1,
+            calls: round.numbers.calls.load(Ordering::Relaxed),
+            moves: round.numbers.moves.load(Ordering::Relaxed),
+            times: (0..answers.len())
+                .map(|index| round.numbers.count(index))
+                .collect(),
+        },
     }
 }

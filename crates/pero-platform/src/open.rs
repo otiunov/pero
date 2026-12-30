@@ -158,11 +158,13 @@ pub enum OpenError {
 /// path is asked once what it names, only to choose the error: an entry that is not a
 /// regular file is `NotRegular`, and everything else is [`OpenError::Io`] with the error of
 /// the open. When the path comes to name another entry during the call, the kind of an error
-/// may be that of either entry, and with `Refuse` a link can then be an `Io`; a file that is
-/// handed out is never affected.
+/// may be that of either entry, and with `Refuse` a link can then be an `Io`. A file that is
+/// handed out is always the file that the system opened, with the values and the bytes of
+/// that one file. For a symbolic link on the path that is replaced during the call, the
+/// third limit below applies on Linux, to the error and to the file that is opened.
 ///
 /// The call checks no mode, no owner and no folder above the file, reads no byte and may be
-/// called on the thread of the daemon. Two limits:
+/// called on the thread of the daemon. Three limits:
 ///
 /// - It takes the time of the file system: finding the path, the open and one question. On a
 ///   volume that hangs, the call hangs with it.
@@ -170,6 +172,16 @@ pub enum OpenError {
 ///   waiting, and closed at once. What the entry itself does at an open and at the last
 ///   close still happens: a writer that waited for a reader of a named pipe goes on, and a
 ///   device does what its driver does.
+/// - On Linux, a symbolic link on the path that is replaced by another during the call can
+///   lead the system astray for that one call. Seen: when the last part of the path is such
+///   a link and is followed, the call can be `NotRegular` with [`EntryKind::Folder`] although
+///   the path names no folder before or after; nothing is handed out then. Not seen, and
+///   read from the sources of Linux: a link that is removed does the same, and when such a
+///   link stands for a folder above the last part, the system can look the rest of the path
+///   up from the folder that holds the link or from `/`, and the call is then an `Io` of the
+///   kind `NotFound`, another refusal, or an `Ok` of the file that has that name there. The
+///   function cannot tell: it reports the file that the system opened. Replacing the file
+///   itself by a rename, and replacing or removing no link on its path, meets none of this.
 pub fn open_regular(path: &Path, last_link: LastLink) -> Result<OpenedFile, OpenError> {
     let refuse = matches!(last_link, LastLink::Refuse);
     match OpenOptions::new()
