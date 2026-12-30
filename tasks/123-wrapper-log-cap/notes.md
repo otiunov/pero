@@ -508,3 +508,80 @@ Everything under `target/design2-123/` (ignored by git), each command under a ti
 
 - Processes: none; this iteration started only `python3`, `grep`, `git`, `wc` and `sh` for the two commands above, each of which ended by itself.
 - Files: the scratch folder `target/design2-123/` in this worktree, ignored by git, with the scripts and outputs named above and `changes.md`. It can only be removed with `rm`, which this session does not run.
+
+## Development 1
+
+Developer, iteration 1, on the head 334cb1b. Two commits of code and text, cc692a0 and d31158f, and the commit of this section. Changed: five product files and six test files of `crates/pero-wrapper/src/`, `tasks/121-wrapper-logs/spec.md` (the six amendments) and this file. No file under `tests/acceptance/`, no manifest, no `Cargo.lock`, none of the files of CY1 and nothing of another crate was changed. No dependency was added. `docs/open-questions.md` was not changed: no assumption is new.
+
+### What was built, and where
+
+- **`logfile.rs`** (the whole of the cap). The three constants, `with_cap`, `cap`, the variant `LogFileError::Replace`; `create` is `with_cap` with the default. The handle is opened for reading and writing. `LogFile` holds its handle, the path, the temporary name and numbers: the cap, the length of the file, of its header and of its note, the bytes of the head and whether it is still open, the bytes and lines dropped so far, the number of entries behind the head that begin in front of `C − Q` and of those that begin at it or later, and the offset of the first of the latter. `append` checks all of its bytes first (CE1), then walks the entries: the ones that fit are written with one write, at the latest in front of a drop and at the end of the call; an entry that does not fit has its time read with `LogEntry::decode` (CE2) and causes the drop, in the order of CR1: open or empty the temporary file, write the header, copy the head, write the note, copy the tail, rename; then the handle of the replaced file is closed by the assignment of the new one. The copy is `FileExt::read_exact_at` through the handle of the value, in blocks of 65 536 bytes, so a short read is `UnexpectedEof` and nothing is sought. After a failure of the steps 2 to 4 the temporary file is removed when this call opened it; a name that could not be opened (a folder) is left. After any `Err` a flag makes every later call return `Append` without touching a file.
+- **`document.rs`**: the member `log_cap: Option<u64>`, written only when it is set, and `StepStart::log_cap`, which sets this member and nothing else. The `Debug` text of the document shows the cap.
+- **`capture.rs`**: `run` returns `Captured { shell, log_given_up }`. The capture already dropped its sink at the first failed append; `log_given_up` is exactly that. The log line of a failed append takes the source out of the third variant too; its words are unchanged. No new loop and no new wait.
+- **`command.rs`**: `LogFile::with_cap` with the cap of the document or `DEFAULT_LOG_CAP`, at the place where `LogFile::create` stood. `supervise` now returns a private `Outcome` (the two times, `exit`, `stop`) and no longer a `StepResult`: the result can only be built once the capture has ended, because an append can fail after the shell was collected. `result(document, outcome, log_given_up)` is the one function that builds a `StepResult` and the one place that sets `log_stop`; every path on which no capture ran passes `false`. On the path of 121 H8 the error of the wait returns before any result is built (CS5).
+- **`lib.rs`**: the exports of the three constants and the paragraph of CY9 in the place of the sentence on the interim.
+- **`tasks/121-wrapper-logs/spec.md`**: the six amendments of section 7.1, made by a script (`target/dev1-123/amend.py`) that takes the pointer paragraph and the five pairs of old and new text out of the code blocks of section 7.1 itself, asks that every old text stands exactly once and no new text stands yet, and replaces. So the texts are word for word those of the specification. `grep -c "Text of 123"` gives 5.
+
+### Unit cases
+
+| Case | Test | File |
+| --- | --- | --- |
+| 40 | `the_cap_is_written_only_when_it_is_given_and_changes_nothing_else`. As design review 2, G2, proposed, it compares the whole document of a step with `.log_cap(65_536)` with the document without it and the one member more, and the same for the last of three calls among the other calls. No step of it has a timeout | `tests/document.rs` |
+| 41 | `a_document_of_the_121_form_and_one_with_a_cap_are_steps`; also 18 446 744 073 709 551 616 and a list are rejected | `tests/document.rs` |
+| 42 | `a_cap_is_taken_into_its_bounds`, `generated_entries_give_the_file_of_the_model_after_every_call` (caps 65 536 and 100 000, one and nine entries in a call, 1 500 entries each, against a model that keeps every entry in a list), `a_head_and_a_tail_of_several_blocks_are_copied_whole` (cap 1 048 576: head and tail above three blocks), `a_drop_replaces_the_file_and_leaves_the_replaced_one_as_it_was`, `bytes_that_are_no_entries_are_refused_with_invalid_input`; the test of 121 with `one` + line feed is unchanged | `tests/logfile.rs` |
+| 43 | `a_drop_that_fails_is_a_replace_error_and_every_later_call_an_append_error` | `tests/logfile.rs` |
+| 44 | The test of case 87 of 121 now also asserts that the capture reported the log as given up; `a_capture_whose_appends_all_succeed_reports_a_log_that_was_not_given_up` is the other half | `tests/capture.rs` |
+| 45 | `the_result_names_a_log_that_was_given_up_and_nothing_else_changes` | `tests/document.rs` |
+| 46 | The test of case 96 of 121 in `real` now also asserts `log_stop == None` | `tests/real.rs` |
+| 47 | The test of case 99 of 121 (`the_types_of_the_log_keep_their_traits`) already asks for both; its comment names the case | `tests/types.rs` |
+| 48 | `a_failed_drop_is_logged_once_with_the_path_and_the_step_and_no_output`, with the logger of `trace` | `tests/capture.rs` |
+
+Unit tests of 120 to 122 that were adapted, none removed: the helpers `start` and `stopping` of `tests/capture.rs` and `Script::start` of `tests/sequence.rs` take the new return values of `capture::run` and of `supervise` and build the `StepResult` with `command::result`, as `run_with` does, so every assertion of those tests stands as it was. The scripted sink `Kept` gained two members (what the capture reported; whether its failure is a `Replace`).
+
+### Departures from the specification
+
+None in what the product does or in the interface. Three things a reviewer should know:
+
+- **The error of a call after an error** (CE6) has a source of the kind `Other` with the text “the log was given up after an earlier error”. The specification leaves the kind open.
+- **The path of 121 J2** (a listener cannot be installed) still calls `LogFile::create`, not `with_cap`: the file is created with its header and dropped at once, so the cap has no effect there. CK6 names the place of 121 G6, which is the other call.
+- **A note that cannot be encoded** (`LogEncodeError::EmptyGap`, which CF7 rules out) would fail the drop as `Replace` with a source of the kind `InvalidData`, before the temporary file is touched. No panic stands in its place.
+
+### Acceptance test defects
+
+None. No frozen line was changed: `git diff --exit-code bb90e50 HEAD -- tests/acceptance/` prints nothing.
+
+### What ran
+
+Everything with a time limit, output in files under `target/dev1-123/`. The order of XC3 was kept: nothing that starts a wrapper ran before the three pure commands were green.
+
+| What | Result | Times |
+| --- | --- | --- |
+| `cargo test -p pero-wrapper --lib -- --skip real::` (case 60) | 122 passed, 11 filtered out | 1, first of all |
+| `cargo test -p pero-acceptance --test wrapper_logs_pure` (case 60) | 49 passed | 2 |
+| `cargo test -p pero-acceptance --test wrapper_log_cap_pure` (case 60) | 22 passed, at the first run | 6, and once more inside the check |
+| `cargo clippy -p pero-wrapper --all-targets -- -D warnings`, `cargo fmt --all -- --check` | clean | 1 |
+| The 11 tests of `real::`, each alone under `perl -e 'alarm shift; exec @ARGV' 600 <test binary> --exact <name>` | 10 passed; one failed for a reason of the way it was run, below | 1 |
+| `cargo test -p pero-wrapper` (case 61) | 133 passed | 1, and once more inside the check |
+| The 7 tests of `wrapper_log_cap`, each alone under the same alarm, the looks of XC7 after each | 7 passed, nothing left | 1 |
+| `cargo test -p pero-acceptance --test wrapper_log_cap` (case 62) | 7 passed | 5 in a row, and once more inside the check |
+| `--test wrapper_logs`, `wrapper_run`, `wrapper_grace_group`, `state_logs`, `skeleton` (case 63) | 25, 22, 5, 67 and 43 passed | 1, and once more inside the check |
+| Case 65, after the commits | ends with 0, prints nothing | 2 |
+| Case 66, without `-E` | six lines, all under `src/tests/` | 1 |
+| Case 67 | 5 | 1 |
+| `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | clean | 1 |
+| `scripts/check.sh` (case 68) | green: 3 172 tests passed, the sum of 66 lines `test result: ok. N passed`, no line `FAILED`. Main has 3 132: the 29 frozen tests and 11 new unit tests | 1 |
+
+So each of the 29 frozen tests passed at least seven times (the pure ones) or seven times (those with a wrapper: once alone, five times in a row, once in the check).
+
+**The one failure, not of the product.** `tests::real::start_runs_the_executable_as_the_wrapper_and_hands_the_step_over` (case 65 of 120) asserts `std::env::var_os("CARGO_PKG_NAME").is_some()`, to show that the launcher does not pass the variable on. Started as a bare test binary, outside `cargo test`, the variable is not set and the assertion at `tests/real.rs:179` fails, after the wrapper stand-in of the test had ended with its code 7. Under `cargo test -p pero-wrapper` it passes, twice here. Nothing was left by it.
+
+### What did not run
+
+- **Nothing on Linux**, and no container. The Linux linter above compiles for Linux and runs nothing. The first run of the code on Linux is the pull request check.
+- No measurement of the time of a drop in Rust (CU2, CU3 stay open); case 20 takes about a second in the debug build, inside the 7.5 seconds of the pure target.
+- No mutant of the product.
+
+### Leftovers
+
+- **Processes: none.** The looks `pgrep -fl` for `pero wrapper`, `pero daemon`, `pero_wrapper-`, `wrapper_log_cap`, `wrapper_logs-`, `wrapper_run-` and `wrapper_grace_group-` found nothing: after each test that ran alone, after the five runs, 30 seconds after the frozen targets, and 20 seconds after the check. Nothing was signalled by this session.
+- **Files:** the scratch folder `target/dev1-123/` in this worktree, 448 KB, ignored by git: the logs of the runs above and the three scripts `amend.py`, `alone.sh` and `repeat.sh`. It can only be removed with `rm`, which this session does not run. The build output is in `target/` of the worktree.
