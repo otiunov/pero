@@ -408,3 +408,90 @@ No container of this step runs, and none is left: the one container, `pero-linux
 - The Docker volume `pero-linux-target-136` holds one more folder, `acc-136`: the build output of the model on Linux. It is the person’s to remove with the volume.
 - The volume `pero-linux-ext4` holds nothing of this step: the run emptied its folder `/e/acc-136` and removed it with `rmdir`, and its log ends with that line. The volume `pero-linux-cargo` gave the toolchain and the crates it already held: the build log names no download.
 - The temporary folder of the Mac holds no folder of these runs: none there is newer than the merge commit of this step.
+
+## Development 1
+
+Development, iteration 1. The branch was first updated with main `a3b1d79` (merge commit `2737d3c`, no conflict).
+
+### What was built, and where
+
+- `crates/pero-config/src/links.rs`, new and private, `std` and `pero-platform` only: `open_file(path) -> Result<OpenedFile, Refused>` as section 4 names it. Inside: `parts` (X1), `walk` (X2 to X5 and X12 to X14), `look` (X6), `open_step` (X7), `attempt`, and `twice`, the decision on a second attempt (X8). The four built errors have the kinds and the texts of section 4.
+- `crates/pero-config/src/secrets.rs`: the private `read` opens through `open_file`, then the owner of the handle against `pero_platform::current_uid()`, the mode of the handle, and the bounded read from the handle (S1). `not_opened` maps a refusal.
+- `crates/pero-config/src/sources.rs`: `WorkflowFile::read` opens through `open_file`, then the size of the handle and the bounded read (Y1); the private `refused` maps a refusal.
+- `crates/pero-config/src/error.rs`: `SecretsError::ForeignOwner`, after `NotAFile` and in front of `OpenToOthers`, with the fields and the text of section 4; the comments of `Read`, `NotAFile` and `OpenToOthers` (W5).
+- `crates/pero-config/src/lib.rs`: `mod links;` and the paragraph of the crate comment. `Cargo.toml` of the crate and `Cargo.lock`: one line each (W2).
+- The comment of `EnvFileSecrets` lost the times that it quoted from 132: they were not measured again (W5 allows either).
+- `tasks/136-config-open/amendments.diff` was applied with `git apply --unidiff-zero` after the merge of main; it applied as it stands, and `git apply --unidiff-zero --check -R` succeeds afterwards. Nothing was changed by hand.
+
+### The shape of the private module
+
+Section 4 allows another shape than the one it sketches. What differs:
+
+- The questions to the system are one private trait, `Ask`, with three methods: the text of a link (`std::fs::read_link`), what an entry is without following it (`std::fs::symlink_metadata`, as the kind, the mode and the owner), and the user of the process (`pero_platform::current_uid`). The crate has one implementation, `System`; the unit tests have one that wraps it, records every question, and can put an answer of its own in the place of any. This is the shape that finding 3 of design review 2 asked for: the question for the mode and the owner can be staged as the question for the text can.
+- The decision of X13 is `followed(folder_mode, folder_owner, link_owner, user)`, a function of four values that asks nothing, and `at_last_part(rest)` is a function of the parts that are still to go. The walk asks the link only in a folder with both bits (`shared`), as X13 says, and reads the user only there.
+- `twice` is generic over what an attempt gives, so case 43 drives it with built attempts.
+- The kind of an entry comes from `std::fs::FileType`, not from bits of the mode, so the crate names no number of a system (W3). The two bits `0o1000` and `0o002` are the ones the specification names.
+
+### The findings of design review 2
+
+- *Finding 3 (the wiring of X13):* taken. The unit test `a_link_of_another_user_at_the_last_part_of_a_shared_folder_is_refused` stages a folder of the mode `0o1777` of the user 0 with links of the user 1002, for a reader 1001, and holds by a run: the refusal with the text of section 4 and the two questions it takes (the folder, then the link); the same with a folder mark behind the link, with one attempt only; no question at all for the link above a file; the refusal for a kept text, on a path that crosses the link first as a folder above and then as its last part, with one question for its text; that a link of the reader and a link of the owner of the folder are followed; and “out of date” for an entry that is no link any more when it is asked.
+- *Finding 5 (a key that is the last name alone):* taken. `two_links_of_one_name_in_two_folders_have_a_text_each`: `link(<c>/a/x, "../b/x")`, `link(<c>/b/x, "f")`, and the walk of `<c>/a/x` gives `<c>/b/f` with the number 2.
+- *Finding 4 (X3 against X8):* X3 as written, the count goes up after X13. Recorded in `docs/open-questions.md` as an assumption, with two more that the code had to take: a text that does not start with `/` is read from the root, and a text as the answer to the question of X4 counts as a folder.
+- The findings 1 and 2 are about the texts of later tasks; nothing was done for them here.
+
+### The points of the acceptance test author
+
+- *Point 1 (X8 (b) on macOS):* the unit test `a_target_that_is_removed_after_its_link_was_read_is_walked_again` holds it for certain on every system, without a swap: right after the first question for the link, the link is replaced and its old target is moved away; the read answers for the new target and has asked for the link two times. The same test holds that a `NotFound` through a link whose target stays away is asked twice and returned, and that a `NotFound` without a link is asked once. Case 43 holds the decision with built attempts.
+- *Point 5 (the text of X8):* beside the cases 43 and 46, `a_link_that_takes_the_place_of_the_file_after_the_walk_is_walked_again` holds it through `open_with`, and holds X8 (a) end to end.
+- The points 2, 3 and 4 are for the designer; nothing in the code depends on them.
+
+### Unit tests
+
+In `src/links.rs` (17 tests): the cases 40, 41, 42, 43, 44, 47 (four tests, one for each part), 48 and 49; the three tests named above; X14 with staged answers (`a_link_that_may_not_be_read_is_named_and_a_closed_folder_is_not`), which holds the refusal on Linux too; and the empty text of a link (`an_empty_text_of_a_link_is_not_found`), which case 52 says no test can stage: with a staged answer it can. Case 46 is one test in `src/secrets.rs` and one in `src/sources.rs`. `src/secrets.rs` has one more, `a_file_of_another_owner_is_refused_before_its_mode`, with `/bin/sh`.
+
+Case 41 compares 19 paths, and 24 for a user whom a mode stops, each in eight forms (as it is, with `//`, with `/./`, with a `/` at its end, with `x/../` in front for a folder, a file and nothing, and with `/..` at its start), against `open_regular` with `Follow`. The only difference met is the eighth of G2, and the test asserts it where it expects it.
+
+*Case 45, the unit tests that main had:* none changed what it expects. In `src/secrets.rs` the constant `PERMISSION_BITS` and two imports moved into the test module, because the code above it no longer uses them (the mode comes from `OpenedFile`).
+
+### Departures from the specification
+
+None in behaviour. Two things a reviewer may ask about:
+
+- `docs/open-questions.md` is changed by this step, and section 10 does not list it (8.4 says “the developer changes nothing in that file”, of the entries of 026 and 135). The main session asked for the assumptions of development to be recorded there; the three entries are appended to the section `## 136-config-open` under “Added by development 1 of 136”, and no word that stood there was changed. Case 65 will show the file.
+- Test cases, “Unit tests”, says that case 52 holds the empty text by reading alone; there is now a test too.
+
+### What ran
+
+Counts are the sum of the numbers in the lines `test result: ok. N passed` and the count of those lines. Output is under `target/dev1-136/`.
+
+- *macOS* (Darwin 27.3 on arm64, an ordinary user):
+  - `cargo fmt --all -- --check`: clean.
+  - `cargo test -p pero-config --locked`: 99 passed in 2 lines (99 unit tests and the empty doc test run); before this task the crate had 79.
+  - The target `config_open`, the built test program under an alarm, 5 runs: each `31 passed`, each with the 13 lines `2 of 2 rounds passed` and no other line (no `did not run`, no `did not check`). A sixth run was inside `scripts/check.sh`, the same.
+  - The other frozen targets of the crate and `platform_open`, each alone: `config_main` 62, `config_spaces` 72, `config_secrets` 64, `config_access` 42, `config_sources` 60, `platform_open` 30, all passed.
+  - `scripts/check.sh`: `all checks passed`; 3378 tests in 68 lines. It ran while the Linux container was building and running, so the machine was loaded.
+  - `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: clean.
+  - The searches of case 64: both print nothing. `cargo tree -p pero-config --edges normal --depth 1`: the six lines of case 60.
+- *Linux* (one container `pero-linux-136-dev1` of `ubuntu:26.04`, `--rm`, kernel 7.0.12-linuxkit on arm64, 12 processors, rustc 1.101.0, the user `pero` with the id 1001; the worktree mounted read-only, the build in the folder `dev1-136` of the volume `pero-linux-target-136`; the script is `target/dev1-136/linux-out/run.sh` and its log `run.log` beside it):
+  - `cargo test -p pero-config --locked` with `TMPDIR` on ext4 (`/e/dev1-136`): 99 passed. The same with `TMPDIR` on tmpfs: 99 passed.
+  - The target `config_open` with `TMPDIR` on ext4, 5 runs: each `31 passed` in 70 to 75 seconds, each with the line of the system (`type ext4`, `processors 12`) and 13 lines `20 of 20 rounds passed`; no `did not run`, no `did not check`. One run of case 20 was 400 000 calls and about 1 280 000 moves, one of case 31 1 000 000 calls.
+
+### What did not run
+
+- Nothing as the user 0, on either system.
+- No real link of another user: the refusal of X13 is held with staged answers only (T9).
+- Case 62 asks for 20 runs on the Mac and case 63 for 10 on Linux; they are the integration tester’s. This step made 6 and 5.
+- `scripts/check.sh` as a whole did not run on Linux, nor the other frozen targets there; the pull request check is the first such run.
+- No faulty build was run against the frozen tests: what they catch was shown by the test author against a model.
+- xfs, btrfs, a mount with `nosymfollow`.
+
+### Acceptance test defects
+
+None found. No file under `tests/acceptance/` was changed.
+
+### Leftovers
+
+- `target/dev1-136/` in the task worktree, ignored by git: logs, the script of the Linux run and its output, and `links-full.rs`, a copy made to split two commits.
+- The Docker volume `pero-linux-target-136` holds one more folder, `dev1-136`: the build output of this step on Linux. It is the person’s to remove with the volume.
+- The volume `pero-linux-ext4`: the run emptied its folder `/e/dev1-136` at its start and removed it with `rmdir` at its end; its log ends with that line.
+- No container of this step is left, no image was built or pulled, nothing was removed on the Mac, and no process was ended with a signal.
