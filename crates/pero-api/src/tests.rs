@@ -5,8 +5,10 @@
 //!
 //! No test waits for time: each waits for a future of its own process, and time is a
 //! `ManualClock`. A wait of a helper is bounded by a count of passes, `MAX_PASSES`, and reads
-//! no time (154, T1). No request body has more than `MAX_REQUEST_BYTES + 1` bytes. Every
-//! socket is in a temporary folder of its test.
+//! no time (154, T1), and so is every wait of a test on a call of the client or of a command
+//! of the CLI (156, UT1). No request body has more than `MAX_REQUEST_BYTES + 1` bytes. Every
+//! socket is in a temporary folder of its test. No test prints: a test that cannot run as the
+//! user id 0 reports that through `skipped_for_root` (156, UT2).
 
 mod limits;
 mod server;
@@ -247,6 +249,23 @@ async fn until(what: &str, mut condition: impl FnMut() -> bool) {
 /// Waits for the end of the test server, which is a task of the test.
 async fn ended(task: JoinHandle<()>) {
     bounded("the end of the test server", task).await.unwrap();
+}
+
+/// Whether the test is skipped because it runs as the user id 0, for which it cannot run;
+/// `why` is the reason, such as `which no mode keeps out`. A test calls it before it prepares
+/// anything. For the user id 0 it says so on the standard error of the process, which the
+/// test harness does not capture, and for every other user id it writes nothing: such a test
+/// runs, and a preparation of it that fails is a failure and never a skip.
+fn skipped_for_root(test: &str, why: &str) -> bool {
+    if pero_platform::current_uid() != 0 {
+        return false;
+    }
+    writeln!(
+        std::io::stderr(),
+        "{test}: skipped for the user id 0, {why}"
+    )
+    .unwrap();
+    true
 }
 
 /// Lets every task that is ready run, a fixed number of passes. Used only before an
@@ -587,27 +606,35 @@ async fn post_returns_the_answer_or_says_what_failed() {
     let served = start(Rc::clone(&dispatch)).await;
     assert_eq!(served.client().socket(), served.socket);
 
-    let (status, body) = served
-        .client()
-        .post("/v1/run_start", b"abc".to_vec())
-        .await
-        .unwrap();
+    let (status, body) = bounded(
+        "the answer to a request of the client",
+        served.client().post("/v1/run_start", b"abc".to_vec()),
+    )
+    .await
+    .unwrap();
     assert_eq!((status, body.as_slice()), (418, b"xyz".as_slice()));
     assert_eq!(dispatch.calls.borrow()[0].2, b"abc");
 
     // The request is built before a connection is opened.
     let nowhere = served.temp.path().join("nowhere.sock");
     for client in [served.client(), Client::new(&nowhere)] {
-        match client.post("/v1/a b", Vec::new()).await.unwrap_err() {
+        let refused = bounded(
+            "the refusal of a target that is no target",
+            client.post("/v1/a b", Vec::new()),
+        )
+        .await;
+        match refused.unwrap_err() {
             ClientError::Request { target, .. } => assert_eq!(target, "/v1/a b"),
             other => panic!("expected Request, found {other:?}"),
         }
     }
 
-    let error = Client::new(&nowhere)
-        .post("/v1/run_start", Vec::new())
-        .await
-        .unwrap_err();
+    let error = bounded(
+        "the refusal of a socket that does not exist",
+        Client::new(&nowhere).post("/v1/run_start", Vec::new()),
+    )
+    .await
+    .unwrap_err();
     assert_eq!(
         error.to_string(),
         format!(
@@ -624,9 +651,15 @@ async fn post_returns_the_answer_or_says_what_failed() {
     let silent = served.temp.path().join("silent.sock");
     let listener = UnixListener::bind(&silent).unwrap();
     let client = Client::new(&silent);
-    let (result, accepted) = tokio::join!(client.post("/v1/run_start", Vec::new()), async {
-        drop(listener.accept().await.unwrap());
-    });
+    let (result, accepted) = bounded(
+        "the end of a request whose connection is closed without an answer",
+        async {
+            tokio::join!(client.post("/v1/run_start", Vec::new()), async {
+                drop(listener.accept().await.unwrap());
+            })
+        },
+    )
+    .await;
     let () = accepted;
     match result.unwrap_err() {
         ClientError::Transport { socket, target, .. } => {
@@ -656,17 +689,28 @@ impl Dispatch for Nonsense {
 #[tokio::test(flavor = "local")]
 async fn call_returns_the_answer_of_the_command_or_its_error() {
     let served = start(Fixed::new(Ok(run_response()))).await;
-    let response = served.client().call(&request()).await.unwrap();
+    let response = bounded(
+        "the answer of the command",
+        served.client().call(&request()),
+    )
+    .await
+    .unwrap();
     assert_eq!(response, run_response());
 
     let served = start(Fixed::new(Err(conflict()))).await;
-    match served.client().call(&request()).await.unwrap_err() {
+    let refused = bounded("the error of the command", served.client().call(&request())).await;
+    match refused.unwrap_err() {
         ClientError::Response(ResponseError::Api(error)) => assert_eq!(error, conflict()),
         other => panic!("expected Api, found {other:?}"),
     }
 
     let served = start(Rc::new(Nonsense)).await;
-    match served.client().call(&request()).await.unwrap_err() {
+    let refused = bounded(
+        "the answer that is no answer of the command",
+        served.client().call(&request()),
+    )
+    .await;
+    match refused.unwrap_err() {
         ClientError::Response(ResponseError::Malformed {
             command, status, ..
         }) => {
@@ -700,7 +744,12 @@ async fn run_prints_the_run_id_alone_and_does_not_hide_a_failure() {
     let backend = Fixed::new(Ok(run_response()));
     let served = start(Rc::clone(&backend)).await;
     let mut out = Vec::new();
-    run(args(), &served.client(), &mut out).await.unwrap();
+    bounded(
+        "the command of the CLI that starts a run",
+        run(args(), &served.client(), &mut out),
+    )
+    .await
+    .unwrap();
     assert_eq!(out, format!("{}\n", RunId::new(t0(), 7)).into_bytes());
     {
         let calls = backend.calls.borrow();
@@ -709,15 +758,23 @@ async fn run_prints_the_run_id_alone_and_does_not_hide_a_failure() {
         assert!(calls[0].1.params.is_empty());
     }
 
-    let error = run(args(), &served.client(), &mut Broken)
-        .await
-        .unwrap_err();
+    let error = bounded(
+        "the command of the CLI whose output fails",
+        run(args(), &served.client(), &mut Broken),
+    )
+    .await
+    .unwrap_err();
     assert!(matches!(error, CliError::Output(_)));
     assert_eq!(error.to_string(), "cannot write the output");
 
     let served = start(Fixed::new(Err(conflict()))).await;
     let mut out = Vec::new();
-    let error = run(args(), &served.client(), &mut out).await.unwrap_err();
+    let error = bounded(
+        "the command of the CLI that the daemon refuses",
+        run(args(), &served.client(), &mut out),
+    )
+    .await
+    .unwrap_err();
     assert!(matches!(error, CliError::Client(_)));
     assert_eq!(error.to_string(), "the workflow hello is paused");
     assert!(out.is_empty());
@@ -773,4 +830,13 @@ async fn a_wait_that_ends_is_not_cut_short() {
     })
     .await;
     assert_eq!(passes, MAX_PASSES + 1);
+}
+
+/// 156, case 51 (UT2): a test is skipped for the user id 0 and for no other.
+#[test]
+fn a_test_is_skipped_for_the_user_id_0_alone() {
+    assert_eq!(
+        skipped_for_root("a test", "a reason"),
+        pero_platform::current_uid() == 0
+    );
 }

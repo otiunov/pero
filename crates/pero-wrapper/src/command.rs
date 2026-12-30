@@ -212,6 +212,7 @@ fn result(
         ended_at,
         exit,
         stop,
+        log_stop: None,
     }
 }
 

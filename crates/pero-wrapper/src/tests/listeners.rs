@@ -57,6 +57,7 @@ async fn a_listener_that_cannot_be_installed_gives_not_started() {
                     error: error.to_owned()
                 },
                 stop: None,
+                log_stop: None,
             }
         );
         // The first listener is the one for SIGTERM, and nothing is installed after a

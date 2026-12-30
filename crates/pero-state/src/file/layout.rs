@@ -15,6 +15,14 @@ const WORKFLOWS: &str = "workflows";
 const AUDIT: &str = "audit";
 /// What ends the name of a marker.
 const MARKER_SUFFIX: &str = ".json";
+/// What ends the parked name of a run folder, after the dot and the run id.
+const PARKED_SUFFIX: &str = ".removed";
+/// What ends a temporary name: the one `pero_platform::write_atomic` writes through is a
+/// dot, the name of the file and this.
+const TEMPORARY_SUFFIX: &str = ".tmp";
+/// What starts and what ends a log name, around the number of the attempt.
+const LOG_PREFIX: &str = "attempt-";
+const LOG_SUFFIX: &str = ".log";
 
 /// The places below one data root.
 #[derive(Debug, Clone)]
@@ -82,6 +90,12 @@ impl Layout {
             "{RUNS}/{}/{}/{}",
             run.space, run.workflow, run.run_id
         ))
+    }
+
+    /// `<root>/runs/<space>/<workflow>/.<run id>.removed`: where the folder of a run is
+    /// moved before it is removed.
+    pub(crate) fn parked_dir(&self, run: &RunRef) -> String {
+        format!("{}/{}", self.workflow_dir(run), parked_name(&run.run_id))
     }
 
     /// The workflow copy of a run.
@@ -253,9 +267,66 @@ pub(crate) fn run_of_folder_name(name: &str) -> Option<RunId> {
     name.parse::<RunId>().ok()
 }
 
+/// The parked name of a run: a dot, the run id and `.removed`. Every reader passes a name
+/// that starts with a dot over.
+pub(crate) fn parked_name(run_id: &RunId) -> String {
+    format!(".{run_id}{PARKED_SUFFIX}")
+}
+
+/// The run id that a parked name holds, or `None` for any other name.
+pub(crate) fn run_of_parked_name(name: &str) -> Option<RunId> {
+    name.strip_prefix('.')?
+        .strip_suffix(PARKED_SUFFIX)?
+        .parse::<RunId>()
+        .ok()
+}
+
+/// Whether a name is a log name: `attempt-`, a number from 1 to 4294967295 in decimal
+/// digits without a leading zero, and `.log`.
+pub(crate) fn is_log_name(name: &str) -> bool {
+    let Some(digits) = name
+        .strip_prefix(LOG_PREFIX)
+        .and_then(|rest| rest.strip_suffix(LOG_SUFFIX))
+    else {
+        return false;
+    };
+    // A text without digits and a number that is too great do not parse; 0 starts with a
+    // zero.
+    !digits.starts_with('0')
+        && digits.bytes().all(|byte| byte.is_ascii_digit())
+        && digits.parse::<u32>().is_ok()
+}
+
+/// Whether a name is a temporary log name: a dot, a log name and `.tmp`.
+pub(crate) fn is_temporary_log_name(name: &str) -> bool {
+    name.strip_prefix('.')
+        .and_then(|rest| rest.strip_suffix(TEMPORARY_SUFFIX))
+        .is_some_and(is_log_name)
+}
+
+/// The run that a temporary marker name is of, or `None` for any other name: a dot, a
+/// marker name and `.tmp`.
+pub(crate) fn run_of_temporary_marker_name(name: &str) -> Option<RunRef> {
+    run_of_marker_name(name.strip_prefix('.')?.strip_suffix(TEMPORARY_SUFFIX)?)
+}
+
+/// The space that the name of a folder below `runs` is the name of, or `None` for any other
+/// name.
+pub(crate) fn space_of_folder_name(name: &str) -> Option<SpaceName> {
+    SpaceName::new(name).ok()
+}
+
 /// The path of the entry `name` of the folder `dir`. It is a text for a report: the name is
 /// whatever a listing of the folder gave, and nothing is opened through it.
 pub(crate) fn entry_of(dir: &str, name: &str) -> String {
+    format!("{dir}/{name}")
+}
+
+/// The path of the entry `name` of the folder `dir`, for the cleanup, which looks at the
+/// entry and removes it. The name is one that a listing of the folder gave and that one of
+/// the functions of this module took as a name of the layout: a step key, a parked name, a
+/// log name, a temporary log name or a temporary marker name. None of them holds a slash.
+pub(crate) fn listed_entry(dir: &str, name: &str) -> String {
     format!("{dir}/{name}")
 }
 
