@@ -506,3 +506,15 @@ No process was signalled and none is left. Nothing was pushed and main was not m
 ### Left under `target/`
 
 Scratch of this step, ignored by git and not removed; `cargo clean` in the worktree removes it with the rest of `target/`: `target/dev2-156/edit1.py`, `mutate.py` (the copy), `mutants.tsv`, `mutants-run-1.txt`, `mut/`, `unit-1.log`, `clippy-1.log`, `clippy-linux.log`, `check-1.log`.
+
+## Publish
+
+The publish step, attempt 1. No product code and no test was changed.
+
+- **The merge.** `git fetch origin`, then `git merge origin/main` at `d9be54a` (two merges after the `5fd30e1` that the branch held: 021 and 122). No conflict. The merge commit is `5222208`, on top of `dd23827`.
+- **`scripts/check.sh` on the merged tree:** exit 0, “all checks passed”. 61 lines `test result`, 2 692 tests passed, 0 failed, 0 ignored (before the merge: 2 655; the difference is what 021 and 122 brought). `api_stub_apply`: 38. `api_stub`: 59. `api_server`: 48. `skeleton`: 43. Unit tests of `pero-api`: 74. Two lines say that a test did not run with a real name, both of `pero-config` and both because the file system of macOS refuses a name that is not UTF-8 (`config_sources`, case 26, part a; a unit test of the scan). Neither is of this task.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit 0. `cargo build --workspace --locked`: exit 0.
+- **The freeze.** `git diff --exit-code 707361dff75d61939427667670e3722eb21f1324 HEAD -- tests/acceptance/tests/api_stub_apply` gives no difference. `git diff --name-status origin/main...HEAD -- tests/acceptance/` shows the nine added files of `tests/acceptance/tests/api_stub_apply/` (`main.rs`, `support.rs`, `values.rs`, `callers.rs`, `check.rs`, `apply.rs`, `delete.rs`, `value.rs`, `socket.rs`) and nothing else.
+- All on this Mac; nothing was run as root. No process was signalled and none is left (`pgrep -fl pero` finds none).
+
+Left under `target/`, ignored by git and not removed; `cargo clean` in the worktree removes it with the rest of `target/`: `target/publish-156/` (`fetch.log`, `merge.log`, `check-1.log`, `clippy-linux.log`, `build.log`, and the body of the pull request).
