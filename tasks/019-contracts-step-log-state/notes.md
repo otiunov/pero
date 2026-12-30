@@ -400,3 +400,44 @@ All in the task worktree, on macOS, output under `target/dev1-019/`.
 ### Left under `target/`
 
 `target/dev1-019/`: `edit.py` and the output files named above. Build output in `target/debug/` and `target/x86_64-unknown-linux-gnu/`. Nothing was written outside the worktree and nothing was deleted.
+
+## Publish
+
+Developer, step publish, attempt 1, on the branch `task/019-contracts-step-log-state`. No code and no test was changed.
+
+### The merge
+
+`git fetch origin`, then `git merge origin/main` at 9a879cb: clean, no conflict. The merge commit is 44322c8; it brings main e03e266 (122, 156, 135 and 113 since 29ab853).
+
+### Case 39
+
+`git cat-file -e HEAD:tasks/300-assembly/spec.md` on the merged tree fails (exit 128, the path does not exist), as statement F2 expects.
+
+### The search of section 9.4, on the merged tree
+
+`grep -rn "StepResult {" tests crates --include="*.rs"`: 38 hits, against 25 at 29ab853 and 37 on this branch before the merge. The one hit that came with main is a function signature, `tests/acceptance/tests/wrapper_grace_group/support.rs` line 297 (task 122).
+
+- 12 complete literals: the 11 of sections 9.1 and 11, and the one of the new target (`contracts_step_log_state/examples.rs` line 127). Each names `log_stop`. Main brought no complete literal.
+- 3 literals with `..`: `contracts_state/strictness.rs` line 185, and lines 477 and 484 of `crates/pero-contracts/src/state/step.rs`.
+- The declaration, and 22 function signatures.
+
+`cargo build --workspace --all-targets --locked`: exit 0, no "missing field `log_stop`".
+
+### What ran, on the merged tree, on macOS
+
+Output under `target/publish-019/`.
+
+- `scripts/check.sh`: exit 0 (`check.out`). 64 test results, 2 866 tests passed, 0 failed, 0 ignored: the 2 845 of main, the 20 of the new target and the one new unit test of `step.rs`. `contracts_step_log_state` 20, `contracts_state` 50, `skeleton` 43, `state_runs` 76, `wrapper_grace_group` 5, `state_prune` 73.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit 0 (`clippy-linux.out`).
+- `cargo build --workspace --locked`: exit 0 (`build.out`).
+- After the runs `pgrep` found no `pero` process of this worktree.
+
+### The freeze
+
+- `git diff --exit-code f044311e62d12276d4a010f6d44f79b12b015178 HEAD` over `contracts_step_log_state`, `contracts_state`, `skeleton` and `state_runs` under `tests/acceptance/tests/`: empty.
+- `git diff --name-status origin/main...HEAD -- tests/acceptance/`: the eight added files of `contracts_step_log_state/` and the three changed files `contracts_state/examples.rs`, `skeleton/harness.rs` and `state_runs/support.rs`, nothing else.
+- `git diff --numstat origin/main...HEAD` for the three: 5 and 1, 1 and 0, 1 and 0.
+
+### Left under `target/`
+
+`target/publish-019/`: the output files named above and the body of the pull request. Nothing was written outside the worktree and nothing was deleted.
