@@ -2,6 +2,8 @@
 
 Design pass 1, iteration 2, which resolves `design-review-1.md`. No case has a new number. Changed are the cases 127, 134 to 138, 151 and 158; new are the cases 170 to 204 and the kind B. The numbers go on after the cases of 013 and start at 101. The statement numbers refer to `spec.md`, section 6, and the rule numbers to its section 7; `Ex13` to `Ex27` and the inputs `YML`, `YM2`, `YM3`, `WF`, `WF2`, `WF3`, `AW`, `AA`, `AS`, `PP`, `PR`, `V1`, `V2` and `V3` are those of its section 8. “013” is `tasks/013-contracts-api/spec.md`.
 
+Task 023-contracts-reload-faults added to the rules of the reload (B38 to B41) what a reload does with a path and with a space that it cannot read. No case of this file changed: the cases 174 to 204 have no such path, and the new rules give them the entries and the records that stand here. The cases 205 to 221 of kind B, in `tasks/023-contracts-reload-faults/test-cases.md`, cover the additions; 155, which took the stub of the reload over from 150, and 222 owe them as they owe the cases 174 to 204.
+
 Kinds:
 
 - **A**: acceptance test, written in `tests/acceptance/tests/contracts_api_workflows_daemon/` from the specification. The folder is new: a `main.rs` that lists its modules makes it a test target of the crate `pero-acceptance`, and no manifest changes. No file of the folder `tests/acceptance/tests/contracts_api/` is changed.
