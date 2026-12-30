@@ -185,22 +185,25 @@
 //!   another build.
 //! - `daemon_reload` reads the workflow files of the folder-managed spaces of the command
 //!   now; it does nothing in an API-managed space and does not read the configuration. A
-//!   file that fails the file layer is rejected. Several files of one space that name one
-//!   workflow are all rejected, each with a finding that names every other one. A file that
-//!   alone names its workflow is left as it is when it is the accepted copy at the place of
-//!   the record; with the accepted bytes at another place the record follows it and keeps
-//!   its version; a new or changed file becomes the next version, accepted by the caller
-//!   through `reload`. In the last two cases the environment layer is run first, and a file
-//!   with findings is rejected. A workflow is removed exactly when no file of the space
-//!   names it and the file of its record was not rejected. A rejected file changes nothing
+//!   file that fails the file layer is rejected, and so is a path that the daemon could not
+//!   read, a file or a folder. Several files of one space that name one workflow are all
+//!   rejected, each with one finding for every other one. A file that alone names its
+//!   workflow is left as it is when it is the accepted copy at the place of the record; with
+//!   the accepted bytes at another place the record follows it and keeps its version; a new
+//!   or changed file becomes the next version, accepted by the caller through `reload`. In
+//!   the last two cases the environment layer is run first, and a file with findings is
+//!   rejected. A workflow is removed exactly when no file of the space names it and the file
+//!   of its record is neither a rejected path nor below one. A rejected path changes nothing
 //!   and removes nothing, and what the reload does never depends on the order in which it
-//!   reads the files.
+//!   reads the files. A space that the daemon could not read at all is left as it is, with
+//!   its folder as the one rejected path: that is no error of the command.
 //! - The answer of a reload is [`DaemonReloadResponse::new`] of one [`ReloadedFile`] for
-//!   every file that was accepted or rejected and one for every workflow that was removed,
-//!   the entry of a file before the `removed` entries of the workflows read from it. A
-//!   rejected file is part of a success and is listed by every reload until it is fixed, so
-//!   an answer without a `rejected` entry means that the folders and the accepted workflows
-//!   of those spaces agree.
+//!   every file that was accepted or rejected, one for every path that could not be read and
+//!   one for every workflow that was removed, the entry of a file before the `removed`
+//!   entries of the workflows read from it. A rejected path is part of a success and is
+//!   listed by every reload until it is fixed, so an answer without a `rejected` entry means
+//!   that the daemon could read those spaces and that their folders and accepted workflows
+//!   agree.
 //! - `secret_names` answers with the names of the secrets that a step of the space may name,
 //!   those inherited from the parent included, and never with a value.
 //! - `space_vars` answers with every variable that a step of the space receives and its

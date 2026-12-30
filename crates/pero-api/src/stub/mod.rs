@@ -1,4 +1,4 @@
-//! The stub engine of the tasks 154-api-stub and 156-api-stub-apply: a
+//! The stub engine of the tasks 154-api-stub, 156-api-stub-apply and 151-api-runs: a
 //! [`Backend`](pero_contracts::api::Backend) in memory, for the tests of the clients.
 //!
 //! A test builds a [`Seed`] through its functions, gives it to [`Stub::new`], serves the stub
@@ -13,11 +13,19 @@
 //! reads the time zone database of the system. A caller passes `pero_access::admit`, with the
 //! users, the administrators and the grants of the seed.
 //!
-//! Eleven commands are served: `workflow_list`, `workflow_show`, `workflow_schema`,
+//! Thirteen commands are served: `workflow_list`, `workflow_show`, `workflow_schema`,
 //! `workflow_check`, `workflow_apply`, `workflow_delete`, `workflow_pause`, `workflow_resume`,
-//! `daemon_status`, `secret_names` and `space_vars`. The check is in the module `check`, the
-//! apply and the delete in the module `change`. The other eight, the seven run commands and
-//! `daemon_reload`, are answered `unavailable` until the tasks 151 and 155 serve them.
+//! `daemon_status`, `secret_names`, `space_vars`, `run_list` and `run_show`. The check is in the
+//! module `check`, the apply and the delete in the module `change`, the two run commands in the
+//! module `list`. The other six, `run_start`, `run_rerun`, `run_resume`, `run_cancel`, `run_log`
+//! and `daemon_reload`, are answered `unavailable` until the tasks 159, 158 and 155 serve them.
+//!
+//! Runs do not execute. A run is a set of documents that a test stated through the builders of
+//! the module `runs` ([`RunSeed`], [`StepSeed`], [`AttemptSeed`]), with the text of the workflow
+//! file that it started from. Nothing changes a run but [`Stub::set_run`], which stands in for
+//! everything that a daemon does to a run by itself; no time that passes on the clock does.
+//! `pero_workflow::parse` reads the copy of a run in `Stub::new` and in `set_run`, and nothing
+//! but its argument.
 //!
 //! Layer 1 of a check is the code of the daemon. Layers 2 and 3 are a model over the seed: the
 //! names of the variables, the secrets and the pools of the space, the working directory as a
@@ -34,20 +42,26 @@ use pero_access::{
 };
 use pero_contracts::api::{
     AccessLevel, ApiError, Caller, Command, DaemonReloadRequest, DaemonStatus, DaemonStatusRequest,
-    ErrorCode, Handle, ManagedBy, RunCancelRequest, RunListRequest, RunLogRequest, RunRerunRequest,
-    RunResumeRequest, RunShowRequest, RunStartRequest, SecretNamesRequest, SecretNamesResponse,
-    SpaceStatus, SpaceVarsRequest, SpaceVarsResponse, StepLoad, WorkflowDetail,
-    WorkflowListRequest, WorkflowListResponse, WorkflowPauseRequest, WorkflowResumeRequest,
-    WorkflowSchemaRequest, WorkflowSchemaResponse, WorkflowShowRequest, WorkflowSummary,
+    ErrorCode, Handle, ManagedBy, RunCancelRequest, RunLogRequest, RunRef, RunRerunRequest,
+    RunResumeRequest, RunStartRequest, SecretNamesRequest, SecretNamesResponse, SpaceStatus,
+    SpaceVarsRequest, SpaceVarsResponse, StepLoad, WorkflowDetail, WorkflowListRequest,
+    WorkflowListResponse, WorkflowPauseRequest, WorkflowResumeRequest, WorkflowSchemaRequest,
+    WorkflowSchemaResponse, WorkflowShowRequest, WorkflowSummary,
 };
 use pero_contracts::state::{AcceptedWorkflow, PausedState};
 use pero_contracts::workflow::{PoolName, SecretName, VarName, Workflow};
-use pero_contracts::{ContentHash, FormatVersion, SharedClock, SpaceName, StepId, WorkflowName};
+use pero_contracts::{
+    ContentHash, FormatVersion, RunId, SharedClock, SpaceName, StepId, WorkflowName,
+};
 
 use crate::server::workflow_schema_response;
 
 mod change;
 mod check;
+mod list;
+mod runs;
+
+pub use runs::{AttemptSeed, RunSeed, StepSeed};
 
 /// The version text of a seed that sets none: the version of this build of `pero-api`.
 pub const DEFAULT_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -62,6 +76,10 @@ pub const DEFAULT_STEPS: StepLoad = StepLoad {
 /// The time zone of a space that has none and inherits none.
 pub const DEFAULT_TIMEZONE: &str = "UTC";
 
+/// How many addresses of one answer of `run_list` may give no run before the stub cuts the
+/// answer: one answer examines at most `effective_limit() + 1 + RUN_LIST_SLACK` addresses.
+pub const RUN_LIST_SLACK: u32 = 2;
+
 /// The apps root of the stub: the folder under which a working directory is looked for
 /// that is not relative to the source of its workflow.
 pub(crate) const APPS_ROOT: &str = "/srv/pero/apps";
@@ -71,6 +89,24 @@ type WorkflowKey = (SpaceName, WorkflowName);
 
 /// The key of the probe of a step: the space, the name of the workflow and the id of the step.
 type ProbeKey = (SpaceName, WorkflowName, StepId);
+
+/// The key of a run: its space, then its workflow, then its run id, which is the order in
+/// which the copies of the runs of a seed are checked. It is not the order of a list.
+type RunKey = (SpaceName, WorkflowName, RunId);
+
+/// The key of an address.
+fn run_key(run: &RunRef) -> RunKey {
+    (run.space.clone(), run.workflow.clone(), run.run_id.clone())
+}
+
+/// What a seed holds at an address that it names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum RunSlot {
+    /// A run.
+    Run(Box<RunSeed>),
+    /// A mark: no run can be used at this address.
+    Unusable,
+}
 
 /// What a seed holds for one space that it names.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -134,6 +170,10 @@ pub struct Seed {
     /// The last version of a workflow that was removed. Naming a space here does not make it
     /// a space that the seed names either.
     removed: BTreeMap<WorkflowKey, u32>,
+    /// A run or a mark at every address that `run` or `unusable_run` named. Naming a space
+    /// here does not make it a space that the seed names: the space of a run is looked at
+    /// after the checks of everything else.
+    runs: BTreeMap<RunKey, RunSlot>,
 }
 
 impl Default for Seed {
@@ -158,6 +198,7 @@ impl Seed {
             paused: BTreeMap::new(),
             probes: BTreeMap::new(),
             removed: BTreeMap::new(),
+            runs: BTreeMap::new(),
         }
     }
 
@@ -296,6 +337,21 @@ impl Seed {
         self
     }
 
+    /// A run. A later call with a run of the same address takes its place.
+    #[must_use]
+    pub fn run(mut self, run: RunSeed) -> Seed {
+        self.runs
+            .insert(run_key(&run.run_ref()), RunSlot::Run(Box::new(run)));
+        self
+    }
+
+    /// An address at which no run can be used. It takes the place of a run of that address.
+    #[must_use]
+    pub fn unusable_run(mut self, run: &RunRef) -> Seed {
+        self.runs.insert(run_key(run), RunSlot::Unusable);
+        self
+    }
+
     /// The last version that a workflow had when it was removed. Only the unit tests of the
     /// crate call it: a command records the value itself, and a snapshot carries it.
     #[cfg(test)]
@@ -332,6 +388,14 @@ impl Seed {
     /// The paused state of this workflow of this space, also when it has no record.
     pub fn paused_state(&self, space: &SpaceName, workflow: &WorkflowName) -> Option<&PausedState> {
         self.paused.get(&(space.clone(), workflow.clone()))
+    }
+
+    /// The run of this address, when the seed has one that can be used.
+    pub fn run_seed(&self, run: &RunRef) -> Option<&RunSeed> {
+        match self.runs.get(&run_key(run))? {
+            RunSlot::Run(seeded) => Some(seeded),
+            RunSlot::Unusable => None,
+        }
     }
 
     /// True when `space` has defined the space.
@@ -436,6 +500,58 @@ impl Seed {
         }
         Ok((map, definitions))
     }
+
+    /// The two checks of the runs, which come after those of `check`, and what they yield:
+    /// the definition that the copy of every run reads as.
+    fn check_runs(&self) -> Result<BTreeMap<RunKey, Workflow>, SeedError> {
+        // 6. The space of every run and of every unusable address is defined. The keys go by
+        // the space first, so the first that fails has the least such space.
+        if let Some((space, _, _)) = self.runs.keys().find(|(space, _, _)| !self.defines(space)) {
+            return Err(SeedError::NoSpace {
+                space: space.clone(),
+            });
+        }
+
+        // 7. The copy of every run reads and names the workflow of its address; the map goes
+        // by the space, then the workflow, then the run id.
+        let mut copies = BTreeMap::new();
+        for (key, slot) in &self.runs {
+            if let RunSlot::Run(run) = slot {
+                copies.insert(key.clone(), read_copy(run)?);
+            }
+        }
+        Ok(copies)
+    }
+}
+
+/// The definition that the copy of a run reads as: the one place that reads a copy, for a run
+/// of a seed and for the argument of `set_run`.
+fn read_copy(run: &RunSeed) -> Result<Workflow, SeedError> {
+    let RunRef {
+        space,
+        workflow,
+        run_id,
+    } = run.run_ref();
+    let definition = match pero_workflow::parse(run.yaml()) {
+        Ok(definition) => definition,
+        Err(source) => {
+            return Err(SeedError::RunCopy {
+                space,
+                workflow,
+                run_id,
+                source: Box::new(source),
+            });
+        }
+    };
+    if definition.name != workflow {
+        return Err(SeedError::RunName {
+            space,
+            workflow,
+            run_id,
+            found: definition.name,
+        });
+    }
+    Ok(definition)
 }
 
 /// Why a seed is refused.
@@ -511,6 +627,37 @@ pub enum SeedError {
         /// The name in the file.
         found: WorkflowName,
     },
+
+    /// The copy of a run is no workflow file.
+    #[error(
+        "the copy seeded for the run {run_id} of the workflow {workflow} of the space {space} does not read"
+    )]
+    RunCopy {
+        /// The space of the address.
+        space: SpaceName,
+        /// The workflow of the address.
+        workflow: WorkflowName,
+        /// The run id of the address.
+        run_id: RunId,
+        /// Why the copy does not read. Behind a `Box`, so that `SeedError` keeps its size.
+        #[source]
+        source: Box<pero_workflow::ParseError>,
+    },
+
+    /// The copy of a run names another workflow than its address.
+    #[error(
+        "the copy seeded for the run {run_id} of the workflow {workflow} of the space {space} names the workflow {found}"
+    )]
+    RunName {
+        /// The space of the address.
+        space: SpaceName,
+        /// The workflow of the address.
+        workflow: WorkflowName,
+        /// The run id of the address.
+        run_id: RunId,
+        /// The name in the copy.
+        found: WorkflowName,
+    },
 }
 
 /// Who may call, fixed when the stub is created: the users of the seed and the mapping of
@@ -538,6 +685,9 @@ struct State {
     /// What `pero_workflow` read from the text of every workflow of the seed: a workflow has
     /// a record, a text and a definition, or none of the three.
     definitions: BTreeMap<WorkflowKey, Workflow>,
+    /// What `pero_workflow` read from the copy of every run of the seed: an address has a run
+    /// and a definition, or a mark or nothing and no definition.
+    copies: BTreeMap<RunKey, Workflow>,
 }
 
 impl State {
@@ -645,6 +795,7 @@ impl Stub {
     /// Checks the seed and gives a stub whose state is the seed.
     pub fn new(seed: Seed, clock: SharedClock) -> Result<Stub, SeedError> {
         let (map, definitions) = seed.check()?;
+        let copies = seed.check_runs()?;
         let access = Access {
             users: seed.users.clone(),
             map,
@@ -653,15 +804,43 @@ impl Stub {
             inner: Arc::new(Inner {
                 access,
                 clock,
-                state: Mutex::new(State { seed, definitions }),
+                state: Mutex::new(State {
+                    seed,
+                    definitions,
+                    copies,
+                }),
             }),
         })
     }
 
-    /// The state now, as a seed: what was given to `new`, with what the commands have changed
-    /// since.
+    /// The state now, as a seed: what was given to `new`, with what the commands and the calls
+    /// of [`Stub::set_run`] have changed since.
+    ///
+    /// The snapshot follows a call of `set_run` as it follows a command. So it equals the seed
+    /// as long as no command and no call of `set_run` has changed the state: `set_run` is no
+    /// command, and it changes the snapshot all the same.
     pub fn snapshot(&self) -> Seed {
         self.state().seed.clone()
+    }
+
+    /// Puts the run into the state, in the place of what the state holds at its address: a
+    /// run, a mark of an unusable address or nothing.
+    ///
+    /// It is how a test does what a daemon does to a run by itself. The run is checked as a
+    /// run of a seed is: its space is defined, and its copy reads and names the workflow of its
+    /// address. It is compared with nothing that the state holds, and a refused call changes
+    /// nothing. No caller is admitted, nothing is waited for, and the state changes as one
+    /// step, as for a command.
+    pub fn set_run(&self, run: RunSeed) -> Result<(), SeedError> {
+        let key = run_key(&run.run_ref());
+        let mut state = self.state();
+        if !state.seed.defines(&key.0) {
+            return Err(SeedError::NoSpace { space: key.0 });
+        }
+        let definition = read_copy(&run)?;
+        state.copies.insert(key.clone(), definition);
+        state.seed.runs.insert(key, RunSlot::Run(Box::new(run)));
+        Ok(())
     }
 
     /// The state. A command takes it once, after the caller is admitted, and holds it across
@@ -749,8 +928,6 @@ not_served!(
     RunRerunRequest,
     RunResumeRequest,
     RunCancelRequest,
-    RunListRequest,
-    RunShowRequest,
     RunLogRequest,
     DaemonReloadRequest,
 );
