@@ -4,6 +4,8 @@ Design iteration 2. Crate: `pero-wrapper`. Depends on 121-wrapper-logs and 019-c
 
 Iteration 2 changed no decision, no statement of what the product does and nothing of the interface. It settled one contradiction between case 22 and XC1 that the acceptance test author found, by taking the call `.timeout(…)` out of case 22, and it corrected texts that design review 1 marked as inexact. `notes.md`, “Design 2”, lists every changed sentence. No frozen test line changes with it.
 
+Task 124-wrapper-links changed how the temporary file of a drop is opened: it is always a file that the drop creates itself, and what has the temporary name and is no folder is removed first and is never opened, emptied or written. Changed: step 2 of CR1; CR7; CE5; CL9; the second sentence of CY3. The old and the new text of each stand in section 7.1 of `tasks/124-wrapper-links/spec.md`, and section 7.2 of that specification lists what else of this file the change touches. This file holds the new text, and it holds from the merge of 124.
+
 **Read section 8 first if you are going to run anything of this task.** The wrapper sends signals to process groups. Section 6 of the 120 specification (X1 to X11), section 7 of the 121 specification (XL1 to XL11) and section 6 of the 122 specification (XG1 to XG11) bind every session that designs, tests, reviews or changes the wrapper, and section 8 here adds to them. This task changes no line of the code that signals.
 
 References in this text: “121 G4” is statement G4 of `tasks/121-wrapper-logs/spec.md`, “015 F7.4” is statement F7.4 of `tasks/015-contracts-log/spec.md`, “019 M1” one of `tasks/019-contracts-step-log-state/spec.md`, “112 N13” one of `tasks/112-state-logs/spec.md`, and so on. A statement without a task number is one of this specification.
@@ -247,7 +249,7 @@ The letters of the statements: CK the constants, the builder and the document; C
 
 - CR1. A drop for entry k does, in this order:
   1. Every entry of the same call that stands in front of e(k) is written to the file, so that file is `F(k − 1)` whole and ends with a line feed.
-  2. The file with the temporary name is created, or emptied when it exists.
+  2. The file with the temporary name is created as a new file. What had that name and was no folder is removed first and is never opened, emptied or written (124, NF1 to NF5). (Text of 124: the whole step.)
   3. The new file is written into it whole: the header, the head, the note and the tail of CF4.
   4. One rename gives it the name of the log.
   5. From then on the value appends to the new file, and e(k) is the first thing it appends. The replaced file is never written again, and the value closes its handle on it.
@@ -256,7 +258,7 @@ The letters of the statements: CK the constants, the builder and the document; C
 - CR4. Nothing is flushed: no step of a drop asks the system to write its buffers out, for a file or for the folder (121 G10).
 - CR5. A drop reads no clock, starts no thread and no task, and waits for nothing. It is finished, or has failed, when the call of `append` returns.
 - CR6. **The name of the log leads to a whole version at every moment**: until the rename to `F(k − 1)`, from the rename on to the new file with its header, head, note and tail, and after step 5 to `F(k)`. The unfinished new file has the temporary name and no other.
-- CR7. A file that already has the temporary name, left by a wrapper that was killed or by anything else, is emptied and used (121 G1).
+- CR7. A file that already has the temporary name, left by a wrapper that was killed or by anything else, is removed, and the new file is created in its place: the old one is never opened, emptied, written or used. A symbolic link, a file with another name and a named pipe at that name meet the same (124, NF3). (Text of 124: everything behind “by anything else”.)
 
 ### 5.4 What `append` checks, and failures
 
@@ -264,7 +266,7 @@ The letters of the statements: CK the constants, the builder and the document; C
 - CE2. The entry that causes a drop must be a line of output: `LogEntry::decode` of its bytes without the line feed gives `LogEntry::Line`, and `at` of that line is the time of the note. Otherwise the result is the error of CE1 with the kind `InvalidInput`; the entries of the call in front of it are in the file, nothing is replaced, and the temporary name is not touched.
 - CE3. `LogFile` checks nothing else of what it is given. With the encoder of 121 neither CE1 nor CE2 can fail.
 - CE4. A write at the end of the file that fails gives `LogFileError::Append { path, source }` with the error of the system. The file then holds some beginning of the bytes of that write, perhaps none (121 G4). That holds for an entry that fits and for e(k) of CR1, step 5; in the second case the new file already has the name.
-- CE5. A failure of step 2, 3 or 4 of CR1 gives `LogFileError::Replace { path, source }` with the first error: the error of the system, or the error of CR2 for a read that gave too few bytes. The file that has the name of the log is then `F(k − 1)`, untouched. The file with the temporary name is removed when this call created or emptied it; if that removal fails too, it stays behind, and the error is still the first one. Whatever else had the temporary name, such as a folder, is left as it was.
+- CE5. A failure of step 2, 3 or 4 of CR1 gives `LogFileError::Replace { path, source }` with the first error: the error of the system, the error of CR2 for a read that gave too few bytes, or the error of 124 NF4 for a folder at the temporary name. The file that has the name of the log is then `F(k − 1)`, untouched. The file with the temporary name is removed when this call created it; if that removal fails too, it stays behind, and the error is still the first one. A folder that had the temporary name is left as it was, with what is in it; anything else that had the name was removed in step 2 and stays removed (124, NF3, NF6). (Text of 124: the third source of the first sentence, and the last two sentences.)
 - CE6. After a call that returned `Err`, the value writes nothing more: every later call, whatever it is given, returns `Err(LogFileError::Append { .. })` and touches no file. The kind of the source of that later error is not part of the interface.
 - CE7. In every error `path` is the path that the file was created with. `Display` gives the texts of 4.3, for example `cannot drop the middle of the log file /x/attempt-1.log`.
 
@@ -311,7 +313,7 @@ Checked by review (test cases of kind R) and by commands (kind C).
 
 - CY1. This task changes no line of `sequence.rs`, `shell.rs`, `signals.rs`, `adopted.rs`, `launcher.rs`, `mask.rs` and `encoder.rs`. The code it adds names no `pero_platform::send_signal`, no `SignalTarget` and no `Signal`, builds no process id and receives no sender (121 Y3; 120 K1 to K7).
 - CY2. Outside its tests the crate still starts no thread and no task (121 Y1). `LogFile` uses `std::fs`, `std::io`, `std::os::unix::fs::FileExt` and `pero_contracts::step_log`, and nothing of Tokio, no clock and no timer.
-- CY3. `LogFile` never truncates a file that has the name of a log, never writes into one anywhere but at its end, and never moves the place of writing of a handle. The one truncation is the file with the temporary name (CR1, step 2). It calls no `sync_all`, `sync_data` and no flush to disk.
+- CY3. `LogFile` never truncates a file that has the name of a log, never writes into one anywhere but at its end, and never moves the place of writing of a handle. It truncates no file at all: the file with the temporary name is always a new one (124, NF1). It calls no `sync_all`, `sync_data` and no flush to disk. (Text of 124: the second sentence.)
 - CY4. The order of CR1 is in the code as it is written there: the new file is complete before the rename, the rename is the only call that gives a file the name of the log besides the one of `with_cap`, and no write to the replaced file follows it.
 - CY5. `LogFile` holds numbers, a path and its one handle: no list, map or buffer that grows with the log (CR3). The buffer of the copy is at most 65 536 bytes.
 - CY6. The crate holds no `unsafe`, no `cfg(target_os)` and neither of the texts `unsafe_code` and `target_os` under `src`, adds no dependency and turns on no feature; `Cargo.lock` and every manifest are unchanged.
@@ -581,7 +583,7 @@ The main session passes these on. No task in another crate is needed, and this t
 - CL6. Nothing is flushed (CD16). After a crash of the machine during or shortly after a drop, the name of the log can lead to a file whose bytes never reached the disk: short, empty, or with a header that names a note which is not there. The reader of 112 answers such a file with an error of the call (112 FI6); 121 LIM9 says the same of every log.
 - CL7. A value that a command writes in two pieces with other output between them is not masked in any log (121 LIM4). After a drop the two pieces can be the last entry of the head and the first of the tail; the note stands between them.
 - CL8. A follower that falls further behind than the tail loses lines to a drop and is told so by the note (CV5).
-- CL9. The temporary name is opened as 121 G1 opens it: a symbolic link that somebody put at that name in the attempt folder is followed. That folder is in the data root and belongs to the user of the daemon, and a step that runs as that user can write there without the wrapper.
+- CL9. Ended by 124-wrapper-links. The temporary name is never opened when something has it: a symbolic link, a file with another name or a named pipe that somebody put at that name in the attempt folder is removed as a name, and the new file is one that the call creates itself (124, NF1 to NF5). What stays a limit is in section 12 of that specification: the folders above the name, and a process that gives a name to something else after the wrapper has created its file. (Text of 124: the whole item.)
 - CL10. A wrapper from before this task does not read a document with `log_cap` (`deny_unknown_fields`) and writes no result for it. The member is written only when `StepStart::log_cap` was called, which the first version never does, so no pair of builds of 019, section 7, meets it.
 - CL11. The data root is on a file system on which a rename replaces a file in one step and an open handle keeps the replaced file, as every state file of Pero assumes.
 - CL12. The limits of 120, 121 and 122 hold as they are, LIM16 of 121 among them: a machine that gives pipes of less than 65 536 bytes.
