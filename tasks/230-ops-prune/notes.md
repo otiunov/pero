@@ -130,3 +130,79 @@ Under `target/design2-230/` of this worktree, ignored by git, 0.6 MB; they go wi
 - `probe/home.rs` and the program built from it.
 - `scratch/alias-1/`: a few folders, two links to folders beside them and one empty file.
 - `looks-1.log`, `home-1.log`, `build-home-1.log`, `consistency-1.txt`, `reread-root.txt`, and `edit1.py` to `edit8.py`, the scripts that replaced text in the two files and in `docs/open-questions.md`.
+
+## Acceptance tests, work in progress, NOT FROZEN
+
+Step 2a was stopped by a pause of the loop before it ended. Nothing below is frozen, and the commit that holds this section is not the commit of the freeze. The session that resumes starts from this section.
+
+### What exists
+
+The branch holds the merge of main 462ada2 (commit b93725d, clean) and, on top of it, the work in progress:
+
+- `tests/acceptance/Cargo.toml`: one line under `[dev-dependencies]`, `pero-ops = { workspace = true }` (OX3). `Cargo.lock` is **not** updated yet: the package `pero-acceptance` there still lacks `"pero-ops"` in its dependencies.
+- `tests/acceptance/tests/ops_prune/`, 8 files, 5522 lines, 93 test functions. No other target and no line of the harness under `tests/acceptance/src/` is changed.
+
+| File | Lines | Tests | Cases |
+| --- | --- | --- | --- |
+| `main.rs` | 81 | 0 | the module list and the rules of the target (OT1 to OT7 as applied, the "did not run" rule) |
+| `support.rs` | 1789 | 0 | the conventions of `test-cases.md`: `Tmp`, `Out`, `Proof`, the fixtures, the pictures |
+| `interface.rs` | 654 | 4 | 1, 2 (a, b), 3 |
+| `settings.rs` | 424 | 10 | 4 to 13 |
+| `root.rs` | 634 | 25 | 14 to 25, 106 to 110 (17, 18, 23 in two tests each, 20 in four, 108 in three) |
+| `age.rs` | 631 | 18 | 26 to 43 |
+| `size.rs` | 417 | 9 | 44 to 51, 111 |
+| `output.rs` | 376 | 9 | 52 to 60 |
+| `daemon_log.rs` | 516 | 18 | 61 to 72, 112, 113 (63 and 69 in two tests each, 68 in three) |
+
+A test is named `case_<number>_…`, with `_a_`, `_b_` where a case has parts; the number is padded to two digits below 100.
+
+### Which cases are written, which are not, which are half done
+
+- **Written, every one of the 80 cases of kind A** (1 to 72 and 106 to 113): each has at least one test function, counted by the case number in the names.
+- **Not written:** none.
+- **Half done: all of them, in this sense:** no test has been run, the files have not been through `cargo fmt`, and the target has compiled only up to one error, against a throwaway model (below). The texts of the tests have not been read once more against `test-cases.md` after writing. No function is left open and no place is marked `WIP:`.
+
+### What was checked, and what was not
+
+- Checked: the merge of main is clean. One build of the target, `cargo test --no-run`, offline, against a throwaway model of `pero_ops` that I wrote from the specification (under `target/acc-230/model/`, not committed): it stopped at **one error** (`Tmp` held a `Cell<u32>` and case 2 (b) hands a `&Tmp` to a second thread) and gave **one warning** (an unused import in `daemon_log.rs`). Both were edited after that build (`AtomicU32`; the import removed) and **the build was not repeated**, so it is not known that the target compiles.
+- Not checked: `cargo fmt --all -- --check`; clippy with `-D warnings` (unused helpers are likely: `storage` in `support.rs` is one, `is_link` and `exists` may be); any run of any test, against the model or anything else; that the target names only public items that the specification defines (the model exports exactly the names of section 5, so a clean build against it is most of that check, and it has not been clean yet); anything on Linux.
+- The product was never called: it does not exist. No test of this target has run at all, so no file was removed or trimmed by it anywhere.
+
+### Readings of the specification met so far
+
+None of them is a flaw yet; each is to be written into the final section "Acceptance tests" or dropped when the tests have run.
+
+- Case 2: "the same lines" on a runtime and outside one are two cleanups of two `TempDir`s, so the paths and, with delayed allocation, the bytes on disk may differ. The test compares each run with the numbers of its own report, the counts, the weights by `≡` and the two trees, and not the lines byte for byte.
+- Case 14: the texts that fail OR1 to OR4 name nothing of the test's. The test adds a start condition of its own: it fails for the user 0, and it fails where something exists at an absolute text of the case (such as `/a/..`), before the product is called.
+- Case 21 (f): `TMP/dat` is left non-existent, as the start state of the case says; the outcome is the same either way.
+- Case 43 and the other cases of the size rule: the counts that the case does not name (`by_size.visited` and the like) are taken from OZ4.
+- Lines: where a case states the place of a line, the test asserts the place; the whole list of lines is asserted only where the case says "exactly".
+- "Did not run": `fail_for_user_0` in 14, 15, 16, 52, 110, 113; a probe of the permission bits in 52, 110, 113; `big` fails where a synced file of 1 MiB reports less on disk; `SIZE()` fails where two readings differ; 36, 43 and 49 fail where a run weighs no more than one byte on disk.
+- The home folder never comes from the environment: it is `PruneContext::home`. No test reads or sets a variable of the process; the step variables are pairs handed to `PruneSettings::from_step`.
+
+### The findings of design review 2, as far as decided
+
+- F22 (cases 106, 107): `Tmp::alias` writes one line to standard error that says which form of `ALIAS` was taken (the second spelling of macOS or a link), and proves by device and file number that it leads into the test's own `TempDir` before the product is called; the test fails without the call when the proof fails.
+- F17: cases 20 (d) and 108 (b) keep the order of the specification as written (OR6 and OR10 before OR7).
+- F18, F19, F20, F21, F23: to be read once more against the cases; as far as seen they change no wording of a case of kind A.
+
+### Flaws of the specification
+
+None found so far: no sentence has yet been impossible to write as specified. This is not final, because no test has run.
+
+### Next steps for the session that resumes
+
+1. Build the target against the model again (`cd target/acc-230/model`, `CARGO_TARGET_DIR=<worktree>/target/acc-230/build`, `cargo test --offline -p pero-acceptance --test ops_prune --no-run`, with a time limit, the output into `target/acc-230/out/`) and fix what is left. If `target/acc-230/` is gone, the model has to be written again from section 5 of the specification; it is a help, not a requirement.
+2. Run the tests against the model, never as root, with a time limit. A failure is either a mistake of the test, a mistake of the model, or a sentence of the specification that cannot be written: decide which by the specification, never by the model.
+3. `cargo fmt --all`, then clippy on the target with `-D warnings` and the `clippy.toml` of the workspace; remove the helpers and imports that nothing uses.
+4. Read every test once against its case in `test-cases.md`, and F17 to F23 against the cases.
+5. Update `Cargo.lock` for the one line of the manifest (offline) and write down exactly what changed.
+6. Replace this section by the final section "Acceptance tests" (the tests by case and file, the findings, the sentences that could not be written, what was not run), commit, and report that commit as the freeze.
+
+### Leftovers of this step
+
+Under `target/acc-230/` of this worktree, ignored by git; nothing was removed with `rm`, and nothing I started is still running.
+
+- `model/`: the throwaway model, 72 KB: a workspace of its own with a model crate `pero-ops` (one file, written from the specification; it removes only through `pero_state::FileStore` and trims only the log of the data root it is given) and a stand-in package `pero-acceptance` whose test target points at the real `tests/acceptance/tests/ops_prune/main.rs`. Not committed and not to be committed.
+- `build/`: the build output of that workspace, 615 MB. It goes with `cargo clean --target-dir target/acc-230/build`, with `cargo clean` in the worktree, or with the worktree.
+- `out/`: `model-build.txt` and `test-build.txt`, the output of the two builds.
