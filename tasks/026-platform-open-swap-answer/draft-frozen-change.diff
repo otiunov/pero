@@ -1,0 +1,428 @@
+--- orig-platform_open/main.rs	2026-12-30 08:57:56
++++ ws/acceptance/tests/platform_open/main.rs	2026-12-30 09:06:32
+@@ -5,7 +5,7 @@
+ //! types `OpenedFile`, `LastLink`, `EntryKind` and `OpenError`.
+ //!
+ //! The number in a test name is the number of the test case it covers. Every case of kind A
+-//! has one test: the cases 1 to 26 and 43. A case with several parts is one test that walks
++//! has one test: the cases 1 to 26, 43 and 44. A case with several parts is one test that walks
+ //! its parts and names the failing part in its message. The other cases are unit tests of the
+ //! crate, points of the code review, commands of the integration tester and the pull request
+ //! check.
+@@ -25,9 +25,11 @@
+ //!   names or may name a named pipe runs on a thread that is never joined, and the test waits
+ //!   through `pero_acceptance::wait_for`, whose watchdog only ends a failing test: the calls
+ //!   on a pipe in the cases 10, 11 and 16 through `support::threaded`, and the reader of the
+-//!   swap in the cases 24, 25 and 43 (T3).
+-//! - Both systems run every case and no case expects different things of them. The
+-//!   acceptance crate has no `cfg(target_os)` and no `unsafe` (T4).
++//!   swap in the cases 24, 25, 43 and 44 (T3).
++//! - Both systems run every case, and no case expects different things of them, with one
++//!   exception that task 026 made: on Linux the cases 24 and 25 allow one answer more, and a
++//!   swap case is more rounds there. The acceptance crate has no `cfg(target_os)` and no
++//!   `unsafe`; a test that must know the system asks `pero_platform::Platform::current()` (T4).
+ //! - A case that cannot establish what it needs fails with a message that names what is
+ //!   missing: `mkfifo` that cannot be run, a volume that does not keep a mode (every mode is
+ //!   read back after it was set), a `/bin/sh` that does not belong to the user 0, a hard link
+@@ -43,7 +45,7 @@
+ //!   system; the cases 18 and 43 compare the number of the system with one that the test
+ //!   learned from the system itself (T7).
+ //!
+-//! The cases 24, 25 and 43 give a name to one of two entries in turn while they call; their
++//! The cases 24, 25, 43 and 44 give a name to one of two entries in turn while they call; their
+ //! round is in `support::swap`, with what is written there on the word of design review 2.
+ //! They catch a fault by number, so a wrong function fails them now and then and not always:
+ //! a failure that names an answer is a fault of the function, or a wrong expectation of the
+--- orig-platform_open/support/swap.rs	2026-12-30 08:57:56
++++ ws/acceptance/tests/platform_open/support/swap.rs	2026-12-30 09:06:32
+@@ -1,13 +1,17 @@
+-//! “The swap” of the test cases 24, 25 and 43: a name that a thread gives to one of two
++//! “The swap” of the test cases 24, 25, 43 and 44: a name that a thread gives to one of two
+ //! entries in turn, while another thread calls the function under test again and again.
+ //!
+ //! One round, as the convention of `test-cases.md` has it:
+ //!
+-//! - At the start `t/p` is a symbolic link to `other`.
++//! - At the start `t/p` is `other`, brought under the name as the case says: by a symbolic
++//!   link, or by a hard link, so that the name is the entry itself.
+ //! - The swapper makes `t/next` and renames it over `t/p`, first for `one` and then for
+ //!   `other`, until a flag tells it to stop, and counts its moves. A rename puts the new entry
+-//!   in the place of the old one in one step, so the name leads to one of the two at every
+-//!   moment. The entries themselves are never changed.
++//!   in the place of the old one in one step, so the name is one of the two at every moment.
++//!   The entries themselves are never changed. What the system opens through a symbolic link
++//!   that is being replaced is another matter: Linux was seen to open a folder (task 026).
++//!   So the cases 24 and 25, which move two links, allow that answer on Linux, and case 44
++//!   moves two hard links and allows no third answer anywhere.
+ //! - The reader calls `open_regular(t/p, …)` and decides for every answer at once whether the
+ //!   case allows it; for an `Ok` it reads the file through `take(64)` first. It ends at the
+ //!   first of: an answer that is not allowed; the swapper has ended; or all three of at least
+@@ -29,6 +33,11 @@
+ //!   temporary folder removed: [`Round`] owns the folder, and its `Drop` runs before its
+ //!   fields are dropped. The swapper never waits on anything, so the join cannot hold a test.
+ //!
++//! A case is several rounds, one after the other, each in a temporary folder of its own and
++//! with a wait of its own (task 026): [`rounds`] runs them and writes the numbers of the case
++//! directly to standard error, so that the output of every run says how often each answer
++//! came.
++//!
+ //! Nothing here sleeps or reads the time, and nothing asserts how long a round takes.
+ 
+ use std::fs;
+@@ -40,30 +49,32 @@
+ use std::thread::JoinHandle;
+ 
+ use pero_acceptance::wait_for;
+-use pero_platform::{LastLink, OpenError, open_regular};
++use pero_platform::{LastLink, OpenError, Platform, open_regular};
+ use tempfile::TempDir;
+ 
+-use super::{Answer, at, link};
++use super::{Answer, at};
+ 
+ /// The floor of calls of every round.
+ pub const CALLS_FLOOR: u64 = 20_000;
+ 
++/// The rounds of a case on Linux, where an answer that comes once in many thousand calls was
++/// seen and one run of the check has to show it.
++pub const ROUNDS_ON_LINUX: u64 = 20;
++
++/// The rounds of a case on macOS: more than one, so that every run walks from one round to
++/// the next.
++pub const ROUNDS_ON_MACOS: u64 = 2;
++
+ /// How an entry comes under the name `t/p`.
+ pub enum Entry {
+     /// `t/next` is a new symbolic link to the entry.
+     Link(PathBuf),
+-    /// `t/next` is a new hard link of the entry, so that the name is the file itself. Only
+-    /// `one` of case 43.
++    /// `t/next` is a new hard link of the entry, so that the name is the file itself: `one`
++    /// of case 43 and both entries of case 44.
+     HardLink(PathBuf),
+ }
+ 
+ impl Entry {
+-    fn path(&self) -> &Path {
+-        match self {
+-            Entry::Link(path) | Entry::HardLink(path) => path,
+-        }
+-    }
+-
+     /// Makes `next` for this entry.
+     fn put(&self, next: &Path) -> Result<(), String> {
+         match self {
+@@ -234,8 +245,88 @@
+     SwapperEnded,
+     /// The floors of calls and of moves were reached and both entries were seen.
+     Floors,
++}
++
++/// The numbers of the rounds of a case that passed.
++pub struct Counts {
++    case: u32,
++    answers: &'static [&'static str],
++    rounds: u64,
++    calls: u64,
++    moves: u64,
++    /// How often each allowed answer came, in the order of `answers`.
++    times: Vec<u64>,
++}
++
++impl Counts {
++    fn add(&mut self, more: &Counts) {
++        self.rounds += more.rounds;
++        self.calls += more.calls;
++        self.moves += more.moves;
++        for (sum, times) in self.times.iter_mut().zip(&more.times) {
++            *sum += times;
++        }
++    }
++}
++
++/// The rounds of a case on the system that runs the tests.
++pub fn rounds_of_a_case() -> u64 {
++    match Platform::current() {
++        Platform::Linux => ROUNDS_ON_LINUX,
++        Platform::Macos => ROUNDS_ON_MACOS,
++    }
++}
++
++/// The numbers of the rounds of a case that have passed so far. Dropping it writes them in
++/// one line directly to `std::io::stderr()`, which the test runner does not hold back for a
++/// passing test: when the case has ended, and also while a later round fails.
++struct Passed {
++    of: u64,
++    sum: Option<Counts>,
+ }
+ 
++impl Drop for Passed {
++    fn drop(&mut self) {
++        let Some(sum) = &self.sum else {
++            return;
++        };
++        let counts: Vec<String> = sum
++            .answers
++            .iter()
++            .zip(&sum.times)
++            .map(|(answer, times)| format!("{times} times {answer}"))
++            .collect();
++        // No panic here: the value may be dropped while a failed test unwinds.
++        let _ = writeln!(
++            io::stderr(),
++            "platform_open: case {}: {} of {} rounds passed; the numbers of the reader: {} calls \
++             returned, {} moves, {}",
++            sum.case,
++            sum.rounds,
++            self.of,
++            sum.calls,
++            sum.moves,
++            counts.join(", ")
++        );
++    }
++}
++
++/// A case: [`rounds_of_a_case`] rounds, one after the other. `one_round` makes the temporary
++/// folder and the entries of the case and runs one [`round`] in them.
++pub fn rounds(mut one_round: impl FnMut() -> Counts) {
++    let mut passed = Passed {
++        of: rounds_of_a_case(),
++        sum: None,
++    };
++    for _ in 0..passed.of {
++        let counts = one_round();
++        match &mut passed.sum {
++            Some(sum) => sum.add(&counts),
++            None => passed.sum = Some(counts),
++        }
++    }
++}
++
+ /// The guard of a round. Dropping it sets the stop flag and joins the swapper; when the test
+ /// is failing, it then writes the numbers of the reader to standard error. The temporary
+ /// folder is a field, so it is removed only after that.
+@@ -400,8 +491,8 @@
+ /// Runs one round in the temporary folder `t`, in which the case has made its entries, and
+ /// fails the test unless the reader ended by its floors and the swapper ran to the end
+ /// without an error. The folder is removed when the round is over, after the swapper has been
+-/// joined.
+-pub fn round(t: TempDir, plan: Plan) {
++/// joined. A round that passed returns its numbers.
++pub fn round(t: TempDir, plan: Plan) -> Counts {
+     let Plan {
+         case,
+         last_link,
+@@ -417,8 +508,10 @@
+     );
+     let name = at(&t, "p");
+     let next = at(&t, "next");
+-    // At the start the name is a symbolic link to `other`.
+-    link(&name, other.path());
++    // At the start the name is `other`, brought under it as the case says.
++    if let Err(error) = other.put(&name) {
++        panic!("case {case}: the start of the round: {error}");
++    }
+ 
+     let numbers = Arc::new(Numbers {
+         calls: AtomicU64::new(0),
+@@ -472,6 +565,15 @@
+         (_, Some(Err(error))) => panic!("case {case}: the swapper ended with an error: {error}"),
+         (Outcome::SwapperEnded, _) => panic!("case {case}: the swapper ended before the reader"),
+         (Outcome::Floors, None) => panic!("case {case}: the swapper was joined twice"),
+-        (Outcome::Floors, Some(Ok(()))) => {}
++        (Outcome::Floors, Some(Ok(()))) => Counts {
++            case,
++            answers,
++            rounds: 1,
++            calls: round.numbers.calls.load(Ordering::Relaxed),
++            moves: round.numbers.moves.load(Ordering::Relaxed),
++            times: (0..answers.len())
++                .map(|index| round.numbers.count(index))
++                .collect(),
++        },
+     }
+ }
+--- orig-platform_open/swapped.rs	2026-12-30 08:57:56
++++ ws/acceptance/tests/platform_open/swapped.rs	2026-12-30 09:06:32
+@@ -1,4 +1,4 @@
+-//! Cases 24, 25 and 43: a path that is given to another entry while it is opened
++//! Cases 24, 25, 43 and 44: a path that is given to another entry while it is opened
+ //! (specification, V4, C1, O2, O3, O6, O7, N1, L2, K5, and section 7, “From the handle”,
+ //! point 3).
+ //!
+@@ -6,10 +6,18 @@
+ //! the entries are never changed, only the name moves, and a rename is one step. A function
+ //! that asks the path and then opens it, or opens it and then asks the path, fails these
+ //! cases by number. The round, its floors and its ends are in `support::swap`.
++//!
++//! One answer is allowed since task 026 that is not of the function: on Linux, and only
++//! there, the cases 24 and 25 allow `NotRegular` with `Folder`. In both the name is a symbolic
++//! link that is replaced while it is followed, and Linux was seen to open a folder then (K5).
++//! In case 44 the name is the file itself, by a hard link, and no such answer is allowed on
++//! either system.
+ 
+-use pero_platform::{EntryKind, OpenError};
++use std::path::Path;
+ 
+-use crate::support::swap::{Entry, Plan, round};
++use pero_platform::{EntryKind, OpenError, Platform};
++
++use crate::support::swap::{Counts, Entry, Plan, Seen, round, rounds};
+ use crate::support::{F, R, at, file, me, number_of_a_circle, pipe, same_path, temp};
+ 
+ /// The content of `t/x`: ten bytes `x`.
+@@ -17,11 +25,34 @@
+ /// The content of `t/y`: twenty bytes `y`.
+ const Y: [u8; 20] = [b'y'; 20];
+ 
++/// The third answer of the cases 24 and 25, as a text.
++const FOLDER_ON_LINUX: &str = "(c) on Linux only: NotRegular(Folder) with the path t/p";
++
++/// The third answer of the cases 24 and 25: on Linux, `NotRegular` with `Folder` and the path
++/// `t/p`, which is then the answer with this index. On macOS it is not allowed.
++fn folder_on_linux(seen: &Seen, name: &Path, index: usize) -> Option<usize> {
++    if Platform::current() != Platform::Linux {
++        return None;
++    }
++    match seen.refused() {
++        Some(OpenError::NotRegular {
++            path,
++            kind: EntryKind::Folder,
++        }) if same_path(path, name) => Some(index),
++        _ => None,
++    }
++}
++
+ /// Case 24: the name leads to one of two files in turn. Every answer is the mode, the size
+ /// and the bytes of one and the same file; no error, and no `Ok` with the mode of one file
+-/// and the size or the bytes of the other.
++/// and the size or the bytes of the other. On Linux the answer (c) is allowed as well.
+ #[test]
+ fn case_24_two_files_under_one_name_give_the_values_and_the_bytes_of_one_file() {
++    rounds(round_of_case_24);
++}
++
++/// One round of case 24.
++fn round_of_case_24() -> Counts {
+     let t = temp();
+     let (x, y) = (at(&t, "x"), at(&t, "y"));
+     file(&x, &X, 0o600);
+@@ -39,25 +70,31 @@
+             answers: &[
+                 "(a) Ok(0600, me, 10) whose file gives ten bytes x",
+                 "(b) Ok(0640, me, 20) whose file gives twenty bytes y",
++                FOLDER_ON_LINUX,
+             ],
+-            judge: Box::new(move |seen, _name| {
++            judge: Box::new(move |seen, name| {
+                 if seen.is_file(0o600, me, 10, &X) {
+                     Some(0)
+                 } else if seen.is_file(0o640, me, 20, &Y) {
+                     Some(1)
+                 } else {
+-                    None
++                    folder_on_linux(seen, name, 2)
+                 }
+             }),
+         },
+-    );
++    )
+ }
+ 
+ /// Case 25: the name leads to a file and to a named pipe in turn. Every answer is the file or
+ /// `NamedPipe`, and the reader ends: a call that waited in the open of the pipe would never
+-/// return, and the watchdog would end the test.
++/// return, and the watchdog would end the test. On Linux the answer (c) is allowed as well.
+ #[test]
+ fn case_25_a_file_and_a_named_pipe_under_one_name_never_hold_the_call() {
++    rounds(round_of_case_25);
++}
++
++/// One round of case 25.
++fn round_of_case_25() -> Counts {
+     let t = temp();
+     let (x, q) = (at(&t, "x"), at(&t, "q"));
+     file(&x, &X, 0o600);
+@@ -75,6 +112,7 @@
+             answers: &[
+                 "(a) Ok(0600, me, 10) whose file gives ten bytes x",
+                 "(b) NotRegular(NamedPipe) with the path t/p",
++                FOLDER_ON_LINUX,
+             ],
+             judge: Box::new(move |seen, name| {
+                 if seen.is_file(0o600, me, 10, &X) {
+@@ -85,11 +123,11 @@
+                         path,
+                         kind: EntryKind::NamedPipe,
+                     }) if same_path(path, name) => Some(1),
+-                    _ => None,
++                    _ => folder_on_linux(seen, name, 2),
+                 }
+             }),
+         },
+-    );
++    )
+ }
+ 
+ /// Case 43: with `Refuse`, the name is in turn the file `y` itself, by a hard link, and a
+@@ -99,6 +137,11 @@
+ /// third answer need not come.
+ #[test]
+ fn case_43_a_file_and_a_link_under_one_name_never_give_the_file_behind_the_link() {
++    rounds(round_of_case_43);
++}
++
++/// One round of case 43.
++fn round_of_case_43() -> Counts {
+     let t = temp();
+     let (x, y) = (at(&t, "x"), at(&t, "y"));
+     file(&x, &X, 0o600);
+@@ -139,5 +182,47 @@
+                 }
+             }),
+         },
+-    );
++    )
+ }
++
++/// Case 44: the name is one of two files in turn, each by a hard link, so the name is the
++/// file itself and no symbolic link is followed. Every answer is the mode, the size and the
++/// bytes of one and the same file. No error on either system: the answer (c) of the cases 24
++/// and 25 is not allowed here.
++#[test]
++fn case_44_two_files_themselves_under_one_name_give_one_file_and_no_error() {
++    rounds(round_of_case_44);
++}
++
++/// One round of case 44.
++fn round_of_case_44() -> Counts {
++    let t = temp();
++    let (x, y) = (at(&t, "x"), at(&t, "y"));
++    file(&x, &X, 0o600);
++    file(&y, &Y, 0o640);
++    let me = me();
++
++    round(
++        t,
++        Plan {
++            case: 44,
++            last_link: F,
++            one: Entry::HardLink(y),
++            other: Entry::HardLink(x),
++            moves_floor: 1_000,
++            answers: &[
++                "(a) Ok(0600, me, 10) whose file gives ten bytes x",
++                "(b) Ok(0640, me, 20) whose file gives twenty bytes y",
++            ],
++            judge: Box::new(move |seen, _name| {
++                if seen.is_file(0o600, me, 10, &X) {
++                    Some(0)
++                } else if seen.is_file(0o640, me, 20, &Y) {
++                    Some(1)
++                } else {
++                    None
++                }
++            }),
++        },
++    )
++}
