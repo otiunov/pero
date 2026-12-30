@@ -506,3 +506,14 @@ The findings, the runs and what was not run are in `code-review-1.md`. This sect
 - The Docker volume `pero-linux-target-136` holds one more folder, `cr1-136`: the build output of this step on Linux. It is the person's to remove with the volume.
 - The volume `pero-linux-ext4` holds nothing of this step: each of the three containers emptied its folder `/e/cr1-136` at its start and removed it with `rmdir` at its end, and each log (`target/cr1-136/linux/run1.log`, `run2.log`, `run3.log`) has that line.
 - No container of this step is left (`pero-linux-136c-1`, `-2` and `-3` ran with `--rm` and a time limit and ended by themselves), no image was built or pulled, and no process was ended with a signal. No tracked file was changed: every seeded fault was put back with `git checkout -- <file>`.
+
+## Integration 1
+
+The runs and the verdict are in `integration-1.md`. This section only lists what the step left behind, by the rule of "Cleanup" in `CLAUDE.md`.
+
+### Leftovers
+
+- `target/it1-136/` in the task worktree, ignored by git: the logs and outputs of every run on macOS and in the container (`mac62/`, `linux/`). It can only be removed with `rm`, so it stays.
+- The Docker volume `pero-linux-target-136` holds one more folder, `it1-136`: the build output of this step on Linux. It is the person's to remove with the volume.
+- The volume `pero-linux-ext4` holds nothing of this step: the container removed `/e/it1-136` with `rmdir` at its end.
+- No container of this step is left (`pero-linux-136i-1` ran with `--rm` and ended by itself), no image was built or pulled, and no process was ended with a signal.
