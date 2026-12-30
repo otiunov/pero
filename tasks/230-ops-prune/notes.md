@@ -481,3 +481,18 @@ The verdict, the runs and their output are in `integration-1.md`. Verdict: appro
 - `target/it1-230/` of this worktree, ignored by git: the logs and the scripts of the runs. They go with `cargo clean` or with the worktree.
 - Three empty folders in the Docker volume `pero-linux-ext4`: `it1-230/20261230T201137-run-1`, `it1-230/20261230T201137-run-2` and `it1-230/20261230T201137-run-3`, with their parent `it1-230`. They were the temporary folders of the Linux runs on ext4; the tests left nothing in them. No session of this loop runs `rm`, so they stay for the person.
 - The Docker volume `pero-linux-target-230` now also holds the Linux build of the whole workspace.
+
+## Publish
+
+Attempt 1, on macOS, before the one push. No product code and no test was changed.
+
+- `git fetch origin`, then `git merge origin/main` (`6f11752`, the merge of task 123 in `pero-wrapper`): clean, the merge commit is `1425053`. The only file both sides touched was `docs/open-questions.md`, merged automatically.
+- `scripts/check.sh` on the merged tree: green, "all checks passed". 3 327 tests passed in 67 lines `test result: ok.`, none failed, none ignored.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: clean.
+- `cargo build --workspace --locked`: clean, so `Cargo.lock` is complete.
+- The freeze: `git diff --exit-code 84b8cd3 HEAD -- tests/acceptance/tests/ops_prune/ tests/acceptance/Cargo.toml` is empty. Against `origin/main` the branch adds the nine files of `tests/acceptance/tests/ops_prune/` and one line, `pero-ops = { workspace = true }`, in `tests/acceptance/Cargo.toml`, and changes nothing else under `tests/acceptance/`.
+- Not run: `pero prune` itself, and anything on Linux; the tests run on Linux first in the check of the pull request.
+
+### Leftovers
+
+`target/publish-230/` of this worktree, ignored by git: the logs of the runs above and the text of the pull request. They go with `cargo clean` or with the worktree. Nothing was removed with `rm`, and nothing I started still runs.
