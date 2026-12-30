@@ -1,6 +1,6 @@
 # 151-api-runs: test cases
 
-Design iteration 2, which resolves `design-review-1.md`. No case has a new number. Case 58 is new and stands with the cases of `run_list`, after case 30; cases 7, 12, 51, 52 and 56 got a sentence each; and `walk` has the bound of RL8. The statement numbers refer to `spec.md`, section 6, and RU1 to RU4 to its section 8; “5.1” to “5.7” are sections of it. “154, V4” is a statement of 154; “013, B11” is a rule of the specification of 013, in the wording that 021 gave it.
+Design iteration 3, which changes one thing: the member `source` of `SeedError::RunCopy` is a `Box` (`spec.md`, D19 and 5.4). Case 59 is new, a unit case for RU5 that stands after case 47, and case 9 got a sentence; no case of kind A changes what it does, and no line of the written acceptance tests has to change (`notes.md`, “Design 3”). Design iteration 2 resolved `design-review-1.md`: case 58 is new and stands with the cases of `run_list`, after case 30; cases 7, 12, 51, 52 and 56 got a sentence each; and `walk` has the bound of RL8. No case has a new number. The statement numbers refer to `spec.md`, section 6, and RU1 to RU5 to its section 8; “5.1” to “5.7” are sections of it. “154, V4” is a statement of 154; “013, B11” is a rule of the specification of 013, in the wording that 021 gave it.
 
 Kinds:
 
@@ -10,7 +10,7 @@ Kinds:
 - **R**: read by the code reviewer in the local diff between main and the task branch.
 - **I**: what the integration tester runs in the task worktree.
 
-Counts: 40 A, 8 U, 5 C, 4 R, 1 I.
+Counts: 40 A, 9 U, 5 C, 4 R, 1 I.
 
 ## What an acceptance case may check
 
@@ -499,7 +499,7 @@ The other summaries and details, and the documents that the builders give. Each 
 
 **8 (A; RS8, RS9 step 6).** `Stub::new` of each is `Err(SeedError::NoSpace { space })`: `EMPTY.run(R_XR)` with `team`; `BASE.run(G(ghost))` with `ghost`; `BASE.unusable_run(&addr(ghost, portal-export, E))` with `ghost`; `BASE.run(G(zeta)).run(G(alpha)).unusable_run(&addr(beta, x, E))` with `alpha`, the least; `BASE.run(G(beta)).unusable_run(&addr(aaa, x, E))` with `aaa`. The steps of 154 come first: `BASE.run(G(ghost)).workflow(AA, YM2A)` is `Err(SeedError::Hash { .. })` for `adhoc-report` of `sandbox`; `BASE.run(G(ghost)).parent(archive, archive)` is `Err(SeedError::OwnParent { space })` with `archive`; and `BASE.run(G(aaa)).parent(archive, zzz)` is `NoSpace` with `zzz`, the space that step 1 finds, though `aaa` is less. `Stub::new(BASE.run(G(archive)))` is `Ok`: a run in a space without workflows.
 
-**9 (A; RS9 step 7).** `Stub::new(BASE.run(unread(PA)))` is `Err(SeedError::RunCopy { space, workflow, run_id, source })` with `team`, `portal-export` and the run id of `PA`; `source.to_string()` equals the text of the error that `pero_workflow::parse(UNREAD)` returns in the test, and `std::error::Error::source` of the error is some. `Stub::new(BASE.run(RunSeed::new(&PA, 1, YM2, Queued, DAY)))` is `Err(SeedError::RunName { space, workflow, run_id, found })` with the same three and `found` equal to `adhoc-report`. The order of the runs: `BASE.run(unread(E3)).run(misnamed(E2))` gives `RunName` for `zeta-wf` of `sandbox` (the space first); `BASE.run(unread(PA)).run(misnamed(E3))` gives `RunName` for `alpha-wf` (then the workflow); `BASE.run(misnamed(PB)).run(unread(PA))` gives `RunCopy` with the run id of `PA` (then the run id, rising, which is not the list order). Step 6 comes before step 7: `BASE.run(unread(PA)).run(G(ghost))` is `NoSpace` with `ghost`. The steps of 154 come before both: `BASE.run(unread(PA)).workflow(AA, YM2A)` is `Hash`. An unusable address has no copy: `Stub::new(BASE.unusable_run(&PA))` is `Ok`.
+**9 (A; RS9 step 7).** `Stub::new(BASE.run(unread(PA)))` is `Err(SeedError::RunCopy { space, workflow, run_id, source })` with `team`, `portal-export` and the run id of `PA`; `source.to_string()` equals the text of the error that `pero_workflow::parse(UNREAD)` returns in the test, and `std::error::Error::source` of the error is some. The member is a `Box<pero_workflow::ParseError>` (5.4, D19); the case reads its text alone and builds no value of the variant, so it is written the same as for a member without the `Box`. `Stub::new(BASE.run(RunSeed::new(&PA, 1, YM2, Queued, DAY)))` is `Err(SeedError::RunName { space, workflow, run_id, found })` with the same three and `found` equal to `adhoc-report`. The order of the runs: `BASE.run(unread(E3)).run(misnamed(E2))` gives `RunName` for `zeta-wf` of `sandbox` (the space first); `BASE.run(unread(PA)).run(misnamed(E3))` gives `RunName` for `alpha-wf` (then the workflow); `BASE.run(misnamed(PB)).run(unread(PA))` gives `RunCopy` with the run id of `PA` (then the run id, rising, which is not the list order). Step 6 comes before step 7: `BASE.run(unread(PA)).run(G(ghost))` is `NoSpace` with `ghost`. The steps of 154 come before both: `BASE.run(unread(PA)).workflow(AA, YM2A)` is `Hash`. An unusable address has no copy: `Stub::new(BASE.unusable_run(&PA))` is `Ok`.
 
 **10 (A; RS10, the promise of 5.7).** `start` is `Ok` for: `RUNS` (runs of four workflows without a record; `E1` with another version and text than the record; four runs with one run id; a rerun based on a run that the seed does not hold, with a step reused from it; requests of both kinds); `RUNS_U.unusable_run(&addr(archive, ghost-wf, E))` (an unusable address beside the runs of its workflow, and one of a workflow that the seed does not know, in a space without workflows); `LINE("qanrfcaaqq")` (ten runs of one workflow, several of them running); `LINE(u×5)` (no run at all). For each, `list(carol, "{}")` is 200.
 
@@ -620,6 +620,8 @@ In every answer of the case a `next` is an address of the scope of its request. 
 
 **47 (U; RG4; 154, G5).** Through `Handle::handle`, with typed requests: `RunListRequest::default()` and a `RunShowRequest` are complete at the first poll, with `Ok` values equal to `RunListResponse { runs, next }` built from `RunSummary::new` of the seeded documents and to `RunDetail::new` of them; a `RunShowRequest` of an address without a run is `Err` with the code `not_found`, at the first poll.
 
+**59 (U; RU5, 5.4, D19; added by design 3).** In `crates/pero-api/src/tests/stub.rs`: `std::mem::size_of::<SeedError>() < 128`, with a failure message that names the size that was found and says that the large member of a new variant goes behind a `Box`. The test runs on macOS by the local check and on Linux by the check on GitHub, so it holds the bound on both. It compares with 128, where the linter begins to report, and not with the present size. The values, from the scratch of design 3 (`notes.md`, “Design 3”), where the sizes are printed by a run on macOS and held for Linux by an assertion at compile time: the type has 112 bytes with the shape of 5.4, on both, and this test, run on macOS, passes; with `source: pero_workflow::ParseError` in `RunCopy`, the shape of design 2, it has 128 bytes on both, and the test fails.
+
 ## Checks
 
 **48 (C; all).** `scripts/check.sh` passes in the task worktree.
@@ -680,7 +682,7 @@ A “none” cell is covered by a case that puts the command into the states in 
 | RL9 | 30, 35 |
 | RL10 | 58 |
 | RH1 to RH4 | 31 and 32; 33, 34 and 35; 36 and 43; 37 |
-| RU1 to RU4 | 40; 55; 41 and 55; 42 |
+| RU1 to RU5 | 40; 55; 41 and 55; 42; 59 |
 | 5.1, 5.5, 5.6 | 46; 43; 15, 16 and 36 |
 | Sections 9 and 10 | 49 |
 
@@ -688,6 +690,7 @@ A “none” cell is covered by a case that puts the command into the states in 
 
 - They serve their commands: each rewrites its part of case 40, which is a unit test, and takes its request out of the list of the commands that are not served. No case of kind A calls one of the six commands.
 - They add functions to the builders, to `Seed` and to `Stub`. Every seed above is built through the functions of 154 and of this task, and a seed that calls no new function behaves as before (`spec.md`, 5.7).
+- A variant that one of them adds to `SeedError` keeps the type below 128 bytes (RU5). Case 59, a unit test, holds the bound, and with it the line of 154 that returns the error stays clean under the linter (`spec.md`, D19).
 - 158 gives an attempt a log: `RunSeed`s that call none of its functions compare as today (RS6), and no case above reads a log.
 - 159 lets commands create runs and add requests: no case above expects the number of runs of a seed to stay what it is after a command of 159, because none calls one; and the loads of `daemon_status` stay those of the seed (154, Q10; case 14).
 - A task that changes the value of `RUN_LIST_SLACK` breaks no case of kind A: every line is built from the constant. Case 46, a unit test, holds the value.

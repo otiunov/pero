@@ -1,6 +1,6 @@
 # 151-api-runs: specification
 
-Design iteration 2, which resolves `design-review-1.md`; `notes.md`, section “Design 2”, has one line for each finding. No statement and no case has a new number: statement RL10 and case 58 are added, and section 12 has a new part, 12.1. Board line: “Run command group: start with parameters, rerun from a step, resume, cancel, list, show a run, step logs with tail, search and following”. Part: API, CLI, MCP, crate `pero-api`. Depends on 154, 114 and 021, all merged; the design also reads 013, 016, 110, 112, 140 and 156, which are merged too, so nothing waits. By the design of 154 this task is “the seven run commands of the stub”.
+Design iteration 3. Iteration 2 resolved `design-review-1.md` and was approved by design review 2; `notes.md`, section “Design 2”, has one line for each finding. Iteration 3 changes one thing, for a point that the acceptance test author found before the tests were frozen (`notes.md`, sections “Acceptance tests” and “Design 3”): the member `source` of `SeedError::RunCopy` stands behind a `Box`, so that `SeedError` keeps its 112 bytes and the linter names no function that returns it (D19, 5.4, RU5). No statement and no case has a new number: iteration 2 added statement RL10, case 58 and part 12.1 of section 12, and iteration 3 adds decision D19, statement RU5 and case 59. Board line: “Run command group: start with parameters, rerun from a step, resume, cancel, list, show a run, step logs with tail, search and following”. Part: API, CLI, MCP, crate `pero-api`. Depends on 154, 114 and 021, all merged; the design also reads 013, 016, 110, 112, 140 and 156, which are merged too, so nothing waits. By the design of 154 this task is “the seven run commands of the stub”.
 
 The design splits the board line (section 11). This task is the runs of the seed, the way a test moves a run on, and the two commands that read runs: `run_list` and `run_show`. The step log is 158-api-stub-run-log, and the four commands that change a run are 159-api-stub-run-changes; design review 1 agreed to the split, and both are on the board.
 
@@ -57,6 +57,7 @@ Out of scope, each with its owner:
 - **D16. The board line is split into three tasks.** Section 11 has the numbers and the lines between the parts. CLAUDE.md, “A task fits one pull request that a reviewer can read in one session”. Assumption A1, for the person.
 - **D17. The run commands of the daemon are not built here.** The task builds the stub: 154 says so (“the seven run commands of the stub”), and 013 heads the rules B9 to B20 with “the stub of 151”. What the notes of 021, 110, 112, 113, 114 and 150 ask of “151” is asked of the code that answers the run commands from the state store, and that code has no place in `pero-api` today: the crate does not depend on `pero-state`, and the backend of the daemon is joined in the assembly (013, section 11, the note for 300). Section 12.1 lists every note that a merged specification addresses to “151”, with the task that it goes to, so that none is lost. Assumption A12, for the person.
 - **D18. No frozen line of 154 or 156 changes.** Section 10 says how that was checked.
+- **D19. The cause of `SeedError::RunCopy` stands behind a `Box`, so `SeedError` keeps its size.** Design iteration 3. With a member `source: pero_workflow::ParseError`, as iteration 2 had it, the variant has 24 + 24 + 24 + 56 = 128 bytes and the type grows from 112 bytes to 128. That is the size at which the lint `clippy::result_large_err` reports every function that returns `Result<_, SeedError>`, and `scripts/check.sh` makes each report an error: `Stub::new`, the private `check` and `set_run` in this crate, and a line that 154 froze, `tests/acceptance/tests/api_stub/support.rs`, line 313 (`pub fn new_stub(seed: Seed) -> Result<Stub, SeedError>`). With `source: Box<pero_workflow::ParseError>` the variant has 80 bytes and the type keeps its 112, on macOS and on Linux, so every function that returns it today stays as clean as it is today (5.4, RU5). The cause stays under `#[source]` and stays the typed error of `pero-workflow`, and the three names stay in the fields: CLAUDE.md, “Errors”. It is the shape that code review 1 of 110 (its point 5) names for a crate that keeps a large error of another crate, `#[source] source: Box<…>`, which “keeps its own `Result` small and needs no attribute”. The change stays inside `crates/pero-api`, and no line of the acceptance tests of this task, which are written and not yet frozen, has to change for it (section 10). The three other ways out were weighed and not taken. A `large-error-threshold` in `clippy.toml`, or a lint line in the root `Cargo.toml`, is a decision of the whole workspace and so a contracts task (CLAUDE.md, “Technical decisions shared by the whole workspace are taken once”; 110, code review 1, finding 2 leaves it there); it would also move the line for every error of the daemon to make room for one variant of a test double. A lint line in `tests/acceptance/Cargo.toml` changes a file that section 10 does not give this task, takes the lint from the tests of every task, and does not reach the three functions of the stub, which would carry an attribute each. A change of the frozen line of 154 needs a specification review of 154, leaves the same three functions, and every later test helper that returns the error meets the lint again. Measured by a run, for both systems: `notes.md`, “Design 3”.
 
 ## 4. The cells of the two rows
 
@@ -202,7 +203,7 @@ impl Seed {
 
 ### 5.4 The check of a seed, and the stub
 
-`SeedError` gets two variants; its seven others, its derives and its bounds stay.
+`SeedError` gets two variants; its seven others, its derives and its bounds stay, and so does its size of 112 bytes (RU5).
 
 ```rust
 /// The copy of a run is no workflow file.
@@ -211,8 +212,9 @@ RunCopy {
     space: SpaceName,
     workflow: WorkflowName,
     run_id: RunId,
+    /// Why the copy does not read. Behind a `Box`, so that `SeedError` keeps its size (RU5).
     #[source]
-    source: pero_workflow::ParseError,
+    source: Box<pero_workflow::ParseError>,
 },
 
 /// The copy of a run names another workflow than its address.
@@ -224,6 +226,13 @@ RunName {
     found: WorkflowName,
 },
 ```
+
+The member `source` of `RunCopy` is a `Box` (D19): without it the variant would bring `SeedError` to 128 bytes, the size at which the linter reports every function that returns the error (RU5). `RunCopy` has 80 bytes; `RunName` has 96 and needs no `Box`; and `Workflow` of 154, which holds the same error without a `Box` in 104 bytes, stays as 154 has it. What a reader of the error gets:
+
+- `std::error::Error::source()` of a `RunCopy` is present, and its text is the text of the `ParseError`. `source.to_string()` of the member is the same text.
+- The member gives the `ParseError` itself through a dereference: `&**source`, or `let cause: &pero_workflow::ParseError = source;` on a borrowed member.
+- A downcast of what `Error::source()` returns names `Box<pero_workflow::ParseError>`, and not `pero_workflow::ParseError` as it does for `Workflow`. A caller that wants the value reads the member.
+- A value of the variant is built with `Box::new` around the error of `pero_workflow::parse`. A pattern that binds the member or skips it, as the cases 9 and 13 do, is written the same with the `Box` and without it.
 
 ```rust
 impl Stub {
@@ -262,7 +271,7 @@ Every error that one of the two commands can answer, in the order in which the c
 
 ### 5.7 What a later task may change, and what it keeps
 
-- It may add functions to the three builders, to `Seed` and to `Stub`, with private fields behind them, and variants to `SeedError`. A seed that calls none of them behaves as today, and two values that today’s functions made compare as today.
+- It may add functions to the three builders, to `Seed` and to `Stub`, with private fields behind them, and variants to `SeedError`, as long as the type stays below 128 bytes (RU5): a variant with a large member puts it behind a `Box`, as `RunCopy` does. A seed that calls none of them behaves as today, and two values that today’s functions made compare as today.
 - It may change every statement tagged *shown* and its unit cases through its own specification: the message of 5.5, what an unusable address stands for, and that `Stub::new` accepts a run of the list that ends RS10.
 - It keeps every statement tagged *frozen*, and with it the signatures of 5.2 to 5.4.
 - For a seed that calls only the functions of 154, of 156 and of this task, it keeps the points that the frozen cases rest on and that no contract fixes. Their statements are tagged *default*:
@@ -300,7 +309,7 @@ Every error that one of the two commands can answer, in the order in which the c
 - RS8. A run and an unusable address name their space for step 6 of RS9 only, and not for step 1 of 154, S6. So a failure of one of the steps 1 to 5 is returned before the failure of a run, also before a run in a space that is not defined. `[frozen: 154, 5.6]`
 - RS9. `Stub::new` makes the five steps of 154, S6 (its seven checks) and then, in this order, two more, and returns the first failure:
   6. The space of every run and of every unusable address is defined by `space`. Otherwise `SeedError::NoSpace` with the least such space, in the order of `SpaceName`.
-  7. For every run, in the rising order of its space, then its workflow, then its run id, these two, one after the other: `pero_workflow::parse` reads its copy, otherwise `RunCopy` with the three names of the address and the error of the parse as its source; and the `name` of the copy equals the workflow of the address, otherwise `RunName` with the three names and the name of the copy as `found`.
+  7. For every run, in the rising order of its space, then its workflow, then its run id, these two, one after the other: `pero_workflow::parse` reads its copy, otherwise `RunCopy` with the three names of the address and the error of the parse, in a `Box`, as its source; and the `name` of the copy equals the workflow of the address, otherwise `RunName` with the three names and the name of the copy as `found`.
 
   `[frozen: the interface of this task; 154, 5.6]`
 - RS10. `Stub::new` makes no other check of a run: it refuses none for anything but the two steps. So it accepts, among others:
@@ -405,6 +414,7 @@ In these statements the *addresses* of the state are the addresses of its runs a
 
   The test still holds what the module names, not what it calls; the reading of the reviewer stays the check of RG7.
 - RU4. The messages of the nine variants of `SeedError` are held by the unit case of 154 (its case 63), extended by the two of 5.4: `source()` is present for `RunCopy` and absent for `RunName`.
+- RU5. `std::mem::size_of::<SeedError>()` is less than 128, on macOS and on Linux. 128 bytes is where the lint `clippy::result_large_err` begins to report, and the workspace sets no other line: `clippy.toml` has no `large-error-threshold`. The lint has two measures, and the bound covers both: in the crate that defines the enum it measures the largest variant, and in every other crate, the acceptance tests among them, the size of the type. An enum of 128 bytes whose largest variant has 120 bytes of members is clean in its own crate and reported in another, so the size of the type is what the test holds. The type has 112 bytes on both systems, with the two variants of 5.4 as without them: its largest variant is `Hash` of 154, two names of 24 bytes and two hashes of 32, while `RunCopy` has 80 and `RunName` 96. So 16 bytes are left: at 120 bytes nothing is reported, and at 128 every function that returns `Result<_, SeedError>` is, in this crate and in every other crate that the check lints, a frozen line of 154 among them (D19). A unit test in `crates/pero-api/src/tests/stub.rs` holds the bound (case 59), with a message that says what to do, so a later variant that passes the bound fails a test of this crate and does not first show as a report of the linter at a line that its task may not touch. The test compares with 128 and not with 112: a variant may use the room that is left. In the code the number 128 stands in that test alone; a contracts task that sets another line for the workspace changes the test and this statement.
 
 ## 9. Dependencies
 
@@ -419,7 +429,7 @@ The developer:
 - `crates/pero-api/src/stub/mod.rs`: the fields of the seed, its three functions, the two steps of the check, the two variants of `SeedError`, the state, `set_run`, the list of `not_served!`, the doc comment of the module, which lists the commands that are served, and the doc comment of `Stub::snapshot` (5.4).
 - New files under `crates/pero-api/src/stub/`, for example `runs.rs` for the builders and `list.rs` for the two commands.
 - `crates/pero-api/src/lib.rs`: the doc comment of the crate only, where it speaks of the stub.
-- `crates/pero-api/src/tests/stub.rs`: RU1, RU3 and RU4, and nothing else.
+- `crates/pero-api/src/tests/stub.rs`: RU1, RU3, RU4 and RU5, and nothing else.
 - `crates/pero-api/src/tests/stub_runs.rs` (new), and its `mod` line in `crates/pero-api/src/tests.rs`.
 - `tasks/151-api-runs/notes.md`.
 
@@ -441,6 +451,7 @@ No frozen line of 154 or 156 must change. How that was checked, at main e03e266:
 - `grep -rnE "run_start|run_rerun|run_resume|run_cancel|run_list|run_show|run_log|does not serve|[Uu]navailable|503|RunStart|RunList|RunShow|RunLog|RunRerun|RunResume|RunCancel|RunSeed|run_seed|unusable" tests/acceptance/tests/api_stub tests/acceptance/tests/api_stub_apply` finds nothing: no frozen line names a run command, the answer of 154, N1, or a name that this task adds.
 - Only `api_stub/value.rs` uses `COMMANDS`, to find the places of its own list of the eight commands of 154; the comment at the head of `api_stub/main.rs` says that no test walks the table or calls a command that 154 leaves unserved.
 - A frozen test that expects a refused seed names the variant that it expects, so two more variants of `SeedError` break none; and the bounds of `Seed` that `api_stub/value.rs` asserts are kept (5.3).
+- The size of `SeedError`, which the linter measures at every function that returns the error, stays 112 bytes with the two variants of 5.4 (D19, RU5), so `clippy::result_large_err` names no line of 154 or of 156. This is a point that iteration 2 missed: with its shape of `RunCopy` the type had 128 bytes, and the linter named `tests/acceptance/tests/api_stub/support.rs`, line 313, which the acceptance test author found. Iteration 3 checked the new shape by a run, at 17479f8, for macOS and for Linux: that line, byte for byte, in a crate of its own against the enum with the two variants, is clean under `cargo clippy -- -D warnings` with the `clippy.toml` of the worktree, and it is reported with the shape of iteration 2 (`notes.md`, “Design 3”).
 - No frozen seed calls a function of this task, so 154, 5.6 and 156, 5.6 promise its answers.
 
 The task branch was made from main e03e266. Before this design was committed main had one commit more, 18f3b9d, which is 019. `git diff --name-only e03e266 main` names 26 files, and none of them is under `crates/pero-api/`, `crates/pero-contracts/src/api/`, `crates/pero-workflow/`, `crates/pero-access/`, `tests/acceptance/tests/api_stub/`, `tests/acceptance/tests/api_stub_apply/` or `tests/acceptance/tests/api_server/`. In the state contract it changes `StepResult` and adds `LogStopCause`; `RunState`, `RunContext`, `StepState`, `Attempt`, `Invocation` and `ProcessRef` are as they were. So the check holds at 18f3b9d as well, and the design needs nothing of 019.
@@ -489,6 +500,7 @@ The main session passes these on. Part 12.1 lists every note that a merged speci
 - **The main session.**
   - The split of section 11 is on the board. The end of 12.1 has, for the lines of 158 and of 159, the notes that each carries, as one clause to copy.
   - No frozen line of 154 or 156 changes (section 10). The acceptance tests are a new target, `tests/acceptance/tests/api_stub_runs/`.
+  - RU5, for the tasks that come after this one in the crate (155, 158, 159): a variant that one of them adds to `SeedError` keeps the type below 128 bytes, with a `Box` around a large member as in `RunCopy` (D19); unit case 59 fails otherwise. A test helper of 152, 153 or 161 that returns `Result<_, SeedError>` is then clean under the linter without an attribute.
   - The files of section 10. Beside this task, 157 can run at any time: this task touches no file of `crates/pero-api/src/server/` and none of the test files `server.rs`, `socket.rs` and `limits.rs`, and of `tests.rs` only one `mod` line. 155 touches `stub/mod.rs` and `tests/stub.rs` like this task, in other places but for the list of `not_served!` and the two lists of RU1.
   - **The run commands of the daemon have no task.** Much of what merged specifications address to “151” is about the code that answers `run_list`, `run_show` and `run_log` from the state store: 021 (section 12, notes 151.1 to 151.4 and 151.6), 110 (section 12, A10, and design review 1, finding 8), 111 (section 12), 112 (N1 to N7, A8 and A13, and two entries of its open questions), 113 (section 12), 114 (section 12 and A10) and 150 (section 12 and A11). They say what one page of `list_runs` becomes, the checks on a forward read, what to do with a cut tail, what an address without a run and a run that disappears mean, which errors of the store are `not_found` and which `internal`, what is logged, and that one damaged document must not fail a list. By the design of 154 this task is the stub, and the stub reads no file. Until the board says otherwise these notes are 300’s (assumption A12): either 300 carries them out, or a task of their own is put before it, for example “the read commands of the run group over the state store”, which needs 110, 112, 114 and 140 and nothing of the engine. The rows of 12.1 that name 300 are the list to give that task.
   - The stub’s run list depends on assumption A2 of 114 (a page may be cut), which is still a question for the person. If the answer is no, 021, section 3.4 takes the cut page out of 013, and one small task of `pero-api` takes it out of the stub: point 3 of RL6 goes, `RUN_LIST_SLACK` goes, and the frozen cases that expect a cut answer (24 to 28, and parts of 23, 29 and 58) change through a specification review. Until then the clients are built against cut answers, as note 151.5 asks.

@@ -240,3 +240,85 @@ No test ran against an implementation of the task. No push, no pull request. I d
 ### Leftovers
 
 Scratch under `target/acc-151/` (2.1 MB), ignored by git: `merge.txt`; `gen/` with `values.py` and `faults.sh`; `standin/` with its three manifests, a copy of `Cargo.lock` and of `clippy.toml`, and two source files; `out/` with the outputs of every command named above. The build folder of the stand-in, `target/acc-151/build/`, was cleared with `cargo clean --manifest-path target/acc-151/standin/Cargo.toml --target-dir target/acc-151/build` (1.8 GiB), and it is gone. Nothing was removed in another way, and nothing of another session was touched. The builds and the check of this step also wrote into the worktree's own `target/`, which `cargo clean` in the worktree clears. No process of this session is left running (`pgrep -fl "api_stub_runs|standin"` finds none).
+
+## Design 3
+
+Step 1 once more, iteration 3 of 3, for the one point of the section “Acceptance tests” above. The branch was at 17479f8 with a clean tree. Nothing under `crates/` or `tests/` was changed.
+
+### The point, in one line
+
+| Point | What changed | Where |
+| --- | --- | --- |
+| `SeedError::RunCopy` of 5.4 brought `SeedError` from 112 bytes to 128, the size at which `clippy::result_large_err` reports every function that returns the error, a frozen line of 154 among them | The member is `source: Box<pero_workflow::ParseError>`, and the type keeps its 112 bytes. Statement RU5 gives the bound, and unit case 59 holds it | `spec.md`: the head, D19 (new), 5.4 (the member and a paragraph), 5.7 (a clause), RS9 step 7 (three words), RU5 (new), section 10 (the file of RU5 and one more point of the check), section 12 (one point for the main session). `test-cases.md`: the head, the counts, case 9 (a sentence), case 59 (new), the table of statements, the closing section (a point) |
+
+### The decision, and why not the others
+
+The cause of `RunCopy` stands behind a `Box`. It is the one way that stays inside `crates/pero-api`, keeps the cause as `#[source]` and the names in the fields (CLAUDE.md, “Errors”), and leaves the size of the type as main has it, so nothing that returns the error today is touched. Code review 1 of 110 (point 5) names the same shape for a crate that keeps a large error of another crate.
+
+- A `large-error-threshold` in `clippy.toml`, or a lint line in the root `Cargo.toml`: a decision of the whole workspace, so a contracts task, and it moves the line for every error of the daemon to make room for one variant of a test double.
+- A lint line in `tests/acceptance/Cargo.toml`: a file that section 10 does not give the task; it takes the lint from the tests of every task and does not reach `Stub::new`, `check` and `set_run` in the crate.
+- A change of the frozen line of 154: a specification review of 154, the same three functions left over, and the lint again at every later test helper that returns the error.
+
+`RunName` keeps its shape: it has 96 bytes. `Workflow` of 154 is not touched.
+
+### Measured
+
+The scratch is a small workspace of its own, `target/design3-151/sizes/`, with the pinned toolchain (rustc 1.101.0, clippy 0.1.101) and the versions of the `Cargo.lock` of the worktree, built offline. Its crate `stub` stands for `crates/pero-api`: it holds `SeedError` as lines 441 to 513 of `crates/pero-api/src/stub/mod.rs`, byte for byte, with the two variants of 5.4 after them, and four functions that return `Result<_, SeedError>`: a `Stub::new`, a private `check` and a `set_run`, as the stub has them, and a helper that they call. It has the lint tables of the root `Cargo.toml`. Its crate `acc` stands for `tests/acceptance`: the enum is the enum of another crate there.
+
+| | macOS, `aarch64-apple-darwin` | Linux, `x86_64-unknown-linux-gnu` |
+| --- | --- | --- |
+| `SeedError` of main, seven variants | 112 | 112 |
+| With `RunCopy { …, source: pero_workflow::ParseError }`, design 2 | 128 | 128 |
+| With `RunCopy { …, source: Box<pero_workflow::ParseError> }`, design 3 | 112 | 112 |
+| Room below 128, design 3 | 16 | 16 |
+| `pero_workflow::ParseError`; its `Box` | 56; 8 | 56; 8 |
+| `SpaceName`, `WorkflowName`, `RunId`; `ContentHash`; `pero_access::AccessMapError` | 24 each; 32; 56 | 24 each; 32; 56 |
+
+- The sizes for macOS are printed by `std::mem::size_of` in a program that ran (`out/host-sizes-boxed.txt`, `out/host-sizes-unboxed.txt`). A program for Linux does not run on this machine, so for Linux the size is held by `const _: () = assert!(size_of::<SeedError>() == 112)`, which the check for that target compiles, and it is printed by the compiler in a line that does not compile on purpose (`out/linux-probe-boxed.txt`: “found one with a size of 112”; `out/linux-probe-unboxed.txt`: 128). The same two ways give the same numbers for macOS.
+- The measurement of the acceptance test author holds: 128 bytes with the shape of design 2, 112 today.
+- The largest variant is `Hash` of 154: two names of 24 bytes and two hashes of 32. `RunCopy` has 80 bytes with the `Box`, `RunName` 96, `Workflow` 104. The type may grow to 120 bytes. `Workflow` holds a `ParseError` without a `Box`, so a `ParseError` of 80 bytes, 24 more than today, would bring the type to 128 with no change in this crate; case 59 would then fail here, which is where to look.
+
+The linter, each with `-D warnings`, with `CLIPPY_CONF_DIR` set to the worktree, for the two targets (`cargo clippy --offline --workspace --all-targets`, and the same with `--target x86_64-unknown-linux-gnu`):
+
+- Design 3: clean, exit 0, for both crates and both targets, with no mention of the lint in the output.
+- The control, design 2: reported, exit 101, on both targets. In `stub`, four functions (“the largest variant contains at least 128 bytes”); in `acc`, exactly one line, the line of 154 (“the `Err`-variant is at least 128 bytes”), which is what the author found.
+- Where the line is: an error of 120 bytes is clean in both crates, and 128 is reported.
+- The lint has two measures. An enum of 128 bytes whose largest variant has 120 bytes of members is clean in the crate that defines it and reported in another crate, on both targets. So RU5 bounds the size of the type, which covers both.
+- `clippy.toml` of the worktree is read: a call of `std::time::Instant::now` in the scratch is refused as a disallowed method.
+
+The unit test of RU5, as case 59 states it, passes with the shape of design 3 and fails with the shape of design 2, with the message that names 128 bytes (`out/host-test-boxed.txt`, `out/host-test-unboxed.txt`).
+
+### The lines of the written tests: none must change
+
+Checked by compiling the lines themselves, not by reading them. The scratch test `acc/tests/lines.rs` includes, byte for byte as `sed -n` took them at 17479f8 and as `cmp` confirmed at the end:
+
+- `tests/acceptance/tests/api_stub_runs/seed.rs`, lines 158 to 201: `assert_run_copy` and `assert_run_name`.
+- `tests/acceptance/tests/api_stub_runs/support.rs`, lines 325 to 352: `chain`, `assert_accepted` and `refused_seed`.
+- `tests/acceptance/tests/api_stub/support.rs`, lines 312 to 315: `new_stub`, the line that 154 froze.
+
+Against the enum with the shape of design 3 they compile, the five tests of the file pass, four of which call them, and the linter is clean on them, for both targets. They compile and pass with the shape of design 2 as well, so they are written the same for both.
+
+One correction of the search that the main session passed on: the tests do not reach the cause only through `std::error::Error::source()`. `seed.rs`, line 172 binds the member `source` in the pattern, and line 177 reads `source.to_string()`. With a `Box` that line is unchanged and gives the same text, because a `Box` of an error shows as the error does. The other places skip the member: `value.rs`, lines 235 to 240 and 267, have `..`. Those lines call helpers of the target and could not be included; the scratch has the same three patterns written again by hand. No test builds a value of the variant, and none makes a downcast.
+
+What the `Box` changes for a reader, shown by a test of the scratch: `Error::source()` is present with the text of the `ParseError`; the chain of `chain` is the same text; the member gives the value through a dereference; and a downcast of what `Error::source()` returns names `Box<pero_workflow::ParseError>`, not `ParseError`. `spec.md`, 5.4 says so.
+
+### New and changed
+
+- New: decision D19, statement RU5, case 59 (kind U). No number changed.
+- Changed in place: 5.4, 5.7, RS9 step 7 and sections 10 and 12 of `spec.md`; case 9 of `test-cases.md`, which got one sentence and checks what it checked.
+- Counts now: 19 decisions, 50 statements, 13 assumptions; 59 cases: 40 A, 9 U, 5 C, 4 R, 1 I.
+- `docs/open-questions.md` is unchanged: no assumption changed, and the point is no question of the concept.
+- No frozen line of another task must change, now also under the linter (`spec.md`, section 10).
+- For the tasks that follow in this crate (155, 158, 159): a variant that one of them adds to `SeedError` keeps RU5 (`spec.md`, 5.7 and section 12).
+
+### What was run, and what was not
+
+- `target/design3-151/gen/run_all.sh`: eighteen commands, one after the other, each under a time limit, with the output of each in `target/design3-151/out/` and the exit status of each in `out/summary.txt`. All eighteen ended as expected: seven with the status 0 and eleven with the status 101, which are the controls and the lines that do not compile on purpose.
+- `target/design3-151/gen/patch_design3.py`, `patch_design3b.py` and `patch_design3c.py` made the edits of the two files, each old text found exactly once. `gen/final_check.py`, the check of design 2, gives: 59 cases, each number once; the kinds as the counts line has them; 50 statements, each in the head of a case and in the table; 19 decisions; the assumptions of `spec.md` and of `docs/open-questions.md` equal.
+- Not run: `scripts/check.sh`, a build of the workspace, and any test target of the repository. The 40 written tests did not run: the task has no implementation. I did not read `target/acc-151/`, the stand-in of the acceptance test author.
+
+### Leftovers
+
+Scratch under `target/design3-151/` (240 KB), ignored by git: `gen/` with `make_seed_error.sh`, `run_all.sh`, the three patch scripts, `final_check.py` and three text files that `make_seed_error.sh` joins; `sizes/` with the manifests of the scratch workspace, a copy of `Cargo.lock`, the two crates and `acc/tests/extract/` with the lines taken from the repository; `out/` with the outputs. Two files of it are not what a name suggests: `sizes/acc/tests/extract/api_stub_runs_seed_158_200.rs` is a first cut that ended one line early and is used by nothing, and `sizes/stub/src/seed_error_today.rs` was written by a script that was typed into the shell and is not in `gen/`.
+
+The build output, `target/design3-151/build/`, was cleared with `cargo clean --manifest-path target/design3-151/sizes/Cargo.toml --target-dir <worktree>/target/design3-151/build` (5154 files, 648.7 MiB), and it is gone. Nothing was removed in another way, and nothing of another session was touched: `target/acc-151/`, `target/dr1-151/` and `target/dr2-151/` are as they were. No process of this session is left running.
