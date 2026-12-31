@@ -219,3 +219,114 @@ These can be removed only with `rm`, which no session of the loop runs. They are
 - On the Docker volume `pero-linux-ext4`: the folder `acc-035` with an empty folder `tmp`.
 - On the Docker volume `pero-linux-target-137`: the folder `u035`, empty, whose build output was removed with `cargo clean` inside the container in both runs.
 - The build output of the worktree itself, `target/debug/`, is that of the task and stays for the next session.
+
+## Development 1
+
+Step 3, iteration 1, on the frozen head 97d2a62. No file under `tests/acceptance/` is changed.
+
+### What was changed, file by file
+
+- `crates/pero-platform/src/open.rs`:
+  - the code of section 7.3 of the specification: the constant `NOT_A_FOLDER` and the private functions `asks_for_a_folder`, `opened_answer` and `failed_answer`, with the names, the signatures and the bodies of the prototype; `open_regular` gives every opened handle to `opened_answer` and the error of every failed open, with the kind that the one question named, to `failed_answer`. `look`, `not_regular` and the public items are unchanged. One import is new, `std::os::unix::ffi::OsStrExt`, for the bytes of the path;
+  - the four places of the comment of section 7.4, character for character. The third and the fourth limit are as main f0ba9cf has them, with the three lines of 028;
+  - seven unit tests and their helpers, in the test module (below).
+- `tasks/135-config-secrets-open/spec.md`: the pointer paragraph and the twelve texts of section 11.1, (a) to (m).
+- `tasks/135-config-secrets-open/test-cases.md`: the pointer paragraph and the two texts of section 11.2.
+- This file.
+
+The size: `open.rs` 357 lines added and 12 removed, of which about 60 are code and private comments outside the tests, 21 are new lines of the public documentation, and the rest is the test module; the two documents of 135 together 28 lines added and 22 removed.
+
+### Departures from the specification
+
+None in the code, in the comment of 7.4 or in the texts of section 11. Two things that the specification does not name and that change no statement:
+
+- The three private functions and the constant have documentation comments of their own words; 7.3 says that the statements bind and not its text.
+- Two unit tests more than the five cases, below: the row that the acceptance test author asked for, as a test of its own, and the control of finding 9 of the design review.
+
+### The unit tests
+
+All are in the test module of `open.rs`, so their names begin with `open::tests::`. Every path in an answer is compared with the given path by its bytes.
+
+| Test | Covers |
+| --- | --- |
+| `asks_for_a_folder_reads_the_end_of_the_text` | Case 7 (F2): the 17 texts that ask and the 17 that do not, the four of the byte `0xff` among them |
+| `opened_answer_refuses_a_regular_file_for_a_path_that_asks_for_a_folder` | Case 8 (F3, F5, P1): the eight texts of the case, each with a new handle of the regular file; and two texts more that are not UTF-8, the bytes `0xff`, `/` and `t/` with the bytes `0xff`, `/`, `.`, which the acceptance test author asked for: the path in the made error is the given one, byte for byte |
+| `opened_answer_names_only_a_folder_for_a_path_that_asks_for_a_folder` | Case 9 (F4, F5): (a) and (b) |
+| `opened_answer_is_the_look_for_a_path_that_asks_for_no_folder` | Case 10 (F8, F11): (a), (b) and (c) |
+| `failed_answer_names_only_a_folder_for_a_path_that_asks_for_a_folder` | Case 11 (F7, F8): the six texts, each with `None` and the six kinds, with the number 13 |
+| `failed_answer_keeps_a_not_a_directory_error_of_the_system` | The row of case 11 that the acceptance test author asked for: an error of the system of the kind `NotADirectory` with its number (20 on both systems), for six texts that ask for a folder, one of them not UTF-8, and each `named` but `Some(Folder)`. The answer is `Io` with that number and not the text of `NOT_A_FOLDER`. This is what keeps the count “refused by the function” of case 6 at 0 on a system that refuses by itself |
+| `a_link_whose_own_text_ends_in_a_slash_is_refused_as_a_link` | Finding 9 of the design review: `open_regular(t/ls, Refuse)` is `NotRegular` with `Link` and the path `t/ls`, for a link `ls` with the text `l/` and a link `l` to a regular file. It goes through the real system: on macOS 27 and on Linux it holds; on macOS 26 it is first run by the runner |
+
+The unit tests 27 and 28 of 135 and the test of K2 are unchanged and pass.
+
+**Two of the four that were asked for are not written, because no unit test can see them.** Both were survivors of the seeded faults that only the reading case 12 holds:
+
+- *The error of the question in the place of the error of the open.* `failed_answer` is given the error and cannot tell which it is, and F11 binds the private shape, so there is no seam between the question and `failed_answer` to give a stand-in to. Through `open_regular` on a real system the two errors are the same wherever the question fails too: the same path is refused for the same reason. A unit test would need a new private function, which is a statement the specification does not make.
+- *`O_NOFOLLOW` left out for a path that asks for a folder.* The system follows the link of such a path with the flag too, so no answer differs on a system at hand, and `sys::open_flags` is unchanged and not a function of the path. The same holds.
+
+Both stay with the reading case 12: `open_regular` passes `source`, the error of the open, to `failed_answer`, and calls `sys::open_flags(refuse)` for every path.
+
+### The P3 findings of design review 1
+
+| Finding | Taken? |
+| --- | --- |
+| 1, 2, 3 (rows of section 13) | Not mine: the publish session and the main session read them by ruling 5 |
+| 4 (the texts on 028 are overtaken) | Followed as the review binds: the third and the fourth limit stay as main f0ba9cf has them, with the lines of 028. No text of the specification of 035 was changed |
+| 5 (the id of the proposed task) | Not mine |
+| 6 (the comments of `OpenError::Io` and of its field `source`) | Not taken. The main session asked to take it where the text is mine to write; the review binds the opposite in its section for the developer (“stay as they are in this task. They are for the backlog”), and 7.4 names four places. The binding was followed. For the backlog |
+| 7 (the sentence of 135, section 7, “From the handle”, point 2) | Not taken, for the same reason: section 11 does not list it, and M1 says that no other line of that file differs |
+| 8 (“never seen on macOS 27 or on Linux” in 11.1 (l)) | Not taken: the review binds the texts of section 11 character for character. For the backlog |
+| 9 (no case for `open_regular(t/ls, Refuse)`) | Taken, as a unit test (above) |
+| 10 (the empty line in `docs/open-questions.md`) | Not taken: the file is not in the list of what the developer changes |
+
+### What was run
+
+**Neither system is macOS 26, and no run met the fault.** What shows the rule is the unit cases 8 and 9, which give `opened_answer` a handle that is not a folder for a path that asks for one; through `open_regular` every refusal that was counted was one of the system. That the function refuses what a system with the fault opens rests on those unit cases and on the reading of `open_regular`, and on the stand-in of case 22, which is the code reviewer’s and was not run here.
+
+On the Mac of the loop (macOS 27, arm64, rustc 1.101.0, an ordinary user), in the worktree:
+
+| Command | Result |
+| --- | --- |
+| `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone and first | 1 passed |
+| `cargo test -p pero-platform` | 122 passed, the ten tests of `open::tests::` among them |
+| `platform_open_slash`, `platform_open`, `platform_mode`, `platform_walk`, three runs (two alone, one in the check) | 6, 31, 27 and 24 passed in each run; no failure and nothing run again after a failure |
+| `config_links`, `config_open`, `config_secrets`, two runs (one alone, one in the check) | 20, 31 and 64 passed |
+| `scripts/check.sh`, whole, once | `==> all checks passed`; 83 test programs, none failed; the unit tests of `pero-config` among them |
+| `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | Clean |
+| `RUSTDOCFLAGS="-D warnings" cargo doc -p pero-platform --no-deps` | Clean |
+
+The lines of `platform_open_slash` were the same in every run and for every staging: case 1, `200 NotADirectory, 0 a regular file, 0 anything else` for each of the five questions; case 6, `200 refused by the system, 0 refused by the function` for each of the three calls.
+
+On Linux (`ubuntu:26.04` in a container, kernel 7.0.12-linuxkit, arm64, 12 processors, rustc 1.101.0, the user id 1001, the tree read-only, the temporary folders on ext4, the build in a folder that was cleaned before and after):
+
+| Command | Result |
+| --- | --- |
+| `cargo test --locked --offline -p pero-platform` | 119 passed, the ten tests of `open::tests::` among them |
+| `cargo test --locked --offline -p pero-acceptance --no-fail-fast --test platform_open_slash --test platform_open --test platform_mode --test platform_walk` | 6, 31, 27 and 24 passed; the six lines with the counts of the Mac |
+
+### What was not run
+
+- Anything on macOS 26.
+- The stand-in for the fault (case 22) and any seeded fault: no scratch copy was made in this step.
+- The new target 20 times in a row (case 17): it ran three times on the Mac and once on Linux.
+- The whole workspace on Linux; the tmpfs variant; anything as the user 0.
+
+### For the reviewer
+
+- The role file asks that every shell command begins with `cd <worktree> &&`, and the working folder of this session does not stay between calls; so every `cargo` command and the check ran as `cd <worktree> && <one command>`. Nothing else was chained.
+- The first output of this session, of case 67, was written to `target/dev1-035-case67.txt` before the scratch folder existed; it lies beside the folder.
+
+### Safety checks
+
+- `ls -d ~/.pero` at the start and at the end: the folder does not exist.
+- The disk had 104 GB free before the builds and the container run.
+- One container, `docker run --rm` with the name `pero-linux-dev1-035`; none is left.
+- Nothing was pushed, no pull request was opened, no workflow was started. The `pero` binary was never started by hand.
+
+### Leftovers of development 1
+
+These can be removed only with `rm`, which no session of the loop runs:
+
+- In the worktree, which git ignores: the scratch folder `target/dev1-035/` with the outputs of the runs and the two container scripts under `linux/`, and the file `target/dev1-035-case67.txt`.
+- On the Docker volume `pero-linux-ext4`: the folder `dev1-035` with an empty folder `tmp`.
+- On the Docker volume `pero-linux-target-137`: the folder `u035`, empty, cleaned with `cargo clean` inside the container.
