@@ -38,7 +38,21 @@
 //! kind and the mode of paths and nothing else. They open, list, create, change and remove
 //! nothing, read nothing of the process (no environment, no current directory, no clock),
 //! write no log and keep nothing after a call.
+//!
+//! # The two commands
+//!
+//! [`apply_workflow`] and [`delete_workflow`] are the daemon's side of `workflow_apply` and
+//! `workflow_delete`, the two commands that change the workflows of an API-managed space.
+//! Both are called with the `Admitted` of the access crate and with a [`TargetSpace`], one
+//! space as owned values. An apply puts its one call of [`check_file`] on a thread of the
+//! blocking pool itself and writes nothing before the answer is there; then the state store
+//! gives the file its version, stores the accepted copy, compares the base version and
+//! writes the audit record. A delete removes the workflow and forgets its paused state and
+//! its last interval. The store calls of one command follow each other with nothing else
+//! awaited between them. The functions read and write no file themselves, and they write
+//! one log line: the warning that an apply got past a damaged file.
 
+mod apply;
 mod environment;
 mod text;
 mod word;
@@ -50,6 +64,7 @@ use pero_contracts::api::{CheckFinding, CheckLayer, CheckReport, CheckedCommand}
 use pero_contracts::workflow::{Hook, PoolName, SecretName, VarName, Workflow};
 use pero_contracts::{ContentHash, SpaceName};
 
+pub use apply::{Applied, ApplyError, DeleteError, TargetSpace, apply_workflow, delete_workflow};
 pub use environment::check_environment;
 
 /// The most findings of layer 2 in one answer, not counting the one that reports the cut.

@@ -223,3 +223,64 @@ Nothing in the source tree; no process is left; every container ran with `docker
 - `target/acc-221/` in the task worktree, which git ignores, about 715 MiB: `build/` (about 710 MiB, the build output of the model workspace on macOS), `model/` and `model-linux/` (the stand-in, with the paths of macOS and of the container), `out/` (the logs of the builds and runs, 1.5 MiB), `linux-out/` (the two container scripts and their logs) and the empty folder `tmp/`. `cargo clean` was not run, as the main session asked; `cargo clean` in the worktree removes all of it with the rest of `target/`, and nothing needs `rm`.
 - Docker: the folder `/tgt/acc` in the volume `pero-linux-target-221`, the build output of the model workspace on Linux.
 - `scripts/check.sh` wrote its usual ignored folders: `crates/pero-dashboard/ui/node_modules` and the dashboard build in `crates/pero-dashboard/pages/dist`.
+
+## Development 1
+
+Development, iteration 1, from `spec.md` of design iteration 2 and the frozen tests at 5b2d116.
+
+### What was built
+
+| File | Lines | Holds |
+| --- | --- | --- |
+| `crates/pero-preflight/src/apply.rs` | 548, new | `TargetSpace` with `of` and `environment`, `Applied`, `ApplyError` and `DeleteError` with `code()`, `DeleteError::removed()`, the two conversions to `ApiError`, `apply_workflow`, `delete_workflow`, and two private helpers (`refusal_text`, `admits`) |
+| `crates/pero-preflight/src/apply/tests.rs` | 767, new | The unit cases 104 to 109 and one test of LG2 (below): 8 tests |
+| `crates/pero-preflight/src/lib.rs` | 185 (was 170) | The module, the re-export of the six names, and one paragraph of module documentation on the two commands |
+| `crates/pero-preflight/Cargo.toml` | 25 (was 18) | `log`, `pero-access`, `pero-state`, `thiserror`, `tokio` with `rt`; for tests `tokio` with `macros` and `rt`. All with `workspace = true` |
+| `Cargo.lock` | | Five new edges of `pero-preflight` (`log`, `pero-access`, `pero-state`, `thiserror`, `tokio`); no new package |
+
+Nothing else changed: no file under `tests/acceptance/`, no other crate, no contract, no document but this section. The crate keeps no public module, no function has a lint attribute, and the code has no `std::fs`, no `static` outside the tests, and one call of a `log` macro.
+
+### How the functions end (finding 1 of design review 2, case 68)
+
+- `apply_workflow`: the awaits are, in order, `secrets.names`, the `JoinHandle` of the `spawn_blocking` closure, and then only store calls: `accepted_record`, `remove_paused_state`, `remove_last_interval` (the three only as ST3 says) and `accept_workflow`. The answer of `accept_workflow` is bound to a variable, and a comment in capitals marks that await as the last of the function. Everything after it is plain code up to the return: the `match` that maps the answer (ST6), `WorkflowApplyResponse::new`, the one `log::warn!` of LG1, which does not wait, and `Ok(Applied { .. })`. There is no second store call, no yield and no other `.await` below that line. `clock.now()` is read once, after the check has returned and directly before the first store call.
+- `delete_workflow`: the only awaits are the three store calls. The checks in front are comparisons of values; after `remove_last_interval` the function only builds its answer.
+
+### Departures from the specification
+
+None in behaviour or in the interface. Three choices that the specification leaves open:
+
+- The doc comments of the members of the error variants, which 5.2 leaves out, were written. The doc comment of `FolderManaged` says what it means in words where 5.2 writes “016 B24”.
+- CK5/CK6: `check_file` gives the workflow exactly when layer 1 found nothing. The code refuses when the report has a finding, and then takes the workflow with `let Some(..) else`; the `else` branch, which cannot be reached with `check_file` of 220, returns `Refused` with the report as it is and no panic. It is the one place where a report without findings could reach `Refused`, and 5.2 gives that value its text.
+- The summary of the main session and the specification do not differ anywhere that I found.
+
+### Section 12 and `..` in a source root
+
+Read as written, with D22: `apply_workflow` adds no rule of its own to `request.validate()` (FR3). A source root is checked by the contract alone (it starts with `/`) and is recorded as it is written, `..`, control characters and a trailing `/` included; the function never logs it and puts it into no message. The frozen case 42 (d) holds `/a/../b/` as accepted and recorded. The sentence of section 12, “if the contract gets the rule, `apply_workflow` follows it without a change”, is true of the code: the function calls `validate()` and returns its error. As note 2 of design review 2 says, it is not true of the frozen tests for the `..` half: a contract that refuses `..` would change case 42 (d). Nothing was built for that; it is a note for whoever takes the question of 016 Q13.
+
+### Unit tests
+
+- 104 (two tests, one per command), 105, 106, 107, 108, 109, as `test-cases.md` writes them. 107 also compares the `NewVersion` that the store was given (ST2).
+- One more, for the gap that the acceptance author named: `a_call_that_fails_after_it_changed_something_writes_no_log_record` holds LG2 for a delete that answers `Damaged`, a delete that answers `Leftover` and an apply that answers `Leftover`. No behaviour was changed for it. The unit tests install one listener of the `log` facade and read the records of their own thread.
+
+### What was run
+
+macOS, 12 processors, an ordinary user, debug builds. Logs in `target/dev1-221/logs/`.
+
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone and first: 1 passed.
+- `cargo test -p pero-preflight`: 29 passed (21 of 220, 8 new).
+- The target `apply_versions`: 98 of 98. On the final source: five runs in a row and four copies of the test program at once, each 98 of 98. Before the last edit, which changed no behaviour (a dead `match` arm of the delete removed, the time read bound to a name): five runs of `cargo test` in a row and four copies at once, each 98 of 98. No run failed at any point; the cases 65 and 89 never named a count.
+- `scripts/check.sh` on the final source: `==> all checks passed`, exit 0; 74 test programs, 3,683 tests passed, 0 failed, 0 ignored. It includes `apply_versions` (98), `preflight_layers`, the other frozen targets and `skeleton`.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` on the final source: clean, exit 0.
+
+### What did not run
+
+- No test on Linux: the task brief asks for the lint only, and the acceptance author ran the same tests on Linux against a model. No Docker container was started.
+- Nothing as the user id 0; no release build; no `pero` binary was started by hand.
+- A first run of `scripts/check.sh` (also green) overlapped the last edit and is not counted; the run reported above started after it.
+
+### Leftovers
+
+- `target/dev1-221/logs/` in the task worktree, ignored by git: the logs of the runs above, a few hundred KiB. It goes with `cargo clean` or with the worktree. Nothing was removed with `rm`, and nothing is in the source tree.
+- The build output of the worktree under `target/` grew by the debug and the `x86_64-unknown-linux-gnu` lint builds.
+- `scripts/check.sh` wrote its usual ignored folders: `crates/pero-dashboard/ui/node_modules` and `crates/pero-dashboard/pages/dist`.
+- No process, no container and no Docker volume content of this session.
