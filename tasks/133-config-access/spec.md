@@ -2,6 +2,8 @@
 
 Design iteration 1. Board line: “Proposed by 130 design review 1: no config task defined the keys that 140 reads. The access mapping of identities and groups to spaces with a level, and the administrators keys, in the configuration; 140 takes the mapping as a value and needs no new dependency”. Part: Config and spaces, crate `pero-config`. Depends on 131 and 140.
 
+Task 136-config-open changed one statement of this specification, W3: the crate `pero-config` depends on `pero-platform` from 136 on. The old and the new text stand in section 7 of `tasks/136-config-open/spec.md`. This file holds the new text, and it holds from the merge of 136.
+
 This task builds on 130, 131, 132 and 140. A statement of another task is cited with the number of the task in front, as “130 G1” or “131 S7”; a statement without such a number is one of this file.
 
 ## 1. Scope
@@ -317,7 +319,7 @@ In a `ConfigError::Value` of this task, `setting` is `administrators` or `access
 
 - W1. `scripts/check.sh` passes in the task worktree.
 - W2. The frozen acceptance tests of 130, 131, 132 and 134 are unchanged and pass: `git diff --exit-code main -- tests/acceptance/tests/config_main tests/acceptance/tests/config_spaces tests/acceptance/tests/config_secrets tests/acceptance/tests/config_sources` shows nothing, and `cargo test -p pero-acceptance --test config_main --test config_spaces --test config_secrets --test config_sources` passes.
-- W3. `crates/pero-config/Cargo.toml`, the root `Cargo.toml`, `tests/acceptance/Cargo.toml` and `Cargo.lock` are unchanged. The dependencies of the crate outside tests are `jiff`, `pero-contracts`, `serde`, `thiserror` and `toml`, and nothing else: not `pero-access`, `pero-platform`, `tokio` or `log`.
+- W3. `crates/pero-config/Cargo.toml`, the root `Cargo.toml`, `tests/acceptance/Cargo.toml` and `Cargo.lock` are unchanged. The dependencies of the crate outside tests are `jiff`, `pero-contracts`, `pero-platform`, `serde`, `thiserror` and `toml`, and nothing else: not `pero-access` or `log`. (Text of 136: `pero-platform` joined the list, for the open of a file, and it brings `libc` and `tokio` into the dependency tree; the old sentence had five names and excluded `pero-platform` and `tokio`. 136 D7 and W2.)
 - W4. The branch changes only files that section 9 lists.
 - W5. 130 W4 and 132 W5 hold for every file below `crates/pero-config/src`, the new one too: no line there that is no comment line names `env::var`, `env::home_dir`, `env::current_dir`, `env::set_var` or `env::remove_var`, and no file holds the text `unsafe_code` or `target_os`, in a comment either.
 - W6. Every public item has a documentation comment with the meaning that section 5 gives it. The documentation of the crate says what this task built and no longer says that the access is not built.

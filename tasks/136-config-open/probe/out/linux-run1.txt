@@ -1,0 +1,142 @@
+=== (a) a link at the last part, as merged (open_regular with Follow)
+--- last /e 4000000 --reader open
+mode=last reader=open decoy=false absolute=false paced=false second-look=true swap=true | link text of 22 bytes | calls=4000000 moves=1043210 | 2134 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 2051360 x A; 1948455 x B; 185 x NotRegular:Folder | mount: /e ext4
+exit 0
+--- last /t 4000000 --reader open
+mode=last reader=open decoy=false absolute=false paced=false second-look=true swap=true | link text of 22 bytes | calls=4000000 moves=2478377 | 2774 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 2038829 x A; 1961171 x B | mount: /t tmpfs
+exit 0
+--- last /tmp 4000000 --reader open
+mode=last reader=open decoy=false absolute=false paced=false second-look=true swap=true | link text of 24 bytes | calls=4000000 moves=1223866 | 2796 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 2002770 x A; 1997230 x B | mount: / overlay
+exit 0
+--- last /e 4000000 --reader raw
+mode=last reader=raw decoy=false absolute=false paced=false second-look=true swap=true | link text of 22 bytes | calls=4000000 moves=735384 | 1211 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 2013210 x file-of-10-bytes; 1986671 x file-of-20-bytes; 100 x a-folder-handle:the folder of the link; 19 x a-folder-handle:/ | mount: /e ext4
+exit 0
+--- last /e 4000000 --reader open --long
+mode=last reader=open decoy=false absolute=false paced=false second-look=true swap=true | link text of 91 bytes | calls=4000000 moves=32725 | 1554 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 2001842 x B; 1998153 x A; 5 x NotRegular:Folder | mount: /e ext4
+exit 0
+--- last /e 4000000 --reader readlink
+mode=last reader=readlink decoy=false absolute=false paced=false second-look=true swap=true | link text of 22 bytes | calls=4000000 moves=282910 | 438 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 4000000 x a-whole-text | mount: /e ext4
+exit 0
+=== (b) a link above the last part, as merged
+--- above /e 8000000 --reader open
+mode=above reader=open decoy=false absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=8000000 moves=2177581 | 1563 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 4041088 x A; 3958837 x B; 75 x Io:NotFound | mount: /e ext4
+exit 0
+--- above /e 8000000 --reader open --decoy
+mode=above reader=open decoy=true absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=8000000 moves=2180688 | 1550 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 4037886 x B; 3962053 x A; 61 x decoy-in-the-folder-of-the-link | mount: /e ext4
+exit 0
+--- above /e 8000000 --reader open --decoy --absolute
+mode=above reader=open decoy=true absolute=true paced=false second-look=true swap=true | link text of 23 bytes | calls=8000000 moves=2237137 | 1680 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 4050589 x B; 3949307 x A; 97 x decoy-in-the-folder-of-the-link; 7 x Io:NotFound | mount: /e ext4
+exit 0
+--- above /e 8000000 --reader stat --decoy
+mode=above reader=stat decoy=true absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=8000000 moves=579952 | 397 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 4053407 x file-of-10-bytes; 3946573 x file-of-20-bytes; 20 x file-of-30-bytes | mount: /e ext4
+exit 0
+--- above /e 4000000 --reader list --decoy
+mode=above reader=list decoy=true absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=4000000 moves=1430472 | 1931 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 3999963 x listing[f]; 37 x the-listing-of-the-folder-of-the-link | mount: /e ext4
+exit 0
+--- above /e 8000000 --reader readlink
+mode=above reader=readlink decoy=false absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=8000000 moves=563937 | 403 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 8000000 x a-whole-text | mount: /e ext4
+exit 0
+--- above /t 4000000 --reader open --decoy
+mode=above reader=open decoy=true absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=4000000 moves=2630341 | 1544 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 2080574 x A; 1919426 x B | mount: /t tmpfs
+exit 0
+--- above /t 4000000 --reader open --decoy --absolute
+mode=above reader=open decoy=true absolute=true paced=false second-look=true swap=true | link text of 23 bytes | calls=4000000 moves=2653597 | 1663 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 2070405 x B; 1929595 x A | mount: /t tmpfs
+exit 0
+--- above /tmp 4000000 --reader open --decoy
+mode=above reader=open decoy=true absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=4000000 moves=1033246 | 2093 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 2019720 x B; 1980280 x A | mount: / overlay
+exit 0
+--- above /tmp 4000000 --reader open --decoy --absolute
+mode=above reader=open decoy=true absolute=true paced=false second-look=true swap=true | link text of 25 bytes | calls=4000000 moves=1201248 | 2683 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 2018060 x B; 1981940 x A | mount: / overlay
+exit 0
+=== (c) the remedy: links read in user space, then open_regular with Refuse
+--- above /e 16000000 --reader walk --decoy
+mode=above reader=walk decoy=true absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=16000000 moves=12133123 | 4422 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 8170927 x A; 7829073 x B | mount: /e ext4
+exit 0
+--- above /e 8000000 --reader walk --decoy --absolute
+mode=above reader=walk decoy=true absolute=true paced=false second-look=true swap=true | link text of 23 bytes | calls=8000000 moves=8204221 | 5872 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 4061476 x A; 3938524 x B | mount: /e ext4
+exit 0
+--- above /e 4000000 --reader walk-nolook --decoy
+mode=above reader=walk-nolook decoy=true absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=4000000 moves=2797929 | 4084 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 2011969 x B; 1988031 x A | mount: /e ext4
+exit 0
+--- last /e 8000000 --reader walk
+mode=last reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 22 bytes | calls=8000000 moves=7655946 | 5189 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 4078179 x A; 3921821 x B | mount: /e ext4
+exit 0
+--- above /t 4000000 --reader walk --decoy
+mode=above reader=walk decoy=true absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=4000000 moves=7197752 | 4861 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 2022796 x A; 1977204 x B | mount: /t tmpfs
+exit 0
+--- last /t 4000000 --reader walk
+mode=last reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 22 bytes | calls=4000000 moves=8879561 | 5502 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 2108470 x A; 1891530 x B | mount: /t tmpfs
+exit 0
+--- above /tmp 4000000 --reader walk --decoy
+mode=above reader=walk decoy=true absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=4000000 moves=2484368 | 5374 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 2078065 x A; 1921935 x B | mount: / overlay
+exit 0
+--- last /tmp 4000000 --reader walk
+mode=last reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 24 bytes | calls=4000000 moves=2864544 | 6385 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 2144958 x A; 1855042 x B | mount: / overlay
+exit 0
+=== the other remedy: open, ask the path again, compare
+--- above /e 8000000 --reader compare --decoy
+mode=above reader=compare decoy=true absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=8000000 moves=3242471 | 2921 ns a call | second looks=0 | compare: rejects=1432891 most attempts=7 | answers: 4085066 x A; 3914933 x B; 1 x decoy-in-the-folder-of-the-link | mount: /e ext4
+exit 0
+--- above /t 4000000 --reader compare --decoy
+mode=above reader=compare decoy=true absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=4000000 moves=3762746 | 4102 ns a call | second looks=0 | compare: rejects=753929 most attempts=64 | answers: 2113444 x B; 1886506 x A; 50 x GAVE-UP-AFTER-64 | mount: /t tmpfs
+exit 0
+=== a link whose old target is removed after the move
+--- gone /e 2000000 --reader walk1
+mode=gone reader=walk1 decoy=false absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=41300 | 4205 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 1999750 x N; 179 x Io:NotFound; 71 x A | mount: /e ext4
+exit 0
+--- gone /e 2000000 --reader walk
+mode=gone reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=40629 | 4386 ns a call | second looks=504 | compare: rejects=0 most attempts=0 | answers: 1999940 x N; 56 x A; 4 x Io:NotFound | mount: /e ext4
+exit 0
+--- gone /e 2000000 --reader walk1 --paced
+mode=gone reader=walk1 decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=38844 | 4405 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 1999575 x N; 322 x Io:NotFound; 103 x A | mount: /e ext4
+exit 0
+--- gone /e 2000000 --reader walk --paced
+mode=gone reader=walk decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=39607 | 4141 ns a call | second looks=127 | compare: rejects=0 most attempts=0 | answers: 1999880 x N; 120 x A | mount: /e ext4
+exit 0
+--- gone /e 2000000 --reader open --paced
+mode=gone reader=open decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=13936 | 1441 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 1999689 x N; 307 x A; 4 x Io:NotFound | mount: /e ext4
+exit 0
+--- gone /t 2000000 --reader walk1
+mode=gone reader=walk1 decoy=false absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=924475 | 5284 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 1937742 x N; 62246 x Io:NotFound; 12 x A | mount: /t tmpfs
+exit 0
+--- gone /t 2000000 --reader walk
+mode=gone reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=969771 | 5620 ns a call | second looks=76940 | compare: rejects=0 most attempts=0 | answers: 1999129 x N; 856 x Io:NotFound; 15 x A | mount: /t tmpfs
+exit 0
+--- gone /t 2000000 --reader walk1 --paced
+mode=gone reader=walk1 decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=521656 | 4860 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 1873662 x N; 126250 x Io:NotFound; 88 x A | mount: /t tmpfs
+exit 0
+--- gone /t 2000000 --reader walk --paced
+mode=gone reader=walk decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=557283 | 5143 ns a call | second looks=127961 | compare: rejects=0 most attempts=0 | answers: 1999985 x N; 15 x A | mount: /t tmpfs
+exit 0
+--- gone /t 2000000 --reader open --paced
+mode=gone reader=open decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=261651 | 1707 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 1999954 x N; 40 x A; 6 x Io:NotFound | mount: /t tmpfs
+exit 0
+=== the cost of one read, nothing moved
+--- above /e 2000000 --reader open --no-swap
+mode=above reader=open decoy=false absolute=false paced=false second-look=true swap=false | link text of 2 bytes | calls=2000000 moves=0 | 1321 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 2000000 x A | mount: /e ext4
+exit 0
+--- above /e 2000000 --reader walk --no-swap
+mode=above reader=walk decoy=false absolute=false paced=false second-look=true swap=false | link text of 2 bytes | calls=2000000 moves=0 | 3876 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 2000000 x A | mount: /e ext4
+exit 0
+--- above /e 2000000 --reader walk-nolook --no-swap
+mode=above reader=walk-nolook decoy=false absolute=false paced=false second-look=true swap=false | link text of 2 bytes | calls=2000000 moves=0 | 3528 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 2000000 x A | mount: /e ext4
+exit 0
+--- above /t 2000000 --reader open --no-swap
+mode=above reader=open decoy=false absolute=false paced=false second-look=true swap=false | link text of 2 bytes | calls=2000000 moves=0 | 1297 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 2000000 x A | mount: /t tmpfs
+exit 0
+--- above /t 2000000 --reader walk --no-swap
+mode=above reader=walk decoy=false absolute=false paced=false second-look=true swap=false | link text of 2 bytes | calls=2000000 moves=0 | 3846 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 2000000 x A | mount: /t tmpfs
+exit 0
+--- above /t 2000000 --reader walk-nolook --no-swap
+mode=above reader=walk-nolook decoy=false absolute=false paced=false second-look=true swap=false | link text of 2 bytes | calls=2000000 moves=0 | 3515 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 2000000 x A | mount: /t tmpfs
+exit 0
+--- above /tmp 2000000 --reader open --no-swap
+mode=above reader=open decoy=false absolute=false paced=false second-look=true swap=false | link text of 2 bytes | calls=2000000 moves=0 | 1971 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 2000000 x A | mount: / overlay
+exit 0
+--- above /tmp 2000000 --reader walk --no-swap
+mode=above reader=walk decoy=false absolute=false paced=false second-look=true swap=false | link text of 2 bytes | calls=2000000 moves=0 | 4502 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 2000000 x A | mount: / overlay
+exit 0
+--- above /tmp 2000000 --reader walk-nolook --no-swap
+mode=above reader=walk-nolook decoy=false absolute=false paced=false second-look=true swap=false | link text of 2 bytes | calls=2000000 moves=0 | 4095 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 2000000 x A | mount: / overlay
+exit 0
+=== done

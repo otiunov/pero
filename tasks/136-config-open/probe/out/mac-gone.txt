@@ -1,0 +1,36 @@
+--- gone 200000 --reader walk1 --paced --move-away
+
+thread 'main' (11658428) panicked at src/main.rs:529:22:
+unknown reader walk1 --paced
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+exit 101
+--- gone 200000 --reader walk --paced --move-away
+
+thread 'main' (11658470) panicked at src/main.rs:529:22:
+unknown reader walk --paced
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+exit 101
+--- gone 200000 --reader walk1 --move-away
+mode=gone reader=walk1 decoy=false absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=200000 moves=29820 | 53487 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 100070 x A; 99902 x B; 28 x Io:NotFound | mount: not Linux
+exit 0
+--- gone 200000 --reader walk --move-away
+mode=gone reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=200000 moves=28446 | 51697 ns a call | second looks=15 | compare: rejects=0 most attempts=0 | answers: 100641 x B; 99359 x A | mount: not Linux
+exit 0
+--- gone 200000 --reader open --paced --move-away
+
+thread 'main' (11658899) panicked at src/main.rs:529:22:
+unknown reader open --paced
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+exit 101
+--- gone 200000 --reader walk1 --paced --move-away
+mode=gone reader=walk1 decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=200000 moves=22915 | 49768 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 100077 x B; 99906 x A; 17 x Io:NotFound | mount: not Linux
+exit 0
+--- gone 200000 --reader walk --paced --move-away
+mode=gone reader=walk decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=200000 moves=22250 | 48664 ns a call | second looks=29 | compare: rejects=0 most attempts=0 | answers: 100295 x B; 99705 x A | mount: not Linux
+exit 0
+--- gone 200000 --reader open --paced --move-away
+mode=gone reader=open decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=200000 moves=14839 | 31023 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 100303 x A; 99697 x B | mount: not Linux
+exit 0
+--- gone 200000 --reader walk --paced --absolute --move-away
+mode=gone reader=walk decoy=false absolute=true paced=true second-look=true swap=true | link text of 117 bytes | calls=200000 moves=26874 | 64233 ns a call | second looks=127 | compare: rejects=0 most attempts=0 | answers: 100710 x A; 99290 x B | mount: not Linux
+exit 0

@@ -2,6 +2,8 @@
 
 Design iteration 3. The statement numbers F, S, M, P and W refer to section 7 of `spec.md`, D to its section 4. A statement of 135 is written with its task, as in “135: V4”. The numbers of iteration 1 are kept: the cases 58, 59 and 60 and the statements S11 to S14 and P4 came with iteration 2. Iteration 3 added no case and no statement; it changed the words of the cases 46, 48 and 49, for the second place of the comment of `open_regular`, for the amendments 8.1 (m) and (n), and for finding 6 of design review 2.
 
+Task 136-config-open added one marked sentence to this file, to the last point of the section “What only one system can check”. The old and the new text stand in section 8 of `tasks/136-config-open/spec.md`. No case changed, and the frozen target `platform_open` is as it was. The added sentence holds from the merge of 136.
+
 The numbers continue those of `tasks/135-config-secrets-open/test-cases.md`, whose last case is 43, because the tests of the target `platform_open` carry the number of their case in their name. The cases 24, 25 and 43 are cases of 135 that this task changes; case 44 is new and is added to the list of 135; the cases from 45 on are for the statements of this task alone. Two of them, 58 and 59, are tests in the target `platform_open`, which so has 30 tests.
 
 Kinds, as 135 uses them:
@@ -96,7 +98,7 @@ No new unit test (D9).
 - The 20 rounds run only on Linux (case 56); macOS runs 2 (case 52).
 - The line of the system is written only on Linux, and only there are the two texts of `/proc` read (case 56). Its text is held on both systems by case 59, and the function that writes it by the reading of case 60.
 - That case 44 gets no third answer on Linux is shown only by the pull request check and by every check after it.
-- What the sources of Linux say of a replaced link above the last part of a path (specification, 3.5) has no case on either system: nothing here stages it, and the texts mark it as not seen.
+- What the sources of Linux say of a replaced link above the last part of a path (specification, 3.5) has no case on either system: nothing here stages it, and the texts mark it as not seen. (Text of 136: seen since, on ext4, in the probe of the design of 136; its section 2, M5 to M7. No case of this target stages it; the cases 31 and 36 of `tasks/136-config-open/test-cases.md` stage it against the two reads of `pero-config`, which follow no link through the system.)
 
 ## Coverage
 

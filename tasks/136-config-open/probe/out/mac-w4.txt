@@ -1,0 +1,11 @@
+Wed Dec 30 13:34:31 UTC 2026
+== before
+idle: through=false after 5000 ms and 176736281 calls
+== no-op cargo build
+    Finished `release` profile [optimized] target(s) in 0.02s
+idle: through=false after 5000 ms and 177003783 calls
+idle: through=false after 5000 ms and 175931189 calls
+== after rustc
+idle: through=false after 5000 ms and 176515447 calls
+idle: through=false after 5000 ms and 177575592 calls
+Wed Dec 30 13:34:56 UTC 2026
