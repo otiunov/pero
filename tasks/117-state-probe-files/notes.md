@@ -344,7 +344,24 @@ One line in one frozen file, made by the acceptance test author after code revie
 
 **What did not run:** `scripts/check.sh` as a whole, Linux, and the other acceptance targets by name; no test as root and no `pero` binary by hand.
 
+## Publish
+
+Attempt 1. No code and no test was changed.
+
+- The head before this section: `7810b51`. `git merge origin/main`: already up to date, main is `3499369`.
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone and first: 1 passed.
+- `scripts/check.sh`, the first whole run on this tree since the merge of `3499369` and the line of 024: `==> all checks passed`, exit 0. 78 lines `test result: ok.`, no other result line, 3929 tests passed, 0 failed, 0 ignored. `state_commands`: `test result: ok. 66 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out`.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: clean, exit 0.
+- `cargo build --workspace --locked`: exit 0.
+- The freeze: `git diff --exit-code ac201c6 HEAD -- tests/acceptance/tests/state_commands/` exits 0. `git diff --name-status origin/main...HEAD -- tests/acceptance/` lists exactly ten added files, all in `tests/acceptance/tests/state_commands/`: `creating.rs`, `interface.rs`, `logs.rs`, `main.rs`, `neighbours.rs`, `removing.rs`, `result.rs`, `support.rs`, `sweeping.rs`, `wrapper.rs`.
+- The check of main before the push: run 52950110626 for `3499369`, completed with success.
+- Not run: Docker, any test as root, any `pero` binary by hand.
+
 ## Leftovers
+
+### Publish
+
+Nothing in the source tree. Not removed, because no session of the loop runs `rm`: `target/publish-117/` in the worktree, which git ignores, with the outputs `case_67.txt`, `check.txt`, `clippy-linux.txt`, `build.txt`, the body of the pull request `pr-body.txt` and the outputs of the GitHub check. It goes with the worktree.
 
 ### Acceptance tests, the line of 024
 
