@@ -1,0 +1,3 @@
+swap above path2-open paced=0 calls=600000 moves=429750 wrong=0 refused=0 no_text=121772 seconds=82.0
+       300197  "r1"
+       299803  "r2"

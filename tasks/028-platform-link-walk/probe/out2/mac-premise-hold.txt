@@ -1,0 +1,1 @@
+premise hold: calls=2000000 moves=333937 text_a=1000448 text_b=999552 strange=0 not_a_link=0 no_text=0 longest_run_no_text=0 failed={}

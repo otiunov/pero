@@ -1,0 +1,3 @@
+swap pair new2-open paced=0 calls=600000 moves=846518 wrong=0 refused=0 no_text=0 seconds=194.3
+       300213  "sa"
+       299787  "sb"

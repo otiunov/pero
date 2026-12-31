@@ -1,0 +1,41 @@
+swap above new-open paced=0 calls=2000000 moves=5573454 wrong=0 refused=0 seconds=16.4
+       981810  "r1"
+      1018190  "r2"
+swap last new-open paced=0 calls=2000000 moves=5501204 wrong=0 refused=0 seconds=15.8
+      1008926  "x"
+       991074  "y"
+swap twice new-open paced=0 calls=2000000 moves=9070435 wrong=0 refused=0 seconds=26.5
+       979488  "r1a"
+      1020512  "r2b"
+swap pair new-open paced=0 calls=1000000 moves=5820951 wrong=0 refused=0 seconds=17.0
+       511445  "sa"
+       488555  "sb"
+swap scan-two old-scan paced=0 calls=1000000 moves=7246332 wrong=0 refused=381425 seconds=17.2
+       381425  "REFUSED"
+       277058  "m.yaml=1,w.yaml=1"
+       339638  "m.yaml=2,w.yaml=1"
+         1879  "m.yaml=2,w.yaml=2"
+swap scan-two number-scan paced=0 calls=1000000 moves=12983705 wrong=0 refused=998658 seconds=31.8
+       998658  "REFUSED"
+          198  "m.yaml=1,w.yaml=1"
+          983  "m.yaml=2,w.yaml=1"
+          161  "m.yaml=2,w.yaml=2"
+swap scan-two new-scan paced=0 calls=1000000 moves=13783523 wrong=0 refused=998894 seconds=33.4
+       998894  "REFUSED"
+          263  "m.yaml=1,w.yaml=1"
+          560  "m.yaml=2,w.yaml=1"
+          283  "m.yaml=2,w.yaml=2"
+swap scan-plain old-scan paced=0 calls=1000000 moves=3048230 wrong=0 refused=40824 seconds=7.7
+        40824  "REFUSED"
+       473729  "a.yaml=1,b.yaml=1"
+       485447  "a.yaml=2,b.yaml=2"
+swap scan-plain new-scan paced=0 calls=1000000 moves=7107171 wrong=0 refused=984325 seconds=18.8
+       984325  "REFUSED"
+         5507  "a.yaml=1,b.yaml=1"
+        10168  "a.yaml=2,b.yaml=2"
+swap scan-plain old-scan paced=1 calls=500000 moves=240330 wrong=0 refused=0 seconds=4.2
+       249779  "a.yaml=1,b.yaml=1"
+       250221  "a.yaml=2,b.yaml=2"
+swap scan-plain new-scan paced=1 calls=500000 moves=249087 wrong=0 refused=0 seconds=5.7
+       250121  "a.yaml=1,b.yaml=1"
+       249879  "a.yaml=2,b.yaml=2"

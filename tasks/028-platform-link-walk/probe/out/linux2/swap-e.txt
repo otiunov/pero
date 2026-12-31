@@ -1,0 +1,84 @@
+swap above new-open paced=0 calls=2000000 moves=3083191 wrong=0 refused=0 seconds=18.4
+       969731  "r1"
+      1030269  "r2"
+swap last new-open paced=0 calls=2000000 moves=3087334 wrong=0 refused=0 seconds=20.0
+      1036240  "x"
+       963760  "y"
+swap twice new-open paced=0 calls=2000000 moves=4924550 wrong=0 refused=0 seconds=29.1
+      1018116  "r1a"
+       981884  "r2b"
+swap pair new-open paced=0 calls=1000000 moves=2940283 wrong=0 refused=0 seconds=18.0
+       507682  "sa"
+       492318  "sb"
+swap above sys-open paced=0 calls=2000000 moves=505441 wrong=27 refused=0 seconds=3.1
+           27  "decoy" <-- NOT ALLOWED
+       995560  "r1"
+      1004413  "r2"
+swap above old-open paced=0 calls=2000000 moves=1771657 wrong=0 refused=0 seconds=10.6
+       981677  "r1"
+      1018323  "r2"
+swap twice old-open paced=0 calls=1000000 moves=1203421 wrong=0 refused=0 seconds=6.8
+       507892  "r1a"
+       492108  "r2b"
+swap pair old-open paced=0 calls=1000000 moves=1253824 wrong=0 refused=0 seconds=7.5
+       494648  "sa"
+       505352  "sb"
+swap twice-alt old-open paced=0 calls=1000000 moves=1493287 wrong=567271 refused=0 seconds=8.8
+       218917  "r1a"
+       288260  "r1b" <-- NOT ALLOWED
+       279011  "r2a" <-- NOT ALLOWED
+       213812  "r2b"
+swap twice-alt id-open paced=0 calls=1000000 moves=3345536 wrong=678428 refused=0 seconds=20.9
+       170671  "r1a"
+       338455  "r1b" <-- NOT ALLOWED
+       339973  "r2a" <-- NOT ALLOWED
+       150901  "r2b"
+swap twice-alt loose-open paced=0 calls=1000000 moves=3138532 wrong=0 refused=0 seconds=18.8
+       514677  "r1a"
+       485323  "r2b"
+swap twice-alt new-open paced=0 calls=2000000 moves=6151321 wrong=0 refused=0 seconds=38.5
+       984331  "r1a"
+      1015669  "r2b"
+swap twice-alt new-open paced=1 calls=1000000 moves=498589 wrong=0 refused=0 seconds=14.8
+       500072  "r1a"
+       499928  "r2b"
+swap scan-two old-scan paced=0 calls=2000000 moves=7225500 wrong=0 refused=975212 seconds=40.2
+       975212  "REFUSED"
+         6865  "m.yaml=1,w.yaml=1"
+       913998  "m.yaml=2,w.yaml=1"
+       103925  "m.yaml=2,w.yaml=2"
+swap scan-two number-scan paced=0 calls=2000000 moves=11836629 wrong=1 refused=1152506 seconds=70.5
+      1152506  "REFUSED"
+        47997  "m.yaml=1,w.yaml=1"
+            1  "m.yaml=1,w.yaml=2" <-- NOT ALLOWED
+       795441  "m.yaml=2,w.yaml=1"
+         4055  "m.yaml=2,w.yaml=2"
+swap scan-two new-scan paced=0 calls=2000000 moves=14905389 wrong=0 refused=1821428 seconds=88.0
+      1821428  "REFUSED"
+         7479  "m.yaml=1,w.yaml=1"
+       159214  "m.yaml=2,w.yaml=1"
+        11879  "m.yaml=2,w.yaml=2"
+swap scan-plain old-scan paced=0 calls=1000000 moves=2373359 wrong=0 refused=803220 seconds=13.0
+       803220  "REFUSED"
+        88471  "a.yaml=1,b.yaml=1"
+       108309  "a.yaml=2,b.yaml=2"
+swap scan-plain new-scan paced=0 calls=1000000 moves=3932684 wrong=0 refused=919181 seconds=23.3
+       919181  "REFUSED"
+        32890  "a.yaml=1,b.yaml=1"
+        47929  "a.yaml=2,b.yaml=2"
+swap scan-plain old-scan paced=1 calls=500000 moves=229868 wrong=0 refused=0 seconds=4.5
+       248530  "a.yaml=1,b.yaml=1"
+       251470  "a.yaml=2,b.yaml=2"
+swap scan-plain new-scan paced=1 calls=500000 moves=243531 wrong=0 refused=0 seconds=6.6
+       249829  "a.yaml=1,b.yaml=1"
+       250171  "a.yaml=2,b.yaml=2"
+swap scan-alt old-scan paced=0 calls=1000000 moves=4643054 wrong=359 refused=504973 seconds=25.4
+       504973  "REFUSED"
+       243560  "x.yaml=1,y.yaml=1"
+          177  "x.yaml=1,y.yaml=2" <-- NOT ALLOWED
+          182  "x.yaml=2,y.yaml=1" <-- NOT ALLOWED
+       251108  "x.yaml=2,y.yaml=2"
+swap scan-alt new-scan paced=0 calls=1000000 moves=9963940 wrong=0 refused=998778 seconds=57.4
+       998778  "REFUSED"
+          565  "x.yaml=1,y.yaml=1"
+          657  "x.yaml=2,y.yaml=2"

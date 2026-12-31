@@ -1,0 +1,25 @@
+swap hard-case new2-open paced=0 calls=2000000 moves=6272014 wrong=40 refused=121604 no_text=0 seconds=36.7
+       121604  "REFUSED"
+      1644758  "k1a"
+       233598  "k1b"
+           37  "r1a" <-- NOT ALLOWED
+            3  "r2b" <-- NOT ALLOWED
+swap hard-case new2-open paced=0 calls=2000000 moves=6061726 wrong=102922 refused=134989 no_text=0 seconds=45.8
+       134989  "REFUSED"
+      1314243  "k1a"
+       447846  "k1b"
+       102605  "r1a" <-- NOT ALLOWED
+          317  "r2b" <-- NOT ALLOWED
+swap twice new2-open paced=0 calls=1000000 moves=1652213 wrong=0 refused=0 no_text=0 seconds=15.6
+       497867  "r1a"
+       502133  "r2b"
+swap twice-alt new2-open paced=0 calls=1000000 moves=2716010 wrong=0 refused=0 no_text=0 seconds=22.7
+       502077  "r1a"
+       497923  "r2b"
+swap pair new2-open paced=0 calls=1000000 moves=2499660 wrong=0 refused=0 no_text=0 seconds=19.9
+       510368  "sa"
+       489632  "sb"
+swap alt-pair new2-open paced=0 calls=1000000 moves=4134031 wrong=0 refused=1445 no_text=0 seconds=36.4
+         1445  "REFUSED"
+       499981  "r1a"
+       498574  "r2b"

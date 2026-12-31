@@ -227,6 +227,7 @@ pub fn context(r: &RunRef, bytes: &[u8]) -> RunContext {
         params: BTreeMap::new(),
         overridden: BTreeSet::new(),
         vars: BTreeMap::new(),
+        source_root: None,
     }
 }
 

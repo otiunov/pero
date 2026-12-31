@@ -4,8 +4,10 @@
 //! because this system has no handle on a socket file.
 
 use std::ffi::CString;
+use std::fs::File;
 use std::io;
 use std::mem::MaybeUninit;
+use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{FileTypeExt, MetadataExt};
 use std::path::Path;
@@ -178,6 +180,52 @@ pub(super) fn examine_group_process(pid: Pid, group: Pid) -> Result<Membership, 
         group.get(),
     )
     .map_err(os_error)
+}
+
+/// The flags of an open that gives a handle on the entry itself: with `O_SYMLINK` a symbolic
+/// link at the last component is opened and not followed. On this system a handle is an open
+/// for reading, so it needs the read permission of the entry; the open does not wait, and a
+/// terminal that is opened does not become the controlling terminal.
+pub(super) fn link_open_flags() -> i32 {
+    libc::O_SYMLINK | libc::O_NONBLOCK | libc::O_NOCTTY
+}
+
+/// Asks the handle `link` for the text of its symbolic link and writes it into `buffer`. The
+/// answer is the number of bytes written, which is at most the length of the buffer. The call
+/// exists from macOS 13.
+pub(super) fn link_text(link: &File, buffer: &mut [u8]) -> io::Result<usize> {
+    // SAFETY: the descriptor is that of `link`, which the caller holds open for the whole
+    // call. The buffer pointer and the length describe the one buffer of the caller, which
+    // was filled with zeros and lives until the call has returned; the system writes at most
+    // that length. No pointer is kept. `libc` declares the result as a `c_int`, where the
+    // system returns a count of the width of a pointer. Reading it so is sound: the function
+    // returns -1 or a count that is at most the length it was given, the length is at most
+    // 1 MiB, and for such values the low 32 bits of the result, which is what a `c_int`
+    // reads on both processors that macOS runs on, are the value itself.
+    #[allow(unsafe_code)]
+    let written =
+        unsafe { libc::freadlink(link.as_raw_fd(), buffer.as_mut_ptr().cast(), buffer.len()) };
+    // A negative answer is the failure; the error is in `errno` and is taken at once.
+    let Ok(written) = usize::try_from(written) else {
+        return Err(io::Error::last_os_error());
+    };
+    if written > buffer.len() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "the system reports a link text that is longer than the buffer",
+        ));
+    }
+    Ok(written)
+}
+
+/// Whether the mount of a symbolic link forbids following it. This system has no such option,
+/// so nothing is asked. The answer has the form of the question that Linux asks.
+#[allow(
+    clippy::unnecessary_wraps,
+    reason = "the function has the signature of its Linux form, which asks the system and can fail"
+)]
+pub(super) fn no_follow_mount(_link: &File) -> io::Result<bool> {
+    Ok(false)
 }
 
 /// The folder through which the system finds an entry by the number of its volume and its own

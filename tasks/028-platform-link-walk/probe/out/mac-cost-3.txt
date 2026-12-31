@@ -1,0 +1,1 @@
+cost above new-open calls=200000 microseconds_per_call=45.17 questions_per_call=19.0 answer="r1"

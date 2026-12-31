@@ -1,0 +1,5 @@
+swap twice-case sys-open paced=0 calls=400000 moves=73360 wrong=11805 refused=0 seconds=9.5
+       194213  "r1a"
+         6004  "r1b" <-- NOT ALLOWED
+         5801  "r2a" <-- NOT ALLOWED
+       193982  "r2b"

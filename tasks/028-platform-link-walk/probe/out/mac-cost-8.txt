@@ -1,0 +1,1 @@
+cost pair old-open calls=200000 microseconds_per_call=37.19 questions_per_call=21.0 answer="sa"
