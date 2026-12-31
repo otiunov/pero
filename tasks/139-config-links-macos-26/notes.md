@@ -112,3 +112,15 @@ No container of this design runs and none is left: the one that ran had `--rm` a
 - The folder `/tgt/139` on the Docker volume `pero-linux-target-137`: the build output of the prototype on Linux. The developer and the integration tester of this task can build into it for case 52. It is the person’s to remove.
 - The folder `/e/design1-139` on the Docker volume `pero-linux-ext4`: seven small files, the logs and the output of the container run. It is the person’s to remove.
 - The volume `pero-linux-cargo` was used and holds nothing of this design beyond what Cargo keeps of the crates it built.
+
+## Design review 1
+
+The review is `design-review-1.md`. It ran on the Mac of the loop only: no container, no image, no volume, no workflow run. Nothing was deleted but build output with `cargo clean`, and no process was ended with a signal. `ls -d ~/.pero` at the start and at the end of the session: “No such file or directory”, both times.
+
+### Leftovers
+
+- `target/dr1-139/` in the task worktree, ignored by git; it can only be removed with `rm`, or goes with the worktree:
+  - `ws/`: a scratch copy of the tree at dc57c23, in which `crates/pero-config/src/links.rs` holds the change of K1 to K4 with 22 seeded wrong rules chosen by an environment variable, the planned unit cases 20 to 30 and 32, three cases of the review, and the seven unit tests of section 9 with their new counts. Its build output, 352 MiB, was removed with `cargo clean`;
+  - `out/`: the output of the unit test runs, one file for each seeded rule;
+  - `head.tar`: the archive from which `ws/` was unpacked;
+  - `check_amendments.py`, `check_amendments2.py`, `summarise.py`: the programs that check section 8 and that list the tests which fail in a run.
