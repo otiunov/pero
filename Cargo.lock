@@ -771,6 +771,7 @@ version = "0.1.0"
 dependencies = [
  "jiff",
  "pero-contracts",
+ "pero-platform",
  "serde",
  "tempfile",
  "thiserror",

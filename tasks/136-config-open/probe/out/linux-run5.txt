@@ -1,0 +1,32 @@
+=== the entry itself, swapped by hard links
+--- hard /e 4000000 --reader walk
+mode=hard reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 22 bytes | calls=4000000 moves=4183835 | 4224 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 2041837 x A; 1958163 x B | mount: /e ext4
+exit 0
+--- hard /e 4000000 --reader walk --pipe
+mode=hard reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 22 bytes | calls=4000000 moves=2951450 | 2842 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 2511445 x NotRegular:Other; 1486175 x A; 2380 x NotRegular:NamedPipe | mount: /e ext4
+exit 0
+--- hard /e 2000000 --reader look-values
+mode=hard reader=look-values decoy=false absolute=false paced=false second-look=true swap=true | link text of 22 bytes | calls=2000000 moves=2079831 | 4181 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 924598 x A; 889032 x B; 93822 x MIX(mode 600, size 10, 20 bytes read, first Some(98)); 92548 x MIX(mode 640, size 20, 10 bytes read, first Some(97)) | mount: /e ext4
+exit 0
+--- hard /e 2000000 --reader open
+mode=hard reader=open decoy=false absolute=false paced=false second-look=true swap=true | link text of 22 bytes | calls=2000000 moves=957626 | 2097 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 1045889 x A; 954111 x B | mount: /e ext4
+exit 0
+--- hard /t 4000000 --reader walk
+mode=hard reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 22 bytes | calls=4000000 moves=7127444 | 3931 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 2067811 x A; 1932189 x B | mount: /t tmpfs
+exit 0
+--- hard /t 4000000 --reader walk --pipe
+mode=hard reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 22 bytes | calls=4000000 moves=6617152 | 3589 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 2828158 x A; 731225 x NotRegular:Other; 440617 x NotRegular:NamedPipe | mount: /t tmpfs
+exit 0
+--- hard /t 2000000 --reader look-values
+mode=hard reader=look-values decoy=false absolute=false paced=false second-look=true swap=true | link text of 22 bytes | calls=2000000 moves=3593050 | 3975 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 870843 x B; 776336 x A; 180050 x MIX(mode 600, size 10, 20 bytes read, first Some(98)); 172771 x MIX(mode 640, size 20, 10 bytes read, first Some(97)) | mount: /t tmpfs
+exit 0
+--- hard /t 2000000 --reader open
+mode=hard reader=open decoy=false absolute=false paced=false second-look=true swap=true | link text of 22 bytes | calls=2000000 moves=1579284 | 1846 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 1031653 x B; 968347 x A | mount: /t tmpfs
+exit 0
+--- hard /tmp 2000000 --reader walk
+mode=hard reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 24 bytes | calls=2000000 moves=1487056 | 4787 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 1007804 x A; 992196 x B | mount: / overlay
+exit 0
+--- hard /tmp 2000000 --reader walk --pipe
+mode=hard reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 24 bytes | calls=2000000 moves=1027343 | 3186 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 1182540 x NotRegular:Other; 688619 x A; 128841 x NotRegular:NamedPipe | mount: / overlay
+exit 0
+=== done

@@ -7,6 +7,9 @@
 //! 66, unchanged in what they assert (case 63 of 120-wrapper-run). The last two are cases 96
 //! and 97 of 121-wrapper-logs: their commands end at once and leave nothing behind, because
 //! the clock of these tests never moves and the bound of the capture would never pass.
+//! The two after them are cases 46 and 47 of 124-wrapper-links: the command is `echo out`,
+//! and what the tests stage in the attempt folder is a link into their own temporary folder
+//! or a folder, never a named pipe, a socket or a device.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -352,4 +355,93 @@ async fn a_command_that_cannot_be_started_leaves_a_log_of_the_header() {
     assert!(matches!(folders.result().exit, Exit::NotStarted { .. }));
     assert_eq!(std::fs::read(&log).unwrap(), b"pero-log 1\n");
     assert_eq!(names(&folders.out), ["attempt-1.log", "result.json"]);
+}
+
+/// A place of 124-wrapper-links with a step whose log and result are in its folder
+/// `attempt` and whose command is `echo out`.
+fn linked_step(place: &super::newfile::Place) -> StepStart {
+    let work = place.attempt.parent().unwrap().join("work");
+    std::fs::create_dir(&work).unwrap();
+    StepStart::new(
+        run_id(),
+        key(),
+        1,
+        "echo out",
+        text(&work),
+        text(&place.attempt.join("attempt-1.result.json")),
+    )
+    .env(BTreeMap::from([(
+        "PATH".to_owned(),
+        "/usr/bin:/bin".to_owned(),
+    )]))
+    .log_file(text(&place.attempt.join("attempt-1.log")))
+}
+
+/// Case 46 of 124-wrapper-links (NS1, NS4, NG1): a symbolic link at both temporary names
+/// is removed, and nothing is written through it.
+#[tokio::test(flavor = "local")]
+async fn links_at_both_temporary_names_are_removed_and_not_written_through() {
+    use super::newfile::{Place, Staged, assert_nothing, plain_file};
+    use pero_contracts::step_log::LogStream;
+
+    let place = Place::new();
+    let step = linked_step(&place);
+    let log = place.attempt.join("attempt-1.log");
+    let result = place.attempt.join("attempt-1.result.json");
+    let tmp_log = place.attempt.join(".attempt-1.log.tmp");
+    let tmp_result = place.attempt.join(".attempt-1.result.json.tmp");
+    place.stage(Staged::LinkToFile, &tmp_log, false);
+    place.stage(Staged::LinkToFile, &tmp_result, true);
+
+    run(&document(&step)).await.unwrap();
+
+    let written = StepResult::from_json(&plain_file(&result)).unwrap();
+    assert_eq!(written.exit, Exit::Exited { code: 0 });
+    assert_eq!(written.log_stop, None);
+    plain_file(&log);
+    assert_eq!(log_lines(&log), [(LogStream::Out, "out".to_owned())]);
+    assert_nothing(&tmp_log);
+    assert_nothing(&tmp_result);
+    assert_eq!(
+        names(&place.attempt),
+        ["attempt-1.log", "attempt-1.result.json"]
+    );
+    place.assert_outside_unchanged();
+}
+
+/// Case 47 of 124-wrapper-links (NS2, NF4): a folder at the temporary name of the result.
+#[tokio::test(flavor = "local")]
+async fn a_folder_at_the_temporary_name_of_the_result_is_a_write_error() {
+    use super::newfile::{Place, Staged, assert_nothing, assert_staged_folder, plain_file};
+    use pero_contracts::step_log::LogStream;
+    use pero_platform::AtomicWriteError;
+
+    let place = Place::new();
+    let step = linked_step(&place);
+    let log = place.attempt.join("attempt-1.log");
+    let result = place.attempt.join("attempt-1.result.json");
+    let tmp_result = place.attempt.join(".attempt-1.result.json.tmp");
+    place.stage(Staged::Folder, &tmp_result, true);
+
+    let error = run(&document(&step)).await.unwrap_err();
+    let WrapperError::Write { path, source } = &error else {
+        panic!("expected Write, found {error:?}");
+    };
+    assert_eq!(path, &text(&result));
+    let AtomicWriteError::Create { temp, source } = source else {
+        panic!("expected Create, found {source:?}");
+    };
+    assert_eq!(temp, &tmp_result);
+    assert_eq!(source.kind(), std::io::ErrorKind::IsADirectory);
+
+    assert_nothing(&result);
+    assert_staged_folder(&tmp_result);
+    // The log is complete.
+    plain_file(&log);
+    assert_eq!(log_lines(&log), [(LogStream::Out, "out".to_owned())]);
+    assert_eq!(
+        names(&place.attempt),
+        [".attempt-1.result.json.tmp", "attempt-1.log"]
+    );
+    place.assert_outside_unchanged();
 }

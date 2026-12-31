@@ -1,0 +1,219 @@
+=== fixed layouts: the system against the walk
+--- fixed /e 0
+mode=fixed | 62 paths, 2 with another answer | mount: /e ext4
+  t/x                          | system: A                      | walk: A                      | same
+  t/x/                         | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/x/.                        | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/x/..                       | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/d                          | system: NotRegular             | walk: NotRegular             | same
+  t/d/                         | system: NotRegular             | walk: NotRegular             | same
+  t/d/.                        | system: NotRegular             | walk: NotRegular             | same
+  t/d/..                       | system: NotRegular             | walk: NotRegular             | same
+  t/d/x2                       | system: B                      | walk: B                      | same
+  t//x                         | system: A                      | walk: A                      | same
+  t/./x                        | system: A                      | walk: A                      | same
+  t/d/../x                     | system: A                      | walk: A                      | same
+  t/d/./x2                     | system: B                      | walk: B                      | same
+  t/x/../x                     | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/missing                    | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/missing/../x               | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/missing/                   | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/l_rel                      | system: A                      | walk: A                      | same
+  t/l_rel/                     | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/l_rel/.                    | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/l_abs                      | system: A                      | walk: A                      | same
+  t/l_dir                      | system: NotRegular             | walk: NotRegular             | same
+  t/l_dir/                     | system: NotRegular             | walk: NotRegular             | same
+  t/l_dir/x2                   | system: B                      | walk: B                      | same
+  t/l_dir_abs/x2               | system: B                      | walk: B                      | same
+  t/l_dir/../x                 | system: A                      | walk: A                      | same
+  t/l_dir/../d/x2              | system: B                      | walk: B                      | same
+  t/l_up                       | system: A                      | walk: A                      | same
+  t/l_slash                    | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/l_dslash                   | system: NotRegular             | walk: NotRegular             | same
+  t/l_dslash/x2                | system: B                      | walk: B                      | same
+  t/l_ddot/x2                  | system: B                      | walk: B                      | same
+  t/l_dot/x                    | system: A                      | walk: A                      | same
+  t/l_dotdot/t/x               | system: A                      | walk: A                      | same
+  t/l_root                     | system: NotRegular             | walk: NotRegular             | same
+  t/dangling                   | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/dangling/x                 | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/circle                     | system: Io:FilesystemLoop      | walk: TooManyLinks           | DIFFERENT
+  t/circle/x                   | system: Io:FilesystemLoop      | walk: TooManyLinks           | DIFFERENT
+  t/l_null                     | system: NotRegular             | walk: NotRegular             | same
+  t/l_pipe                     | system: NotRegular             | walk: NotRegular             | same
+  t/pipe                       | system: NotRegular             | walk: NotRegular             | same
+  t/l_two                      | system: A                      | walk: A                      | same
+  t/l_two/                     | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/noperm/x3                  | system: Io:PermissionDenied    | walk: Io:PermissionDenied    | same
+  t/noperm/../x                | system: Io:PermissionDenied    | walk: Io:PermissionDenied    | same
+  t/noperm                     | system: NotRegular             | walk: NotRegular             | same
+  t/l_noperm                   | system: Io:PermissionDenied    | walk: Io:PermissionDenied    | same
+  t/l_through_file             | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/l_double                   | system: B                      | walk: B                      | same
+  t/d/l_updir                  | system: A                      | walk: A                      | same
+  t/d/l_parent/x               | system: A                      | walk: A                      | same
+  t/d/l_parent/d/x2            | system: B                      | walk: B                      | same
+  t/x000                       | system: Io:PermissionDenied    | walk: Io:PermissionDenied    | same
+  t/<300 x n>                  | system: Io:InvalidFilename     | walk: Io:InvalidFilename     | same
+  t/d/../../t/x                | system: A                      | walk: A                      | same
+  t/d/../../../../../../../../../../../../.. | system: NotRegular             | walk: NotRegular             | same
+  /                            | system: NotRegular             | walk: NotRegular             | same
+  /.                           | system: NotRegular             | walk: NotRegular             | same
+  /..                          | system: NotRegular             | walk: NotRegular             | same
+  //                           | system: NotRegular             | walk: NotRegular             | same
+  /dev/null                    | system: NotRegular             | walk: NotRegular             | same
+exit 0
+--- fixed /t 0
+mode=fixed | 62 paths, 2 with another answer | mount: /t tmpfs
+  t/x                          | system: A                      | walk: A                      | same
+  t/x/                         | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/x/.                        | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/x/..                       | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/d                          | system: NotRegular             | walk: NotRegular             | same
+  t/d/                         | system: NotRegular             | walk: NotRegular             | same
+  t/d/.                        | system: NotRegular             | walk: NotRegular             | same
+  t/d/..                       | system: NotRegular             | walk: NotRegular             | same
+  t/d/x2                       | system: B                      | walk: B                      | same
+  t//x                         | system: A                      | walk: A                      | same
+  t/./x                        | system: A                      | walk: A                      | same
+  t/d/../x                     | system: A                      | walk: A                      | same
+  t/d/./x2                     | system: B                      | walk: B                      | same
+  t/x/../x                     | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/missing                    | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/missing/../x               | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/missing/                   | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/l_rel                      | system: A                      | walk: A                      | same
+  t/l_rel/                     | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/l_rel/.                    | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/l_abs                      | system: A                      | walk: A                      | same
+  t/l_dir                      | system: NotRegular             | walk: NotRegular             | same
+  t/l_dir/                     | system: NotRegular             | walk: NotRegular             | same
+  t/l_dir/x2                   | system: B                      | walk: B                      | same
+  t/l_dir_abs/x2               | system: B                      | walk: B                      | same
+  t/l_dir/../x                 | system: A                      | walk: A                      | same
+  t/l_dir/../d/x2              | system: B                      | walk: B                      | same
+  t/l_up                       | system: A                      | walk: A                      | same
+  t/l_slash                    | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/l_dslash                   | system: NotRegular             | walk: NotRegular             | same
+  t/l_dslash/x2                | system: B                      | walk: B                      | same
+  t/l_ddot/x2                  | system: B                      | walk: B                      | same
+  t/l_dot/x                    | system: A                      | walk: A                      | same
+  t/l_dotdot/t/x               | system: A                      | walk: A                      | same
+  t/l_root                     | system: NotRegular             | walk: NotRegular             | same
+  t/dangling                   | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/dangling/x                 | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/circle                     | system: Io:FilesystemLoop      | walk: TooManyLinks           | DIFFERENT
+  t/circle/x                   | system: Io:FilesystemLoop      | walk: TooManyLinks           | DIFFERENT
+  t/l_null                     | system: NotRegular             | walk: NotRegular             | same
+  t/l_pipe                     | system: NotRegular             | walk: NotRegular             | same
+  t/pipe                       | system: NotRegular             | walk: NotRegular             | same
+  t/l_two                      | system: A                      | walk: A                      | same
+  t/l_two/                     | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/noperm/x3                  | system: Io:PermissionDenied    | walk: Io:PermissionDenied    | same
+  t/noperm/../x                | system: Io:PermissionDenied    | walk: Io:PermissionDenied    | same
+  t/noperm                     | system: NotRegular             | walk: NotRegular             | same
+  t/l_noperm                   | system: Io:PermissionDenied    | walk: Io:PermissionDenied    | same
+  t/l_through_file             | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/l_double                   | system: B                      | walk: B                      | same
+  t/d/l_updir                  | system: A                      | walk: A                      | same
+  t/d/l_parent/x               | system: A                      | walk: A                      | same
+  t/d/l_parent/d/x2            | system: B                      | walk: B                      | same
+  t/x000                       | system: Io:PermissionDenied    | walk: Io:PermissionDenied    | same
+  t/<300 x n>                  | system: Io:InvalidFilename     | walk: Io:InvalidFilename     | same
+  t/d/../../t/x                | system: A                      | walk: A                      | same
+  t/d/../../../../../../../../../../../../.. | system: NotRegular             | walk: NotRegular             | same
+  /                            | system: NotRegular             | walk: NotRegular             | same
+  /.                           | system: NotRegular             | walk: NotRegular             | same
+  /..                          | system: NotRegular             | walk: NotRegular             | same
+  //                           | system: NotRegular             | walk: NotRegular             | same
+  /dev/null                    | system: NotRegular             | walk: NotRegular             | same
+exit 0
+--- fixed /tmp 0
+mode=fixed | 62 paths, 2 with another answer | mount: / overlay
+  t/x                          | system: A                      | walk: A                      | same
+  t/x/                         | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/x/.                        | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/x/..                       | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/d                          | system: NotRegular             | walk: NotRegular             | same
+  t/d/                         | system: NotRegular             | walk: NotRegular             | same
+  t/d/.                        | system: NotRegular             | walk: NotRegular             | same
+  t/d/..                       | system: NotRegular             | walk: NotRegular             | same
+  t/d/x2                       | system: B                      | walk: B                      | same
+  t//x                         | system: A                      | walk: A                      | same
+  t/./x                        | system: A                      | walk: A                      | same
+  t/d/../x                     | system: A                      | walk: A                      | same
+  t/d/./x2                     | system: B                      | walk: B                      | same
+  t/x/../x                     | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/missing                    | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/missing/../x               | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/missing/                   | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/l_rel                      | system: A                      | walk: A                      | same
+  t/l_rel/                     | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/l_rel/.                    | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/l_abs                      | system: A                      | walk: A                      | same
+  t/l_dir                      | system: NotRegular             | walk: NotRegular             | same
+  t/l_dir/                     | system: NotRegular             | walk: NotRegular             | same
+  t/l_dir/x2                   | system: B                      | walk: B                      | same
+  t/l_dir_abs/x2               | system: B                      | walk: B                      | same
+  t/l_dir/../x                 | system: A                      | walk: A                      | same
+  t/l_dir/../d/x2              | system: B                      | walk: B                      | same
+  t/l_up                       | system: A                      | walk: A                      | same
+  t/l_slash                    | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/l_dslash                   | system: NotRegular             | walk: NotRegular             | same
+  t/l_dslash/x2                | system: B                      | walk: B                      | same
+  t/l_ddot/x2                  | system: B                      | walk: B                      | same
+  t/l_dot/x                    | system: A                      | walk: A                      | same
+  t/l_dotdot/t/x               | system: A                      | walk: A                      | same
+  t/l_root                     | system: NotRegular             | walk: NotRegular             | same
+  t/dangling                   | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/dangling/x                 | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/circle                     | system: Io:FilesystemLoop      | walk: TooManyLinks           | DIFFERENT
+  t/circle/x                   | system: Io:FilesystemLoop      | walk: TooManyLinks           | DIFFERENT
+  t/l_null                     | system: NotRegular             | walk: NotRegular             | same
+  t/l_pipe                     | system: NotRegular             | walk: NotRegular             | same
+  t/pipe                       | system: NotRegular             | walk: NotRegular             | same
+  t/l_two                      | system: A                      | walk: A                      | same
+  t/l_two/                     | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/noperm/x3                  | system: Io:PermissionDenied    | walk: Io:PermissionDenied    | same
+  t/noperm/../x                | system: Io:PermissionDenied    | walk: Io:PermissionDenied    | same
+  t/noperm                     | system: NotRegular             | walk: NotRegular             | same
+  t/l_noperm                   | system: Io:PermissionDenied    | walk: Io:PermissionDenied    | same
+  t/l_through_file             | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/l_double                   | system: B                      | walk: B                      | same
+  t/d/l_updir                  | system: A                      | walk: A                      | same
+  t/d/l_parent/x               | system: A                      | walk: A                      | same
+  t/d/l_parent/d/x2            | system: B                      | walk: B                      | same
+  t/x000                       | system: Io:PermissionDenied    | walk: Io:PermissionDenied    | same
+  t/<300 x n>                  | system: Io:InvalidFilename     | walk: Io:InvalidFilename     | same
+  t/d/../../t/x                | system: A                      | walk: A                      | same
+  t/d/../../../../../../../../../../../../.. | system: NotRegular             | walk: NotRegular             | same
+  /                            | system: NotRegular             | walk: NotRegular             | same
+  /.                           | system: NotRegular             | walk: NotRegular             | same
+  /..                          | system: NotRegular             | walk: NotRegular             | same
+  //                           | system: NotRegular             | walk: NotRegular             | same
+  /dev/null                    | system: NotRegular             | walk: NotRegular             | same
+exit 0
+=== the remedy once more, with the rules for a part . and a part ..
+--- above /e 16000000 --reader walk --decoy
+mode=above reader=walk decoy=true absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=16000000 moves=12633533 | 4195 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 8077804 x A; 7922196 x B | mount: /e ext4
+exit 0
+--- above /e 8000000 --reader walk
+mode=above reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=8000000 moves=6383248 | 4265 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 4021311 x A; 3978689 x B | mount: /e ext4
+exit 0
+--- last /e 8000000 --reader walk
+mode=last reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 22 bytes | calls=8000000 moves=7653626 | 5443 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 4098465 x A; 3901535 x B | mount: /e ext4
+exit 0
+--- gone /e 2000000 --reader walk --paced
+mode=gone reader=walk decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=40464 | 4257 ns a call | second looks=188 | compare: rejects=0 most attempts=0 | answers: 1999895 x N; 105 x A | mount: /e ext4
+exit 0
+--- gone /t 2000000 --reader walk --paced
+mode=gone reader=walk decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=565076 | 5356 ns a call | second looks=144091 | compare: rejects=0 most attempts=0 | answers: 1999974 x N; 26 x A | mount: /t tmpfs
+exit 0
+--- above /e 2000000 --reader walk --no-swap
+mode=above reader=walk decoy=false absolute=false paced=false second-look=true swap=false | link text of 2 bytes | calls=2000000 moves=0 | 3876 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 2000000 x A | mount: /e ext4
+exit 0
+--- above /e 2000000 --reader open --no-swap
+mode=above reader=open decoy=false absolute=false paced=false second-look=true swap=false | link text of 2 bytes | calls=2000000 moves=0 | 1294 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 2000000 x A | mount: /e ext4
+exit 0
+=== done

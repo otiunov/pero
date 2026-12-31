@@ -2,7 +2,8 @@
 //! as case 40 of 151-api-runs rewrites them, the statements of the specification of 154
 //! that the frozen acceptance tests leave open, and the cases 39 to 49 of 156-api-stub-apply,
 //! which hold what the stub only shows. Of 151-api-runs they hold the cases 40, 41, 42 and 59;
-//! its other unit cases are in `stub_runs.rs`.
+//! its other unit cases are in `stub_runs.rs`. Of 158-api-stub-run-log they hold the cases 43,
+//! 44 and 45; its other unit cases are in `stub_log.rs`.
 //!
 //! They wait for nothing (154, T5; 156, UT4): a command is polled once and must be complete.
 //! No test uses a socket, a file or a runtime. Every name of a secret is made up, and no test
@@ -21,7 +22,10 @@ use pero_access::{AccessMapError, Subject};
 use pero_contracts::api::{
     AccessLevel, COMMANDS, Caller, ErrorCode, ManagedBy, RunRef, StepLoad, command_path, route,
 };
-use pero_contracts::state::{AcceptedThrough, AcceptedWorkflow, Actor, PausedState, RunStatus};
+use pero_contracts::state::{
+    AcceptedThrough, AcceptedWorkflow, Actor, PausedState, RunStatus, StepKey, StepStatus,
+};
+use pero_contracts::step_log::LogEncodeError;
 use pero_contracts::workflow::{PoolName, SecretName, VarName};
 use pero_contracts::{
     Clock, ContentHash, Duration, FormatVersion, Interval, ManualClock, Sleep, SpaceName, StepId,
@@ -31,7 +35,10 @@ use serde_json::Value;
 
 use super::{err, t0};
 use crate::server::{Commands, Dispatch};
-use crate::stub::{APPS_ROOT, DEFAULT_STEPS, DEFAULT_VERSION, RunSeed, Seed, SeedError, Stub};
+use crate::stub::{
+    APPS_ROOT, AttemptSeed, DEFAULT_STEPS, DEFAULT_VERSION, RunSeed, Seed, SeedError, SeedLogError,
+    StepSeed, Stub,
+};
 
 const ALICE: u32 = 1001;
 const BOB: u32 = 1002;
@@ -55,9 +62,12 @@ const RUN: &str =
 /// A request of `workflow_check` and of `workflow_apply` that reads: `YM2` in `sandbox`.
 const FILE: &str = r#"{"space":"sandbox","yaml":"format: 1\nname: adhoc-report\nsteps:\n  - id: report\n    run: uv run report.py\n    timeout: 5m\n"}"#;
 
-/// The six commands that the stub does not serve (154, N1; 151, RG1), each with a request
+/// A request of `run_log` that reads: the tail of the log of the step `fetch` of the run of `RUN`.
+const LOG: &str = r#"{"space":"team","workflow":"portal-export","run_id":"2026-12-25T03-00-00Z_k7f2","step":"fetch"}"#;
+
+/// The five commands that the stub does not serve (154, N1; 158, LG1), each with a request
 /// that reads.
-const NOT_SERVED: [(&str, &str); 6] = [
+const NOT_SERVED: [(&str, &str); 5] = [
     ("run_start", R),
     (
         "run_rerun",
@@ -65,20 +75,18 @@ const NOT_SERVED: [(&str, &str); 6] = [
     ),
     ("run_resume", RUN),
     ("run_cancel", RUN),
-    (
-        "run_log",
-        r#"{"space":"team","workflow":"portal-export","run_id":"2026-12-25T03-00-00Z_k7f2","step":"fetch"}"#,
-    ),
     ("daemon_reload", "{}"),
 ];
 
-/// The thirteen commands that the stub serves, each with a request that reads and is answered
+/// The fourteen commands that the stub serves, each with a request that reads and is answered
 /// 200 for an administrator of `with_a_run(full())`. The delete names a workflow that no later
-/// request of the list names, and the request of `run_show` names the run of that seed. The
-/// order is the one of the table of the commands.
-const SERVED: [(&str, &str); 13] = [
+/// request of the list names, the request of `run_show` names the run of that seed, and the
+/// request of `run_log` the one step of it that has an attempt. The order is the one of the
+/// table of the commands.
+const SERVED: [(&str, &str); 14] = [
     ("run_list", "{}"),
     ("run_show", RUN),
+    ("run_log", LOG),
     ("workflow_list", "{}"),
     ("workflow_show", R),
     ("workflow_schema", "{}"),
@@ -95,7 +103,8 @@ const SERVED: [(&str, &str); 13] = [
     ("space_vars", r#"{"space":"team"}"#),
 ];
 
-/// The seed with the run that `RUN` names: a queued run of `portal-export` in `team`.
+/// The seed with the run that `RUN` names: a queued run of `portal-export` in `team`, whose
+/// step `fetch` has one attempt, so that `run_log` has an attempt to answer for (158, LU1).
 fn with_a_run(seed: Seed) -> Seed {
     let address = RunRef {
         space: space("team"),
@@ -107,7 +116,9 @@ fn with_a_run(seed: Seed) -> Seed {
         "2026-12-25T00:00:00.000Z".parse().unwrap(),
     )
     .unwrap();
-    seed.run(RunSeed::new(&address, 1, PORTAL, RunStatus::Queued, day))
+    let fetch = StepSeed::new(StepId::new("fetch").unwrap(), StepStatus::Running)
+        .attempt(AttemptSeed::new(1, address.run_id.start()));
+    seed.run(RunSeed::new(&address, 1, PORTAL, RunStatus::Queued, day).step(fetch))
 }
 
 fn space(name: &str) -> SpaceName {
@@ -187,8 +198,8 @@ fn call(stub: &Stub, uid: u32, name: &str, body: &str) -> (u16, Vec<u8>) {
     }
 }
 
-/// 154, case 60 (N1, N2, G3, G5), as 151, case 40 rewrites it: six commands, at the first
-/// poll.
+/// 154, case 60 (N1, N2, G3, G5), as 151, case 40 and 158, case 43 rewrite it: five commands,
+/// at the first poll.
 #[test]
 fn a_command_that_is_not_served_is_unavailable_for_every_caller() {
     let stub = start(with_a_run(full()));
@@ -204,7 +215,7 @@ fn a_command_that_is_not_served_is_unavailable_for_every_caller() {
     assert_eq!(stub.snapshot(), with_a_run(full()));
 }
 
-/// 154, case 61 (N2, G2), as 151, case 40 rewrites it.
+/// 154, case 61 (N2, G2), as 151, case 40 and 158, case 43 rewrite it.
 #[test]
 fn a_command_that_is_not_served_still_reads_its_request_first() {
     let stub = start(with_a_run(full()));
@@ -218,9 +229,9 @@ fn a_command_that_is_not_served_still_reads_its_request_first() {
     assert_eq!(stub.snapshot(), with_a_run(full()));
 }
 
-/// 154, case 62 (G1, N1), as 151, case 40 rewrites it (RG1): a walk over the table as an
-/// administrator, with no answer of the status 500. A task that serves one more command
-/// changes the two lists.
+/// 154, case 62 (G1, N1), as 151, case 40 (RG1) and 158, case 43 (LG1) rewrite it: a walk over
+/// the table as an administrator, with no answer of the status 500. A task that serves one
+/// more command changes the two lists.
 #[test]
 fn the_table_of_commands_is_the_served_and_the_unserved_commands() {
     let stub = start(with_a_run(full()));
@@ -241,11 +252,12 @@ fn the_table_of_commands_is_the_served_and_the_unserved_commands() {
     }
     assert_eq!(served, SERVED.map(|(name, _)| name));
     assert_eq!(unserved, NOT_SERVED.map(|(name, _)| name));
-    assert_eq!((served.len(), unserved.len()), (13, 6));
+    assert_eq!((served.len(), unserved.len()), (14, 5));
+    assert!(served.contains(&"run_log"));
 }
 
-/// Case 63 (5.3) with the two variants of 151 (its case 42; RU4, 5.4): the message of every
-/// variant, and which of them have a source.
+/// Case 63 (5.3) with the two variants of 151 (its case 42; RU4, 5.4) and the one of 158 (its
+/// case 45; LU4): the message of every variant, and which of them have a source.
 #[test]
 fn the_messages_of_a_refused_seed() {
     let team = space("team");
@@ -255,7 +267,7 @@ fn the_messages_of_a_refused_seed() {
     let run_id: pero_contracts::RunId = "2026-12-09T02-00-01Z_aaaa".parse().unwrap();
     let recorded = ContentHash::of(b"a");
     let found = ContentHash::of(b"b");
-    let cases: [(SeedError, String, Option<String>); 9] = [
+    let cases: [(SeedError, String, Option<String>); 10] = [
         (
             SeedError::NoSpace {
                 space: team.clone(),
@@ -329,6 +341,23 @@ fn the_messages_of_a_refused_seed() {
             Some(parse_text.clone()),
         ),
         (
+            SeedError::RunLog {
+                space: team.clone(),
+                workflow: workflow("portal-export"),
+                run_id: "2026-12-10T03-00-00Z_k7f2".parse().unwrap(),
+                source: Box::new(SeedLogError::End {
+                    step: StepKey::from(StepId::new("fetch").unwrap()),
+                    attempt: 1,
+                }),
+            },
+            "the log seeded for the run 2026-12-10T03-00-00Z_k7f2 of the workflow portal-export of the space team is refused"
+                .to_owned(),
+            Some(
+                "the log of the attempt 1 of the step fetch ends beyond the largest position"
+                    .to_owned(),
+            ),
+        ),
+        (
             SeedError::RunName {
                 space: team,
                 workflow: workflow("portal-export"),
@@ -343,6 +372,73 @@ fn the_messages_of_a_refused_seed() {
     for (error, message, source) in cases {
         assert_eq!(error.to_string(), message);
         assert_eq!(error.source().map(ToString::to_string), source, "{message}");
+    }
+}
+
+/// 158, case 45 (5.3, LU4): the cause of a refused log is a `SeedLogError`, which the member
+/// gives through a dereference; its three messages; and `Entry` alone has a source, the error
+/// of `LogEntry::encode`. No message holds the text of an entry: the type holds numbers only.
+#[test]
+fn the_messages_of_a_refused_log() {
+    let fetch = StepKey::from(StepId::new("fetch").unwrap());
+    let encode = LogEncodeError::LineFeed { index: 3 };
+    let entry = SeedLogError::Entry {
+        step: fetch.clone(),
+        attempt: 1,
+        index: 3,
+        source: encode.clone(),
+    };
+    assert_eq!(
+        entry.to_string(),
+        "the entry 3 of the log of the attempt 1 of the step fetch cannot be written to a log"
+    );
+    let cause = entry.source().unwrap();
+    assert_eq!(cause.to_string(), encode.to_string());
+    assert_eq!(cause.downcast_ref::<LogEncodeError>(), Some(&encode));
+
+    let second = SeedLogError::SecondNote {
+        step: "on_failure.0".parse().unwrap(),
+        attempt: 2,
+        index: 4,
+    };
+    assert_eq!(
+        second.to_string(),
+        "the entry 4 of the log of the attempt 2 of the step on_failure.0 is a second note"
+    );
+    assert!(second.source().is_none());
+
+    let end = SeedLogError::End {
+        step: fetch,
+        attempt: 1,
+    };
+    assert_eq!(
+        end.to_string(),
+        "the log of the attempt 1 of the step fetch ends beyond the largest position"
+    );
+    assert!(end.source().is_none());
+
+    // The cause of `RunLog` is the `SeedLogError`: as a source, which is the `Box` and so is
+    // compared by its text and by its own cause, as for `RunCopy`, and as the member.
+    let refused = SeedError::RunLog {
+        space: space("team"),
+        workflow: workflow("portal-export"),
+        run_id: "2026-12-10T03-00-00Z_k7f2".parse().unwrap(),
+        source: Box::new(entry.clone()),
+    };
+    let cause = refused.source().unwrap();
+    assert_eq!(cause.to_string(), entry.to_string());
+    assert_eq!(
+        cause.source().map(ToString::to_string),
+        Some(encode.to_string())
+    );
+    match &refused {
+        SeedError::RunLog { source, .. } => assert_eq!(**source, entry),
+        other => panic!("another variant: {other}"),
+    }
+    // What 5.3 says of the sizes, where a pointer has eight bytes.
+    if std::mem::size_of::<usize>() == 8 {
+        assert_eq!(std::mem::size_of::<SeedLogError>(), 64);
+        assert_eq!(std::mem::size_of::<SeedError>(), 112);
     }
 }
 
@@ -1203,7 +1299,7 @@ fn the_search_of_the_source_leaves_out_comment_lines_and_nothing_else() {
 /// that reads a file, an environment variable or the time, starts nothing and opens nothing;
 /// it reads the clock in two places, the pause of 154 and the apply that records a new
 /// version; it calls `check_bytes` in one place; and every `await` is the one on `admit`.
-/// The list of files is the folder `stub/` (151, case 52 compares it with `ls`).
+/// The list of files is the folder `stub/` (151, case 52 and 158, case 56 compare it with `ls`).
 #[test]
 fn the_source_of_the_stub_names_nothing_that_reads_beyond_its_state_and_its_clock() {
     let sources = [
@@ -1211,6 +1307,7 @@ fn the_source_of_the_stub_names_nothing_that_reads_beyond_its_state_and_its_cloc
         ("check.rs", code_of(include_str!("../stub/check.rs"))),
         ("change.rs", code_of(include_str!("../stub/change.rs"))),
         ("list.rs", code_of(include_str!("../stub/list.rs"))),
+        ("log.rs", code_of(include_str!("../stub/log.rs"))),
         ("runs.rs", code_of(include_str!("../stub/runs.rs"))),
     ];
     let count = |text: &str| -> usize {
@@ -1255,6 +1352,11 @@ fn the_source_of_the_stub_names_nothing_that_reads_beyond_its_state_and_its_cloc
     assert_eq!(count("clock.now()"), 2);
     assert_eq!(count_in("list.rs", "clock"), 0);
     assert_eq!(count_in("runs.rs", "clock"), 0);
+    // The log of 158 names neither the clock nor the `log` facade (LG5, D9).
+    assert_eq!(count_in("log.rs", "clock"), 0);
+    for facade in ["debug!(", "info!(", "warn!(", "error!(", "trace!(", "log!("] {
+        assert_eq!(count_in("log.rs", facade), 0, "log.rs names {facade}");
+    }
     assert_eq!(count("check_bytes("), 1);
     assert_eq!(count_in("check.rs", "check_bytes("), 1);
     // `pero_workflow::parse(` stands in the places that read a text of the seed or of an

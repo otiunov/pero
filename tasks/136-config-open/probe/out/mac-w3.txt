@@ -1,0 +1,9 @@
+== w idle, old folder
+idle: through=false after 5000 ms and 175511285 calls
+idle: through=false after 5000 ms and 176743644 calls
+== w2, old folder, 1 round
+round 0: pipe 4 s old; the writer came through on its own: false (4000 ms)
+== w2, new folder
+round 0: pipe 4 s old; the writer came through on its own: false (4000 ms)
+== w idle, same folder again
+idle: through=false after 5000 ms and 176103055 calls

@@ -3,7 +3,9 @@
 //!
 //! An entry that would take the file past the cap causes a drop: a new file with the
 //! header that names a note, the head of the log, the note and the tail is written under
-//! the temporary name and takes the name of the log by one rename. The head and the tail
+//! the temporary name and takes the name of the log by one rename. The file under the
+//! temporary name is always one that the call created itself (`crate::newfile`): what had
+//! that name and was no folder is removed and never opened. The head and the tail
 //! are copied from the replaced file, through the handle that wrote it, with reads at
 //! given offsets.
 //!
@@ -12,13 +14,15 @@
 //! changed or removed: a file is appended to at its end, or replaced as a whole.
 
 use std::ffi::OsString;
-use std::fs::{File, OpenOptions};
+use std::fs::File;
 use std::io::{Error, ErrorKind, Write};
 use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 
 use pero_contracts::Timestamp;
 use pero_contracts::step_log::{LogEntry, LogGap, LogHeader, LogPosition, MAX_LINE_LEN};
+
+use crate::newfile::open_new;
 
 /// The cap of the log of a step that was given none: the most bytes that the log file of
 /// one attempt has. 50 MiB.
@@ -79,7 +83,9 @@ impl LogFile {
     /// `DEFAULT_LOG_CAP`: the file is written under the name `.` + file name + `.tmp` in
     /// the same folder and then gets the name `path` by one rename, so that name always
     /// leads to a file with a complete header. A file that had the name before is replaced
-    /// and never changed. No folder is created.
+    /// and never changed. The file under the temporary name is a new file of this call:
+    /// what had that name and was no folder is removed, as a name, and never opened; a
+    /// folder there fails the call and stays. No folder is created.
     pub fn create(path: &Path) -> Result<LogFile, LogFileError> {
         LogFile::with_cap(path, DEFAULT_LOG_CAP)
     }
@@ -102,8 +108,9 @@ impl LogFile {
         temporary_name.push(".tmp");
         let temporary = path.with_file_name(temporary_name);
 
-        // Creates the temporary file, or empties one that was left behind.
-        let mut file = open_temporary(&temporary).map_err(failed)?;
+        // The temporary file is a new file of this call. After a failure here no file of
+        // this call has the temporary name, and nothing more is removed.
+        let mut file = open_new(&temporary).map_err(failed)?;
         let mut header = Vec::new();
         LogHeader::default().encode(&mut header);
         let written = file
@@ -275,9 +282,9 @@ impl LogFile {
         .encode(&mut note)
         .map_err(|error| Error::new(ErrorKind::InvalidData, error))?;
 
-        // Creates the temporary file, or empties one that was left behind. Whatever else
-        // has that name and cannot be opened is left as it is.
-        let mut new = open_temporary(&self.temporary)?;
+        // The temporary file is a new file of this call: what had its name and was no
+        // folder was removed and never opened, and a folder there is left as it is.
+        let mut new = open_new(&self.temporary)?;
         let written = new
             .write_all(&header)
             .and_then(|()| copy(&self.file, &mut new, head_start, self.head_len))
@@ -319,17 +326,6 @@ impl LogFile {
     }
 }
 
-/// Creates the file with the temporary name for reading and writing, or empties the file
-/// that has that name.
-fn open_temporary(temporary: &Path) -> Result<File, Error> {
-    OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .open(temporary)
-}
-
 /// Copies `len` bytes of `from`, beginning at `offset`, to the end of `to`, in blocks of
 /// at most `COPY_BLOCK` bytes. The place of writing of `from` is not moved. A read that
 /// gives fewer bytes than the file must hold is an error of the kind `UnexpectedEof`.
@@ -358,7 +354,8 @@ pub enum LogFileError {
     Create {
         /// The path that was given.
         path: PathBuf,
-        /// The error of the system.
+        /// The error of the system, or the one that is made for a folder at the temporary
+        /// name.
         #[source]
         source: std::io::Error,
     },
