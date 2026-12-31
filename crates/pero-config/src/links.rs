@@ -13,6 +13,15 @@
 //! the root, and a text that does not start with `/` is read from there too. A text is
 //! handled as bytes, as the system takes it.
 //!
+//! An error from the question for the text never makes an entry a part of the path. When
+//! the system gives no text (an error of the kind `InvalidInput`), the walk asks the entry
+//! itself what it is, and only an entry that is no symbolic link becomes a part. A link
+//! without a text is asked for its text again, in place, at most 16 times in all;
+//! then the attempt is out of date. Task 139-config-links-macos-26 added this, because on
+//! macOS 26 the question for the text of a link that was being replaced by a rename
+//! sometimes gave that error, and a link that is taken for a part is followed by the
+//! system.
+//!
 //! A scan and a lookup ask many questions, so they are made of attempts (task
 //! 137-config-scan-links). An [`Attempt`] keeps one text for every link that any of its
 //! walks read, asks about an entry below the path that it walked and never from the given
@@ -34,6 +43,8 @@ use crate::error::one_line;
 
 /// The most link texts that one walk reads or uses again.
 const MAX_LINKS: usize = 40;
+/// The most questions for the text of one entry in one step of a walk.
+const MAX_TEXT_ASKS: usize = 16;
 /// The sticky bit of a folder.
 const STICKY: u32 = 0o1000;
 /// The write bit for others.
@@ -83,7 +94,8 @@ pub(crate) trait Ask {
     type Names: Iterator<Item = io::Result<Vec<u8>>>;
 
     /// The text of the symbolic link at `entry`. An error of the kind `InvalidInput` says
-    /// that the entry is there and is no link.
+    /// that the system gave no text: the entry may be no link, or a link whose text did
+    /// not come, and only [`Ask::about`] tells the two apart.
     fn text(&mut self, entry: &[u8]) -> io::Result<Vec<u8>>;
     /// What `entry` is; a link at its last part is not followed.
     fn about(&mut self, entry: &[u8]) -> io::Result<About>;
@@ -384,6 +396,15 @@ fn walk(ask: &mut impl Ask, path: &[u8]) -> Result<Walked, Stopped> {
 /// of the walked path of the link and taken from there when a walk with the same kept texts
 /// comes to that link again, so there is one text for one link. A text is kept when the
 /// system gives it, before it is counted.
+///
+/// An error from the question for the text does not make an entry a part of the walked
+/// path. After an error of the kind `InvalidInput` the entry is asked itself: an error of
+/// that question ends the walk, an entry that is no symbolic link is added as a part, and
+/// a link is asked for its text again, with nothing kept and nothing counted. When the
+/// answer number [`MAX_TEXT_ASKS`] for one entry is such an error for a link too, the walk
+/// ends as out of date. Task 139-config-links-macos-26 added this, because on macOS 26 the
+/// question for the text of a link that was being replaced by a rename sometimes gave that
+/// error, and the system follows a link that was added as a part.
 fn walk_from(
     ask: &mut impl Ask,
     start: Walked,
@@ -417,30 +438,49 @@ fn walk_from(
         };
         let entry = with_name(&walked, &name);
         let known = kept.texts.get(&entry).cloned();
+        // The text of the entry when it is a link, and nothing when it is none.
         let text = match known {
-            Some(text) => text,
-            None => match ask.text(&entry) {
-                Ok(text) => {
-                    if !kept.keep(entry.clone(), text.clone()) {
-                        return Err(stopped(Halt::Full));
+            Some(text) => Some(text),
+            None => {
+                let mut asks = 0;
+                loop {
+                    asks += 1;
+                    match ask.text(&entry) {
+                        Ok(text) => {
+                            if !kept.keep(entry.clone(), text.clone()) {
+                                return Err(stopped(Halt::Full));
+                            }
+                            break Some(text);
+                        }
+                        Err(error) if error.kind() == io::ErrorKind::InvalidInput => {
+                            // The system gave no text. That alone does not say that the
+                            // entry is no link, so the entry is asked itself.
+                            match ask.about(&entry) {
+                                Err(error) => return Err(stopped(Halt::Io(error))),
+                                Ok(about) if about.kind != Kind::Link => break None,
+                                // A link whose text did not come: asked again, in place.
+                                Ok(_) if asks < MAX_TEXT_ASKS => {}
+                                Ok(_) => return Err(stopped(Halt::OutOfDate)),
+                            }
+                        }
+                        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+                            // Either a folder of the walked path may not be searched, or
+                            // the entry is a link whose text may not be read.
+                            let why = match ask.about(&entry) {
+                                Ok(about) if about.kind == Kind::Link => unreadable_link(&entry),
+                                _ => error,
+                            };
+                            return Err(stopped(Halt::Io(why)));
+                        }
+                        Err(error) => return Err(stopped(Halt::Io(error))),
                     }
-                    text
                 }
-                Err(error) if error.kind() == io::ErrorKind::InvalidInput => {
-                    walked = entry;
-                    continue;
-                }
-                Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
-                    // Either a folder of the walked path may not be searched, or the entry
-                    // is a link whose text may not be read.
-                    let why = match ask.about(&entry) {
-                        Ok(about) if about.kind == Kind::Link => unreadable_link(&entry),
-                        _ => error,
-                    };
-                    return Err(stopped(Halt::Io(why)));
-                }
-                Err(error) => return Err(stopped(Halt::Io(error))),
-            },
+            }
+        };
+        let Some(text) = text else {
+            // The entry itself said that it is no symbolic link.
+            walked = entry;
+            continue;
         };
 
         if at_last_part(&rest) {
@@ -804,6 +844,20 @@ mod tests {
         Part::Name(text.as_bytes().to_vec())
     }
 
+    /// The questions about an entry that a walk asks for a path without a link, by the
+    /// text of 139 of 136 X3: one for each part, after the question for its text.
+    fn each_part(path: &str) -> Vec<String> {
+        let mut walked = String::new();
+        path.split('/')
+            .filter(|part| !part.is_empty())
+            .map(|part| {
+                walked.push('/');
+                walked.push_str(part);
+                walked.clone()
+            })
+            .collect()
+    }
+
     fn io_of<T: std::fmt::Debug>(result: Result<T, Stopped>) -> (io::Error, usize) {
         match result {
             Err(Stopped {
@@ -830,17 +884,29 @@ mod tests {
 
     /// What a test does right after the listing of a folder was started.
     type AfterList<'a> = Box<dyn FnMut(&[u8]) + 'a>;
+    /// The answer of a test in the place of one question for the text of an entry, by the
+    /// number of that question among those for the text of the same entry, from 1.
+    type TextAt<'a> = Box<dyn FnMut(&[u8], usize) -> Option<io::Result<Vec<u8>>> + 'a>;
+    /// The same for a question about an entry: a value or an error.
+    type AboutAt<'a> = Box<dyn FnMut(&[u8], usize) -> Option<io::Result<About>> + 'a>;
 
     /// The questions of the system, with a hook of the test after every question for the
     /// text of a link and after every listing, staged answers in the place of some
     /// questions about an entry, a user of the test, and a record of everything that was
     /// asked: by its kind, and in `log` in its order, where a question for a text that the
     /// system answered with a text is written `link <path>`.
+    ///
+    /// Task 139 added the answers by the number of a question, `text_at` and `about_at`,
+    /// which are asked before `text_of` and `about_of`, and `most_texts`: the double fails
+    /// the test when the text of one entry is asked more often than that.
     struct Staged<'a> {
         after_text: AfterText<'a>,
         after_list: AfterList<'a>,
         text_of: TextOf<'a>,
         about_of: AboutOf<'a>,
+        text_at: TextAt<'a>,
+        about_at: AboutAt<'a>,
+        most_texts: usize,
         user: u32,
         texts: Vec<String>,
         abouts: Vec<String>,
@@ -856,6 +922,9 @@ mod tests {
                 after_list: Box::new(|_| {}),
                 text_of: Box::new(|_| None),
                 about_of: Box::new(|_| None),
+                text_at: Box::new(|_, _| None),
+                about_at: Box::new(|_, _| None),
+                most_texts: usize::MAX,
                 user: pero_platform::current_uid(),
                 texts: Vec::new(),
                 abouts: Vec::new(),
@@ -883,9 +952,17 @@ mod tests {
 
         fn text(&mut self, entry: &[u8]) -> io::Result<Vec<u8>> {
             let shown = String::from_utf8_lossy(entry).into_owned();
-            let answer = match (self.text_of)(entry) {
+            let nth = self.asked_text(&shown) + 1;
+            assert!(
+                nth <= self.most_texts,
+                "question {nth} for the text of {shown}: the walk has no bound"
+            );
+            let answer = match (self.text_at)(entry, nth) {
                 Some(answer) => answer,
-                None => System.text(entry),
+                None => match (self.text_of)(entry) {
+                    Some(answer) => answer,
+                    None => System.text(entry),
+                },
             };
             let kind = if answer.is_ok() { "link" } else { "text" };
             self.log.push(format!("{kind} {shown}"));
@@ -897,7 +974,11 @@ mod tests {
         fn about(&mut self, entry: &[u8]) -> io::Result<About> {
             let shown = String::from_utf8_lossy(entry).into_owned();
             self.log.push(format!("about {shown}"));
+            let nth = self.asked_about(&shown) + 1;
             self.abouts.push(shown);
+            if let Some(answer) = (self.about_at)(entry, nth) {
+                return answer;
+            }
             match (self.about_of)(entry) {
                 Some(about) => Ok(about),
                 None => System.about(entry),
@@ -1261,14 +1342,30 @@ mod tests {
             assert_eq!(bytes_of(open_file(&path).unwrap()), b"the file", "{path}");
         }
         // The link at the last part is asked about, in its folder, and the user is read;
-        // the link above the file costs no question.
+        // the link above the file costs no question. Every part that is no link is asked
+        // about once (text of 139).
         let mut staged = Staged::new();
         walk(&mut staged, format!("{c}/pub/lf").as_bytes()).unwrap();
-        assert_eq!(staged.abouts, [format!("{c}/pub"), format!("{c}/pub/lf")]);
+        assert_eq!(
+            staged.abouts,
+            [
+                each_part(&format!("{c}/pub")),
+                vec![format!("{c}/pub"), format!("{c}/pub/lf")],
+                each_part(&format!("{c}/k/f")),
+            ]
+            .concat()
+        );
         assert_eq!(staged.users, 1);
         let mut staged = Staged::new();
         walk(&mut staged, format!("{c}/pub/ld/f").as_bytes()).unwrap();
-        assert!(staged.abouts.is_empty());
+        assert_eq!(
+            staged.abouts,
+            [
+                each_part(&format!("{c}/pub")),
+                each_part(&format!("{c}/k/f"))
+            ]
+            .concat()
+        );
         assert_eq!(staged.users, 0);
     }
 
@@ -1355,7 +1452,15 @@ mod tests {
         let (error, links) = io_of(walk(&mut staged, format!("{c}/pub/l").as_bytes()));
         assert_eq!(error.kind(), ErrorKind::PermissionDenied);
         assert_eq!(error.to_string(), refusal(&format!("{c}/pub/l")));
-        assert_eq!(staged.abouts, [format!("{c}/pub"), format!("{c}/pub/l")]);
+        // In front of them, every part that is no link is asked about once (text of 139).
+        assert_eq!(
+            staged.abouts,
+            [
+                each_part(&format!("{c}/pub")),
+                vec![format!("{c}/pub"), format!("{c}/pub/l")],
+            ]
+            .concat()
+        );
         // X3 as written: the count goes up after the rule was applied.
         assert_eq!(links, 0);
         // With a folder mark behind it too, and it gets no second attempt.
@@ -1365,12 +1470,20 @@ mod tests {
         assert_eq!(staged.asked_text(&format!("{c}/pub/l")), 1);
 
         // The link stands for a folder above the file: followed, and nothing is asked
-        // about it or about its folder.
+        // about it or about its folder but the question of every part that is no link
+        // (text of 139).
         let mut staged = stage(1001, 1002);
         let walked = walk(&mut staged, format!("{c}/pub/d/f").as_bytes()).unwrap();
         assert_eq!(walked.path, format!("{c}/k/f").into_bytes());
         assert_eq!(walked.links, 1);
-        assert!(staged.abouts.is_empty());
+        assert_eq!(
+            staged.abouts,
+            [
+                each_part(&format!("{c}/pub")),
+                each_part(&format!("{c}/k/f"))
+            ]
+            .concat()
+        );
         assert_eq!(staged.users, 0);
         assert_eq!(
             bytes_of(open_with(&mut stage(1001, 1002), format!("{c}/pub/d/f").as_bytes()).unwrap()),
@@ -1384,9 +1497,18 @@ mod tests {
         assert_eq!(error.to_string(), refusal(&format!("{c}/pub/d")));
         assert_eq!(links, 2);
         assert_eq!(staged.asked_text(&format!("{c}/pub/d")), 1);
+        // The three questions of the rule, each behind the questions of the parts that are
+        // no link on the way to it (text of 139).
         assert_eq!(
             staged.abouts,
-            [format!("{c}/k"), format!("{c}/pub"), format!("{c}/pub/d")]
+            [
+                each_part(&format!("{c}/pub")),
+                each_part(&format!("{c}/k")),
+                vec![format!("{c}/k")],
+                each_part(&format!("{c}/pub")),
+                vec![format!("{c}/pub"), format!("{c}/pub/d")],
+            ]
+            .concat()
         );
 
         // A link of the reader and a link of the owner of the folder are followed there.
@@ -1442,7 +1564,11 @@ mod tests {
             error.to_string(),
             format!("the symbolic link {c}/cur may not be read by the user of the daemon")
         );
-        assert_eq!(staged.abouts, [format!("{c}/cur")]);
+        // The parts above the link are no links and are asked about (text of 139).
+        assert_eq!(
+            staged.abouts,
+            [each_part(c), vec![format!("{c}/cur")]].concat()
+        );
         assert_eq!(staged.asked_text(&format!("{c}/cur")), 1);
 
         // The same answer for an entry that is no link: a folder may not be searched, and
@@ -1648,11 +1774,17 @@ mod tests {
         let opened = open_with(&mut staged, p.as_bytes()).unwrap();
         assert_eq!(bytes_of(opened), b"two");
         assert_eq!(staged.asked_text(&p), 2);
+        // Case 32 of task 139: by 136 X3 as 139 changed it, the question about the entry
+        // found the link and the text was asked again in place, so this is one attempt. An
+        // attempt asks every part of `c` for its text once.
+        assert_eq!(staged.asked_about(&p), 1, "{:?}", staged.log);
+        assert_eq!(staged.asked_text(c), 1, "{:?}", staged.log);
 
         // A link that has taken the place at both attempts: the error of the second attempt.
         drop(staged);
         let mut staged = Staged::new();
-        // The walk is told that the entry is no link, and the look then meets one.
+        // The system gives no text for the entry at any question, and calls it a link:
+        // sixteen questions in each attempt (text of 139).
         staged.text_of = Box::new(|entry| {
             (entry == p.as_bytes()).then(|| Err(io::Error::from(ErrorKind::InvalidInput)))
         });
@@ -1670,7 +1802,46 @@ mod tests {
             error.to_string(),
             "a symbolic link took the place of a part of the path while it was read"
         );
-        assert_eq!(staged.asked_text(&p), 2);
+        assert_eq!(staged.asked_text(&p), 32);
+        drop(staged);
+
+        // Case 34 of task 139, the third part: the walk of the first attempt takes `p` for
+        // a file, its look meets the link, and the second attempt follows it (X8, case
+        // (a)). The link comes directly after the first question for the text of `p`, and
+        // the first question about `p` is answered "a regular file": that stands for a link
+        // that comes after the walk asked about the entry and before the look.
+        let folder = folder_again();
+        let c = &folder.c;
+        mk_file(&format!("{c}/one"), b"one");
+        mk_file(&format!("{c}/two"), b"two");
+        fs::hard_link(format!("{c}/one"), format!("{c}/p")).unwrap();
+        let p = format!("{c}/p");
+        let mut replaced = false;
+        let mut staged = Staged::new();
+        staged.after_text = Box::new(|entry| {
+            if entry == p.as_bytes() && !replaced {
+                replaced = true;
+                put(&p, "two");
+            }
+        });
+        staged.about_at = Box::new(|entry, nth| (entry == p.as_bytes() && nth == 1).then(a_file));
+        let opened = open_with(&mut staged, p.as_bytes()).unwrap();
+        assert_eq!(bytes_of(opened), b"two");
+        // Two attempts: the text of `p` once in each; `p` asked about by the walk and by
+        // the look of the first; and every part of `c` asked for its text once in each.
+        assert_eq!(staged.asked_text(&p), 2, "{:?}", staged.log);
+        assert_eq!(staged.asked_about(&p), 2, "{:?}", staged.log);
+        assert_eq!(staged.asked_text(c), 2, "{:?}", staged.log);
+    }
+
+    /// The staged answer "a regular file" to a question about an entry.
+    fn a_file() -> io::Result<About> {
+        Ok(About {
+            kind: Kind::File,
+            mode: 0o644,
+            owner: 0,
+            stamp: Stamp::default(),
+        })
     }
 
     // The tests of task 137-config-scan-links: the attempt of a scan and of a lookup. The
@@ -1860,8 +2031,15 @@ mod tests {
         assert_eq!(found.files().len(), 5);
         assert_eq!(staged.texts.len(), p, "{:?}", staged.texts);
         assert!(staged.texts.iter().all(|asked| above(&space, asked)));
-        assert_eq!(staged.abouts.len(), 7, "{:?}", staged.abouts);
-        assert!(staged.abouts.iter().all(|asked| asked.starts_with(&space)));
+        // One after the question for the text of each part of the folder (text of 139), and
+        // the seven below it.
+        assert_eq!(staged.abouts.len(), p + 7, "{:?}", staged.abouts);
+        assert!(
+            staged
+                .abouts
+                .iter()
+                .all(|asked| asked.starts_with(&space) || above(&space, asked))
+        );
         assert_eq!(staged.lists, [format!("{space}/pero")]);
         // No question after the result: the last one is about a file.
         assert!(staged.log.last().unwrap().starts_with("about "));
@@ -1878,8 +2056,13 @@ mod tests {
         assert_eq!(found.sources().len(), 3);
         assert_eq!(found.files().len(), 6);
         assert_eq!(staged.texts.len(), p, "{:?}", staged.texts);
-        assert_eq!(staged.abouts.len(), 14, "{:?}", staged.abouts);
-        assert!(staged.abouts.iter().all(|asked| asked.starts_with(&space)));
+        assert_eq!(staged.abouts.len(), p + 14, "{:?}", staged.abouts);
+        assert!(
+            staged
+                .abouts
+                .iter()
+                .all(|asked| asked.starts_with(&space) || above(&space, asked))
+        );
         assert_eq!(staged.lists.len(), 4);
         assert_eq!(staged.listed(&space), 1);
         assert!(staged.log.last().unwrap().starts_with("about "));
@@ -1898,7 +2081,10 @@ mod tests {
         assert_eq!(staged.texts.len(), 2 * (p + 1) + 1, "{:?}", staged.texts);
         assert_eq!(staged.asked_text(&format!("{c}/first/app")), 1);
         assert_eq!(staged.texts.last().unwrap(), &format!("{c}/second/app/."));
-        assert_eq!(staged.abouts, [format!("{c}/second/app")]);
+        // One after the question for the text of every part of a candidate that is there
+        // (text of 139): `p` of the first and `p` + 1 of the second; the last is the look.
+        assert_eq!(staged.abouts.len(), 2 * p + 2, "{:?}", staged.abouts);
+        assert_eq!(staged.abouts.last().unwrap(), &format!("{c}/second/app"));
         assert!(staged.lists.is_empty());
     }
 
@@ -1926,6 +2112,10 @@ mod tests {
                 put(&g, "d/f");
             }
         });
+        // Text of 139: the first question about `g` is answered "a regular file". The walk
+        // asks about an entry whose text did not come; without the staged answer it would
+        // find the link itself and follow it.
+        staged.about_at = Box::new(|entry, nth| (entry == g.as_bytes() && nth == 1).then(a_file));
         let mut attempt = Attempt::new(&mut staged, MAX_SCAN_ENTRIES);
         let (place, _) = attempt.path(d.as_bytes()).unwrap();
         assert_eq!(place.0, at(&d, 0));
@@ -1939,7 +2129,8 @@ mod tests {
         assert_eq!(attempt.ask.log[before..], [format!("about {f}")]);
 
         // A link to it: the question, the walk of the one part with the folder of the link
-        // asked for the rule of a shared folder, and one look.
+        // asked for the rule of a shared folder, and one look. The walk asks about the file
+        // that the text names, after the question for its text (text of 139).
         let before = asked(&attempt);
         let (entry, named) = attempt.entry(&place, b"l").unwrap();
         assert_eq!(entry.0, at(&f, 1));
@@ -1951,6 +2142,7 @@ mod tests {
                 format!("link {l}"),
                 format!("about {d}"),
                 format!("text {f}"),
+                format!("about {f}"),
                 format!("about {f}"),
             ]
         );
@@ -1970,6 +2162,7 @@ mod tests {
             [
                 format!("about {d}"),
                 format!("text {f}"),
+                format!("about {f}"),
                 format!("about {f}"),
             ]
         );
@@ -2249,7 +2442,8 @@ mod tests {
         );
         // Two attempts: the walk and the end check of each.
         assert_eq!(staged.asked_text(&cur), 4);
-        assert_eq!(staged.asked_about(&format!("{c}/main/app")), 1);
+        // The folder that is found is asked about by the walk (text of 139) and by the look.
+        assert_eq!(staged.asked_about(&format!("{c}/main/app")), 2);
         drop(staged);
 
         // (2) The same in the first attempt and the reverse in the second: the refusal,
@@ -2613,5 +2807,683 @@ mod tests {
                 "more than 1 symbolic links were read".to_owned()
             )
         );
+    }
+
+    // The tests of task 139-config-links-macos-26: a link whose text the system does not
+    // give is still a link. The case numbers below are those of its test cases. The cases
+    // 32 and 34 stand in the test of 136
+    // `a_link_that_takes_the_place_of_the_file_after_the_walk_is_walked_again`.
+
+    const MOVED_TEXT: &str =
+        "a symbolic link took the place of a part of the path while it was read";
+
+    fn no_text() -> io::Result<Vec<u8>> {
+        Err(io::Error::from(ErrorKind::InvalidInput))
+    }
+
+    /// "The text of `entry` gives no text `k` times": the first `k` questions for it are
+    /// answered with an error of the kind `InvalidInput`, every later one by the system.
+    fn no_text_times(entry: &str, k: usize) -> TextAt<'_> {
+        Box::new(move |asked, nth| (asked == entry.as_bytes() && nth <= k).then(no_text))
+    }
+
+    /// Whether no question of the record names a path that holds `text`.
+    fn none_names(staged: &Staged<'_>, text: &str) -> bool {
+        staged
+            .texts
+            .iter()
+            .chain(&staged.abouts)
+            .chain(&staged.lists)
+            .all(|asked| !asked.contains(text))
+    }
+
+    // Case 20.
+    #[test]
+    fn a_link_whose_text_does_not_come_at_once_is_asked_again_and_followed() {
+        for k in [1, 15] {
+            let folder = folder();
+            let c = &folder.c;
+            mk_file(&format!("{c}/r1/f"), b"x");
+            mk_link(&format!("{c}/cur"), "r1");
+            let cur = format!("{c}/cur");
+            let mut staged = Staged::new();
+            staged.text_at = no_text_times(&cur, k);
+            let walked = walk(&mut staged, format!("{c}/cur/f").as_bytes()).unwrap();
+            assert_eq!(walked, at(&format!("{c}/r1/f"), 1), "k = {k}");
+            assert_eq!(staged.asked_text(&cur), k + 1, "k = {k}");
+            assert_eq!(staged.asked_about(&cur), k, "k = {k}");
+            // The link is never a part of a path that the system is asked for.
+            assert!(none_names(&staged, &format!("{cur}/")), "{:?}", staged.log);
+            // The questions for the link come one after the other, in place.
+            let first = staged
+                .log
+                .iter()
+                .position(|line| line.ends_with(&cur))
+                .unwrap();
+            let mut in_place = Vec::new();
+            for _ in 0..k {
+                in_place.push(format!("text {cur}"));
+                in_place.push(format!("about {cur}"));
+            }
+            in_place.push(format!("link {cur}"));
+            assert_eq!(staged.log[first..first + 2 * k + 1], in_place, "k = {k}");
+        }
+    }
+
+    // Case 21: the layout of case 30 of `config_links`.
+    #[test]
+    fn a_read_behind_a_link_without_a_text_two_times_gives_the_file_in_one_attempt() {
+        let folder = folder();
+        let c = &folder.c;
+        mk_file(&format!("{c}/k/own"), b"the bytes of the test");
+        mk_link(&format!("{c}/k/prod"), "own");
+        let prod = format!("{c}/k/prod");
+        let mut staged = Staged::new();
+        staged.text_at = no_text_times(&prod, 2);
+        let opened = open_with(&mut staged, prod.as_bytes()).unwrap();
+        assert_eq!(bytes_of(opened), b"the bytes of the test");
+        assert_eq!(staged.asked_text(&prod), 3, "{:?}", staged.log);
+        assert_eq!(staged.asked_about(&prod), 2, "{:?}", staged.log);
+        // One attempt: every part of `c` was asked for its text once.
+        assert_eq!(staged.asked_text(c), 1, "{:?}", staged.log);
+    }
+
+    // Case 22: the layout of case 27 of `config_links`.
+    #[test]
+    fn a_lookup_behind_a_link_without_a_text_asks_nothing_through_the_link() {
+        let folder = folder();
+        let c = &folder.c;
+        mk_dir(&format!("{c}/r1/apps/app"));
+        mk_dir(&format!("{c}/r2/apps"));
+        mk_dir(&format!("{c}/main/app"));
+        mk_link(&format!("{c}/cur"), "r1");
+        let cur = format!("{c}/cur");
+        let roots = [format!("{c}/cur/apps"), format!("{c}/main")];
+        let mut staged = Staged::new();
+        staged.text_at = no_text_times(&cur, 1);
+        assert_eq!(
+            lookup(&mut staged, "app", &roots).unwrap(),
+            format!("{c}/cur/apps/app")
+        );
+        // Without a text, with one, and at the end check.
+        assert_eq!(staged.asked_text(&cur), 3, "{:?}", staged.log);
+        assert_eq!(staged.asked_about(&cur), 1, "{:?}", staged.log);
+        assert_eq!(staged.log.last().unwrap(), &format!("link {cur}"));
+        assert!(none_names(&staged, &format!("{cur}/")), "{:?}", staged.log);
+    }
+
+    // Case 23: the layout of case 20 of `config_links`.
+    #[test]
+    fn a_scan_behind_a_link_without_a_text_keeps_the_text_and_gives_one_tree() {
+        let folder = folder();
+        let c = &folder.c;
+        trees(c);
+        mk_link(&format!("{c}/cur"), "r1");
+        let cur = format!("{c}/cur");
+        let s = format!("{c}/cur/space");
+        let first = format!("{c}/r1/space");
+        let second = format!("{c}/r2/space");
+        let mut replaced = false;
+        let mut staged = Staged::new();
+        staged.text_at = no_text_times(&cur, 1);
+        staged.after_list = Box::new(|listed| {
+            if listed == first.as_bytes() && !replaced {
+                replaced = true;
+                put(&cur, "r2");
+            }
+        });
+        let found = scan(&mut staged, &s).unwrap();
+        assert_eq!(shown_scan(&found), two(&s), "{:?}", staged.log);
+        // The first attempt read the first tree by the kept text and was thrown away by
+        // its end check; the second read the second tree.
+        assert_eq!((staged.listed(&first), staged.listed(&second)), (1, 1));
+        // Without a text and with one in the first walk, the end check of the first
+        // attempt, and the walk and the end check of the second.
+        assert_eq!(staged.asked_text(&cur), 5, "{:?}", staged.log);
+        assert!(none_names(&staged, &format!("{cur}/")), "{:?}", staged.log);
+    }
+
+    // Case 24: the layout of case 23 of `config_links`.
+    #[test]
+    fn two_files_behind_one_link_without_a_text_are_of_one_tree() {
+        let folder = folder();
+        let c = &folder.c;
+        mk_file(&format!("{c}/r1/a"), b"1");
+        mk_file(&format!("{c}/r1/b"), b"1");
+        mk_file(&format!("{c}/r2/a"), b"22");
+        mk_file(&format!("{c}/r2/b"), b"22");
+        mk_link(&format!("{c}/cur"), "r1");
+        mk_link(&format!("{c}/space/app/pero/a.yaml"), "../../../cur/a");
+        mk_link(&format!("{c}/space/app/pero/b.yaml"), "../../../cur/b");
+        let cur = format!("{c}/cur");
+        let s = format!("{c}/space");
+        let mut staged = Staged::new();
+        // The first answer for `cur` is no text; at the second question the link is
+        // replaced, and the system answers.
+        staged.text_at = Box::new(|asked, nth| {
+            if asked != cur.as_bytes() {
+                return None;
+            }
+            if nth == 1 {
+                return Some(no_text());
+            }
+            if nth == 2 {
+                put(&cur, "r2");
+            }
+            None
+        });
+        let found = scan(&mut staged, &s).unwrap();
+        assert_eq!(
+            shown_scan(&found),
+            (
+                vec![format!("{s}/app")],
+                vec![
+                    format!("{s}/app/pero/a.yaml:2"),
+                    format!("{s}/app/pero/b.yaml:2")
+                ],
+                vec![]
+            ),
+            "{:?}",
+            staged.log
+        );
+        // Without a text, with `r2`, and at the end check: the walk of the second file
+        // took the kept text. One attempt.
+        assert_eq!(staged.asked_text(&cur), 3, "{:?}", staged.log);
+        assert_eq!(staged.asked_about(&cur), 1, "{:?}", staged.log);
+        assert_eq!(staged.listed(&s), 1);
+        assert!(none_names(&staged, &format!("{cur}/")), "{:?}", staged.log);
+    }
+
+    // Case 25. The double fails the test at the 1 001st question for one text, so a walk
+    // without a bound fails the case and does not hang the test program.
+    #[test]
+    fn a_link_that_never_gives_its_text_ends_the_attempt_after_sixteen_questions() {
+        assert_eq!(MAX_TEXT_ASKS, 16);
+
+        // (a) The walk.
+        let folder = folder();
+        let c = &folder.c;
+        mk_file(&format!("{c}/r1/f"), b"x");
+        mk_link(&format!("{c}/cur"), "r1");
+        let cur = format!("{c}/cur");
+        let mut staged = Staged::new();
+        staged.most_texts = 1000;
+        staged.text_at = no_text_times(&cur, usize::MAX);
+        let result = walk(&mut staged, format!("{c}/cur/f").as_bytes());
+        assert!(
+            matches!(
+                result,
+                Err(Stopped {
+                    why: Halt::OutOfDate,
+                    links: 0
+                })
+            ),
+            "{result:?}"
+        );
+        assert_eq!(staged.asked_text(&cur), 16);
+        assert_eq!(staged.asked_about(&cur), 16);
+        // Nothing is asked after them.
+        let tail = &staged.log[staged.log.len() - 32..];
+        for pair in tail.chunks(2) {
+            assert_eq!(pair, [format!("text {cur}"), format!("about {cur}")]);
+        }
+        assert!(none_names(&staged, &format!("{cur}/")));
+        drop(staged);
+
+        // (b) The read of a file: two attempts, and the error of 136 X8.
+        let folder = folder_again();
+        let c = &folder.c;
+        mk_file(&format!("{c}/k/own"), b"the bytes of the test");
+        mk_link(&format!("{c}/k/prod"), "own");
+        let prod = format!("{c}/k/prod");
+        let mut staged = Staged::new();
+        staged.most_texts = 1000;
+        staged.text_at = no_text_times(&prod, usize::MAX);
+        let error = refused_io(open_with(&mut staged, prod.as_bytes()));
+        assert_eq!(
+            (error.kind(), error.to_string()),
+            (ErrorKind::Other, MOVED_TEXT.to_owned())
+        );
+        assert_eq!(staged.asked_text(&prod), 32);
+        assert_eq!(staged.asked_about(&prod), 32);
+        // Nothing was opened: no question names the file, and the last one is about the
+        // link.
+        assert!(none_names(&staged, &format!("{c}/k/own")));
+        assert_eq!(staged.log.last().unwrap(), &format!("about {prod}"));
+        drop(staged);
+
+        // (c) The scan: two attempts without an end check, and the refusal of 137 E4.
+        let folder = folder_again();
+        let c = &folder.c;
+        trees(c);
+        mk_link(&format!("{c}/cur"), "r1");
+        let cur = format!("{c}/cur");
+        let s = format!("{c}/cur/space");
+        let mut staged = Staged::new();
+        staged.most_texts = 1000;
+        staged.text_at = no_text_times(&cur, usize::MAX);
+        assert_eq!(
+            scan_read(scan(&mut staged, &s)),
+            (s.clone(), ErrorKind::Other, CHANGED_TEXT.to_owned())
+        );
+        assert!(staged.lists.is_empty(), "{:?}", staged.lists);
+        assert_eq!(staged.asked_text(&cur), 32);
+        assert_eq!(staged.asked_about(&cur), 32);
+        assert_eq!(staged.log.last().unwrap(), &format!("about {cur}"));
+        drop(staged);
+
+        // (d) The lookup: the same refusal, with the candidate of the first root.
+        let folder = folder_again();
+        let c = &folder.c;
+        mk_dir(&format!("{c}/r1/apps/app"));
+        mk_dir(&format!("{c}/r2/apps"));
+        mk_dir(&format!("{c}/main/app"));
+        mk_link(&format!("{c}/cur"), "r1");
+        let cur = format!("{c}/cur");
+        let roots = [format!("{c}/cur/apps"), format!("{c}/main")];
+        let mut staged = Staged::new();
+        staged.most_texts = 1000;
+        staged.text_at = no_text_times(&cur, usize::MAX);
+        assert_eq!(
+            lookup_read(lookup(&mut staged, "app", &roots)),
+            (
+                "app".to_owned(),
+                format!("{c}/cur/apps/app"),
+                ErrorKind::Other,
+                CHANGED_TEXT.to_owned()
+            )
+        );
+        assert!(
+            none_names(&staged, &format!("{c}/main")),
+            "{:?}",
+            staged.log
+        );
+        assert_eq!(staged.asked_text(&cur), 32);
+        assert_eq!(staged.asked_about(&cur), 32);
+    }
+
+    // Case 26.
+    #[test]
+    fn an_error_of_the_question_about_an_entry_ends_the_walk() {
+        // (a) The file is removed directly after the first question for its text.
+        let folder = folder();
+        let c = &folder.c;
+        mk_file(&format!("{c}/f"), b"x");
+        let f = format!("{c}/f");
+        let mut removed = false;
+        let mut staged = Staged::new();
+        staged.after_text = Box::new(|entry| {
+            if entry == f.as_bytes() && !removed {
+                removed = true;
+                fs::remove_file(&f).unwrap();
+            }
+        });
+        let (error, links) = io_of(walk(&mut staged, f.as_bytes()));
+        assert_eq!((error.kind(), links), (ErrorKind::NotFound, 0));
+        assert_eq!((staged.asked_text(&f), staged.asked_about(&f)), (1, 1));
+        assert_eq!(staged.log.last().unwrap(), &format!("about {f}"));
+        drop(staged);
+
+        // (b) The question about the entry is refused: the part is not added, so nothing
+        // is asked below it.
+        mk_file(&format!("{c}/g/h"), b"x");
+        let g = format!("{c}/g");
+        let mut staged = Staged::new();
+        staged.about_at = Box::new(|entry, _| {
+            (entry == g.as_bytes()).then(|| Err(io::Error::from(ErrorKind::PermissionDenied)))
+        });
+        let (error, links) = io_of(walk(&mut staged, format!("{g}/h").as_bytes()));
+        assert_eq!((error.kind(), links), (ErrorKind::PermissionDenied, 0));
+        assert!(!error.to_string().contains("symbolic link"));
+        assert_eq!((staged.asked_text(&g), staged.asked_about(&g)), (1, 1));
+        assert_eq!(staged.log.last().unwrap(), &format!("about {g}"));
+    }
+
+    // Case 27.
+    #[test]
+    fn a_question_without_a_text_counts_no_link() {
+        let folder = folder();
+        let c = &folder.c;
+        mk_file(&format!("{c}/f"), b"x");
+        // `l1` is the head of a chain of 40 links, `m1` of one of 41.
+        for n in 1..=40 {
+            let to = if n == 40 {
+                "f".to_owned()
+            } else {
+                format!("l{}", n + 1)
+            };
+            mk_link(&format!("{c}/l{n}"), &to);
+        }
+        for n in 1..=41 {
+            let to = if n == 41 {
+                "f".to_owned()
+            } else {
+                format!("m{}", n + 1)
+            };
+            mk_link(&format!("{c}/m{n}"), &to);
+        }
+        // The text of every link gives no text 1 time.
+        let chain = |asked: &[u8]| {
+            asked
+                .strip_prefix(c.as_bytes())
+                .is_some_and(|below| below.starts_with(b"/l") || below.starts_with(b"/m"))
+        };
+
+        let mut staged = Staged::new();
+        staged.text_at = Box::new(|asked, nth| (chain(asked) && nth == 1).then(no_text));
+        let walked = walk(&mut staged, format!("{c}/l1").as_bytes()).unwrap();
+        assert_eq!(walked, at(&format!("{c}/f"), 40));
+        for n in 1..=40 {
+            let link = format!("{c}/l{n}");
+            assert_eq!(
+                (staged.asked_text(&link), staged.asked_about(&link)),
+                (2, 1),
+                "{link}"
+            );
+        }
+        drop(staged);
+
+        let mut staged = Staged::new();
+        staged.text_at = Box::new(|asked, nth| (chain(asked) && nth == 1).then(no_text));
+        let (error, links) = io_of(walk(&mut staged, format!("{c}/m1").as_bytes()));
+        assert_eq!(
+            (error.kind(), error.to_string(), links),
+            (ErrorKind::Other, TOO_MANY_TEXT.to_owned(), 41)
+        );
+    }
+
+    // Case 28: the layout of case 48 of 136.
+    #[test]
+    fn a_kept_text_is_the_answer_and_neither_question_is_asked_for_its_link() {
+        let folder = folder();
+        let c = &folder.c;
+        mk_file(&format!("{c}/r1/a"), b"one");
+        mk_file(&format!("{c}/r2/b"), b"two");
+        mk_file(&format!("{c}/r1/b"), b"three");
+        mk_file(&format!("{c}/r2/a"), b"four");
+        mk_link(&format!("{c}/r1/s"), "../cur/a");
+        mk_link(&format!("{c}/r2/s"), "../cur/b");
+        mk_link(&format!("{c}/cur"), "r1");
+        let cur = format!("{c}/cur");
+        let mut asked = 0;
+        let mut staged = Staged::new();
+        staged.text_at = no_text_times(&cur, 1);
+        // Directly after the second question for `cur`, which gives the text, the link is
+        // replaced.
+        staged.after_text = Box::new(|entry| {
+            if entry == cur.as_bytes() {
+                asked += 1;
+                if asked == 2 {
+                    put(&cur, "r2");
+                }
+            }
+        });
+        let walked = walk(&mut staged, format!("{c}/cur/s").as_bytes()).unwrap();
+        assert_eq!(walked, at(&format!("{c}/r1/a"), 3), "{:?}", staged.log);
+        assert_eq!(staged.asked_text(&cur), 2);
+        assert_eq!(staged.asked_about(&cur), 1);
+        drop(staged);
+        assert_eq!(fs::read_link(&cur).unwrap().to_str(), Some("r2"));
+    }
+
+    /// A double over built values in which the first questions for the text of some
+    /// entries fail, by their number, with the kinds that the test names. It records the
+    /// questions for a text and about an entry.
+    struct Scripted {
+        built: BuiltAsk,
+        script: BTreeMap<&'static str, Vec<ErrorKind>>,
+        texts: Vec<String>,
+        abouts: Vec<String>,
+    }
+
+    impl Ask for Scripted {
+        type Names = std::vec::IntoIter<io::Result<Vec<u8>>>;
+
+        fn text(&mut self, entry: &[u8]) -> io::Result<Vec<u8>> {
+            let name = std::str::from_utf8(entry).unwrap().to_owned();
+            let before = self.texts.iter().filter(|asked| **asked == name).count();
+            let staged = self
+                .script
+                .get(name.as_str())
+                .and_then(|kinds| kinds.get(before))
+                .copied();
+            self.texts.push(name);
+            match staged {
+                Some(kind) => Err(kind.into()),
+                None => self.built.text(entry),
+            }
+        }
+
+        fn about(&mut self, entry: &[u8]) -> io::Result<About> {
+            self.abouts
+                .push(std::str::from_utf8(entry).unwrap().to_owned());
+            self.built.about(entry)
+        }
+
+        fn user(&mut self) -> u32 {
+            self.built.user()
+        }
+
+        fn list(&mut self, folder: &[u8]) -> io::Result<Self::Names> {
+            self.built.list(folder)
+        }
+    }
+
+    // Case 29.
+    #[test]
+    fn the_folder_questions_and_the_rules_of_a_link_are_as_they_were() {
+        // (a) A question for a path that ends with `/.` is asked once, and no question
+        // about an entry follows it.
+        let folder = folder();
+        let c = &folder.c;
+        mk_file(&format!("{c}/d/f"), b"x");
+        let dot = format!("{c}/d/.");
+        let once = |staged: &Staged<'_>| {
+            assert!(
+                staged.abouts.iter().all(|asked| !asked.ends_with("/.")),
+                "{:?}",
+                staged.abouts
+            );
+            let dots: Vec<&String> = staged
+                .texts
+                .iter()
+                .filter(|asked| asked.ends_with("/."))
+                .collect();
+            assert_eq!(dots, [&dot], "{:?}", staged.log);
+            // What follows the question is no question about an entry of that path.
+            let asked = staged
+                .log
+                .iter()
+                .position(|line| *line == format!("text {dot}"))
+                .unwrap();
+            if let Some(next) = staged.log.get(asked + 1) {
+                assert!(next.starts_with("text "), "{:?}", staged.log);
+            }
+        };
+        let mut staged = Staged::new();
+        let walked = walk(&mut staged, format!("{c}/d/../d/f").as_bytes()).unwrap();
+        assert_eq!(walked, at(&format!("{c}/d/f"), 0));
+        once(&staged);
+        let mut staged = Staged::new();
+        let walked = walk(&mut staged, format!("{c}/d/").as_bytes()).unwrap();
+        assert_eq!(walked, at(&format!("{c}/d"), 0));
+        once(&staged);
+        let mut staged = Staged::new();
+        assert_eq!(
+            lookup(&mut staged, "d", std::slice::from_ref(c)).unwrap(),
+            format!("{c}/d")
+        );
+        once(&staged);
+
+        // (b) The rules of 136 X13 and X14 are applied after a text came, by whichever
+        // question, and to an error of any of the questions for the text.
+        let entries = BTreeMap::from([
+            (
+                "/pub",
+                Built::Folder {
+                    mode: 0o1777,
+                    owner: 0,
+                    names: vec!["l501", "dark"],
+                },
+            ),
+            (
+                "/pub/l501",
+                Built::Link {
+                    owner: 501,
+                    text: Some("/src/f"),
+                },
+            ),
+            (
+                "/pub/dark",
+                Built::Link {
+                    owner: 502,
+                    text: Some("/src/f"),
+                },
+            ),
+            (
+                "/src",
+                Built::Folder {
+                    mode: 0o755,
+                    owner: 0,
+                    names: vec!["f"],
+                },
+            ),
+            ("/src/f", Built::File),
+        ]);
+        let mut scripted = Scripted {
+            built: BuiltAsk { entries, user: 502 },
+            script: BTreeMap::from([
+                ("/pub/l501", vec![ErrorKind::InvalidInput]),
+                (
+                    "/pub/dark",
+                    vec![ErrorKind::InvalidInput, ErrorKind::PermissionDenied],
+                ),
+            ]),
+            texts: Vec::new(),
+            abouts: Vec::new(),
+        };
+        // The text comes at the second question: the link of another user at the last
+        // part of a shared folder.
+        let (error, links) = io_of(walk(&mut scripted, b"/pub/l501"));
+        assert_eq!((error.kind(), links), (ErrorKind::PermissionDenied, 0));
+        assert_eq!(
+            error.to_string(),
+            "the symbolic link /pub/l501 is not followed: it belongs to the user with the id 501, and every user may write the folder that holds it"
+        );
+        assert_eq!(scripted.texts, ["/pub", "/pub/l501", "/pub/l501"]);
+        assert_eq!(scripted.abouts, ["/pub", "/pub/l501", "/pub", "/pub/l501"]);
+        // No text, and then a text that may not be read.
+        scripted.texts.clear();
+        scripted.abouts.clear();
+        let (error, links) = io_of(walk(&mut scripted, b"/pub/dark"));
+        assert_eq!((error.kind(), links), (ErrorKind::PermissionDenied, 0));
+        assert_eq!(
+            error.to_string(),
+            "the symbolic link /pub/dark may not be read by the user of the daemon"
+        );
+        assert_eq!(scripted.texts, ["/pub", "/pub/dark", "/pub/dark"]);
+        assert_eq!(scripted.abouts, ["/pub", "/pub/dark", "/pub/dark"]);
+    }
+
+    /// A read, a scan or a lookup as a text that can be compared: the kind of the error
+    /// with what carries it, or what was returned.
+    fn read_shown(ask: &mut impl Ask, path: &str) -> String {
+        match open_with(ask, path.as_bytes()) {
+            Ok(opened) => format!("bytes {:?}", bytes_of(opened)),
+            Err(Refused::NotAFile) => "not a file".to_owned(),
+            Err(Refused::Io(error)) => format!("refused {:?}", error.kind()),
+        }
+    }
+
+    fn scan_shown(ask: &mut impl Ask, folder: &str) -> String {
+        match scan(ask, folder) {
+            Ok(found) => format!("scan {:?}", shown_scan(&found)),
+            Err(ScanError::Read { path, source }) if path == folder => {
+                format!("read {:?}", source.kind())
+            }
+            Err(other) => format!("{other:?}"),
+        }
+    }
+
+    fn lookup_shown(ask: &mut impl Ask, root: &str) -> String {
+        match lookup(ask, "app", std::slice::from_ref(&root.to_owned())) {
+            Ok(found) => format!("found {found}"),
+            Err(WorkdirError::Read {
+                workdir: Some(workdir),
+                path,
+                source,
+            }) if workdir == "app" && path == format!("{root}/app") => {
+                format!("read {:?}", source.kind())
+            }
+            Err(other) => format!("{other:?}"),
+        }
+    }
+
+    // Case 30.
+    #[test]
+    fn a_path_with_a_nul_byte_ends_the_walk_at_the_part_that_holds_it() {
+        let folder = folder();
+        let c = &folder.c;
+        mk_file(&format!("{c}/d/x"), b"the file");
+        mk_file(&format!("{c}/d/space/pero/a.yaml"), b"1");
+        mk_dir(&format!("{c}/d/apps/app"));
+        let part = format!("{c}/d/n\0n");
+        // The part with the byte was asked for its text and about the entry once each, and
+        // nothing was asked for a part behind it.
+        let ended = |staged: &Staged<'_>| {
+            assert_eq!(
+                (staged.asked_text(&part), staged.asked_about(&part)),
+                (1, 1),
+                "{:?}",
+                staged.log
+            );
+            assert!(none_names(staged, "n\0n/"), "{:?}", staged.log);
+            assert_eq!(staged.log.last().unwrap(), &format!("about {part}"));
+        };
+
+        // (a) Parts behind the part with the byte; (b) `..` behind it, which the walk as
+        // it was merged read as if the two parts were not there.
+        for (file, space, root) in [("x/y", "x/y", "x/y"), ("../x", "../space", "../apps")] {
+            let mut staged = Staged::new();
+            assert_eq!(
+                read_shown(&mut staged, &format!("{part}/{file}")),
+                "refused InvalidInput"
+            );
+            ended(&staged);
+            let mut staged = Staged::new();
+            assert_eq!(
+                scan_shown(&mut staged, &format!("{part}/{space}")),
+                "read InvalidInput"
+            );
+            ended(&staged);
+            let mut staged = Staged::new();
+            assert_eq!(
+                lookup_shown(&mut staged, &format!("{part}/{root}")),
+                "read InvalidInput"
+            );
+            ended(&staged);
+        }
+    }
+
+    // Case 33.
+    #[test]
+    fn a_kept_link_without_a_text_at_the_end_check_makes_the_attempt_out_of_date() {
+        let folder = folder();
+        let c = &folder.c;
+        trees(c);
+        mk_link(&format!("{c}/cur"), "r1");
+        let cur = format!("{c}/cur");
+        let s = format!("{c}/cur/space");
+        let mut staged = Staged::new();
+        // The second question for the text of the link is the end check of the first
+        // attempt. Nothing is replaced.
+        staged.text_at = Box::new(|asked, nth| (asked == cur.as_bytes() && nth == 2).then(no_text));
+        let found = scan(&mut staged, &s).unwrap();
+        assert_eq!(shown_scan(&found), one(&s));
+        // Two attempts: the walk and the end check of each, and no question about the
+        // link, which the end check does not ask.
+        assert_eq!(staged.asked_text(&cur), 4, "{:?}", staged.log);
+        assert_eq!(staged.asked_about(&cur), 0, "{:?}", staged.log);
+        assert_eq!(staged.listed(&format!("{c}/r1/space")), 2);
     }
 }
