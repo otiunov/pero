@@ -200,7 +200,7 @@ Development, iteration 1, on the task branch at the freeze commit `04d56f5`. No 
 
 - **`crates/pero-contracts/src/api/daemon.rs`** (19 lines added, 9 removed, as the specification measured): `ReloadedFile::file` is `Option<String>` with `#[serde(default, skip_serializing_if = "Option::is_none")]`, still the second member; the comments of the type, of `space`, `file`, `workflow`, of `files`, of `new` and inside `new` are those of section 4.1, line for line. The line that sorts is the line of main.
 - **`crates/pero-contracts/src/api/mod.rs`** (10 added, 6 removed): the two points on `daemon_reload`. See “Departure” below.
-- **`crates/pero-contracts/src/api/workflow_daemon_tests.rs`** (141 added, 2 removed): the two lines of case 19 (57 and 558), three helpers (`rej`, `removed`, `keys`) and four tests:
+- **`crates/pero-contracts/src/api/workflow_daemon_tests.rs`** (142 added, 2 removed): the two lines of case 19 (57 and 558), three helpers (`rej`, `removed`, `keys`) and four tests:
   - `a_reload_answer_puts_an_entry_without_a_file_first_and_a_text_before_a_longer_one`: unit case 20, with the list and the expected order of its row.
   - `a_reload_answer_puts_an_entry_without_a_file_before_one_with_the_empty_text`: for F3 (a).
   - `a_reload_answer_compares_the_spaces_with_their_hyphens`: for F3 (b).
