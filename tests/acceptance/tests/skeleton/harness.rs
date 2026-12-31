@@ -228,6 +228,7 @@ fn case_38_state_documents_are_found_by_their_content_and_a_tree_lists_every_ent
         params: BTreeMap::new(),
         overridden: Default::default(),
         vars: BTreeMap::new(),
+        source_root: None,
     };
     let step = StepState {
         format: StepState::FORMAT,
