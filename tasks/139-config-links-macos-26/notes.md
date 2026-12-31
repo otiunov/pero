@@ -199,3 +199,168 @@ It ran on the Mac of the loop only: no container, no image, no volume. No workfl
   - `out/`: the difference between design 1 and design 2, and the output of the six unit test runs;
   - `head.tar`: the archive from which `ws/` was unpacked.
 - `target/dr1-139/` is as “Design review 1” above lists it; one of its programs, `check_amendments2.py`, was run again and changed nothing.
+
+## Acceptance tests
+
+Step 2a, on the branch at b78926e, after main 76c2cb5 was merged into it (no conflict). Written from `spec.md` (section 5, Q1 to Q7, T3 to T5) and `test-cases.md` (the cases 1 to 3 and 54). `crates/pero-config/` was not read. Every path below is relative to the root of the repository.
+
+### The tests, by case
+
+| Case | Test | File |
+| --- | --- | --- |
+| 1 | `case_1_a_link_that_is_replaced_gives_one_of_its_texts_within_sixteen_questions` | `tests/acceptance/tests/config_link_premise/main.rs`, with the call in `the_text.rs` |
+| 2 | `case_2_a_link_that_is_replaced_is_called_a_link_at_every_moment` | `main.rs`, with the call in `the_entry.rs` |
+| 3 | `case_3_what_the_system_answers_when_it_follows_a_link_that_is_replaced` | `main.rs`, with the call in `through_the_link.rs` |
+
+The three tests stand in `main.rs` itself, so the test runner writes their names exactly as section 5 of the specification has them. Case 54 is the run of the target on the Mac of the loop, below.
+
+### The files
+
+The freeze is five new files. No other file under `tests/acceptance/` was added or changed.
+
+| File | Lines | What |
+| --- | --- | --- |
+| `tests/acceptance/tests/config_link_premise/main.rs` | 82 | The rules of the target and the three tests |
+| `tests/acceptance/tests/config_link_premise/support.rs` | 664 | The swap: rounds, the lock, the floors, the watchdog, the guard, the lines of Q5 and Q6 |
+| `tests/acceptance/tests/config_link_premise/the_text.rs` | 163 | Case 1, and the layout of the cases 1 and 2 |
+| `tests/acceptance/tests/config_link_premise/the_entry.rs` | 110 | Case 2 |
+| `tests/acceptance/tests/config_link_premise/through_the_link.rs` | 114 | Case 3 |
+
+No manifest changed: `tests/acceptance/Cargo.toml` lists no targets, Cargo finds the target by its folder, and `tempfile` and `pero-platform` are dependencies of the crate already. Neither the compiler nor a lint asked for a change in an existing frozen file. The swap of `config_links` and `config_open` was read as a model and not changed.
+
+### How the tests read the specification
+
+Each point is a place where the words of Q1 to Q7 leave a choice. None changes when a case passes on a system that answers as B1 to B3 say.
+
+1. *“No text” in case 2* is what it is in case 1: an error of the kind `InvalidInput` from `read_link`. “Anything else” is another text or an error of another kind. Q5 uses the one placeholder `<unanswered>` in both lines.
+2. *The sixteenth question of case 1.* After every question without a text the entry is asked, also after the sixteenth, as K2 counts it (at most 16 and 16). What the entry answers there is judged first; then the call fails by its sixteenth question.
+3. *The numbers of a line.* The call that fails is counted among the calls. The sums are over the rounds that ran, the failed one among them (Q5), so the line of a case 1 that failed by its sixteenth question has `at most 16`. `<run>` is the largest of the rounds, and `<first>` the first answer of the first round that had one.
+4. *One line more, only when a round fails:* `config_link_premise: case N: round R failed; the numbers of this round alone: …`, with the floors and, when one of the two answers never came, that the swap was not seen. It is the form of 137 that T4 names. A run that passes has the line of the system and the three lines of the cases, and no other.
+5. *The temporary folder* is used as `tempfile` gives it and is not made canonical. On macOS its path leads through the link `/var`, which nobody changes.
+6. *The line of the system.* A text that is empty or holds a control character counts as not read and is written `unknown`. On macOS only the property list is read, on Linux only `/proc/sys/kernel/osrelease`.
+7. *No case has a branch that says “did not run”.* A round ends only on its two floors and when both answers were seen; anything else is ended by the watchdog and fails, and a case that cannot make its entries fails. So there is no way to pass without having asked the system under a swap that was seen, on either system.
+8. *The questions are arguments of the call.* Each case has one function that judges and counts, and it gets the questions of `std` as closures. That is what let a stand-in take their place in the scratch copy, below, without another change of the case.
+
+### What each case wrote on the Mac of the loop (case 54)
+
+macOS 27.3.1, APFS. `cargo test -p pero-acceptance --locked --test config_link_premise -- --nocapture`, five times; every run 3 passed, 0 failed. The first run:
+
+```text
+config_link_premise: system macos, version 27.3.1, build 26C91, 12 processors
+config_link_premise: case 1: 4 of 4 rounds passed; 821381 calls, 8221 moves, 413322 times the text one, 408059 times the text two, 0 questions without a text, at most 0 of them in one call
+config_link_premise: case 2: 4 of 4 rounds passed; 800000 calls, 15908 moves, 800000 times a symbolic link; the text after it: 400658 times one, 399342 times two, 0 times none, 0 times anything else
+config_link_premise: case 3: 4 of 4 rounds passed; 800000 calls, 10425 moves, 399955 times the file of 1 byte, 400045 times the file of 2 bytes, 0 times InvalidInput, 0 times NotFound, 0 times anything else
+```
+
+Over the five runs and the run inside `scripts/check.sh`: case 1 made 800 000 to 821 381 calls under 8 199 to 8 791 moves, case 2 made 800 000 to 888 952 calls under 13 684 to 15 965 moves, case 3 made 800 000 calls under 10 425 to 10 761 moves. Every count of a question without a text, of `InvalidInput`, of `NotFound` and of “anything else” was 0 in all six. The lines of the cases come in the order in which the test runner started them, which differs from run to run.
+
+### Linux
+
+In a container of the image `ubuntu:26.04` (kernel 7.0.12-linuxkit, 12 processors, Rust 1.101.0), as an ordinary user, the worktree mounted read-only, the build in `/tgt/139` on the volume `pero-linux-target-137`. Each target once with the temporary folders on ext4 (`/e/acc-139` on the volume `pero-linux-ext4`) and once on tmpfs.
+
+**A stale build, found and repaired.** The first container run compiled only `pero-dashboard` and `pero-acceptance`. `/tgt/139` held `pero-config` as the prototype of the design had built it (13:48 UTC), and the file `crates/pero-config/src/links.rs` of the worktree is older than that build (13:16 UTC), so Cargo took the prototype for fresh. In that run `config_links` and `config_open` therefore ran against the prototype of the fix and not against the branch. A second container run cleared the build output of that one package with `cargo clean -p pero-config` (409 files, 171.9 MiB), built it from the worktree, and ran the three targets again. The premise target calls `std` alone, so both of its runs count. **For case 52:** a session that builds into `/tgt/139` should look at which crates Cargo compiles; a source file that is older than the build folder is not rebuilt.
+
+The premise target, four runs, each 3 passed and 0 failed:
+
+```text
+config_link_premise: system linux, version 7.0.12-linuxkit, build -, 12 processors
+```
+
+| Run | File system | Case 1 | Case 2 | Case 3 |
+| --- | --- | --- | --- | --- |
+| 1 | ext4 | 800 000 calls, 48 714 moves, 0 questions without a text | 800 000 calls, 113 557 moves, 800 000 times a symbolic link, 0 times none, 0 times anything else | 800 000 calls, 51 001 moves, 398 058 and 401 939 times the two files, 0 times `InvalidInput`, **3 times `NotFound`**, 0 times anything else |
+| 1 | tmpfs | 800 000 calls, 137 677 moves, 0 | 800 000 calls, 272 554 moves, 800 000, 0, 0 | 800 000 calls, 139 932 moves, 407 226 and 392 774, 0, 0, 0 |
+| 2 | ext4 | 800 000 calls, 56 822 moves, 0 | 800 000 calls, 147 851 moves, 800 000, 0, 0 | 800 000 calls, 58 907 moves, 408 921 and 391 079, 0, 0, 0 |
+| 2 | tmpfs | 800 000 calls, 130 032 moves, 0 | 800 000 calls, 279 652 moves, 800 000, 0, 0 | 800 000 calls, 133 442 moves, 395 357 and 404 643, 0, 0, 0 |
+
+The three `NotFound` of case 3 on ext4 are the answer that Q3 names for that file system, the fault of 136 M9: a question that the system follows through a link which is being replaced found nothing, for a path that names a file at every moment. Case 3 judges no answer, and the product asks no such question (K6). On Linux no question for the text was without a text, in 3 200 000 calls of case 1 and 3 200 000 of case 2.
+
+`config_links` and `config_open`, in the second run, against `pero-config` as the branch has it: 20 passed and 31 passed on ext4, 20 passed and 31 passed on tmpfs, none failed, and every swap case wrote “20 of 20 rounds passed”. In the first run, against the prototype, the same.
+
+### What was run on the Mac
+
+In this order, in the worktree:
+
+- `ls -d ~/.pero`: “No such file or directory”. `df -h /System/Volumes/Data`: 64 GiB free.
+- `cargo test -p pero-acceptance --locked --test ops_wire_prune case_67`, alone and first: 1 passed.
+- The premise target five times, above.
+- `cargo fmt --all -- --check` and `cargo clippy -p pero-acceptance --all-targets --locked -- -D warnings`: clean.
+- `scripts/check.sh`, once, whole: “all checks passed”. Its test step wrote 106 `test result` lines: 3 932 passed, 0 failed, 0 ignored. `config_link_premise` ran in front of `config_links`. Its four lines there:
+
+  ```text
+  config_link_premise: system macos, version 27.3.1, build 26C91, 12 processors
+  config_link_premise: case 1: 4 of 4 rounds passed; 800000 calls, 8791 moves, 397842 times the text one, 402158 times the text two, 0 questions without a text, at most 0 of them in one call
+  config_link_premise: case 2: 4 of 4 rounds passed; 888952 calls, 13684 moves, 888952 times a symbolic link; the text after it: 434500 times one, 454452 times two, 0 times none, 0 times anything else
+  config_link_premise: case 3: 4 of 4 rounds passed; 800000 calls, 10761 moves, 402573 times the file of 1 byte, 397427 times the file of 2 bytes, 0 times InvalidInput, 0 times NotFound, 0 times anything else
+  ```
+
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: clean.
+- `ls -d ~/.pero` after the check and at the end: “No such file or directory”.
+
+No swap test of main failed in any run, on the Mac or on Linux.
+
+### Seeded faults
+
+The cases test the system, so a fault cannot be seeded into a product. What was seeded is a system that answers otherwise: in a scratch copy of the branch under `target/acc-139/ws/`, a stand-in took the place of the questions of `std` in the three calls, chosen by an environment variable, and one variant of the swapper never changed the text. Nothing in the worktree’s own files was changed for it. Without a fault the scratch copy passed like the worktree. Each row is one run of the target. “Not touched” is a case that ran in that run with the questions of the system and passed; “not run” is a case that the run left out.
+
+| The system of the stand-in | Case 1 | Case 2 | Case 3 |
+| --- | --- | --- | --- |
+| B1 as the runner is said to answer: every 1 000th question for the text gives `InvalidInput`, the entry is a link | Passed: 806 questions without a text, at most 1 in one call | Passed: 800 times none | Not touched |
+| 15 questions for the text in a row give `InvalidInput`, once a round | Passed: 60 questions without a text, at most 15 in one call | Passed | Not touched |
+| 16 in a row | **Failed**, call 5 000: “the sixteenth question of the call for the text gave no text”; its line has `at most 16` | Passed: it counts them and judges nothing of the text | Not touched |
+| The question for the text never gives a text | **Failed** at call 1, in the same way | **Failed** by the watchdog: neither text came, the swap was not seen | Not touched |
+| An empty text, once a round | **Failed**: `read_link gave the text ""` | Passed: 4 times anything else | Not touched |
+| A part of a text, `on`, once | **Failed**: `read_link gave the text "on"` | Not run | Not run |
+| `NotFound` from the question for the text, once a round | **Failed**: names the error | Passed: 4 times anything else | Not touched |
+| The entry is called a folder once, and no question is without a text | **Passed without seeing it**: case 1 asks about the entry only after a question without a text | **Failed**, call 5 000: “called the entry a folder, which is no symbolic link” | Not touched |
+| The entry is called a folder right after a question without a text | **Failed**, call 1 000: names the error of the text and the folder | Not run | Not run |
+| The question about the entry fails right after a question without a text | **Failed**, call 1 000: names both errors | Not run | Not run |
+| The question about the entry fails once | Not run | **Failed**, call 5 000: names the error | Not run |
+| B2: every 1 000th question through the link gives `InvalidInput` | Not run | Not run | Passed: 800 times `InvalidInput` |
+| Another error through the link, once a round | Not run | Not run | Passed: 4 times anything else, with the first of them in the line |
+| A folder for `cur/f`, once a round | Not run | Not run | Passed: 4 times anything else, with the first of them in the line |
+| The question through the link always answers for the first tree | Not run | Not run | **Failed** by the watchdog: “no call got the file of 2 bytes” |
+| The question through the link always gives `InvalidInput` | Not run | Not run | **Failed** by the watchdog: neither size came |
+| A swapper that puts the same text there again and again | **Failed** by the watchdog: “no call got the text two” | **Failed** in the same way | **Failed**: “no call got the file of 2 bytes” |
+
+Every failure by an answer named the answer, the round and the call and ended with the words of Q5. Every round that failed wrote its one line more, and the line of the case had the numbers of the failed round.
+
+### What the cases catch, and what they cannot
+
+They catch, on the system that runs them and by number, 800 000 calls of each case in a run:
+
+- a question for the text of a link that is replaced which gives another text, an empty one or a part of one, or an error of another kind than `InvalidInput` (case 1);
+- sixteen questions without a text in one call, with the longest run in the line (case 1);
+- an entry that is not called a symbolic link, or a question about it that fails, at any moment (case 2), and right after a question without a text (case 1);
+- a swap that was not seen, in every case: no case passes by counting.
+
+They cannot catch:
+
+- **Anything about the product.** They call no function of `pero-config`. Whether the walk does what K1 to K4 say is held by the unit cases and, on the runner, by the frozen cases of `config_links` and `config_open`.
+- **B1 on a system that does not show it.** On the Mac of the loop and on Linux every count of a question without a text was 0, so the branch of case 1 behind such a question ran here only with the stand-in. The runner is the first system on which it runs for real.
+- **A breach of B3 when no question is without a text,** in case 1: only case 2 sees it. Case 1 sees the entry only in the moment after a question without a text, which is the moment the change of the task relies on.
+- **A text that is one of the two but was not the text of the link during the call.** Both cases take either text.
+- **Anything in case 3.** It judges no answer, by Q3. It fails only when the two sizes never both come.
+- **A rare answer.** Something that a system gives less often than about once in 800 000 questions under 8 000 to 280 000 moves may pass a run. The run of every night adds to the number.
+- **Another file system than the one of the temporary folder,** and a load, a count of processors or a pace of the swapper other than those of the run.
+- **Why** a system answers as it does (N1, N2).
+
+### Not run
+
+- Nothing on macOS 26: the three cases have not met the system they were written for.
+- The unit tests of `pero-config` on Linux, and the whole check on Linux: the developer’s and the integration tester’s (case 52).
+- No workflow on GitHub was started, started again or cancelled.
+
+### Leftovers
+
+Two containers ran, `pero-linux-acc-139-1` and `pero-linux-acc-139-2`, both with `--rm`, and both ended by themselves; none is left. No image was built or pulled, no volume was made, nothing was deleted on the Mac but build output with `cargo clean`, and no process was ended with a signal.
+
+- `target/acc-139/` in the task worktree, ignored by git, 48 MiB; it can only be removed with `rm`, or goes with the worktree:
+  - the output of the runs on the Mac: `premise-run-1.log` to `premise-run-5.log`, `prune-case-67.log`, `fmt.log`, `clippy-acceptance.log`, `clippy-linux.log`, `check.log`, `check.exit`;
+  - `fault-00-none.log` to `fault-17-text-always.log`: the output of the runs with a stand-in;
+  - `ws/`: the scratch copy of the branch with the stand-in, and `head.tar`, the archive from which it was unpacked. Its build output, 1.1 GiB, was removed with `cargo clean`;
+  - `run-linux.sh` and `run-linux-2.sh`, the scripts of the two container runs, with `docker-run.log` and `docker-run-2.log`, which are empty;
+  - `out/`: the output of the two container runs, `run.log` and `run-2.log` and one file for each target and pass.
+- The folder `/e/acc-139` on the Docker volume `pero-linux-ext4`: 26 small files, the logs and the output of the two container runs. It is the person’s to remove.
+- The folder `/tgt/139` on the Docker volume `pero-linux-target-137`: it now holds `pero-config` built from the branch, where it held the prototype of the design. Everything else in it is as the design left it, with the test programs of this step added.
+- The volume `pero-linux-cargo` was used and holds nothing new of this step.
