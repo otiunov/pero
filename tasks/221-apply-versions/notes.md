@@ -107,3 +107,12 @@ Not run: Linux, the user id 0, a release build. On Linux the review ran the form
 ### Leftovers
 
 `target/design2-221/` in the task worktree, which git ignores: the sources of the prototype (`proto/`), the outputs of the builds and runs (`runs2/` and the text files beside it), and the empty folder `tmp/`; 392 KiB. The build output of the prototype was cleared with `cargo clean` for that crate. The rest goes with `cargo clean` in the worktree or with the worktree; nothing needs `rm`. `target/design1-221/` is as it was.
+
+## Design review 2
+
+The review is `design-review-2.md`. This section only records what the review left behind and could not remove with the commands of “Cleanup”.
+
+### Leftovers
+
+- Docker, from the two Linux runs of the review: the folder `/tgt/dr2` in the volume `pero-linux-target-221` (the build output of the reviewer's probe), and the folder `/e/dr2-221` with an empty folder `tmp` in the volume `pero-linux-ext4`. No container is left: every run was `docker run --rm`.
+- `target/dr2-221/` in the task worktree, which git ignores: the sources of the probe, the logs and the two container scripts, 492 KiB. The build output of the probe on macOS was cleared with `cargo clean` for that crate. `cargo clean` removes the rest with the rest of `target/`; nothing needs `rm`. `target/dr1-221/` of review 1 is as it was.
