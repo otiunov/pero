@@ -91,10 +91,7 @@ fn new_stub(run: RunSeed) -> Result<Stub, SeedError> {
         .space(&team(), ManagedBy::Folder)
         .grant(&team(), "alice", AccessLevel::Reader)
         .run(run);
-    Stub::new(
-        seed,
-        Arc::new(ManualClock::new(ts("2026-12-25T03:00:00Z"))),
-    )
+    Stub::new(seed, Arc::new(ManualClock::new(ts("2026-12-25T03:00:00Z"))))
 }
 
 /// “The stub with the member” and “the stub without the member” of the test cases: a stub of

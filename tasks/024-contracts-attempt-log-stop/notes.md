@@ -46,13 +46,13 @@ All of it is under `target/design1-024/` of the worktree, which git ignores.
 - Anything on Linux.
 - The prototype on a main newer than 040a26c.
 
-## Acceptance tests: work in progress
+## Acceptance tests
 
-Step 2a, paused by the person before it was finished. **Nothing here is frozen.** The commit that holds this section is a save of the work, on top of the merge of main 666bd27 (b4bf4d2); the commit that becomes the freeze is made when the step is resumed.
+Step 2a, on the task branch after the merge of main 666bd27 (the merge is b4bf4d2, a commit of its own). The commit that holds this section holds the tests in their final form and is the freeze; the commit before it, 15eb776, is a save from a pause and is not.
 
-### Files
+### Files added
 
-The new target `tests/acceptance/tests/contracts_attempt_log_stop/`, eleven files, all whole (each was read to its end after the disk of the machine had been full, and the target compiles):
+The new target `tests/acceptance/tests/contracts_attempt_log_stop/`, eleven files. Cargo finds the target by its folder, so `tests/acceptance/Cargo.toml` did not change:
 
 | File | Holds |
 | --- | --- |
@@ -68,7 +68,55 @@ The new target `tests/acceptance/tests/contracts_attempt_log_stop/`, eleven file
 | `show.rs` | Cases 28 to 32 |
 | `stub.rs` | Cases 33 to 39 |
 
-One test per acceptance case, 39 tests, named `case_NN_…` by the number of the case. No file is missing.
+### The tests
+
+One test per acceptance case of `test-cases.md`, 39 tests. The number in the name is the number of the case.
+
+| Case | Test | Module |
+| --- | --- | --- |
+| 1 | `case_01_an_attempt_has_the_member_log_stop` | `interface` |
+| 2 | `case_02_the_step_state_keeps_its_format_and_its_kind` | `interface` |
+| 3 | `case_03_a_step_state_without_the_member_is_written_as_before` | `writing` |
+| 4 | `case_04_the_member_is_written_last_in_an_attempt_with_a_process` | `writing` |
+| 5 | `case_05_the_member_is_written_last_in_an_attempt_without_a_process` | `writing` |
+| 6 | `case_06_a_step_state_with_the_member_is_written_as_the_text_of_y1` | `writing` |
+| 7 | `case_07_the_one_line_form_of_y1_and_of_y2` | `writing` |
+| 8 | `case_08_a_step_state_of_another_format_is_not_written` | `writing` |
+| 9 | `case_09_a_step_state_from_before_the_member_reads_as_before` | `reading` |
+| 10 | `case_10_a_step_state_without_the_member_reads_with_none` | `reading` |
+| 11 | `case_11_null_reads_as_no_member` | `reading` |
+| 12 | `case_12_the_member_reads_in_every_layout_of_the_text` | `reading` |
+| 13 | `case_13_the_member_reads_wherever_it_stands_in_its_attempt` | `reading` |
+| 14 | `case_14_another_value_of_the_member_is_an_error` | `reading` |
+| 15 | `case_15_the_member_twice_is_invalid` | `reading` |
+| 16 | `case_16_a_member_with_a_near_name_is_invalid` | `reading` |
+| 17 | `case_17_the_member_beside_attempts_is_invalid` | `reading` |
+| 18 | `case_18_the_format_is_read_before_the_member` | `reading` |
+| 19 | `case_19_reading_returns_for_every_cut_text` | `reading` |
+| 20 | `case_20_reading_returns_for_a_deep_value_of_the_member` | `reading` |
+| 21 | `case_21_round_trips_both_ways` | `reading` |
+| 22 | `case_22_the_type_checks_no_rule_across_members` | `reading` |
+| 23 | `case_23_the_schema_of_an_attempt_has_the_property` | `schemas` |
+| 24 | `case_24_the_schema_of_the_step_state_admits_what_the_reader_admits` | `schemas` |
+| 25 | `case_25_the_schema_of_an_attempt_admits_what_the_reader_admits` | `schemas` |
+| 26 | `case_26_the_schemas_of_the_step_state_and_of_the_answer_hold_the_attempt` | `schemas` |
+| 27 | `case_27_a_strict_reader_without_the_member_refuses_a_document_that_has_it` | `old_reader` |
+| 28 | `case_28_a_client_reads_the_member_and_writes_it_back` | `show` |
+| 29 | `case_29_a_client_reads_an_answer_without_the_member_and_refuses_another_value` | `show` |
+| 30 | `case_30_the_answer_schema_of_run_show_is_the_schema_of_the_answer` | `show` |
+| 31 | `case_31_of_the_run_commands_only_the_answer_of_run_show_names_the_member` | `show` |
+| 32 | `case_32_the_member_is_the_last_of_its_attempt_in_d1` | `show` |
+| 33 | `case_33_the_setter_sets_the_member_of_the_attempt_and_nothing_else` | `stub` |
+| 34 | `case_34_the_setter_leaves_the_log_of_the_seed_as_it_is` | `stub` |
+| 35 | `case_35_equality_takes_the_member_in` | `stub` |
+| 36 | `case_36_run_show_answers_with_the_member` | `stub` |
+| 37 | `case_37_run_show_answers_without_the_member_as_before` | `stub` |
+| 38 | `case_38_run_log_answers_the_same_with_and_without_the_member` | `stub` |
+| 39 | `case_39_the_stub_checks_nothing_about_the_member` | `stub` |
+
+The cases 40 to 59 are not acceptance cases (kinds C, U and R) and have no test here.
+
+### Files changed
 
 The eight lines in seven frozen files of merged tasks, exactly as section 9.1 of the specification and section 3 of design review 1 give them: `contracts_state/examples.rs` (two lines), `contracts_state/schemas.rs` (one line: the expected set of optional members of case 45 of 012 for `Attempt` gains `log_stop`), `state_runs/step_state.rs`, `state_logs/support.rs`, `state_prune/support.rs`, `ops_prune/support.rs` and `ops_wire_prune/support.rs` (one line each). `git diff origin/main -- tests/acceptance/` shows, in existing files, these eight added lines and no removed line. Every line number of the design review fitted at 666bd27. The search of section 9.4 has 33 hits in 13 files on the merged tree, and no ninth site.
 
@@ -76,17 +124,51 @@ The eight lines in seven frozen files of merged tasks, exactly as section 9.1 of
 
 In the scratch copy `target/acc-024/ws/`: `git archive` of b4bf4d2, with a throwaway model of the change in its `crates/` (the member of section 4.1, `log_stop: None,` at the eight literal sites, the setter of section 4.2 with its import) and the acceptance tests of the worktree copied in. The model is not in the worktree's own `crates/`; `diff -ru` of the two `crates` folders shows the model and nothing else, and the crate `pero` differs by four lines `log_stop: None,`.
 
-- `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone and first, twice: 1 passed.
+Every command ran with `--manifest-path` of the scratch copy and `--locked`, on macOS, with its output in a file under `target/acc-024/out/`. `diff -ru` of the `tests` folders of the worktree and of the copy was empty before the runs and after them, so the model was tested with exactly the files of this commit.
+
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone and before any other test of a round, three times: 1 passed.
 - `cargo test -p pero-acceptance --test contracts_attempt_log_stop`: 39 passed, 0 failed, no compiler warning.
+- `cargo test -p pero-acceptance --no-fail-fast`, the whole acceptance crate: 52 targets, 2 850 passed, 0 failed, 0 ignored. Among them `contracts_state` 50 (with case 45 of 012), `state_runs` 76, `state_logs` 67, `state_prune` 73, `ops_prune` 93, `ops_wire_prune` 47 and the new target 39.
+- `cargo test --workspace --no-fail-fast`: 3 816 passed, 0 failed, 0 ignored. That is the 3 777 tests that design review 1 counted on main, plus the 39 of the new target.
+- `cargo fmt --all --check` in the worktree: it asked for two changes of layout, in `stub.rs` and in `support.rs` of the new target; they were made by hand, and the second run exited with 0.
+- `cargo clippy --workspace --all-targets --locked -- -D warnings` in the scratch copy: no warning.
 
-### Not verified yet
+### The model faults
 
-- The whole acceptance crate against the model (that nothing else fails with the eight lines).
-- `cargo fmt --check` and `cargo clippy` on the new files. The files are not formatted by `cargo fmt` yet, so `scripts/check.sh` may still ask for a change of layout in them.
-- The model faults, one at a time (the member always written as `None`, left out of the schema, `null` read as an error, declared first, and others), and which case catches each.
+One fault at a time in the model, then the new target and `contracts_state`, then the model put back. After the last one the two `crates` folders differed by the model only, and the new target passed again with 39 and `contracts_state` with 50.
+
+| Fault in the model | Cases of the new target that failed | In `contracts_state` |
+| --- | --- | --- |
+| The member is never written (`skip_serializing`), so it is written as if it were `None` | 4, 5, 6, 7, 21, 22, 28, 36, 39 | Not run |
+| The member is left out of the schema (`schemars(skip)`) | 23, 24, 25, 26, 30, 31 | Case 45 |
+| `null` is read as an error | 11, 27, 29 | None |
+| The member is declared first | 4, 5, 6, 7, 21, 22, 28, 36, 39 | None |
+| The member is declared before `process` and not after it | 4, 6, 7, 21 | None |
+| The member is written as `null` when it is absent (no `skip_serializing_if`) | 3, 4, 7, 21, 37 | Cases 4, 6 and 7 |
+| Another value of the member is read as no member, not refused | 14, 29 | None |
+| The setter of the stub does nothing | 33, 35, 36, 39 | Not run |
+| The setter sets the member and empties the log of the seed | 34, 38 | Not run |
+| The setter sets the member and clears `exit_code` | 33, 35, 36 | Not run |
+| The setter sets the member and clears `detail` | **None: all 39 passed** | Not run |
+
+What no acceptance case catches:
+
+- **A setter that changes a member the seed does not have.** The seed of section 6 of the specification sets `ended_at` and `exit_code` only, so a setter that also clears `signal`, `reason`, `detail` or `process` passes cases 33, 35 and 36. The fault was tried with `detail` and nothing failed. Case 33 is written with the seed that the specification names; a stronger seed is a change of the specification. Section B2 of the specification holds the rule, and the code review can read the one line of the setter.
+- An object in place of the text of the member, such as `{"write_failed":null}`, read as the member. The sixteen values of case 14 hold no object, as finding 1 of design review 1 asks. Not tried.
+- The stub engine of the crate `pero` copying the member from the step result (K2 of the specification): a review case, 55, and no acceptance case.
+- The `description` text of the member in the schema, and `#[must_use]` on the setter. Not tried.
+
+Two things to know when reading the table:
+
+- A fault of the reader does not fail the schema cases 24 and 25, although their names speak of the reader: as `test-cases.md` states them, they check the schema against stated documents and do not call the reader. The reader is held by the cases 11, 14 and 29, which caught both reader faults.
+- The cases 1, 2, 8, 9, 10, 12, 13, 15, 16, 17, 18, 19, 20 and 32 failed for none of the faults above. No fault was tried against what they hold (a reader that takes the member twice, a near name, the member beside `attempts`, a cut text, another format), so the table says nothing about their strength. Case 32 examines a text of the specification and can fail for no fault of the code (see below).
+
+### What did not run
+
+- On the task branch itself, nothing: with the eight lines the acceptance crate does not compile until the developer adds the member, and `scripts/check.sh` is red until then. That is the expected state (specification, section 9.5). Every result above is from the scratch copy with the model.
+- `scripts/check.sh` as a whole, also in the scratch copy: its Rust parts were run one by one, as listed, and its dashboard part was not run.
 - Anything on Linux.
-
-On the task branch itself the acceptance crate does not compile until the developer adds the member, and `scripts/check.sh` is red until then; that is the expected state (specification, section 9.5).
+- No test of the new target writes `did not run`: all 39 run in the process of the test, with no file, no network and no time from the system.
 
 ### Notes on cases that the design review calls weak
 
@@ -101,11 +183,11 @@ Nothing in the specification was found that cannot be tested as written.
 
 ### What happened to the session
 
-The disk of the machine filled while the target was being written; two files could not be written and no command could run. After space was freed, every file was checked and the two were written again.
+The disk of the machine filled while the target was being written; two files could not be written and no command could run. After space was freed, every file was checked and the two were written again. The person then paused the loop: the work was saved as 15eb776 and finished after the resume. The only changes to the tests between 15eb776 and the freeze are the two changes of layout that `cargo fmt` asked for.
 
 ## Leftovers
 
-Under `target/acc-024/` of the worktree, from the acceptance step, not tracked: `ws.tar` and `ws/` (the scratch copy with the model; its build output, 1.2 GiB, was removed with `cargo clean` at the pause) and `out/` (output files). The resumed step uses the scratch copy again.
+Under `target/acc-024/` of the worktree, from the acceptance step, 45 MB, not tracked, and it goes with the worktree: `ws.tar` and `ws/` (the scratch copy with the model; its build output, 7.7 GiB, was removed with `cargo clean` at the end) and `out/` (24 output files). Nothing of the step was written outside that folder and the tracked files of its commits.
 
 Under `target/design1-024/` of the worktree, about 42 MB after `cargo clean` in `ws/` and in `probe-old/`. Nothing of it is tracked, and it goes with the worktree:
 

@@ -258,7 +258,9 @@ pub fn call(stub: &Stub, name: &str, body: &str) -> Answer {
     let mut context = Context::from_waker(Waker::noop());
     match future.as_mut().poll(&mut context) {
         Poll::Ready(answer) => answer,
-        Poll::Pending => panic!("the call of {name} with {body} was not complete at its first poll"),
+        Poll::Pending => {
+            panic!("the call of {name} with {body} was not complete at its first poll")
+        }
     }
 }
 
