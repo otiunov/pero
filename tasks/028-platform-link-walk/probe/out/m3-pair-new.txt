@@ -1,0 +1,3 @@
+swap pair new-open paced=0 calls=400000 moves=397411 wrong=0 refused=0 seconds=44.7
+       200427  "sa"
+       199573  "sb"

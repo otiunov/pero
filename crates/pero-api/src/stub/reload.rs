@@ -81,7 +81,7 @@ fn cannot_read(space: &SpaceName, folder: String, findings: Vec<CheckFinding>) -
     Plan {
         entries: vec![ReloadedFile {
             space: space.clone(),
-            file: folder,
+            file: Some(folder),
             workflow: None,
             outcome: ReloadOutcome::Rejected,
             version: None,
@@ -245,7 +245,7 @@ impl State {
             after.insert(workflow.clone(), (version, Some(file.path.to_owned())));
             plan.entries.push(ReloadedFile {
                 space: space.clone(),
-                file: file.path.to_owned(),
+                file: Some(file.path.to_owned()),
                 workflow: Some(workflow.clone()),
                 outcome: ReloadOutcome::Accepted,
                 version: Some(version),
@@ -276,7 +276,7 @@ impl State {
                 after.remove(*workflow);
                 removed.push(ReloadedFile {
                     space: space.clone(),
-                    file: file.to_owned(),
+                    file: Some(file.to_owned()),
                     workflow: Some((*workflow).clone()),
                     outcome: ReloadOutcome::Removed,
                     version: Some(record.version),
@@ -292,7 +292,7 @@ impl State {
             let version = after.get(&workflow).map(|(version, _)| *version);
             plan.entries.push(ReloadedFile {
                 space: space.clone(),
-                file: path.to_owned(),
+                file: Some(path.to_owned()),
                 workflow: Some(workflow),
                 outcome: ReloadOutcome::Rejected,
                 version,
@@ -310,7 +310,7 @@ impl State {
             };
             plan.entries.push(ReloadedFile {
                 space: space.clone(),
-                file: path.to_owned(),
+                file: Some(path.to_owned()),
                 workflow,
                 outcome: ReloadOutcome::Rejected,
                 version,

@@ -1,0 +1,16 @@
+sys handle: is_symlink=true owner=502 mode=120755 text="x" mount_flags=0x0
+sys handle /proc/self: No such file or directory (os error 2)
+sys handle /sys/class/net/lo: No such file or directory (os error 2)
+sys handle /etc/mtab: No such file or directory (os error 2)
+sys handle /tmp: text=Ok("private/tmp") mount_flags=0x0
+sys handle /var: text=Ok("private/var") mount_flags=0x0
+sys held link after the name got another link: held text="x" text by path="y" nlink=0
+sys file numbers: held=false first=236244016 replaced=20000 times, a later link had the first number 0 times
+sys file numbers: held=true first=236264030 replaced=20000 times, a later link had the first number 0 times
+sys closed link: chmod -h 000 exit status: 0
+sys closed link: lstat mode=120000
+sys closed link: read_link=Err(PermissionDenied)
+sys closed link: open handle=Err(PermissionDenied)
+sys closed link: open O_EVTONLY PermissionDenied
+sys closed link: the system follows it: Ok("x")
+sys handle on a file: is_symlink=false text=Err("Invalid argument (os error 22)")

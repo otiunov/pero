@@ -1,0 +1,5 @@
+swap twice-case loose-open paced=0 calls=400000 moves=401889 wrong=308 refused=0 seconds=46.4
+       199331  "r1a"
+          165  "r1b" <-- NOT ALLOWED
+          143  "r2a" <-- NOT ALLOWED
+       200361  "r2b"

@@ -8,8 +8,10 @@
 //! ([`process_group_has_members`]), the two signals that stop a step ([`send_signal`]), the user behind
 //! a user id ([`user_by_uid`], [`current_uid`]), the host name ([`host_name`]), a file
 //! write through a temporary file and a rename ([`write_atomic`]), an open for reading that
-//! never waits and hands out only a regular file ([`open_regular`]) and a change of the mode of
-//! a socket file that follows no symbolic link ([`set_socket_mode`]).
+//! never waits and hands out only a regular file ([`open_regular`]), a walk of a path that reads
+//! every symbolic link itself, with the open behind it ([`open_walked`], [`walk_path`],
+//! [`WalkedPath`], [`WalkError`]), and a change of the mode of a socket file that follows no
+//! symbolic link ([`set_socket_mode`]).
 //!
 //! `unsafe` and every choice by system live only in the private folder `src/sys/`. What that
 //! folder gives to the rest of the crate is safe, and everything public is at the crate root.
@@ -27,6 +29,7 @@ mod process;
 mod signal;
 mod sys;
 mod user;
+mod walk;
 
 pub use clock::{ClockError, FileClock, SystemClock, TEST_CLOCK_ENV, clock_from_env};
 pub use fs::{AtomicWriteError, write_atomic};
@@ -40,3 +43,4 @@ pub use process::{
 };
 pub use signal::{Signal, SignalError, SignalOutcome, SignalTarget, send_signal};
 pub use user::{User, UserError, current_uid, user_by_uid};
+pub use walk::{WalkError, WalkedPath, open_walked, walk_path};

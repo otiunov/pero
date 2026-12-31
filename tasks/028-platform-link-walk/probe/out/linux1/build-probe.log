@@ -1,0 +1,12 @@
+   Compiling libc v0.2.192
+   Compiling probe028 v0.0.0 (/w/probe)
+error[E0609]: no field `f_flags` on type `statfs`
+  --> src/main.rs:90:40
+   |
+90 |     Ok(unsafe { answer.assume_init() }.f_flags as u64)
+   |                                        ^^^^^^^ unknown field
+   |
+   = note: available fields are: `f_type`, `f_bsize`, `f_blocks`, `f_bfree`, `f_bavail` ... and 5 others
+
+For more information about this error, try `rustc --explain E0609`.
+error: could not compile `probe028` (bin "probe028") due to 1 previous error

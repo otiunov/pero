@@ -192,18 +192,22 @@
 //!   the accepted bytes at another place the record follows it and keeps its version; a new
 //!   or changed file becomes the next version, accepted by the caller through `reload`. In
 //!   the last two cases the environment layer is run first, and a file with findings is
-//!   rejected. A workflow is removed exactly when no file of the space names it and the file
-//!   of its record is neither a rejected path nor below one. A rejected path changes nothing
+//!   rejected; so is a file for whose workflow there is no next version number. A workflow
+//!   whose record names a file is removed exactly when no file of the space names it and the
+//!   file of its record is neither a rejected path nor below one. A record that names no
+//!   file, as an apply leaves it, follows a file with its bytes like any other; its workflow
+//!   is removed when no file names it and the reload rejected in that space neither a file
+//!   in the file layer nor a path that it could not read. A rejected path changes nothing
 //!   and removes nothing, and what the reload does never depends on the order in which it
 //!   reads the files. A space that the daemon could not read at all is left as it is, with
 //!   its folder as the one rejected path: that is no error of the command.
 //! - The answer of a reload is [`DaemonReloadResponse::new`] of one [`ReloadedFile`] for
 //!   every file that was accepted or rejected, one for every path that could not be read and
 //!   one for every workflow that was removed, the entry of a file before the `removed`
-//!   entries of the workflows read from it. A rejected path is part of a success and is
-//!   listed by every reload until it is fixed, so an answer without a `rejected` entry means
-//!   that the daemon could read those spaces and that their folders and accepted workflows
-//!   agree.
+//!   entries of the workflows read from it. The entry of a removed workflow whose record
+//!   names no file has no `file`. A rejected path is part of a success and is listed by
+//!   every reload until it is fixed, so an answer without a `rejected` entry means that the
+//!   daemon could read those spaces and that their folders and accepted workflows agree.
 //! - `secret_names` answers with the names of the secrets that a step of the space may name,
 //!   those inherited from the parent included, and never with a value.
 //! - `space_vars` answers with every variable that a step of the space receives and its

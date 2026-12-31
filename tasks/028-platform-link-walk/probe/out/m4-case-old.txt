@@ -1,0 +1,4 @@
+swap scan-case old-scan paced=0 calls=500000 moves=504801 wrong=0 refused=81365 seconds=59.2
+        81365  "REFUSED"
+       209021  "x.yaml=1,y.yaml=1"
+       209614  "x.yaml=2,y.yaml=2"

@@ -1,0 +1,6 @@
+swap two-links new2-open paced=0 calls=1000000 moves=1229595 wrong=2752 refused=80 no_text=0 seconds=305.6
+           80  "REFUSED"
+       198566  "ia-a"
+       555473  "ia-b"
+         2752  "ib-a" <-- NOT ALLOWED
+       243129  "ib-b"

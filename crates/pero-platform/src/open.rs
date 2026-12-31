@@ -183,9 +183,9 @@ pub enum OpenError {
 ///   there. Read from the sources of Linux and not seen: a link that is removed does the
 ///   same. The function cannot tell: it reports the file that the system opened. A path
 ///   without a symbolic link meets none of this, and neither does replacing the file itself
-///   by a rename. A caller that must read through a link that is replaced reads every link
-///   itself, with `std::fs::read_link`, and calls with a path that holds none and with
-///   [`LastLink::Refuse`], as the reads of `pero-config` do.
+///   by a rename. A caller that must read through a link that is replaced calls
+///   [`open_walked`](crate::open_walked), which reads every link itself and gives the system
+///   a path that holds none; its comment says what that rests on in the system.
 /// - On macOS, a symbolic link on the path that is replaced by another during the call can
 ///   make the system refuse that one call. Seen, on one release of macOS and not on the next:
 ///   when the last part of the path is such a link and is followed, the call can be an `Io`

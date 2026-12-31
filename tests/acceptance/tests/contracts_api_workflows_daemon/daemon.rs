@@ -188,7 +188,7 @@ fn entry(
 ) -> ReloadedFile {
     ReloadedFile {
         space: sp(space),
-        file: file.to_string(),
+        file: Some(file.to_string()),
         workflow: workflow.map(wn),
         outcome,
         version,
@@ -216,7 +216,13 @@ fn case_137_a_reload_answer_is_ordered_by_space_and_then_by_file() {
     let keys: Vec<(&str, &str, Option<u32>)> = answer
         .files
         .iter()
-        .map(|file| (file.space.as_str(), file.file.as_str(), file.version))
+        .map(|file| {
+            (
+                file.space.as_str(),
+                file.file.as_deref().unwrap_or(""),
+                file.version,
+            )
+        })
         .collect();
     assert_eq!(
         keys,
@@ -263,7 +269,7 @@ fn case_137_a_reload_answer_is_ordered_by_space_and_then_by_file() {
     assert_eq!(answer.files[0].outcome, ReloadOutcome::Removed);
     assert_eq!(answer.files[0].version, Some(9));
     assert_eq!(answer.files[2].workflow, None);
-    assert_eq!(answer.files[2].file, "/z/c.yaml");
+    assert_eq!(answer.files[2].file.as_deref(), Some("/z/c.yaml"));
 }
 
 /// The two pools of `team`, which `sandbox` inherits.
@@ -363,7 +369,7 @@ fn case_138_the_daemon_answers_of_the_examples_are_written_as_shown() {
     let read_files: Vec<ReloadedFile> = elements(EX23_1, "files");
     let old_export = ReloadedFile {
         space: sp("archive"),
-        file: "/srv/pero/spaces/archive/pero/old-export.yaml".to_string(),
+        file: Some("/srv/pero/spaces/archive/pero/old-export.yaml".to_string()),
         workflow: Some(wn("old-export")),
         outcome: ReloadOutcome::Removed,
         version: Some(4),
@@ -371,7 +377,7 @@ fn case_138_the_daemon_answers_of_the_examples_are_written_as_shown() {
     };
     let invoices = ReloadedFile {
         space: sp("team"),
-        file: "/srv/pero/spaces/team/billing/pero/invoices.yaml".to_string(),
+        file: Some("/srv/pero/spaces/team/billing/pero/invoices.yaml".to_string()),
         workflow: None,
         outcome: ReloadOutcome::Rejected,
         version: None,
@@ -383,7 +389,7 @@ fn case_138_the_daemon_answers_of_the_examples_are_written_as_shown() {
     };
     let nightly = ReloadedFile {
         space: sp("team"),
-        file: "/srv/pero/spaces/team/portal/pero/nightly.yaml".to_string(),
+        file: Some("/srv/pero/spaces/team/portal/pero/nightly.yaml".to_string()),
         workflow: Some(wn("nightly")),
         outcome: ReloadOutcome::Rejected,
         version: Some(2),
@@ -395,7 +401,7 @@ fn case_138_the_daemon_answers_of_the_examples_are_written_as_shown() {
     };
     let portal_export = ReloadedFile {
         space: sp("team"),
-        file: "/srv/pero/spaces/team/portal/pero/portal-export.yaml".to_string(),
+        file: Some("/srv/pero/spaces/team/portal/pero/portal-export.yaml".to_string()),
         workflow: Some(wn("portal-export")),
         outcome: ReloadOutcome::Accepted,
         version: Some(8),

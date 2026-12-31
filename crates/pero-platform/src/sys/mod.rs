@@ -11,13 +11,14 @@
 //!   the function that made the call returns.
 //! - A buffer of bytes or of group ids that a call fills is filled with zeros before the call,
 //!   so it is read afterwards as an ordinary slice, and a length that the system reports can
-//!   never make the code read beyond the buffer.
-//! - Every call may be made from any thread. The two lookups are the forms with `_r`, which
+//!   never make the code read beyond the buffer.//! - Every call may be made from any thread. The two lookups are the forms with `_r`, which
 //!   write only into the memory of the caller.
 
 use std::ffi::{CStr, CString};
+use std::fs::{File, OpenOptions};
 use std::io;
 use std::mem::MaybeUninit;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
 
 use crate::group::{Membership, ProcessGroupError};
@@ -159,6 +160,149 @@ pub(crate) fn open_flags(refuse_last_link: bool) -> i32 {
         flags | libc::O_NOFOLLOW
     } else {
         flags
+    }
+}
+
+/// The first size of the buffer for the text of a symbolic link, in bytes.
+const LINK_TEXT_START: usize = 1024;
+/// The largest buffer for the text of a symbolic link: 1 MiB. No file system of either system
+/// keeps a text that long.
+const LINK_TEXT_MAX: usize = 1024 * 1024;
+
+/// A symbolic link that is held open, and what its handle said. Dropping it closes the handle.
+///
+/// While the handle is open, the system gives the file number of the link to no other file, so
+/// the device and the number name this one link for as long as the value lives.
+#[derive(Debug)]
+pub(crate) struct HeldLink {
+    /// The handle on the link itself. It is kept only to keep the link.
+    pub(crate) file: File,
+    /// The device of the link.
+    pub(crate) device: u64,
+    /// The file number of the link.
+    pub(crate) number: u64,
+    /// The user id of the owner of the link.
+    pub(crate) owner: u32,
+    /// The link count of the link: above 1 when it has a second name.
+    pub(crate) names: u64,
+    /// The text of the link, as bytes.
+    pub(crate) text: Vec<u8>,
+    /// Whether the mount of the link has the option `nosymfollow`. Never true on macOS.
+    pub(crate) no_follow_mount: bool,
+}
+
+/// What one hold of an entry gave.
+#[derive(Debug)]
+pub(crate) enum Hold {
+    /// The handle is a symbolic link and gave its text.
+    Link(HeldLink),
+    /// The handle is no symbolic link. It is closed.
+    NotALink,
+    /// The open, or a question to the handle, answered `InvalidInput`: no answer. It says
+    /// nothing about the entry. The handle, if there was one, is closed. It names the call,
+    /// for the unit tests that count them.
+    Nothing(
+        #[allow(
+            dead_code,
+            reason = "the walk treats every call without an answer alike: only the tests that count them read which call it was"
+        )]
+        NoAnswer,
+    ),
+    /// The open failed with an error of another kind. Nothing was asked of a handle.
+    NotOpened(io::Error),
+}
+
+/// The call of a hold that gave no answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NoAnswer {
+    /// The open of the entry.
+    Open,
+    /// The question to the handle about itself.
+    Itself,
+    /// The question to the handle for its text.
+    Text,
+    /// The question to the handle for the flags of its mount. Linux only.
+    Flags,
+}
+
+/// Whether an error of the system is no answer: the kind `InvalidInput`, which a system can
+/// give for an entry that is being replaced and which says nothing about the entry.
+fn is_no_answer(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::InvalidInput
+}
+
+/// One hold: opens the entry at `path` itself, without following a symbolic link at its last
+/// component and without waiting, and asks the handle three things, in this order: what it
+/// is, its text and, on Linux, the flags of its mount. So every value of a [`HeldLink`] is of
+/// the one object that was opened.
+///
+/// An `Err` is the error of a question to an open handle, of another kind than `InvalidInput`:
+/// about itself, for its text, or for the flags of its mount.
+pub(crate) fn hold_link(path: &Path) -> io::Result<Hold> {
+    let file = match OpenOptions::new()
+        .read(true)
+        .custom_flags(imp::link_open_flags())
+        .open(path)
+    {
+        Ok(file) => file,
+        Err(error) if is_no_answer(&error) => return Ok(Hold::Nothing(NoAnswer::Open)),
+        Err(error) => return Ok(Hold::NotOpened(error)),
+    };
+    let about = match file.metadata() {
+        Ok(about) => about,
+        Err(error) if is_no_answer(&error) => return Ok(Hold::Nothing(NoAnswer::Itself)),
+        Err(error) => return Err(error),
+    };
+    if !about.file_type().is_symlink() {
+        return Ok(Hold::NotALink);
+    }
+    let text = match link_text(&file) {
+        Ok(text) => text,
+        Err(error) if is_no_answer(&error) => return Ok(Hold::Nothing(NoAnswer::Text)),
+        Err(error) => return Err(error),
+    };
+    let no_follow_mount = match imp::no_follow_mount(&file) {
+        Ok(answer) => answer,
+        Err(error) if is_no_answer(&error) => return Ok(Hold::Nothing(NoAnswer::Flags)),
+        Err(error) => return Err(error),
+    };
+    Ok(Hold::Link(HeldLink {
+        device: about.dev(),
+        number: about.ino(),
+        owner: about.uid(),
+        names: about.nlink(),
+        text,
+        no_follow_mount,
+        file,
+    }))
+}
+
+/// The text of the symbolic link that `link` is a handle on, asked of the handle.
+fn link_text(link: &File) -> io::Result<Vec<u8>> {
+    grown_text(|buffer| imp::link_text(link, buffer))
+}
+
+/// Reads a text of any length through `call`, which fills the buffer it is given and says how
+/// many bytes it wrote. The buffer starts at 1 024 bytes, filled with zeros. An answer that
+/// fills it may have been cut, so the call is made again with a new buffer of twice the size,
+/// up to 1 MiB; an answer that fills that too is an error of the kind `InvalidData`.
+fn grown_text(mut call: impl FnMut(&mut [u8]) -> io::Result<usize>) -> io::Result<Vec<u8>> {
+    let mut size = LINK_TEXT_START;
+    loop {
+        let mut buffer = vec![0_u8; size];
+        // No more bytes are read than the buffer has, whatever the call says.
+        let written = call(&mut buffer)?.min(buffer.len());
+        if written < buffer.len() {
+            buffer.truncate(written);
+            return Ok(buffer);
+        }
+        if size >= LINK_TEXT_MAX {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "the text of the symbolic link is longer than 1 MiB",
+            ));
+        }
+        size *= 2;
     }
 }
 
@@ -392,11 +536,594 @@ pub(crate) fn group_ids(user_name: &[u8], primary_gid: u32) -> io::Result<Vec<u3
     }
 }
 
+/// The support of the unit tests that ask the system itself what the link walk rests on: one
+/// thing each, under a swap or beside one, with a line of what the system answered. The
+/// tests are in this file and in `src/walk.rs`.
+#[cfg(test)]
+pub(crate) mod premise {
+    use std::io::{self, Write};
+    use std::path::Path;
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    use std::sync::{Arc, Mutex, MutexGuard, Once, PoisonError};
+    use std::thread::JoinHandle;
+
+    /// The rounds of a case with a second thread.
+    pub(crate) const ROUNDS: u32 = 4;
+    /// The moves that the second thread makes in a round at least.
+    const MOVES_FLOOR: u64 = 1_000;
+    /// As many calls in a row without an answer fail a case: the bound of the walk.
+    const IN_A_ROW: u64 = 16;
+    /// The last sentence of a failure that names an answer.
+    const NAMES_AN_ANSWER: &str =
+        "This failure names an answer: it is never flaky and is never run again";
+
+    static TURN: Mutex<()> = Mutex::new(());
+    static SYSTEM_LINE: Once = Once::new();
+
+    /// The one lock of the premise cases, so that no two of them run at the same time. A
+    /// lock that a failed case left poisoned is taken all the same. The first case to take
+    /// it writes the line of the system, once in a run.
+    pub(crate) fn turn() -> MutexGuard<'static, ()> {
+        let guard = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+        SYSTEM_LINE.call_once(|| say(&system_line()));
+        guard
+    }
+
+    /// Writes one line directly to standard error, with one write, so that the test harness
+    /// does not keep it back.
+    pub(crate) fn say(line: &str) {
+        let _ = io::stderr().write_all(format!("{line}\n").as_bytes());
+    }
+
+    /// The text of the `<string>` element that follows the key `key` in a property list
+    /// that is read as text.
+    fn plist_string(text: &str, key: &str) -> Option<String> {
+        let after = text.split_once(&format!("<key>{key}</key>"))?.1;
+        let value = after.split_once("<string>")?.1;
+        Some(value.split_once("</string>")?.0.to_owned())
+    }
+
+    /// `pero-platform: system <name>, version <version>, build <build>, <n> processors`.
+    fn system_line() -> String {
+        let unknown = || "unknown".to_owned();
+        let (name, version, build) = match super::PLATFORM {
+            crate::os::Platform::Macos => {
+                let plist =
+                    std::fs::read_to_string("/System/Library/CoreServices/SystemVersion.plist")
+                        .unwrap_or_default();
+                (
+                    "macos",
+                    plist_string(&plist, "ProductVersion").unwrap_or_else(unknown),
+                    plist_string(&plist, "ProductBuildVersion").unwrap_or_else(unknown),
+                )
+            }
+            crate::os::Platform::Linux => (
+                "linux",
+                std::fs::read_to_string("/proc/sys/kernel/osrelease")
+                    .map_or_else(|_| unknown(), |text| text.trim().to_owned()),
+                "-".to_owned(),
+            ),
+        };
+        let processors = std::thread::available_parallelism()
+            .map_or_else(|_| unknown(), |count| count.to_string());
+        format!(
+            "pero-platform: system {name}, version {version}, build {build}, {processors} processors"
+        )
+    }
+
+    /// The second thread of a case: it makes moves as fast as it can until its flag is set.
+    /// Dropping it sets the flag and waits for the thread, also when the case fails.
+    pub(crate) struct Swapper {
+        stop: Arc<AtomicBool>,
+        moves: Arc<AtomicU64>,
+        thread: Option<JoinHandle<io::Result<()>>>,
+        /// How the thread ended, once it was seen to have ended before its flag was set.
+        ended: Option<String>,
+    }
+
+    impl Swapper {
+        /// Starts the thread. `one_move` is given the number of the move, from 0.
+        pub(crate) fn start(
+            mut one_move: impl FnMut(u64) -> io::Result<()> + Send + 'static,
+        ) -> Swapper {
+            let stop = Arc::new(AtomicBool::new(false));
+            let moves = Arc::new(AtomicU64::new(0));
+            let (flag, counter) = (Arc::clone(&stop), Arc::clone(&moves));
+            let thread = std::thread::spawn(move || {
+                let mut made = 0;
+                while !flag.load(Ordering::Relaxed) {
+                    one_move(made)?;
+                    made += 1;
+                    counter.store(made, Ordering::Relaxed);
+                }
+                Ok(())
+            });
+            Swapper {
+                stop,
+                moves,
+                thread: Some(thread),
+                ended: None,
+            }
+        }
+
+        /// A thread that replaces the link `name` of `folder` by a new link, made under a
+        /// spare name in the same folder and renamed over it, with the texts in turn.
+        pub(crate) fn of_links(folder: &Path, name: &str, texts: [&'static str; 2]) -> Swapper {
+            let link = folder.join(name);
+            let spare = folder.join(format!("{name}.next"));
+            Swapper::start(move |made| {
+                let text = if made % 2 == 0 { texts[0] } else { texts[1] };
+                std::os::unix::fs::symlink(text, &spare)?;
+                std::fs::rename(&spare, &link)
+            })
+        }
+
+        /// The moves that are done.
+        pub(crate) fn moves(&self) -> u64 {
+            self.moves.load(Ordering::Relaxed)
+        }
+
+        /// How the thread ended, when it has ended before its flag was set: a case whose
+        /// second thread died would otherwise wait for moves that never come.
+        fn ended(&mut self) -> Option<&str> {
+            if self.ended.is_none() && self.thread.as_ref().is_some_and(JoinHandle::is_finished) {
+                self.ended = Some(self.join());
+            }
+            self.ended.as_deref()
+        }
+
+        fn join(&mut self) -> String {
+            match self.thread.take().map(JoinHandle::join) {
+                Some(Ok(Ok(()))) | None => "it ended without an error".to_owned(),
+                Some(Ok(Err(error))) => format!("a move failed: {error:?}"),
+                Some(Err(_)) => "it panicked".to_owned(),
+            }
+        }
+
+        /// Sets the flag and waits for the thread. An `Err` says how the thread failed.
+        pub(crate) fn stop(mut self) -> Result<u64, String> {
+            if let Some(why) = self.ended() {
+                return Err(format!(
+                    "the second thread ended before its flag was set: {why}"
+                ));
+            }
+            self.stop.store(true, Ordering::Relaxed);
+            match self.thread.take().map(JoinHandle::join) {
+                Some(Ok(Ok(()))) | None => Ok(self.moves()),
+                Some(Ok(Err(error))) => Err(format!(
+                    "the second thread ended with a move that failed: {error:?}"
+                )),
+                Some(Err(_)) => Err("the second thread panicked".to_owned()),
+            }
+        }
+    }
+
+    impl Drop for Swapper {
+        fn drop(&mut self) {
+            self.stop.store(true, Ordering::Relaxed);
+            if let Some(thread) = self.thread.take() {
+                let _ = thread.join();
+            }
+        }
+    }
+
+    /// The calls of one question or one open that gave no answer.
+    #[derive(Default)]
+    pub(crate) struct NoAnswers {
+        /// How many calls gave no answer.
+        pub(crate) times: u64,
+        /// The most of them in a row.
+        pub(crate) most: u64,
+        row: u64,
+    }
+
+    impl NoAnswers {
+        /// A call gave no answer. An `Err` says that it is the sixteenth in a row.
+        pub(crate) fn none(&mut self) -> Result<(), ()> {
+            self.times += 1;
+            self.row += 1;
+            self.most = self.most.max(self.row);
+            if self.row >= IN_A_ROW {
+                Err(())
+            } else {
+                Ok(())
+            }
+        }
+
+        /// A call gave an answer.
+        pub(crate) fn answered(&mut self) {
+            self.row = 0;
+        }
+    }
+
+    /// What the rounds of a case gave: the rounds that passed, the calls that were made, and
+    /// the failure of the round that failed.
+    pub(crate) struct Rounds {
+        pub(crate) passed: u32,
+        pub(crate) calls: u64,
+        pub(crate) failure: Option<String>,
+    }
+
+    /// The rounds of a case. A round is `floor` calls of `one_call`, which is given the
+    /// number of the round and of the call, and it goes on until the second thread has made
+    /// its floor of moves in the round. It reads no time. A round fails at once when
+    /// `one_call` names an answer, and when the second thread has ended before its flag was
+    /// set, with how it ended in the failure.
+    pub(crate) fn rounds(
+        swapper: &mut Swapper,
+        floor: u64,
+        mut one_call: impl FnMut(u32, u64) -> Result<(), String>,
+    ) -> Rounds {
+        let mut done = Rounds {
+            passed: 0,
+            calls: 0,
+            failure: None,
+        };
+        for round in 1..=ROUNDS {
+            let start = swapper.moves();
+            let mut call = 0;
+            while call < floor || swapper.moves() - start < MOVES_FLOOR {
+                if let Some(why) = swapper.ended() {
+                    done.failure = Some(format!(
+                        "round {round}, after {call} calls: the second thread ended before its flag was set: {why}"
+                    ));
+                    return done;
+                }
+                call += 1;
+                done.calls += 1;
+                if let Err(answer) = one_call(round, call) {
+                    done.failure = Some(format!(
+                        "round {round}, call {call}: {answer}. {NAMES_AN_ANSWER}"
+                    ));
+                    return done;
+                }
+            }
+            done.passed += 1;
+        }
+        done
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::symlink;
+
+    use super::premise::{NoAnswers, ROUNDS, Swapper};
     use super::*;
 
     const HUGE: u32 = 2_147_483_647;
+
+    fn id_of(path: &Path) -> (u64, u64) {
+        let about = std::fs::symlink_metadata(path).unwrap();
+        (about.dev(), about.ino())
+    }
+
+    /// Replaces what is at `link` by a new symbolic link, in one step.
+    fn put(link: &Path, text: &str) {
+        let spare = link.with_extension("next");
+        symlink(text, &spare).unwrap();
+        std::fs::rename(&spare, link).unwrap();
+    }
+
+    // Case 53 of 028 (L1, D5): what one hold gives, and that a held link keeps its number.
+    #[test]
+    fn case_53_a_hold_gives_what_the_handle_says_and_a_held_number_does_not_come_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let (l, f, d) = (
+            dir.path().join("l"),
+            dir.path().join("f"),
+            dir.path().join("d"),
+        );
+        symlink("x", &l).unwrap();
+        std::fs::write(&f, b"file").unwrap();
+        std::fs::create_dir(&d).unwrap();
+        let before = id_of(&l);
+
+        let kept = match hold_link(&l).unwrap() {
+            Hold::Link(link) => link,
+            other => panic!("the hold of a link is {other:?}"),
+        };
+        assert_eq!(kept.text, b"x");
+        assert_eq!(kept.owner, effective_uid());
+        assert_eq!(kept.names, 1);
+        assert_eq!((kept.device, kept.number), before);
+        assert!(!kept.no_follow_mount);
+
+        assert!(matches!(hold_link(&f).unwrap(), Hold::NotALink));
+        assert!(matches!(hold_link(&d).unwrap(), Hold::NotALink));
+        match hold_link(&dir.path().join("missing")).unwrap() {
+            Hold::NotOpened(error) => assert_eq!(error.kind(), io::ErrorKind::NotFound),
+            other => panic!("the hold of a name that does not exist is {other:?}"),
+        }
+
+        for round in 0..1_000 {
+            put(&l, "y");
+            match hold_link(&l).unwrap() {
+                Hold::Link(link) => {
+                    assert_eq!(link.text, b"y", "round {round}");
+                    assert_ne!(
+                        (link.device, link.number),
+                        (kept.device, kept.number),
+                        "round {round}: a new link has the number of the held link"
+                    );
+                }
+                other => panic!("round {round}: the hold of the new link is {other:?}"),
+            }
+        }
+        // The held link is still the link that was opened: its handle gives the number that
+        // the hold took. The hold took its text once, and that text is what an attempt keeps.
+        // Asked for its text again, now that its name went to other links, the handle gives
+        // the same text or no answer (D18, S3): macOS 26 gave no answer every time, and
+        // premise 3 counts that. It never gives another text.
+        match kept.file.metadata() {
+            Ok(itself) => assert_eq!((itself.dev(), itself.ino()), (kept.device, kept.number)),
+            Err(error) => assert!(is_no_answer(&error), "the held handle: {error:?}"),
+        }
+        assert_eq!(kept.text, b"x");
+        match link_text(&kept.file) {
+            Ok(text) => assert_eq!(text, b"x"),
+            Err(error) => assert!(is_no_answer(&error), "the text of the held link: {error:?}"),
+        }
+    }
+
+    // D18, L1: the question for a text is asked of one handle once. When the system gives no
+    // answer, that is what the hold gets, so that it opens the entry again by its name: the
+    // same handle is not asked a second time, because a handle on a link whose name went to
+    // another may refuse its text for as long as it is held.
+    #[test]
+    fn a_text_that_does_not_come_is_not_asked_of_the_same_handle_again() {
+        let mut asked = 0;
+        let none = grown_text(|_| {
+            asked += 1;
+            Err(io::Error::from_raw_os_error(libc::EINVAL))
+        });
+        let error = none.unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+        assert!(is_no_answer(&error));
+        assert_eq!(asked, 1);
+        // Another error is no "no answer".
+        assert!(!is_no_answer(&io::Error::from_raw_os_error(libc::ENOENT)));
+    }
+
+    // A second name of a link shows in the count of the hold (L4, step 2).
+    #[test]
+    fn a_hold_counts_the_names_of_a_link_with_a_hard_link() {
+        let dir = tempfile::tempdir().unwrap();
+        let (l, second) = (dir.path().join("l"), dir.path().join("second"));
+        symlink("x", &l).unwrap();
+        if std::fs::hard_link(&l, &second).is_err() {
+            // A volume that makes no hard link to a symbolic link cannot show the count.
+            return;
+        }
+        if !std::fs::symlink_metadata(&second)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+        {
+            // The system followed the link and made a second name for nothing of interest.
+            return;
+        }
+        match hold_link(&l).unwrap() {
+            Hold::Link(link) => assert_eq!(link.names, 2),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    // Case 57 of 028 (section 6): the text of any length.
+    #[test]
+    fn case_57_the_buffer_for_a_text_doubles_up_to_one_mebibyte() {
+        let short = grown_text(|buffer| {
+            assert_eq!(buffer.len(), 1024);
+            assert!(buffer.iter().all(|byte| *byte == 0));
+            buffer[..10].fill(b'a');
+            Ok(10)
+        });
+        assert_eq!(short.unwrap(), vec![b'a'; 10]);
+
+        let mut sizes = Vec::new();
+        let longer = grown_text(|buffer| {
+            sizes.push(buffer.len());
+            let written = buffer.len().min(1500);
+            buffer[..written].fill(b'b');
+            Ok(written)
+        });
+        assert_eq!(longer.unwrap(), vec![b'b'; 1500]);
+        assert_eq!(sizes, [1024, 2048]);
+
+        let mut sizes = Vec::new();
+        let endless = grown_text(|buffer| {
+            sizes.push(buffer.len());
+            Ok(buffer.len())
+        });
+        assert_eq!(endless.unwrap_err().kind(), io::ErrorKind::InvalidData);
+        assert_eq!(sizes.first(), Some(&1024));
+        assert_eq!(sizes.last(), Some(&(1024 * 1024)));
+        assert!(sizes.windows(2).all(|pair| pair[1] == pair[0] * 2));
+
+        // An error of the call is the error, and a count beyond the buffer reads no more
+        // than the buffer has.
+        let failed = grown_text(|_| Err(io::Error::from(io::ErrorKind::PermissionDenied)));
+        assert_eq!(failed.unwrap_err().kind(), io::ErrorKind::PermissionDenied);
+        assert!(grown_text(|buffer| Ok(buffer.len() + 7)).is_err());
+    }
+
+    // Case 85 of 028 (S1, S6): premise 1, the question about an entry whose link is replaced.
+    #[test]
+    fn case_85_premise_1_the_question_about_an_entry_whose_link_is_replaced() {
+        let _turn = premise::turn();
+        let dir = tempfile::tempdir().unwrap();
+        let l = dir.path().join("l");
+        symlink("a", &l).unwrap();
+        let mut swapper = Swapper::of_links(dir.path(), "l", ["b", "a"]);
+
+        let mut links = 0_u64;
+        let mut none = NoAnswers::default();
+        let done = premise::rounds(
+            &mut swapper,
+            250_000,
+            |_, _| {
+                match std::fs::symlink_metadata(&l) {
+                Ok(about) if about.file_type().is_symlink() => {
+                    links += 1;
+                    none.answered();
+                    Ok(())
+                }
+                Err(error) if error.kind() == io::ErrorKind::InvalidInput => none.none().map_err(|()| {
+                    "premise 1: the question about the entry gave no answer sixteen times in a row".to_owned()
+                }),
+                Ok(about) => Err(format!(
+                    "premise 1: the question about the entry answered {:?}, which is no symbolic link",
+                    about.file_type()
+                )),
+                Err(error) => Err(format!(
+                    "premise 1: the question about the entry failed with {error:?}"
+                )),
+            }
+            },
+        );
+        let moves = swapper.moves();
+        let stopped = swapper.stop();
+        premise::say(&format!(
+            "pero-platform: premise 1 (the question about an entry): {} of {ROUNDS} rounds passed; {} calls, {moves} moves, {links} times a symbolic link, {} times no answer, at most {} in a row",
+            done.passed, done.calls, none.times, none.most
+        ));
+        if let Some(failure) = done.failure {
+            panic!("{failure}");
+        }
+        stopped.unwrap();
+    }
+
+    // Case 86 of 028 (S2, S3, S6): premise 2, one hold of a name whose link is replaced.
+    #[test]
+    fn case_86_premise_2_one_hold_of_a_link_that_is_replaced() {
+        let _turn = premise::turn();
+        let dir = tempfile::tempdir().unwrap();
+        let l = dir.path().join("l");
+        symlink("a", &l).unwrap();
+        let mut swapper = Swapper::of_links(dir.path(), "l", ["b", "a"]);
+
+        let (mut text_a, mut text_b) = (0_u64, 0_u64);
+        let (mut open, mut itself, mut text, mut flags) = (0_u64, 0_u64, 0_u64, 0_u64);
+        let mut none = NoAnswers::default();
+        let done = premise::rounds(&mut swapper, 100_000, |_, _| match hold_link(&l) {
+            Ok(Hold::Link(link)) => {
+                none.answered();
+                match link.text.as_slice() {
+                    b"a" => text_a += 1,
+                    b"b" => text_b += 1,
+                    other => {
+                        return Err(format!(
+                            "premise 2: the hold gave the text {:?}, which is neither a nor b",
+                            String::from_utf8_lossy(other)
+                        ));
+                    }
+                }
+                // The handle is asked once more about itself, after the text was taken.
+                match link.file.metadata() {
+                    Ok(again) if (again.dev(), again.ino()) == (link.device, link.number) => Ok(()),
+                    Ok(again) => Err(format!(
+                        "premise 2: the handle changed its number from {:?} to {:?}",
+                        (link.device, link.number),
+                        (again.dev(), again.ino())
+                    )),
+                    Err(error) if error.kind() == io::ErrorKind::InvalidInput => {
+                        itself += 1;
+                        Ok(())
+                    }
+                    Err(error) => Err(format!(
+                        "premise 2: the handle, asked once more about itself, failed with {error:?}"
+                    )),
+                }
+            }
+            Ok(Hold::Nothing(which)) => {
+                match which {
+                    NoAnswer::Open => open += 1,
+                    NoAnswer::Itself => itself += 1,
+                    NoAnswer::Text => text += 1,
+                    NoAnswer::Flags => flags += 1,
+                }
+                none.none()
+                    .map_err(|()| "premise 2: sixteen holds in a row gave nothing".to_owned())
+            }
+            Ok(Hold::NotALink) => {
+                Err("premise 2: the hold says that the entry is no link".to_owned())
+            }
+            Ok(Hold::NotOpened(error)) => Err(format!(
+                "premise 2: the open of the hold failed with {error:?}"
+            )),
+            Err(error) => Err(format!(
+                "premise 2: a question to the handle failed with {error:?}"
+            )),
+        });
+        let moves = swapper.moves();
+        let stopped = swapper.stop();
+        premise::say(&format!(
+            "pero-platform: premise 2 (one hold of a link): {} of {ROUNDS} rounds passed; {} holds, {moves} moves, {text_a} times the text a, {text_b} times the text b; no answer: {open} times the open, {itself} times the handle about itself, {text} times the text, {flags} times the flags, at most {} holds in a row",
+            done.passed, done.calls, none.most
+        ));
+        if let Some(failure) = done.failure {
+            panic!("{failure}");
+        }
+        stopped.unwrap();
+    }
+
+    // Case 87 of 028 (S3, S4): premise 3, a link that is held while its name gets new links.
+    #[test]
+    fn case_87_premise_3_a_link_that_is_held_keeps_its_number_and_its_text() {
+        const REPLACEMENTS: u64 = 20_000;
+        let _turn = premise::turn();
+        let dir = tempfile::tempdir().unwrap();
+        let l = dir.path().join("l");
+        symlink("first", &l).unwrap();
+        let kept = match hold_link(&l).unwrap() {
+            Hold::Link(link) => link,
+            other => panic!("premise 3: the hold of the link is {other:?}"),
+        };
+        let held = (kept.device, kept.number);
+
+        let (mut same_number, mut changes, mut no_text) = (0_u64, 0_u64, 0_u64);
+        let mut done = 0_u64;
+        let mut failure = None;
+        for step in 0..REPLACEMENTS {
+            put(&l, &format!("t{step}"));
+            done += 1;
+            if id_of(&l) == held {
+                same_number += 1;
+            }
+            match kept.file.metadata() {
+                Ok(itself) if (itself.dev(), itself.ino()) == held => {}
+                Ok(_) => changes += 1,
+                Err(error) => {
+                    failure = Some(format!(
+                        "premise 3, replacement {step}: the held handle, asked about itself, failed with {error:?}"
+                    ));
+                    break;
+                }
+            }
+            match link_text(&kept.file) {
+                Ok(text) if text == b"first" => {}
+                Ok(_) => changes += 1,
+                Err(error) if error.kind() == io::ErrorKind::InvalidInput => no_text += 1,
+                Err(error) => {
+                    failure = Some(format!(
+                        "premise 3, replacement {step}: the held handle, asked for its text, failed with {error:?}"
+                    ));
+                    break;
+                }
+            }
+        }
+        premise::say(&format!(
+            "pero-platform: premise 3 (a link that is held): {done} replacements, {same_number} new links with the held number, {changes} changes of the held link, {no_text} times no answer for its text"
+        ));
+        if let Some(failure) = failure {
+            panic!("{failure}");
+        }
+        assert_eq!(
+            (same_number, changes),
+            (0, 0),
+            "premise 3: a held link did not keep its number to itself, or changed"
+        );
+    }
 
     fn pid(raw: u32) -> Pid {
         Pid::new(raw).unwrap()

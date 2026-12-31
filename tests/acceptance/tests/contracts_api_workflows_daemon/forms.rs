@@ -75,11 +75,11 @@ fn case_139_a_required_member_must_be_there() {
         ],
     );
     members += requires::<DaemonStatus>(EX22_1, &["version", "steps", "spaces"]);
-    members += requires::<ReloadedFile>(RELOADED_FILE, &["space", "file", "outcome", "findings"]);
+    members += requires::<ReloadedFile>(RELOADED_FILE, &["space", "outcome", "findings"]);
     members += requires::<DaemonReloadResponse>(EX23_1, &["files"]);
     members += requires::<SecretNamesResponse>(EX24[0], &["space", "secrets"]);
     members += requires::<SpaceVarsResponse>(EX24[2], &["space", "vars"]);
-    assert_eq!(members, 52);
+    assert_eq!(members, 51);
 
     // A required member of an inner type must be there too.
     rejected::<WorkflowSummary>(&without(EX15_1, "accepted.hash"));

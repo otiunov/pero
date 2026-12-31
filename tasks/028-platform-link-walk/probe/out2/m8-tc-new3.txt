@@ -1,0 +1,4 @@
+swap twice-case new2-open paced=0 calls=1000000 moves=1009002 wrong=0 refused=16 no_text=0 seconds=117.9
+           16  "REFUSED"
+       500532  "r1a"
+       499452  "r2b"
