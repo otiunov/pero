@@ -10,8 +10,10 @@
 //!   in the place of the old one in one step, so the name is one of the two at every moment.
 //!   The entries themselves are never changed. What the system opens through a symbolic link
 //!   that is being replaced is another matter: on Linux such a call was seen to be answered
-//!   as a folder (task 026). So the cases 24 and 25, which move two links, allow that answer
-//!   on Linux, and case 44 moves two hard links and allows no third answer anywhere.
+//!   as a folder (task 026), and on macOS to be refused with an error of the system of the
+//!   kind `InvalidInput` (task 034). So the cases 24 and 25, which move two links, allow the
+//!   one answer on Linux and the other on macOS, and case 44 moves two hard links and allows
+//!   no answer more anywhere.
 //! - The reader calls `open_regular(t/p, …)` and decides for every answer at once whether the
 //!   case allows it; for an `Ok` it reads the file through `take(64)` first. It ends at the
 //!   first of: an answer that is not allowed; the swapper has ended; or all three of at least
