@@ -185,3 +185,17 @@ No container ran in this iteration, no image, no volume, and no process was ende
   - `out/`: the output of the four unit test runs, and the difference between the file of main and the file of the review;
   - `check_section8.py`.
 - The leftovers of “Design 1” above are as they were.
+
+## Design review 2
+
+The review is `design-review-2.md`: approved, with five P3 findings for the backlog. It also rules on the run of `check-macos` on main 76c2cb5 (run 52986044610), which ended while the review was written: six failures of `config_open` with the cause of this task, and two of `platform_open` that are a task of their own, `034-platform-open-macos-26`.
+
+It ran on the Mac of the loop only: no container, no image, no volume. No workflow was started, started again or cancelled; runs were read with `gh run list` and `gh run view`, and the two logs that the main session saved were read. Nothing was deleted but build output with `cargo clean`, and no process was ended with a signal. `ls -d ~/.pero` at the start and at the end of the session: “No such file or directory”, both times.
+
+### Leftovers
+
+- `target/dr2-139/` in the task worktree, ignored by git; it can only be removed with `rm`, or goes with the worktree:
+  - `ws/`: a scratch copy of the tree at 11344cf with the file `crates/pero-config/src/links.rs` of the scratch copy of review 1 and four tests of this review: the cases 32, 34 and 30 (b) written from the text of design 2, and the layout of case 20 of `config_open`. Its build output, 343 MiB, was removed with `cargo clean`;
+  - `out/`: the difference between design 1 and design 2, and the output of the six unit test runs;
+  - `head.tar`: the archive from which `ws/` was unpacked.
+- `target/dr1-139/` is as “Design review 1” above lists it; one of its programs, `check_amendments2.py`, was run again and changed nothing.
