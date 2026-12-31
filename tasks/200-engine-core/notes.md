@@ -323,6 +323,66 @@ On Linux (aarch64, the container `pero-linux-dev1-200` of the image `ubuntu:26.0
 
 None.
 
+## Development 2
+
+Step 3, iteration 2, after `code-review-1.md` (two P2 findings, both missing unit tests). No product line changed except one comment in `crates/pero-engine/src/run.rs` (finding 10). Nothing under `tests/acceptance/`, no other crate, and neither `spec.md` nor `test-cases.md` was changed.
+
+### The findings
+
+| Finding | Level | Taken | What closes it |
+| --- | --- | --- | --- |
+| 1. A halted run starts nothing more | P2 | Closed | `src/tests/halted.rs`, three tests: `a_step_that_becomes_ready_in_a_run_that_needs_attention_is_not_asked_for` (L2, G5, A9), `a_step_that_becomes_ready_in_a_broken_run_is_not_asked_for` (Z1 point 1, G5), `a_permit_that_comes_with_the_end_of_a_lost_attempt_starts_nothing` (L2, Z1 point 1) |
+| 2. The apps roots of the space, whole and in order | P2 | Closed | `src/tests/starting.rs`: `a_folder_under_both_apps_roots_is_taken_from_the_root_of_the_space` and `a_folder_under_one_apps_root_is_found_whichever_root_has_it` (W3, the design rule). The bench got `Bench::with_own_apps_root()`: a space file with the key `apps_root`, so `Space::apps_roots()` has two entries; the first test asserts that list too |
+| 3. The sort of the permits | P3 | Taken | `order::a_later_request_for_an_earlier_step_starts_first_when_both_permits_are_there` (O5) |
+| 4. An attempt whose `process` write is refused | P3 | Taken | `broken::an_attempt_whose_process_write_is_refused_is_still_awaited` (Z1 point 2); the stand-in store got `refuse_after` |
+| 5. The permit of a lost step | P3 | Taken | The third test of `halted.rs` compares the drop of the permit of the lost attempt, before the run state is written (E6, A8) |
+| 6. The result is read once | P3 | Taken | `ends::the_result_of_an_attempt_is_read_once` (E2); the stand-in store records every call of `step_result` |
+| 7. The order of the third and the fourth start check | P3 | Taken | `starting::the_output_folder_is_not_created_when_the_working_directory_is_refused` (A2) |
+| 8. The grace on the real path | P3 | Not mine | For the acceptance test author, through specification review |
+| 9. A unit test that waits for an event that never comes hangs | P3 | Not taken | Stays on the backlog. The waits of the bench are unchanged. The new tests are built so that their own faults fail and do not hang: the step that must not start ends at once if it starts (`TestLauncher::at_once`), and the gate holds its permit ready. All ten fault runs below ended by themselves |
+| 10. The comment at `run.rs:173` | P3 | Taken | The comment now says: the ends of attempts in the order in which their attempts were started, then the permits in the order of the file |
+| 11. `Graph::new` is quadratic | P3 | Not taken | Stays on the backlog, as the main session ruled |
+
+### The seeded faults
+
+In a scratch copy of the head `8ea17a3` (`target/dev2-200/ws/`, with a build folder of its own, never in the files of the worktree), each fault behind a switch that one environment variable turns on, one run of the unit tests per fault. Without a fault: 44 passed. Every run ended by itself.
+
+| Fault | What it does | The tests that fail |
+| --- | --- | --- |
+| 21 | `halted` ignores needs attention | `halted::a_step_that_becomes_ready_in_a_run_that_needs_attention_is_not_asked_for`, `halted::a_permit_that_comes_with_the_end_of_a_lost_attempt_starts_nothing` |
+| 22 | `halted` ignores a broken run | `halted::a_step_that_becomes_ready_in_a_broken_run_is_not_asked_for` |
+| 67 | A permit for a halted run starts its step | `halted::a_permit_that_comes_with_the_end_of_a_lost_attempt_starts_nothing` |
+| 48 | The apps roots reversed | `starting::a_folder_under_both_apps_roots_is_taken_from_the_root_of_the_space` |
+| 49 | Only the last apps root | `starting::a_folder_under_both_apps_roots_is_taken_from_the_root_of_the_space`, `starting::a_folder_under_one_apps_root_is_found_whichever_root_has_it` |
+| 5 | Permits not sorted by the order of the file | `order::a_later_request_for_an_earlier_step_starts_first_when_both_permits_are_there` |
+| 86 | The attempt dropped when the `process` write fails | `broken::an_attempt_whose_process_write_is_refused_is_still_awaited` |
+| 66 | The permit of a lost attempt never dropped | `halted::a_permit_that_comes_with_the_end_of_a_lost_attempt_starts_nothing` |
+| 74 | The result read twice | `ends::the_result_of_an_attempt_is_read_once` |
+| 112 | The output folder before the lookup | `starting::the_output_folder_is_not_created_when_the_working_directory_is_refused` |
+
+The faults are my own writing of what the review describes, not the reviewer's patches. The third test of `halted.rs` pins the choice that the ends of attempts are handled before the permits of the same poll (by reading, fault 68 of the review would fail it now; that fault was not run); the specification leaves that order open, so a later task that changes it changes this test with it.
+
+### What was run
+
+On macOS (arm64), in the worktree, at `8ea17a3`:
+
+- `cargo test -p pero-engine --lib`: 44 passed (35 before, 9 new).
+- `cargo clippy -p pero-engine --all-targets --locked -- -D warnings`: clean.
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone, before the whole check: 1 passed.
+- `cargo test -p pero-acceptance --test engine_core`: 72 passed.
+- `cargo test -p pero-acceptance --test engine_core_real -- --test-threads=1`, not interrupted: 8 passed; `pgrep -fl "pero wrapper|pero daemon"` found nothing after it.
+- `scripts/check.sh`, whole, once: exit code 0, “all checks passed”; 82 test programs, none failed. The notes of this section were not yet committed when it ran; no code changed after it.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: clean.
+
+On Linux (aarch64, the container `pero-linux-dev2-200` of the image `ubuntu:26.04`, the worktree read-only, as an ordinary user): `cargo test -p pero-engine --lib --locked`, 44 passed. The build output in the volume was removed with `cargo clean`.
+
+`~/.pero` did not exist at the start of the session and does not exist at its end.
+
+### Not run
+
+- The two acceptance targets and the whole workspace on Linux in this iteration; no product code changed since they ran there.
+- The acceptance targets against the seeded faults: the faults were run against the unit tests only.
+
 ## Leftovers
 
 Cannot be removed without `rm`; ignored by git:
@@ -332,3 +392,4 @@ Cannot be removed without `rm`; ignored by git:
 - `target/acc-200/` in the worktree, 20 MiB, from step 2a: `head.tar` (the archive of the branch after the merge of main), the scratch copy `ws/` without build output, with the model engine in `ws/crates/pero-engine/`, the fault runner `runner/` without build output, the two scripts of the container run, and the outputs of the runs in `out/`. The build outputs were removed with `cargo clean`.
 - In the docker volume `pero-linux-target-137`: the empty folder `u200`. Its build output was removed with `cargo clean` inside the container.
 - `target/dev1-200/` in the worktree, from development 1: the outputs of the runs and the two scripts of the container run, a few hundred kilobytes.
+- `target/dev2-200/` in the worktree, from development 2: `head.tar` (the archive of `8ea17a3`), the scratch copy `ws/` with the seeded faults and without build output (removed with `cargo clean`, 628 MiB), the two scripts of the container run, and the outputs of the runs.
