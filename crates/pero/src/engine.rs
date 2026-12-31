@@ -96,6 +96,7 @@ impl Engine {
             reason: None,
             detail: None,
             process: None,
+            log_stop: None,
         };
 
         let end = match self.launcher.start(start).await {
@@ -272,6 +273,7 @@ mod tests {
             reason: None,
             detail: None,
             process: None,
+            log_stop: None,
         }
     }
 

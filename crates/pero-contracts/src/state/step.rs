@@ -164,6 +164,13 @@ pub struct Attempt {
     /// The process the daemon started for the attempt. It stays after the attempt ended.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub process: Option<ProcessRef>,
+    /// Present when the wrapper gave up the log of the attempt, with the cause: the log stops
+    /// before the end of the output, and the rest of the output is in no log. The daemon
+    /// copies it from `StepResult::log_stop` when it records the end of the attempt. Absent
+    /// while the attempt runs, for an attempt that ended without a step result, and when the
+    /// wrapper did not give the log up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub log_stop: Option<LogStopCause>,
 }
 
 /// The state of one command of a run: a step, or a command of a hook or of a notification.
@@ -315,7 +322,72 @@ mod tests {
                     pid: 5003,
                     start: "linux:2b0e8f6c:8484051".to_string(),
                 }),
+                log_stop: None,
             }],
+        }
+    }
+
+    /// The attempt of `state()` with the member `log_stop`, and its text.
+    fn given_up() -> (Attempt, String) {
+        let mut attempt = state().attempts.remove(0);
+        attempt.log_stop = Some(LogStopCause::WriteFailed);
+        let text = serde_json::to_string(&attempt).unwrap();
+        (attempt, text)
+    }
+
+    #[test]
+    fn an_attempt_writes_the_log_stop_last_and_reads_it_back() {
+        let (attempt, text) = given_up();
+        assert!(
+            text.ends_with(r#""start":"linux:2b0e8f6c:8484051"},"log_stop":"write_failed"}"#),
+            "{text}"
+        );
+        assert_eq!(text.matches("log_stop").count(), 1);
+        assert_eq!(serde_json::from_str::<Attempt>(&text).unwrap(), attempt);
+
+        // Without a process it is still the last member.
+        let bare = Attempt {
+            process: None,
+            ..attempt
+        };
+        let text = serde_json::to_string(&bare).unwrap();
+        assert!(
+            text.ends_with(r#""detail":"the timeout of 10m passed","log_stop":"write_failed"}"#),
+            "{text}"
+        );
+        assert_eq!(serde_json::from_str::<Attempt>(&text).unwrap(), bare);
+
+        // Without the member the text is that of before.
+        assert!(!STATE.contains("log_stop"));
+        assert_eq!(state().attempts[0].log_stop, None);
+    }
+
+    #[test]
+    fn the_log_stop_of_an_attempt_is_read_strictly() {
+        let (attempt, text) = given_up();
+        let member = r#""log_stop":"write_failed""#;
+        assert_eq!(text.matches(member).count(), 1);
+
+        let absent =
+            serde_json::from_str::<Attempt>(&text.replacen(member, r#""log_stop":null"#, 1))
+                .unwrap();
+        assert_eq!(absent.log_stop, None);
+        assert_eq!(
+            Attempt {
+                log_stop: Some(LogStopCause::WriteFailed),
+                ..absent
+            },
+            attempt
+        );
+
+        for to in [
+            r#""log_stop":"capped""#,
+            r#""log_stop":5"#,
+            r#""log_stop":"write_failed","log_stop":"write_failed""#,
+            r#""log_stop":null,"log_stop":"write_failed""#,
+            r#""log_stopped":"write_failed""#,
+        ] {
+            rejected::<Attempt>(&text.replacen(member, to, 1));
         }
     }
 

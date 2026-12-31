@@ -402,6 +402,7 @@ fn attempted(r: &RunRef) -> StepState {
             reason: None,
             detail: None,
             process: None,
+            log_stop: None,
         }],
         ..waiting(r)
     }

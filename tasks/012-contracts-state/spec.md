@@ -4,6 +4,8 @@ Design pass 1, iteration 2. What changed after design review 1 is listed in `not
 
 Task 019-contracts-step-log-state added to this specification, without a change of an existing member, of an example or of a format version: the enum `LogStopCause` and the member `log_stop` of `StepResult` (S13, the derives and the code block of section 5.5, V1, D1 and assumption A1), and a parenthesis each in S2, in S3 and in the note for 120 in section 10, on what a contracts task may add to format version 1 of the nine kinds of document until task 300-assembly is merged. The old and the new text of each stand in section 8 of `tasks/019-contracts-step-log-state/spec.md`. This file holds the new text, and it holds from the merge of 019.
 
+Task 024-contracts-attempt-log-stop added to this specification, without a change of an existing member, of an example or of a format version: the member `log_stop` of `Attempt` (S8, the code block of section 5.5 and the line under it, and D1). It is an addition that S2 lets a contracts task make to version 1 of the step state before task 300-assembly is merged. The old and the new text of each stand in section 8 of `tasks/024-contracts-attempt-log-stop/spec.md`. This file holds the new text, and it holds from the merge of 024.
+
 ## 1. Scope
 
 Board line: “State file types: run state, step state with attempts, step result, run context, active run marker, last interval, paused state, accepted workflow record, audit record.”
@@ -47,7 +49,7 @@ A decision that the concept does not cover is an assumption: it has a number fro
 | S5 | Strictness | Reading rejects an unknown member at every level, also next to the tag of a variant that has no members | `CLAUDE.md` “Technical decisions”, “Serialization” |
 | S6 | Plain data | The types have public fields and no constructors. Each member is valid by its own type; rules across members are the meaning of the members, written in section 5, and the tasks that write the files keep them. The types do not check them | The engine and scheduler tasks decide the life cycle; a check here would decide it for them. Assumption A3 |
 | S7 | Statuses | Exactly the two lists of the concept | Concept “State files” |
-| S8 | An attempt | Number, start time, end time, exit code, failure reason, as the concept lists them; and the signal that ended the command, one line of detail, the process | Concept “State files”, “Process tracking”. Assumption A4 |
+| S8 | An attempt | Number, start time, end time, exit code, failure reason, as the concept lists them; and the signal that ended the command, one line of detail, the process, and, when the wrapper gave up the log of the attempt, why (text of 024: this last clause) | Concept “State files”, “Process tracking”. Assumption A4, and for the log assumption A1 of 024 |
 | S9 | Failure reasons | The four of the concept: `exit_code`, `timeout`, `check_failed`, `stopped`; and `signal`, `start_failed`, `lost` | Concept “State files”. Assumption A4 |
 | S10 | Not run | The reason is the failed step, or the cancel of the run | Concept “State files” (“the reason is recorded”). Assumption A5 |
 | S11 | What ran | The exact command, the resolved working directory, the machine and the non-secret variables are one member of the step state, `invocation`, and describe the latest attempt | Concept “Investigation commands”; `CLAUDE.md` “Design rules” (the resolved path is recorded in the step state). Assumption A7 |
@@ -409,6 +411,12 @@ pub struct Attempt {
     pub detail: Option<String>,
     /// The process the daemon started for the attempt. It stays after the attempt ended.
     pub process: Option<ProcessRef>,
+    /// Present when the wrapper gave up the log of the attempt, with the cause: the log stops
+    /// before the end of the output, and the rest of the output is in no log. The daemon
+    /// copies it from `StepResult::log_stop` when it records the end of the attempt. Absent
+    /// while the attempt runs, for an attempt that ended without a step result, and when the
+    /// wrapper did not give the log up.
+    pub log_stop: Option<LogStopCause>,
 }
 
 /// The state of one command of a run: a step, or a command of a hook or of a notification.
@@ -489,7 +497,7 @@ pub struct StepResult {
 }
 ```
 
-The enum `LogStopCause` and the member `log_stop` of `StepResult` are of 019.
+The enum `LogStopCause` and the member `log_stop` of `StepResult` are of 019. The member `log_stop` of `Attempt` is of 024.
 
 ### 5.6 Workflow
 
@@ -690,7 +698,7 @@ pub struct AuditRecord {
 | `AuditRecord` | `format`, `at`, `by`, `space`, `workflow`, `event` | none |
 | `RunRequest` | `kind`, `by`, `at` | none |
 | `Invocation` | `command`, `workdir`, `machine`, `env` | none |
-| `Attempt` | `number`, `started_at` | `ended_at`, `exit_code`, `signal`, `reason`, `detail`, `process` |
+| `Attempt` | `number`, `started_at` | `ended_at`, `exit_code`, `signal`, `reason`, `detail`, `process`, `log_stop` (of 024) |
 | `ProcessRef` | `pid`, `start` | none |
 
 - D2. For each of E1 to E9: `to_json` of the value that the example describes gives exactly the bytes of the example, and `from_json` of those bytes gives that value.
