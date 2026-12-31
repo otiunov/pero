@@ -32,6 +32,22 @@ pub(crate) struct HeldChild {
 impl HeldChild {
     /// Starts the command. The child is held from here on.
     pub(crate) fn spawn(command: &mut Command) -> HeldChild {
+        if crate::prune::is_cleanup(command) {
+            panic!("the harness starts pero prune only through PruneSandbox: {command:?}");
+        }
+        HeldChild::start(command)
+    }
+
+    /// Starts a command of `pero prune` whose call has passed the checks of `PruneSandbox`.
+    pub(crate) fn spawn_checked(
+        command: &mut Command,
+        _checked: &crate::prune::Checked,
+    ) -> HeldChild {
+        HeldChild::start(command)
+    }
+
+    /// Starts the command. The child is held from here on.
+    fn start(command: &mut Command) -> HeldChild {
         let child = match command.spawn() {
             Ok(child) => child,
             Err(error) => panic!(

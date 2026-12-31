@@ -46,7 +46,7 @@ pub enum EntryKind {
 
 impl EntryKind {
     /// The kind of an entry that is not a regular file, from what the system calls it.
-    fn of(file_type: FileType) -> Self {
+    pub(crate) fn of(file_type: FileType) -> Self {
         if file_type.is_dir() {
             Self::Folder
         } else if file_type.is_fifo() {
@@ -173,15 +173,18 @@ pub enum OpenError {
 ///   close still happens: a writer that waited for a reader of a named pipe goes on, and a
 ///   device does what its driver does.
 /// - On Linux, a symbolic link on the path that is replaced by another during the call can
-///   lead the system astray for that one call. Seen: when the last part of the path is such
-///   a link and is followed, the call can be `NotRegular` with [`EntryKind::Folder`] although
-///   the path names no folder before or after; nothing is handed out then. Not seen, and
-///   read from the sources of Linux: a link that is removed does the same, and when such a
-///   link stands for a folder above the last part, the system can look the rest of the path
-///   up from the folder that holds the link or from `/`, and the call is then an `Io` of the
-///   kind `NotFound`, another refusal, or an `Ok` of the file that has that name there. The
-///   function cannot tell: it reports the file that the system opened. Replacing the file
-///   itself by a rename, and replacing or removing no link on its path, meets none of this.
+///   lead the system astray for that one call. Seen, on ext4: when the last part of the path
+///   is such a link and is followed, the call can be `NotRegular` with [`EntryKind::Folder`]
+///   although the path names no folder before or after; nothing is handed out then. And when
+///   such a link stands for a folder above the last part, the system can look the rest of
+///   the path up from the folder that holds the link or from `/`, and the call is then an
+///   `Io` of the kind `NotFound`, another refusal, or an `Ok` of the file that has that name
+///   there. Read from the sources of Linux and not seen: a link that is removed does the
+///   same. The function cannot tell: it reports the file that the system opened. A path
+///   without a symbolic link meets none of this, and neither does replacing the file itself
+///   by a rename. A caller that must read through a link that is replaced reads every link
+///   itself, with `std::fs::read_link`, and calls with a path that holds none and with
+///   [`LastLink::Refuse`], as the reads of `pero-config` do.
 pub fn open_regular(path: &Path, last_link: LastLink) -> Result<OpenedFile, OpenError> {
     let refuse = matches!(last_link, LastLink::Refuse);
     match OpenOptions::new()

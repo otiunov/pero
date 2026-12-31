@@ -18,6 +18,7 @@
 use std::ffi::{CStr, CString};
 use std::io;
 use std::mem::MaybeUninit;
+use std::path::Path;
 
 use crate::group::{Membership, ProcessGroupError};
 use crate::process::{Pid, ProcessError, ProcessStart};
@@ -44,6 +45,9 @@ mod group_proc;
 
 #[cfg(any(target_os = "macos", test))]
 mod group_list;
+
+#[cfg(any(target_os = "linux", test))]
+mod proc_fd;
 
 /// The system this crate was compiled for.
 pub(crate) const PLATFORM: crate::os::Platform = imp::PLATFORM;
@@ -156,6 +160,34 @@ pub(crate) fn open_flags(refuse_last_link: bool) -> i32 {
     } else {
         flags
     }
+}
+
+/// Why the system part did not set the mode of a socket.
+#[derive(Debug)]
+pub(crate) enum SocketModeFailure {
+    /// The system refused the look or the change.
+    Io(io::Error),
+    /// The entry is not a socket; this is what the system calls it.
+    NotASocket(std::fs::FileType),
+    /// The change through `/proc/self/fd` found no `/proc`. Linux only.
+    #[allow(
+        dead_code,
+        reason = "only the Linux way changes through /proc: on macOS nothing outside the tests builds this value"
+    )]
+    NoProc(io::Error),
+    /// The change through `/.vol` found no volume with the number. macOS only.
+    #[allow(
+        dead_code,
+        reason = "only the macOS way changes through /.vol: on Linux nothing outside the tests builds this value"
+    )]
+    NoVol(io::Error),
+}
+
+/// Sets the mode of the socket file at `path`, without following a symbolic link at its last
+/// component. `mode` holds only permission bits; the caller has checked it. An entry that is
+/// not a socket is refused with what the system calls it, and nothing is changed then.
+pub(crate) fn set_socket_mode(path: &Path, mode: u32) -> Result<(), SocketModeFailure> {
+    imp::set_socket_mode(path, mode)
 }
 
 /// The host name as the system reports it, without the zero byte.
