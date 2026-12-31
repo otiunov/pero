@@ -84,3 +84,15 @@ Scratch below `target/design1-027/` in the worktree, ignored by git; it goes wit
 - `target/design1-027/tiny/` and `target/design1-027/outside/`, the small workspaces;
 - `target/design1-027/apply/` and `target/design1-027/apply2/`, three files each;
 - `target/design1-027/logs/`, the logs above, the scratch diffs, an empty `board.md` and a copy of the board, `board-2.md`.
+
+## Design review 1
+
+`design-review-1.md`: changes requested. Two P2 (F1, the function private to the library in the place of the list; F2, the method for the `PATH` of a step goes to 231) and six P3 (F3 to F8). No hunk of `frozen-change.diff` is applied on that verdict. The review has what it ran, a section for the board and one for the person.
+
+### Leftovers of design review 1
+
+The build output of the reviewer’s scratch copy was cleared with `cargo clean`. What only `rm` could remove was left, about 52 MB below `target/dr1-027/` of the worktree, ignored by git; it goes with the worktree:
+
+- `target/dr1-027/ws.tar` and `target/dr1-027/ws/`, a scratch copy of main `f0ba9cf` in the form of F1, with a throwaway target `tests/acceptance/tests/dr1_probe/`;
+- `target/dr1-027/main-harness.rs`, one file of main, for a count of lines;
+- `target/dr1-027/logs/`, fifteen logs.
