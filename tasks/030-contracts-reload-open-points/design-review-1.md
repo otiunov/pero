@@ -175,4 +175,4 @@ Nothing in the tracked tree, nothing in the main checkout. I ran no `rm`, so the
 
 - `target/dr1-030/`, 72 MB after `cargo clean`: `main-40cd2fb.tar`, the copies `orig/` and `ws/` (sources only), `applied/`, `apply_am.py`, `model_dr1.py`, `probe_dr1_main.rs.txt`, `daemon-prototype.rs.txt`, `daemon-with-faults.rs.txt` and the logs `01-…` to `15-…`.
 - `target/design1-030/__pycache__/model.cpython-312.pyc`: written by Python when my model imported the designer’s `model.py`. It is the one thing I added to the designer’s scratch folder, which is otherwise as I found it (25 MB).
-- The output files of background commands in the session’s temporary folder under `/private/tmp/claude-502/`.
+- The output files of background commands in the session’s temporary folder, outside the repository.

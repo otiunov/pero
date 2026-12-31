@@ -32,14 +32,14 @@ All of it in a scratch copy of the worktree, `target/design1-030/ws`, on macOS. 
 
 ### A mistake of this session
 
-The first command of the session that built something, `cargo test -p pero-acceptance --locked --test ops_wire_prune case_67`, was started without a `cd` into the scratch copy, so it compiled and ran in the main checkout, `/Users/otiun/Projects/20k_experiment/pero`. It ran one test, which passed, started no `pero` binary by hand, and changed no tracked file: `git status --short` of the main checkout printed nothing afterwards. It left build output in the `target` folder of the main checkout. Every later command began with `cd` into the scratch copy or the worktree.
+The first command of the session that built something, `cargo test -p pero-acceptance --locked --test ops_wire_prune case_67`, was started without a `cd` into the scratch copy, so it compiled and ran in the main checkout, the repository root that holds `.worktrees/`. It ran one test, which passed, started no `pero` binary by hand, and changed no tracked file: `git status --short` of the main checkout printed nothing afterwards. It left build output in the `target` folder of the main checkout. Every later command began with `cd` into the scratch copy or the worktree.
 
 `ls -d ~/.pero` at the start and at the end of the session: the folder does not exist.
 
 ### Leftovers
 
 - `target/design1-030/` in the task worktree, 25 MB after `cargo clean` in its copy `ws`: the copy of the sources with the prototype (`ws/`), the probe, `model.py`, `check_old_texts.py`, the logs and the two diffs of the frozen files. Git ignores it. It goes with the worktree.
-- `/Users/otiun/Projects/20k_experiment/pero/target`, 1.1 GB: build output in the main checkout, from the mistake above or older. Not removed: the main checkout is not this session’s to change, and it is not known whether the folder was there before. `cargo clean` in the main checkout removes it.
+- `target/` at the root of the main checkout (`../../target` from the task worktree), 1.1 GB: build output in the main checkout, from the mistake above or older. Not removed: the main checkout is not this session’s to change, and it is not known whether the folder was there before. `cargo clean` in the main checkout removes it.
 
 ## Acceptance tests
 
@@ -190,7 +190,7 @@ Cases that alone catch a fault, so they must not be dropped or weakened: case 4 
 Nothing in the tracked tree and nothing in the main checkout. No `rm` was run, so this stays, under the git-ignored `target/` of the task worktree:
 
 - `target/acc-030/`, 25 MB after `cargo clean` in its copy `ws` (which removed 25.1 GiB of build output): the copy of the sources with the stand-in and its fault switches (`ws/`), the two diffs of the stand-in, `check_texts.py`, `sum_results.py` and the logs `01-…` to `06-…`, `f00-none.log`, `f99-none.log` and `f-*.log`. It goes with the worktree.
-- The output files of two background commands in the session’s temporary folder under `/private/tmp/claude-502/`.
+- The output files of two background commands in the session’s temporary folder, outside the repository.
 
 ## Development 1
 
@@ -256,4 +256,4 @@ Nothing in the tracked tree and nothing in the main checkout. No `rm` was run, s
 
 - `target/dev1-030/`: the scratch copy `ws/` (sources only, after `cargo clean` there, which removed 332.5 MiB; its `daemon.rs` still holds fault (b)), `check_am.py`, `sum_results.py` and the logs `01-…` to `05-…`, `f3a-…` and `f3b-…`.
 - The build output of the worktree itself in `target/`, from the check.
-- The output files of two background commands in the session’s temporary folder under `/private/tmp/claude-502/`.
+- The output files of two background commands in the session’s temporary folder, outside the repository.
