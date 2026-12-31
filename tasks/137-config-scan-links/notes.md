@@ -139,3 +139,14 @@ No container of this design runs, and none is left: the two ran with `--rm` and 
 - The Docker volume `pero-linux-target-137`, made by this design: the build output of the probe on Linux. The integration tester can use it for case 74. It is the person’s to remove.
 - The folder `/e/design1-137` on the Docker volume `pero-linux-ext4`: empty, as the listing at the end of run 2 shows. It is the person’s to remove.
 - The volume `pero-linux-cargo` was used and holds nothing of this design.
+
+## Design review 1
+
+The review is `design-review-1.md`. These are its leftovers; nothing of them is tracked by git.
+
+No container of the review runs, and none is left: all ran with `--rm`, under names that start with `pero-linux-dr1-137`, and ended by themselves. No image was built or pulled, nothing was deleted but build output with `cargo clean`, and no process was ended with a signal.
+
+- `target/dr1-137/` in the task worktree, ignored by git: `copy/`, a copy of `crates`, `tests` and the workspace files in which `crates/pero-config` holds the reviewer's second implementation of the attempt (`src/dr1.rs`, and the changed `src/sources.rs`, `src/workdir.rs` and `src/lib.rs`); `probe/`, the reviewer's probe; `dprobe/`, a copy of the designer's probe that is built against that copy; four scripts; `out/`, the output of every run; and the empty folder `tmp/`. The build output of the three on the Mac was removed with `cargo clean`. It is the person's to remove. A `cargo clean` of the whole worktree would also take `target/design1-137/`.
+- The folder `/tgt/dr1` on the Docker volume `pero-linux-target-137`: empty; the build output of the review in it was removed with `cargo clean`. It is the person's to remove.
+- The folder `/e/dr1-137` on the Docker volume `pero-linux-ext4`: empty, as the listing at the end of the last run shows. It is the person's to remove.
+- The volume `pero-linux-cargo` was used and holds nothing of this review.
