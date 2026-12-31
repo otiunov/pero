@@ -257,3 +257,55 @@ Nothing in the tracked tree and nothing in the main checkout. No `rm` was run, s
 - `target/dev1-030/`: the scratch copy `ws/` (sources only, after `cargo clean` there, which removed 332.5 MiB; its `daemon.rs` still holds fault (b)), `check_am.py`, `sum_results.py` and the logs `01-…` to `05-…`, `f3a-…` and `f3b-…`.
 - The build output of the worktree itself in `target/`, from the check.
 - The output files of two background commands in the session’s temporary folder, outside the repository.
+
+## Publish
+
+Publish, attempt 1, on macOS. No code and no test was changed. The logs are under `target/publish-030/` of the worktree (git-ignored).
+
+### Steps and results
+
+| # | Command | Result |
+| --- | --- | --- |
+| 1 | `ls -d ~/.pero` | the folder does not exist |
+| 1 | `df -h /System/Volumes/Data` | 58 GiB free |
+| 2 | `git fetch origin`, then `git merge origin/main --no-edit` | clean, by the `ort` strategy, merge commit `f0476b3`; before it the branch was at `6eb0bd2`, 8 commits ahead of and 4 behind `origin/main` `723da82`. One file was merged from both sides, `docs/open-questions.md`, without a conflict |
+| 3 | `cargo test -p pero-acceptance --locked --test ops_wire_prune case_67`, alone and first | 1 passed, 46 filtered out (`01-guard.log`) |
+| 4 | `scripts/check.sh`, whole, once | exit code 0, “all checks passed”. 81 lines that start with `test result: `, 65 of them with tests; 4 011 passed, 0 failed, 0 ignored. The target `contracts_reload_open_points` ran: 18 passed (`02-check.log`) |
+| 5 | `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | exit code 0, no warning (`03-clippy-linux.log`) |
+| 6 | `git diff --exit-code 04d56f5 HEAD --` with the 14 frozen files | exit code 0, after the merge and again at the head with the commit of step 7 |
+| 6 | `git diff --name-status origin/main...HEAD -- tests/acceptance/` | exactly the 14 files: `A` for the seven of `contracts_reload_open_points/`, `M` for `api_stub_reload/expect.rs` and the six of `contracts_api_workflows_daemon/` |
+| 7 | Machine paths in the added lines of `git diff origin/main...HEAD` | five lines replaced, commit `783e03b`; see below |
+
+### The two contracts tasks side by side
+
+Main brought 032, which changed `crates/pero-contracts/src/state/run.rs`, added the target `contracts_run_source_root` and changed frozen files of earlier tasks. This task changes `crates/pero-contracts/src/api/daemon.rs`, `api/mod.rs` and `api/workflow_daemon_tests.rs`. No file of the contracts crate and no file under `tests/acceptance/` is changed by both.
+
+- `git diff --stat HEAD^1 HEAD` of the merge, over `crates/pero-contracts/src/api`, `crates/pero-api/src/stub/reload.rs` and the three acceptance folders of this task: nothing. The merge left the files of this task as they were.
+- `git diff --stat HEAD^2 HEAD` of the merge, over `crates/pero-contracts/src/state` and every acceptance folder that main changed: nothing. The files of 032 and of the other merged tasks are those of main.
+- `git diff --name-status HEAD^2 HEAD` names 31 files, all of this task: the four source files, `docs/open-questions.md`, the amended documents of 016, 023, 131 and 155, the six files of the task folder and the 14 frozen files.
+
+No frozen file of this task was changed by the merge of main.
+
+### Machine paths (step 7)
+
+The repository is public. In the added lines of the branch, five lines held a path of this machine: lines 35 and 42 of this file (the path of the main checkout, with the account name), lines 193 and 259 of this file and line 178 of `design-review-1.md` (the temporary folder of a session, which holds a user number). Each was replaced by words or by a path relative to the repository. Afterwards the search of the added lines for such paths and for the account name finds one line, the made-up fixture path `/home/alice/reports` of `test-cases.md`, which is not a path of this machine. The paths `/tgt/030`, `/src` and `/t` of `integration-1.md` are paths inside a container and stay.
+
+### Notes
+
+- The count of result lines is 81, not the 106 that `integration-1.md` names for the same script at `fcdd7f8`. The acceptance step counted 79 for the workspace; 81 is that and the two targets that main added (`config_link_premise`, `contracts_run_source_root`). The total 4 011 is the 3 951 of the task and 60 tests that main brought.
+- The commit of step 7 was made while the check of step 4 was running. It changes two documents of the task folder and no file that the check reads.
+- This section is the last commit before the push. The push, the pull request and the result of the Linux check are in the report to the main session, not here.
+
+### Not run
+
+- Anything on Linux, but the linter for the Linux target; the Linux check runs on GitHub after the push.
+- The three targets of the task by themselves, beyond the one run of the whole check.
+- `check-macos` and any other workflow. No `pero` binary was started by hand.
+
+### Leftovers
+
+Nothing in the tracked tree and nothing in the main checkout. No `rm` was run, so this stays under the git-ignored `target/` of the task worktree:
+
+- `target/publish-030/`: the logs `01-…` to `03-…`, the two diffs `branch.diff` and `branch-after.diff`, and the body of the pull request.
+- The build output of the worktree in `target/`, from the check and the linter.
+- The output file of one background command in the session’s temporary folder, outside the repository.
