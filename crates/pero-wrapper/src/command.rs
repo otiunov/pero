@@ -8,13 +8,14 @@ use pero_contracts::state::{
     Exit, LogStopCause, StateFile, StepKey, StepResult, StopCause, WriteError,
 };
 use pero_contracts::{Clock, SharedClock, Timestamp};
-use pero_platform::{AtomicWriteError, write_atomic};
+use pero_platform::AtomicWriteError;
 
 use crate::capture::{Capture, Captured};
 use crate::document::Document;
 use crate::encoder::LogEncoder;
 use crate::logfile::{DEFAULT_LOG_CAP, LogFile, LogFileError};
 use crate::mask::Mask;
+use crate::newfile::write_result;
 use crate::sequence::{Events, Limits};
 use crate::shell::{HeldShell, Shell};
 use crate::signals::{Install, ListenFor, Listener, Sender, system_listener};
@@ -252,12 +253,13 @@ pub(crate) fn result(document: &Document, outcome: &Outcome, log_given_up: bool)
     }
 }
 
-/// Writes the step result, once, through a temporary file and a rename.
+/// Writes the step result, once, through a temporary file and a rename. The temporary file
+/// is a new file of this call, so nothing is written through a link in the attempt folder.
 fn write(document: &Document, outcome: &Outcome, log_given_up: bool) -> Result<(), WrapperError> {
     let bytes = result(document, outcome, log_given_up)
         .to_json()
         .map_err(WrapperError::Encode)?;
-    write_atomic(Path::new(&document.result_file), &bytes).map_err(|source| WrapperError::Write {
+    write_result(Path::new(&document.result_file), &bytes).map_err(|source| WrapperError::Write {
         path: document.result_file.clone(),
         source,
     })

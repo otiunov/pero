@@ -553,3 +553,32 @@ fn a_copy_that_reads_short_fails_the_drop_and_leaves_the_log_and_no_temporary_fi
         assert_eq!(names(&scene.path), ["attempt-1.log"]);
     }
 }
+
+/// Case 45 of 124-wrapper-links (NG1, NG2, NK2): a leftover at the temporary name is
+/// removed and never opened, at the creation and in front of a drop. A handle that was
+/// opened on it before reads its old bytes, so it was neither emptied nor written.
+#[test]
+fn a_leftover_at_the_temporary_name_is_neither_emptied_nor_written() {
+    use super::newfile::{LEFTOVER, assert_nothing, plain_file, read_through};
+
+    let scene = scene();
+    std::fs::write(&scene.temporary, LEFTOVER).unwrap();
+    let old = std::fs::File::open(&scene.temporary).unwrap();
+    let mut log = LogFile::with_cap(&scene.path, MIN_LOG_CAP).unwrap();
+    assert_eq!(plain_file(&scene.path), HEADER);
+    assert_nothing(&scene.temporary);
+    assert_eq!(read_through(&old), LEFTOVER);
+
+    for number in 0..65 {
+        log.append(&entry(number, 1_000)).unwrap();
+    }
+    std::fs::write(&scene.temporary, LEFTOVER).unwrap();
+    let old = std::fs::File::open(&scene.temporary).unwrap();
+    log.append(&entry(65, 1_000)).unwrap();
+    let after = plain_file(&scene.path);
+    assert_eq!(after.len(), 32_071);
+    assert!(after.starts_with(b"pero-log 1 gap=16000\n"));
+    assert!(after.ends_with(&entry(65, 1_000)));
+    assert_eq!(read_through(&old), LEFTOVER);
+    assert_eq!(names(&scene.path), ["attempt-1.log"]);
+}

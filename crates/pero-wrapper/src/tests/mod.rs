@@ -17,6 +17,11 @@
 //! over pipes in memory and scripted sources, with a `ManualClock`, and gives the stop
 //! sequence the recorder; none of its tests can hang, because every source has a limit of
 //! reads and every wait a bound of turns.
+//!
+//! The tests of 124-wrapper-links (section 8 of its specification): `newfile` holds the
+//! opener and the result writer over links, a leftover, a folder and one named pipe that
+//! its test holds open; it starts no process but `mkfifo`. Every link of a test, in
+//! `newfile`, `logfile` and `real`, leads into the temporary folder of that test.
 
 mod adopted;
 mod capture;
@@ -25,6 +30,7 @@ mod encoder;
 mod listeners;
 mod logfile;
 mod mask;
+mod newfile;
 mod real;
 mod sequence;
 mod stopping;

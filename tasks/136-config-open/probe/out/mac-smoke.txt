@@ -1,0 +1,22 @@
+mode=last reader=open decoy=false absolute=false paced=false second-look=true swap=true | link text of 116 bytes | calls=200000 moves=33582 | 22226 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 100079 x A; 99921 x B | mount: not Linux
+exit 0
+mode=above reader=open decoy=true absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=200000 moves=33561 | 22469 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 100224 x A; 99776 x B | mount: not Linux
+exit 0
+mode=above reader=stat decoy=true absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=200000 moves=2896 | 1821 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 100332 x file-of-10-bytes; 99668 x file-of-20-bytes | mount: not Linux
+exit 0
+mode=above reader=walk decoy=true absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=200000 moves=55731 | 36692 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 100117 x A; 99883 x B | mount: not Linux
+exit 0
+mode=above reader=walk-nolook decoy=true absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=200000 moves=53179 | 34060 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 100025 x B; 99975 x A | mount: not Linux
+exit 0
+mode=above reader=readlink decoy=false absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=200000 moves=2014 | 1198 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 200000 x a-whole-text | mount: not Linux
+exit 0
+mode=above reader=compare decoy=true absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=200000 moves=44561 | 29828 ns a call | second looks=0 | compare: rejects=33970 most attempts=2 | answers: 100077 x A; 99923 x B | mount: not Linux
+exit 0
+mode=last reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 116 bytes | calls=200000 moves=69119 | 43733 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 100001 x A; 99999 x B | mount: not Linux
+exit 0
+mode=above reader=open decoy=false absolute=false paced=false second-look=true swap=false | link text of 2 bytes | calls=200000 moves=0 | 16165 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 200000 x A | mount: not Linux
+exit 0
+mode=above reader=walk decoy=false absolute=false paced=false second-look=true swap=false | link text of 2 bytes | calls=200000 moves=0 | 26475 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 200000 x A | mount: not Linux
+exit 0
+mode=above reader=walk-nolook decoy=false absolute=false paced=false second-look=true swap=false | link text of 2 bytes | calls=200000 moves=0 | 25163 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 200000 x A | mount: not Linux
+exit 0

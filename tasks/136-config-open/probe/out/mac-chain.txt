@@ -1,0 +1,12 @@
+mode=chain links=1 | open_regular with Follow: A | std::fs::metadata: file-of-10-bytes | the walk: A | mount: not Linux
+exit 0
+mode=chain links=32 | open_regular with Follow: A | std::fs::metadata: file-of-10-bytes | the walk: A | mount: not Linux
+exit 0
+mode=chain links=33 | open_regular with Follow: Io:FilesystemLoop | std::fs::metadata: Io:FilesystemLoop (number Some(62)) | the walk: A | mount: not Linux
+exit 0
+mode=chain links=36 | open_regular with Follow: Io:FilesystemLoop | std::fs::metadata: Io:FilesystemLoop (number Some(62)) | the walk: A | mount: not Linux
+exit 0
+mode=chain links=40 | open_regular with Follow: Io:FilesystemLoop | std::fs::metadata: Io:FilesystemLoop (number Some(62)) | the walk: A | mount: not Linux
+exit 0
+mode=chain links=41 | open_regular with Follow: Io:FilesystemLoop | std::fs::metadata: Io:FilesystemLoop (number Some(62)) | the walk: TooManyLinks | mount: not Linux
+exit 0

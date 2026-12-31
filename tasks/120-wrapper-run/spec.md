@@ -2,6 +2,8 @@
 
 Design iteration 2. Crate: `pero-wrapper`. Depends on 020-skeleton and 014-platform, both merged. What changed since iteration 1, and which finding of design review 1 caused it, is listed at the top of `notes.md`. No statement was renumbered: new ones have new numbers.
 
+Task 124-wrapper-links changed how the step result is written: by a function of the wrapper itself, which does what `pero_platform::write_atomic` does and opens its temporary file as a new file, so that nothing is written through a link in the attempt folder. Changed: the first sentence of E5. The old and the new text stand in section 7.1 of `tasks/124-wrapper-links/spec.md`, and section 7.2 of that specification lists what else of this file the change touches. This file holds the new text, and it holds from the merge of 124.
+
 **Read section 6 first if you are going to run anything of this task.** This task sends signals to process groups. Section 6 holds the rules for every session that writes, runs, tests or reviews its code.
 
 **Interim.** One behaviour of this task is an interim: after the termination signal the wrapper waits for the shell of the step, and not yet for every process of the step, as the concept asks. Every statement that carries it is marked **Interim**. Decision D4 says why, and section 10.2 names the two tasks that finish it and what they change.
@@ -267,7 +269,7 @@ The wrapper looks at the state after every event, and never counts events: a not
 - E2. **Stopped.** `stop` is `Some(cause)` exactly when S2 was carried out, with the cause the sequence began with. `exit` is what the collected status says, whatever it is: a command that handles the termination signal and exits with a code gives `Exited { code }` with `stop` present.
 - E3. **Not started.** When the shell cannot be started, or by R4, `exit` is `NotStarted { error }`, `ended_at` equals `started_at`, and `stop` is absent. When the shell cannot be started, `error` is the `Display` text of the error of the system, in one line; for R4 it is the text that R4 gives, and both times are the time of the clock when the failure is found.
 - E4. The result holds `format` `StepResult::FORMAT` and the `run_id`, the `step` and the `attempt` of the document, with `started_at` by T1 and `ended_at` by T5.
-- E5. The result is written once, with `pero_platform::write_atomic`, after the shell is collected. `run_wrapper` returns `Ok(())` exactly when it is written (020 W6).
+- E5. The result is written once, through a temporary file and a rename, after the shell is collected: by a function of the wrapper itself, which does what `pero_platform::write_atomic` does and opens the temporary file as 124 NF1 to NF5 say (124, NS1 to NS5). `run_wrapper` returns `Ok(())` exactly when it is written (020 W6). (Text of 124: the first sentence, which named the function of the platform crate.)
 - E6. When `try_wait` returns an error, the shell counts as collected: the wrapper sends nothing more, writes no result and returns `WrapperError::Wait`.
 - E7. What the table says:
 

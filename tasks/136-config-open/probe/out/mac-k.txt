@@ -1,0 +1,9 @@
+NotFound
+readlink of a folder: InvalidInput Some(22)
+readlink of a file: InvalidInput Some(22)
+readlink through a file: NotADirectory Some(20)
+readlink of a file with a slash: NotADirectory Some(20)
+readlink with NUL: InvalidInput None
+readlink /tmp: Ok("private/tmp")
+readlink /tmp/: Err((InvalidInput, Some(22)))
+readlink of a long name: InvalidFilename Some(63)

@@ -1,0 +1,426 @@
+=== (1) the path crosses the replaced link two times
+--- /tgt/release/probe136 twice /e/d136-design2 4000000 --reader walk-d1 --paced
+mode=twice reader=walk-d1 decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=4000000 moves=1668532 | 6194 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 1969342 x B; 1956451 x A; 37124 x THIRD-FILE-r2/a; 37083 x THIRD-FILE-r1/b | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 twice /e/d136-design2 4000000 --reader walk-d1 --paced --absolute
+mode=twice reader=walk-d1 decoy=false absolute=true paced=true second-look=true swap=true | link text of 36 bytes | calls=4000000 moves=1984601 | 10726 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 1214541 x B; 1213037 x A; 789335 x THIRD-FILE-r2/a; 783087 x THIRD-FILE-r1/b | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 twice /e/d136-design2 4000000 --reader walk-d1
+mode=twice reader=walk-d1 decoy=false absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=4000000 moves=4599548 | 6593 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 1573090 x A; 1432732 x B; 498510 x THIRD-FILE-r2/a; 495668 x THIRD-FILE-r1/b | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 twice /t 2000000 --reader walk-d1 --paced
+mode=twice reader=walk-d1 decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=981133 | 6057 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 528457 x A; 520980 x B; 477792 x THIRD-FILE-r1/b; 472771 x THIRD-FILE-r2/a | mount: /t tmpfs
+exit 0
+--- /tgt/release/probe136 twice /tmp 2000000 --reader walk-d1 --paced
+mode=twice reader=walk-d1 decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=655244 | 6640 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 962814 x A; 962411 x B; 38713 x THIRD-FILE-r1/b; 36062 x THIRD-FILE-r2/a | mount: / overlay
+exit 0
+--- /tgt/release/probe136 twice /e/d136-design2 4000000 --reader walk --paced
+mode=twice reader=walk decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=4000000 moves=1596204 | 6983 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 2001190 x A; 1998810 x B | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 twice /e/d136-design2 4000000 --reader walk --paced --absolute
+mode=twice reader=walk decoy=false absolute=true paced=true second-look=true swap=true | link text of 36 bytes | calls=4000000 moves=1986019 | 11819 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 2003090 x B; 1996910 x A | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 twice /e/d136-design2 8000000 --reader walk
+mode=twice reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=8000000 moves=9580859 | 8066 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 4004913 x B; 3995087 x A | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 twice /e/d136-design2 4000000 --reader walk --absolute
+mode=twice reader=walk decoy=false absolute=true paced=false second-look=true swap=true | link text of 36 bytes | calls=4000000 moves=8189327 | 12158 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 2047742 x B; 1952258 x A | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 twice /t 2000000 --reader walk --paced
+mode=twice reader=walk decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=905009 | 6076 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 1002353 x A; 997647 x B | mount: /t tmpfs
+exit 0
+--- /tgt/release/probe136 twice /t 4000000 --reader walk
+mode=twice reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=4000000 moves=10472791 | 6578 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 2049632 x A; 1950368 x B | mount: /t tmpfs
+exit 0
+--- /tgt/release/probe136 twice /tmp 2000000 --reader walk
+mode=twice reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=1835675 | 8386 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 1035831 x A; 964169 x B | mount: / overlay
+exit 0
+--- /tgt/release/probe136 twice /e/d136-design2 2000000 --reader open --paced
+mode=twice reader=open decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=389935 | 1645 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 997514 x B; 991205 x A; 5868 x THIRD-FILE-r1/b; 5393 x THIRD-FILE-r2/a; 20 x Io:NotFound | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 twice /t 2000000 --reader open --paced
+mode=twice reader=open decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=627709 | 1647 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 992556 x A; 987543 x B; 10402 x THIRD-FILE-r2/a; 9499 x THIRD-FILE-r1/b | mount: /t tmpfs
+exit 0
+=== (2) a file and a link in turn under one name
+--- /tgt/release/probe136 hard /e/d136-design2 2000000 --reader walk --link --paced
+mode=hard (a file and a link in turn) reader=walk decoy=false absolute=false paced=true second-look=true swap=true | link text of 35 bytes | calls=2000000 moves=657532 | 4659 ns a call | second looks=12681 (out of date 12681, not found 0) | compare: rejects=0 most attempts=0 | answers: 1011232 x A; 988768 x B | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 hard /e/d136-design2 2000000 --reader walk-look-other --link --paced
+mode=hard (a file and a link in turn) reader=walk-look-other decoy=false absolute=false paced=true second-look=true swap=true | link text of 35 bytes | calls=2000000 moves=647904 | 4648 ns a call | second looks=4330 (out of date 4330, not found 0) | compare: rejects=0 most attempts=0 | answers: 1005868 x A; 981272 x B; 12860 x NotRegular:Other | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 hard /e/d136-design2 2000000 --reader walk-open-other --link --paced
+mode=hard (a file and a link in turn) reader=walk-open-other decoy=false absolute=false paced=true second-look=true swap=true | link text of 35 bytes | calls=2000000 moves=655580 | 4621 ns a call | second looks=4409 (out of date 4409, not found 0) | compare: rejects=0 most attempts=0 | answers: 1004004 x A; 993024 x B; 2972 x NotRegular:Link | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 hard /e/d136-design2 2000000 --reader walk-open-follow --link --paced
+mode=hard (a file and a link in turn) reader=walk-open-follow decoy=false absolute=false paced=true second-look=true swap=true | link text of 35 bytes | calls=2000000 moves=621406 | 4350 ns a call | second looks=8329 (out of date 8329, not found 0) | compare: rejects=0 most attempts=0 | answers: 1017182 x A; 982818 x B | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 hard /e/d136-design2 2000000 --reader walk1 --link --paced
+mode=hard (a file and a link in turn) reader=walk1 decoy=false absolute=false paced=true second-look=true swap=true | link text of 35 bytes | calls=2000000 moves=631690 | 4463 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 1010697 x A; 972796 x B; 16507 x OutOfDate-twice | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 hard /e/d136-design2 4000000 --reader walk --link
+mode=hard (a file and a link in turn) reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 35 bytes | calls=4000000 moves=3991631 | 5747 ns a call | second looks=242985 (out of date 242985, not found 0) | compare: rejects=0 most attempts=0 | answers: 2008891 x A; 1990999 x B; 75 x Io:FilesystemLoop; 35 x OutOfDate-twice | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 hard /t 2000000 --reader walk --link --paced
+mode=hard (a file and a link in turn) reader=walk decoy=false absolute=false paced=true second-look=true swap=true | link text of 22 bytes | calls=2000000 moves=977136 | 4893 ns a call | second looks=357485 (out of date 357485, not found 0) | compare: rejects=0 most attempts=0 | answers: 1354468 x B; 645532 x A | mount: /t tmpfs
+exit 0
+--- /tgt/release/probe136 hard /t 2000000 --reader walk-look-other --link --paced
+mode=hard (a file and a link in turn) reader=walk-look-other decoy=false absolute=false paced=true second-look=true swap=true | link text of 22 bytes | calls=2000000 moves=961207 | 4543 ns a call | second looks=248084 (out of date 248084, not found 0) | compare: rejects=0 most attempts=0 | answers: 1237788 x B; 712746 x A; 49466 x NotRegular:Other | mount: /t tmpfs
+exit 0
+--- /tgt/release/probe136 hard /t 2000000 --reader walk-open-other --link --paced
+mode=hard (a file and a link in turn) reader=walk-open-other decoy=false absolute=false paced=true second-look=true swap=true | link text of 22 bytes | calls=2000000 moves=976257 | 4053 ns a call | second looks=67611 (out of date 67611, not found 0) | compare: rejects=0 most attempts=0 | answers: 1055189 x B; 625703 x A; 319108 x NotRegular:Link | mount: /t tmpfs
+exit 0
+--- /tgt/release/probe136 hard /t 2000000 --reader walk-open-follow --link --paced
+mode=hard (a file and a link in turn) reader=walk-open-follow decoy=false absolute=false paced=true second-look=true swap=true | link text of 22 bytes | calls=2000000 moves=986527 | 4402 ns a call | second looks=72748 (out of date 72748, not found 0) | compare: rejects=0 most attempts=0 | answers: 1363547 x B; 636453 x A | mount: /t tmpfs
+exit 0
+--- /tgt/release/probe136 hard /t 2000000 --reader walk1 --link --paced
+mode=hard (a file and a link in turn) reader=walk1 decoy=false absolute=false paced=true second-look=true swap=true | link text of 22 bytes | calls=2000000 moves=984952 | 4198 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 996298 x B; 689607 x A; 314095 x OutOfDate-twice | mount: /t tmpfs
+exit 0
+--- /tgt/release/probe136 hard /t 4000000 --reader walk --link
+mode=hard (a file and a link in turn) reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 22 bytes | calls=4000000 moves=7745884 | 4873 ns a call | second looks=128353 (out of date 128353, not found 0) | compare: rejects=0 most attempts=0 | answers: 3452188 x B; 546850 x A; 857 x OutOfDate-twice; 105 x Io:FilesystemLoop | mount: /t tmpfs
+exit 0
+--- /tgt/release/probe136 hard /e/d136-design2 4000000 --reader walk-open-follow --link
+mode=hard (a file and a link in turn) reader=walk-open-follow decoy=false absolute=false paced=false second-look=true swap=true | link text of 35 bytes | calls=4000000 moves=3915879 | 5387 ns a call | second looks=131307 (out of date 131307, not found 0) | compare: rejects=0 most attempts=0 | answers: 2033592 x B; 1966401 x A; 7 x OutOfDate-twice | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 hard /e/d136-design2 2000000 --reader walk --link --paced --absolute
+mode=hard (a file and a link in turn) reader=walk decoy=false absolute=true paced=true second-look=true swap=true | link text of 35 bytes | calls=2000000 moves=720684 | 5424 ns a call | second looks=3717 (out of date 3717, not found 0) | compare: rejects=0 most attempts=0 | answers: 1081025 x B; 918975 x A | mount: /e ext4
+exit 0
+=== (3) the remedy of design 2 where that of design 1 ran
+--- /tgt/release/probe136 above /e/d136-design2 16000000 --reader walk --decoy-folder
+mode=above reader=walk decoy=false (folders) absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=16000000 moves=14638957 | 6377 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 8178548 x B; 7821452 x A | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 above /e/d136-design2 8000000 --reader walk --decoy-folder --absolute
+mode=above reader=walk decoy=false (folders) absolute=true paced=false second-look=true swap=true | link text of 36 bytes | calls=8000000 moves=10086088 | 8311 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 4031108 x A; 3968892 x B | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 above /e/d136-design2 8000000 --reader walk --decoy
+mode=above reader=walk decoy=true absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=8000000 moves=7477290 | 6124 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 4071216 x A; 3928784 x B | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 last /e/d136-design2 8000000 --reader walk
+mode=last reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 35 bytes | calls=8000000 moves=9459091 | 7797 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 4016264 x B; 3983736 x A | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 gone /e/d136-design2 2000000 --reader walk --paced --move-away
+mode=gone reader=walk decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=494296 | 5450 ns a call | second looks=18635 (out of date 0, not found 18635) | compare: rejects=0 most attempts=0 | answers: 1001736 x B; 998264 x A | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 hard /e/d136-design2 2000000 --reader walk
+mode=hard reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 35 bytes | calls=2000000 moves=2275620 | 5368 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 1005388 x A; 994612 x B | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 hard /e/d136-design2 2000000 --reader walk --pipe
+mode=hard (a file and a pipe in turn) reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 35 bytes | calls=2000000 moves=1630933 | 3704 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 1164633 x NotRegular:Other; 832225 x A; 3142 x NotRegular:NamedPipe | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 above /t 4000000 --reader walk --decoy-folder
+mode=above reader=walk decoy=false (folders) absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=4000000 moves=7804634 | 5012 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 2018926 x B; 1981074 x A | mount: /t tmpfs
+exit 0
+--- /tgt/release/probe136 last /t 4000000 --reader walk
+mode=last reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 22 bytes | calls=4000000 moves=9410970 | 6146 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 2091635 x A; 1908365 x B | mount: /t tmpfs
+exit 0
+--- /tgt/release/probe136 gone /t 2000000 --reader walk --paced --move-away
+mode=gone reader=walk decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=653082 | 4868 ns a call | second looks=3257 (out of date 0, not found 3257) | compare: rejects=0 most attempts=0 | answers: 1000984 x A; 999016 x B | mount: /t tmpfs
+exit 0
+--- /tgt/release/probe136 above /tmp 4000000 --reader walk --decoy-folder
+mode=above reader=walk decoy=false (folders) absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=4000000 moves=2820214 | 6249 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 2041691 x B; 1958309 x A | mount: / overlay
+exit 0
+=== (4) fixed paths, the system against the walk of design 2
+--- /tgt/release/probe136 fixed /e/d136-design2 0
+mode=fixed | 67 paths, 5 with another answer | mount: /e ext4
+  t/x                          | system: A                      | walk: A                      | same
+  t/x/                         | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/x/.                        | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/x/..                       | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/d                          | system: NotRegular             | walk: NotRegular             | same
+  t/d/                         | system: NotRegular             | walk: NotRegular             | same
+  t/d/.                        | system: NotRegular             | walk: NotRegular             | same
+  t/d/..                       | system: NotRegular             | walk: NotRegular             | same
+  t/d/x2                       | system: B                      | walk: B                      | same
+  t//x                         | system: A                      | walk: A                      | same
+  t/./x                        | system: A                      | walk: A                      | same
+  t/d/../x                     | system: A                      | walk: A                      | same
+  t/d/./x2                     | system: B                      | walk: B                      | same
+  t/x/../x                     | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/missing                    | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/missing/../x               | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/missing/                   | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/l_rel                      | system: A                      | walk: A                      | same
+  t/l_rel/                     | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/l_rel/.                    | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/l_abs                      | system: A                      | walk: A                      | same
+  t/l_dir                      | system: NotRegular             | walk: NotRegular             | same
+  t/l_dir/                     | system: NotRegular             | walk: NotRegular             | same
+  t/l_dir/x2                   | system: B                      | walk: B                      | same
+  t/l_dir_abs/x2               | system: B                      | walk: B                      | same
+  t/l_dir/../x                 | system: A                      | walk: A                      | same
+  t/l_dir/../d/x2              | system: B                      | walk: B                      | same
+  t/l_up                       | system: A                      | walk: A                      | same
+  t/l_slash                    | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/l_dslash                   | system: NotRegular             | walk: NotRegular             | same
+  t/l_dslash/x2                | system: B                      | walk: B                      | same
+  t/l_ddot/x2                  | system: B                      | walk: B                      | same
+  t/l_dot/x                    | system: A                      | walk: A                      | same
+  t/l_dotdot/t/x               | system: A                      | walk: A                      | same
+  t/l_root                     | system: NotRegular             | walk: NotRegular             | same
+  t/dangling                   | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/dangling/x                 | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/circle                     | system: Io:FilesystemLoop      | walk: TooManyLinks           | DIFFERENT
+  t/circle/x                   | system: Io:FilesystemLoop      | walk: TooManyLinks           | DIFFERENT
+  t/l_null                     | system: NotRegular             | walk: NotRegular             | same
+  t/l_pipe                     | system: NotRegular             | walk: NotRegular             | same
+  t/pipe                       | system: NotRegular             | walk: NotRegular             | same
+  t/l_two                      | system: A                      | walk: A                      | same
+  t/l_two/                     | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/noperm/x3                  | system: Io:PermissionDenied    | walk: Io:PermissionDenied    | same
+  t/noperm/../x                | system: Io:PermissionDenied    | walk: Io:PermissionDenied    | same
+  t/noperm                     | system: NotRegular             | walk: NotRegular             | same
+  t/l_noperm                   | system: Io:PermissionDenied    | walk: Io:PermissionDenied    | same
+  t/l_through_file             | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/l_double                   | system: B                      | walk: B                      | same
+  t/d/l_updir                  | system: A                      | walk: A                      | same
+  t/d/l_parent/x               | system: A                      | walk: A                      | same
+  t/d/l_parent/d/x2            | system: B                      | walk: B                      | same
+  t/x000                       | system: Io:PermissionDenied    | walk: Io:PermissionDenied    | same
+  t/<300 x n>                  | system: Io:InvalidFilename     | walk: Io:InvalidFilename     | same
+  t/d/../../t/x                | system: A                      | walk: A                      | same
+  t/d/../../../../../../../../../../../../.. | system: NotRegular             | walk: NotRegular             | same
+  t/noperm/                    | system: NotRegular             | walk: Io:PermissionDenied    | DIFFERENT
+  t/noperm/.                   | system: Io:PermissionDenied    | walk: Io:PermissionDenied    | same
+  t/l_closed                   | system: NotRegular             | walk: NotRegular             | same
+  t/l_closed/                  | system: NotRegular             | walk: Io:PermissionDenied    | DIFFERENT
+  t/l_closed_slash             | system: NotRegular             | walk: Io:PermissionDenied    | DIFFERENT
+  /                            | system: NotRegular             | walk: NotRegular             | same
+  /.                           | system: NotRegular             | walk: NotRegular             | same
+  /..                          | system: NotRegular             | walk: NotRegular             | same
+  //                           | system: NotRegular             | walk: NotRegular             | same
+  /dev/null                    | system: NotRegular             | walk: NotRegular             | same
+exit 0
+--- /tgt/release/probe136 fixed /t 0
+mode=fixed | 67 paths, 5 with another answer | mount: /t tmpfs
+  t/x                          | system: A                      | walk: A                      | same
+  t/x/                         | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/x/.                        | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/x/..                       | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/d                          | system: NotRegular             | walk: NotRegular             | same
+  t/d/                         | system: NotRegular             | walk: NotRegular             | same
+  t/d/.                        | system: NotRegular             | walk: NotRegular             | same
+  t/d/..                       | system: NotRegular             | walk: NotRegular             | same
+  t/d/x2                       | system: B                      | walk: B                      | same
+  t//x                         | system: A                      | walk: A                      | same
+  t/./x                        | system: A                      | walk: A                      | same
+  t/d/../x                     | system: A                      | walk: A                      | same
+  t/d/./x2                     | system: B                      | walk: B                      | same
+  t/x/../x                     | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/missing                    | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/missing/../x               | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/missing/                   | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/l_rel                      | system: A                      | walk: A                      | same
+  t/l_rel/                     | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/l_rel/.                    | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/l_abs                      | system: A                      | walk: A                      | same
+  t/l_dir                      | system: NotRegular             | walk: NotRegular             | same
+  t/l_dir/                     | system: NotRegular             | walk: NotRegular             | same
+  t/l_dir/x2                   | system: B                      | walk: B                      | same
+  t/l_dir_abs/x2               | system: B                      | walk: B                      | same
+  t/l_dir/../x                 | system: A                      | walk: A                      | same
+  t/l_dir/../d/x2              | system: B                      | walk: B                      | same
+  t/l_up                       | system: A                      | walk: A                      | same
+  t/l_slash                    | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/l_dslash                   | system: NotRegular             | walk: NotRegular             | same
+  t/l_dslash/x2                | system: B                      | walk: B                      | same
+  t/l_ddot/x2                  | system: B                      | walk: B                      | same
+  t/l_dot/x                    | system: A                      | walk: A                      | same
+  t/l_dotdot/t/x               | system: A                      | walk: A                      | same
+  t/l_root                     | system: NotRegular             | walk: NotRegular             | same
+  t/dangling                   | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/dangling/x                 | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/circle                     | system: Io:FilesystemLoop      | walk: TooManyLinks           | DIFFERENT
+  t/circle/x                   | system: Io:FilesystemLoop      | walk: TooManyLinks           | DIFFERENT
+  t/l_null                     | system: NotRegular             | walk: NotRegular             | same
+  t/l_pipe                     | system: NotRegular             | walk: NotRegular             | same
+  t/pipe                       | system: NotRegular             | walk: NotRegular             | same
+  t/l_two                      | system: A                      | walk: A                      | same
+  t/l_two/                     | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/noperm/x3                  | system: Io:PermissionDenied    | walk: Io:PermissionDenied    | same
+  t/noperm/../x                | system: Io:PermissionDenied    | walk: Io:PermissionDenied    | same
+  t/noperm                     | system: NotRegular             | walk: NotRegular             | same
+  t/l_noperm                   | system: Io:PermissionDenied    | walk: Io:PermissionDenied    | same
+  t/l_through_file             | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/l_double                   | system: B                      | walk: B                      | same
+  t/d/l_updir                  | system: A                      | walk: A                      | same
+  t/d/l_parent/x               | system: A                      | walk: A                      | same
+  t/d/l_parent/d/x2            | system: B                      | walk: B                      | same
+  t/x000                       | system: Io:PermissionDenied    | walk: Io:PermissionDenied    | same
+  t/<300 x n>                  | system: Io:InvalidFilename     | walk: Io:InvalidFilename     | same
+  t/d/../../t/x                | system: A                      | walk: A                      | same
+  t/d/../../../../../../../../../../../../.. | system: NotRegular             | walk: NotRegular             | same
+  t/noperm/                    | system: NotRegular             | walk: Io:PermissionDenied    | DIFFERENT
+  t/noperm/.                   | system: Io:PermissionDenied    | walk: Io:PermissionDenied    | same
+  t/l_closed                   | system: NotRegular             | walk: NotRegular             | same
+  t/l_closed/                  | system: NotRegular             | walk: Io:PermissionDenied    | DIFFERENT
+  t/l_closed_slash             | system: NotRegular             | walk: Io:PermissionDenied    | DIFFERENT
+  /                            | system: NotRegular             | walk: NotRegular             | same
+  /.                           | system: NotRegular             | walk: NotRegular             | same
+  /..                          | system: NotRegular             | walk: NotRegular             | same
+  //                           | system: NotRegular             | walk: NotRegular             | same
+  /dev/null                    | system: NotRegular             | walk: NotRegular             | same
+exit 0
+--- /tgt/release/probe136 fixed /tmp 0
+mode=fixed | 67 paths, 5 with another answer | mount: / overlay
+  t/x                          | system: A                      | walk: A                      | same
+  t/x/                         | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/x/.                        | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/x/..                       | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/d                          | system: NotRegular             | walk: NotRegular             | same
+  t/d/                         | system: NotRegular             | walk: NotRegular             | same
+  t/d/.                        | system: NotRegular             | walk: NotRegular             | same
+  t/d/..                       | system: NotRegular             | walk: NotRegular             | same
+  t/d/x2                       | system: B                      | walk: B                      | same
+  t//x                         | system: A                      | walk: A                      | same
+  t/./x                        | system: A                      | walk: A                      | same
+  t/d/../x                     | system: A                      | walk: A                      | same
+  t/d/./x2                     | system: B                      | walk: B                      | same
+  t/x/../x                     | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/missing                    | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/missing/../x               | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/missing/                   | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/l_rel                      | system: A                      | walk: A                      | same
+  t/l_rel/                     | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/l_rel/.                    | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/l_abs                      | system: A                      | walk: A                      | same
+  t/l_dir                      | system: NotRegular             | walk: NotRegular             | same
+  t/l_dir/                     | system: NotRegular             | walk: NotRegular             | same
+  t/l_dir/x2                   | system: B                      | walk: B                      | same
+  t/l_dir_abs/x2               | system: B                      | walk: B                      | same
+  t/l_dir/../x                 | system: A                      | walk: A                      | same
+  t/l_dir/../d/x2              | system: B                      | walk: B                      | same
+  t/l_up                       | system: A                      | walk: A                      | same
+  t/l_slash                    | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/l_dslash                   | system: NotRegular             | walk: NotRegular             | same
+  t/l_dslash/x2                | system: B                      | walk: B                      | same
+  t/l_ddot/x2                  | system: B                      | walk: B                      | same
+  t/l_dot/x                    | system: A                      | walk: A                      | same
+  t/l_dotdot/t/x               | system: A                      | walk: A                      | same
+  t/l_root                     | system: NotRegular             | walk: NotRegular             | same
+  t/dangling                   | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/dangling/x                 | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/circle                     | system: Io:FilesystemLoop      | walk: TooManyLinks           | DIFFERENT
+  t/circle/x                   | system: Io:FilesystemLoop      | walk: TooManyLinks           | DIFFERENT
+  t/l_null                     | system: NotRegular             | walk: NotRegular             | same
+  t/l_pipe                     | system: NotRegular             | walk: NotRegular             | same
+  t/pipe                       | system: NotRegular             | walk: NotRegular             | same
+  t/l_two                      | system: A                      | walk: A                      | same
+  t/l_two/                     | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/noperm/x3                  | system: Io:PermissionDenied    | walk: Io:PermissionDenied    | same
+  t/noperm/../x                | system: Io:PermissionDenied    | walk: Io:PermissionDenied    | same
+  t/noperm                     | system: NotRegular             | walk: NotRegular             | same
+  t/l_noperm                   | system: Io:PermissionDenied    | walk: Io:PermissionDenied    | same
+  t/l_through_file             | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/l_double                   | system: B                      | walk: B                      | same
+  t/d/l_updir                  | system: A                      | walk: A                      | same
+  t/d/l_parent/x               | system: A                      | walk: A                      | same
+  t/d/l_parent/d/x2            | system: B                      | walk: B                      | same
+  t/x000                       | system: Io:PermissionDenied    | walk: Io:PermissionDenied    | same
+  t/<300 x n>                  | system: Io:InvalidFilename     | walk: Io:InvalidFilename     | same
+  t/d/../../t/x                | system: A                      | walk: A                      | same
+  t/d/../../../../../../../../../../../../.. | system: NotRegular             | walk: NotRegular             | same
+  t/noperm/                    | system: NotRegular             | walk: Io:PermissionDenied    | DIFFERENT
+  t/noperm/.                   | system: Io:PermissionDenied    | walk: Io:PermissionDenied    | same
+  t/l_closed                   | system: NotRegular             | walk: NotRegular             | same
+  t/l_closed/                  | system: NotRegular             | walk: Io:PermissionDenied    | DIFFERENT
+  t/l_closed_slash             | system: NotRegular             | walk: Io:PermissionDenied    | DIFFERENT
+  /                            | system: NotRegular             | walk: NotRegular             | same
+  /.                           | system: NotRegular             | walk: NotRegular             | same
+  /..                          | system: NotRegular             | walk: NotRegular             | same
+  //                           | system: NotRegular             | walk: NotRegular             | same
+  /dev/null                    | system: NotRegular             | walk: NotRegular             | same
+exit 0
+=== (5) a link whose mode is taken away
+--- /tgt/release/probe136 unreadable /e/d136-design2 0
+mode=unreadable | the user 1001 | the modes of the two links before 777 and 777, after `chmod -h 000` 777 and 777 | the command: exit Some(0), ; exit Some(0),  | mount: /e ext4
+  the link above the file | std::fs::read_link of the link: a text | the system: A | the walk of design 1: A | the walk: A
+  the link at the last part | std::fs::read_link of the link: a text | the system: A | the walk of design 1: A | the walk: A
+exit 0
+=== (6) a link of another user in a folder that every user may write
+--- /tgt/release/probe136 sticky /t/pub/foreign 0
+mode=sticky path=/t/pub/foreign | the user 1001 | the system: Io:PermissionDenied | the walk of design 1: A | the walk: ForeignLink | mount: /t tmpfs
+  /t/pub : mode 1777, owner 0
+  /t : mode 1777, owner 0
+  /t/pub/foreign : mode 777, owner 1002
+exit 0
+--- /tgt/release/probe136 sticky /t/pub/foreign-dir/f 0
+mode=sticky path=/t/pub/foreign-dir/f | the user 1001 | the system: A | the walk of design 1: A | the walk: ForeignLink | mount: /t tmpfs
+  /t/pub/foreign-dir : mode 777, owner 1002
+  /t/pub : mode 1777, owner 0
+  /t : mode 1777, owner 0
+  /t/pub/foreign-dir/f : mode 600, owner 1001
+exit 0
+--- /tgt/release/probe136 sticky /t/pub/mine 0
+mode=sticky path=/t/pub/mine | the user 1001 | the system: A | the walk of design 1: A | the walk: A | mount: /t tmpfs
+  /t/pub : mode 1777, owner 0
+  /t : mode 1777, owner 0
+  /t/pub/mine : mode 777, owner 1001
+exit 0
+--- /tgt/release/probe136 sticky /t/pub/of-root 0
+mode=sticky path=/t/pub/of-root | the user 1001 | the system: A | the walk of design 1: A | the walk: A | mount: /t tmpfs
+  /t/pub : mode 1777, owner 0
+  /t : mode 1777, owner 0
+  /t/pub/of-root : mode 777, owner 0
+exit 0
+--- /tgt/release/probe136 sticky /t/open/foreign 0
+mode=sticky path=/t/open/foreign | the user 1001 | the system: A | the walk of design 1: A | the walk: A | mount: /t tmpfs
+  /t/open : mode 777, owner 0
+  /t : mode 1777, owner 0
+  /t/open/foreign : mode 777, owner 1002
+exit 0
+=== (7) the cost of one read, nothing moved
+--- /tgt/release/probe136 above /e/d136-design2 2000000 --reader open --no-swap
+mode=above reader=open decoy=false absolute=false paced=false second-look=true swap=false | link text of 2 bytes | calls=2000000 moves=0 | 1313 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 2000000 x A | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 above /e/d136-design2 2000000 --reader walk-d1 --no-swap
+mode=above reader=walk-d1 decoy=false absolute=false paced=false second-look=true swap=false | link text of 2 bytes | calls=2000000 moves=0 | 4231 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 2000000 x A | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 above /e/d136-design2 2000000 --reader walk --no-swap
+mode=above reader=walk decoy=false absolute=false paced=false second-look=true swap=false | link text of 2 bytes | calls=2000000 moves=0 | 4488 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 2000000 x A | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 above /t 2000000 --reader open --no-swap
+mode=above reader=open decoy=false absolute=false paced=false second-look=true swap=false | link text of 2 bytes | calls=2000000 moves=0 | 1278 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 2000000 x A | mount: /t tmpfs
+exit 0
+--- /tgt/release/probe136 above /t 2000000 --reader walk-d1 --no-swap
+mode=above reader=walk-d1 decoy=false absolute=false paced=false second-look=true swap=false | link text of 2 bytes | calls=2000000 moves=0 | 3803 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 2000000 x A | mount: /t tmpfs
+exit 0
+--- /tgt/release/probe136 above /t 2000000 --reader walk --no-swap
+mode=above reader=walk decoy=false absolute=false paced=false second-look=true swap=false | link text of 2 bytes | calls=2000000 moves=0 | 4133 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 2000000 x A | mount: /t tmpfs
+exit 0
+--- /tgt/release/probe136 above /tmp 2000000 --reader open --no-swap
+mode=above reader=open decoy=false absolute=false paced=false second-look=true swap=false | link text of 2 bytes | calls=2000000 moves=0 | 1778 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 2000000 x A | mount: / overlay
+exit 0
+--- /tgt/release/probe136 above /tmp 2000000 --reader walk-d1 --no-swap
+mode=above reader=walk-d1 decoy=false absolute=false paced=false second-look=true swap=false | link text of 2 bytes | calls=2000000 moves=0 | 4567 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 2000000 x A | mount: / overlay
+exit 0
+--- /tgt/release/probe136 above /tmp 2000000 --reader walk --no-swap
+mode=above reader=walk decoy=false absolute=false paced=false second-look=true swap=false | link text of 2 bytes | calls=2000000 moves=0 | 4754 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 2000000 x A | mount: / overlay
+exit 0
+=== (8) the fault of the system by the number of processors that the probe may use
+--- taskset -c 0 /tgt/release/probe136 above /e/d136-design2 8000000 --reader open --decoy-folder
+mode=above reader=open decoy=false (folders) absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=8000000 moves=2254078 | 2700 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 4075943 x B; 3924057 x A | mount: /e ext4
+exit 0
+--- taskset -c 0 /tgt/release/probe136 last /e/d136-design2 4000000 --reader open
+mode=last reader=open decoy=false absolute=false paced=false second-look=true swap=true | link text of 35 bytes | calls=4000000 moves=1189602 | 2843 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 2006941 x A; 1993059 x B | mount: /e ext4
+exit 0
+--- taskset -c 0,1 /tgt/release/probe136 above /e/d136-design2 8000000 --reader open --decoy-folder
+mode=above reader=open decoy=false (folders) absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=8000000 moves=2237370 | 1532 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 4013514 x B; 3986450 x A; 36 x NotRegular:Folder | mount: /e ext4
+exit 0
+--- taskset -c 0,1 /tgt/release/probe136 last /e/d136-design2 4000000 --reader open
+mode=last reader=open decoy=false absolute=false paced=false second-look=true swap=true | link text of 35 bytes | calls=4000000 moves=1110793 | 1623 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 2050470 x A; 1949504 x B; 26 x NotRegular:Folder | mount: /e ext4
+exit 0
+--- taskset -c 0-3 /tgt/release/probe136 above /e/d136-design2 8000000 --reader open --decoy-folder
+mode=above reader=open decoy=false (folders) absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=8000000 moves=2136195 | 1586 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 4035876 x B; 3964025 x A; 99 x NotRegular:Folder | mount: /e ext4
+exit 0
+--- taskset -c 0-3 /tgt/release/probe136 last /e/d136-design2 4000000 --reader open
+mode=last reader=open decoy=false absolute=false paced=false second-look=true swap=true | link text of 35 bytes | calls=4000000 moves=1082288 | 1721 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 2046973 x A; 1952838 x B; 189 x NotRegular:Folder | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 above /e/d136-design2 8000000 --reader open --decoy-folder
+mode=above reader=open decoy=false (folders) absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=8000000 moves=2099083 | 1571 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 4041549 x B; 3958405 x A; 46 x NotRegular:Folder | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 last /e/d136-design2 4000000 --reader open
+mode=last reader=open decoy=false absolute=false paced=false second-look=true swap=true | link text of 35 bytes | calls=4000000 moves=1107234 | 1654 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 2004838 x A; 1995118 x B; 44 x NotRegular:Folder | mount: /e ext4
+exit 0
+--- taskset -c 0,1 /tgt/release/probe136 above /e/d136-design2 8000000 --reader walk --decoy-folder
+mode=above reader=walk decoy=false (folders) absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=8000000 moves=7638036 | 6527 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 4052354 x A; 3947646 x B | mount: /e ext4
+exit 0
+=== done
