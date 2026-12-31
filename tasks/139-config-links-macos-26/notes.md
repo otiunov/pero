@@ -814,3 +814,13 @@ It ran `scripts/check.sh` once on the Mac of the loop, and the unit tests of `pe
 - `target/cr1-139/`, `target/cr2-139/` and `target/cr3-139/` are as the earlier reviews list them; they were read and not written.
 - The folder `/e/cr4-139` on the Docker volume `pero-linux-ext4`: three small files, the logs of the container run.
 - `/tgt/139` on the Docker volume `pero-linux-target-137` holds the unit tests of `pero-config` built from 763e204.
+
+## Integration 1
+
+The report is `integration-1.md`: approved. The branch was merged locally with main `355e126` in the merge commit `0bafe11`, with no conflict. No test failed, either on the Mac or on Linux. Four containers ran, each with `--rm`, and each ended by itself. No workflow was started, and nothing was pushed. `ls -d ~/.pero` at the start and at the end: “No such file or directory”.
+
+### Leftovers
+
+- `target/it1-139/` in the task worktree, ignored by git: the container scripts and the logs.
+- `/e/it1-139` on the Docker volume `pero-linux-ext4`: the logs of the container runs.
+- The empty folder `/tgt/u139` on the Docker volume `pero-linux-target-137`; its build folder was removed with `cargo clean`.
