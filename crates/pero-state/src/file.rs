@@ -1,6 +1,7 @@
 //! The file implementation of the state store.
 
 mod blocking;
+mod commands;
 mod history;
 mod io;
 mod layout;
@@ -13,11 +14,11 @@ mod workflows;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 
-use pero_contracts::ContentHash;
 use pero_contracts::api::RunRef;
 use pero_contracts::state::{
     ActiveRunMarker, RunContext, RunState, StateFile, StepKey, StepResult, StepState, WriteError,
 };
+use pero_contracts::{ContentHash, RunId};
 
 use crate::error::{CreateRunError, DataRootError, ReadStateError, StorageError, WriteStateError};
 use crate::store::{AttemptFiles, NewRun, RunFiles, RunStore, StepFiles, Take};
@@ -38,6 +39,9 @@ pub struct FileStore {
     /// The runs that this value created or took and has not finished, each by the name of
     /// its marker, which is its address. Nothing on disk records an owner.
     owned: RefCell<BTreeSet<String>>,
+    /// The commands without a run whose place this value made and has not removed, each by
+    /// its id. Nothing on disk records an owner.
+    commands: RefCell<BTreeSet<RunId>>,
 }
 
 impl FileStore {
@@ -51,6 +55,7 @@ impl FileStore {
             layout: Layout::new(&path),
             io: Io::default(),
             owned: RefCell::new(BTreeSet::new()),
+            commands: RefCell::new(BTreeSet::new()),
         })
     }
 

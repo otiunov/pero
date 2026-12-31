@@ -607,6 +607,85 @@ pub enum PruneError {
     Storage(#[from] StorageError),
 }
 
+/// A method of `CommandStore` failed.
+///
+/// Every text but the one of `NotOwned` names a path of the layout: the text of such an
+/// error belongs in the daemon log and in no answer that a client reads.
+#[derive(Debug, thiserror::Error)]
+pub enum CommandError {
+    /// The value made no place for this command, or has removed it.
+    #[error("this store value has no place for the command {command}")]
+    NotOwned {
+        /// The command of the call.
+        command: RunId,
+    },
+    /// `create_command`: the value owns the place already, or something has its name.
+    #[error("the place {path} of the command {command} exists already")]
+    IdTaken {
+        /// The command of the call.
+        command: RunId,
+        /// The place of the command.
+        path: String,
+    },
+    /// `commands`, a place or a parked name is something that is no folder: a symbolic
+    /// link, whatever it leads to, a file, or anything else.
+    #[error("the entry {path} is not a folder")]
+    NotAFolder {
+        /// The entry that is no folder.
+        path: String,
+    },
+    /// The entry at the name of the result file is no regular file.
+    #[error("the entry {path} is not a regular file")]
+    NotAFile {
+        /// The entry.
+        path: String,
+    },
+    /// The result file is no step result that this version reads.
+    #[error("the file {path} cannot be used")]
+    Document {
+        /// The result file.
+        path: String,
+        /// Why its bytes are no step result.
+        #[source]
+        source: ReadError,
+    },
+    /// The step result in the place names another command.
+    #[error("the step result in the file {path} names {found}, and not the command of its place")]
+    Misplaced {
+        /// The result file.
+        path: String,
+        /// The id that the step result names.
+        found: RunId,
+    },
+    /// The rename of a place to its parked name failed. Nothing was changed.
+    #[error("cannot move the folder {from} to {to}")]
+    Park {
+        /// The place.
+        from: String,
+        /// The parked name it was to get.
+        to: String,
+        /// The answer of the system.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The removal of a parked folder failed, or not all of it went. The same call made
+    /// again removes what is left, and so does a sweep.
+    #[error("cannot remove the folder {path}")]
+    RemoveFolder {
+        /// The parked folder.
+        path: String,
+        /// The answer of the system.
+        #[source]
+        source: std::io::Error,
+    },
+    /// What the read of the log reports, as `LogStore::read_log` reports it.
+    #[error(transparent)]
+    Log(#[from] ReadLogError),
+    /// Any other file operation failed.
+    #[error(transparent)]
+    Storage(#[from] StorageError),
+}
+
 /// The end of the message of a missing attempt: which attempt the command does not have.
 fn missing_attempt(attempt: &Option<u32>) -> String {
     match attempt {
