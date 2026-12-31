@@ -1,5 +1,23 @@
 # 018-platform-mode-nofollow: notes
 
+## Publish
+
+Publish, attempt 1, on macOS. No code and no test changed.
+
+- `git fetch origin`, then `git merge origin/main --no-edit` on the head `7323a68`: clean, `docs/open-questions.md` merged by itself. The merge commit is `949c16b`; it brings task 233 (main `1249a80`).
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone and before any other test command: 1 passed.
+- `scripts/check.sh`: green, `all checks passed`. 73 lines `test result: ok.`, 3577 tests passed in sum, none failed.
+- The swap lines of the target `platform_mode` in that run:
+  - `platform_mode: case 23: 2 of 2 rounds passed; the numbers of the reader: 175569 calls returned, 2009 moves, 5690 times Ok, 169879 times the refusal, 0 times not found`
+  - `platform_mode: case 24: 2 of 2 rounds passed; the numbers of the reader: 133594 calls returned, 2011 moves, 22607 times Ok, 110987 times the refusal, 0 times not found`
+  - `platform_mode: case 50: 2 of 2 rounds passed; the numbers of the reader: 55509 calls returned, 2018 moves, 33971 times Ok, 21424 times the refusal, 114 times not found`
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: no warning.
+- `cargo build --workspace --locked`: finished.
+- The freeze: `git diff --exit-code ce6e17d HEAD -- tests/acceptance/tests/platform_mode/` exits 0, and `git diff --name-status origin/main...HEAD -- tests/acceptance/` lists the 11 files of `tests/acceptance/tests/platform_mode/`, all added, and nothing else.
+- `ls -d ~/.pero` before the merge: no such file or directory.
+
+Leftovers: the logs of this step under `target/publish-018/`, which Git ignores.
+
 ## Development 2
 
 Development, iteration 2, on the head `fc98422`, to close code review 1 (`code-review-1.md`). Only tests and one comment changed: no line of code outside a test module, so the behaviour of the function is as in iteration 1. Files: `crates/pero-platform/src/sys/proc_fd.rs`, `src/sys/macos.rs`, `src/mode.rs`, and this section. Nothing under `tests/acceptance/`.
