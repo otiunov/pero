@@ -1,0 +1,165 @@
+apfs Control lookup wabove false false false {'calls': 500000, 'refused': 0, 'other': 3759, 'from_decoy': 0, 'runs': 1, 'files': 0}
+apfs Control lookup wgone true false false {'calls': 500000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+apfs Control lookup wlast false false false {'calls': 500000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+apfs Control scan above false false false {'calls': 50000, 'refused': 0, 'other': 31111, 'from_decoy': 0, 'runs': 1, 'files': 0}
+apfs Control scan above false true false {'calls': 50000, 'refused': 0, 'other': 33274, 'from_decoy': 0, 'runs': 1, 'files': 0}
+apfs Control scan emptied true false false {'calls': 50000, 'refused': 0, 'other': 5603, 'from_decoy': 0, 'runs': 1, 'files': 0}
+apfs Control scan entry false false false {'calls': 100000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+apfs Control scan files false false false {'calls': 50000, 'refused': 0, 'other': 1211, 'from_decoy': 0, 'runs': 1, 'files': 0}
+apfs Control scan gone true false false {'calls': 50000, 'refused': 0, 'other': 8495, 'from_decoy': 0, 'runs': 1, 'files': 0}
+apfs Control scan last false false false {'calls': 50000, 'refused': 0, 'other': 32151, 'from_decoy': 0, 'runs': 1, 'files': 0}
+apfs Control scan last false true false {'calls': 50000, 'refused': 0, 'other': 32917, 'from_decoy': 0, 'runs': 1, 'files': 0}
+apfs Control scan source false false false {'calls': 150000, 'refused': 0, 'other': 31681, 'from_decoy': 0, 'runs': 2, 'files': 0}
+apfs Fresh scan above false false false {'calls': 50000, 'refused': 0, 'other': 49940, 'from_decoy': 0, 'runs': 1, 'files': 0}
+apfs Fresh scan emptied true false false {'calls': 50000, 'refused': 0, 'other': 8729, 'from_decoy': 0, 'runs': 1, 'files': 0}
+apfs Fresh scan files false false false {'calls': 50000, 'refused': 0, 'other': 8184, 'from_decoy': 0, 'runs': 1, 'files': 0}
+apfs Fresh scan gone true false false {'calls': 50000, 'refused': 0, 'other': 15021, 'from_decoy': 0, 'runs': 1, 'files': 0}
+apfs Fresh scan last false false false {'calls': 50000, 'refused': 0, 'other': 48181, 'from_decoy': 0, 'runs': 1, 'files': 0}
+apfs Fresh scan source false false false {'calls': 50000, 'refused': 0, 'other': 28578, 'from_decoy': 0, 'runs': 1, 'files': 0}
+apfs New lookup wabove false false false {'calls': 3500000, 'refused': 26, 'other': 0, 'from_decoy': 0, 'runs': 2, 'files': 0}
+apfs New lookup wgone true false false {'calls': 3500000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 2, 'files': 0}
+apfs New lookup wlast false false false {'calls': 3500000, 'refused': 2, 'other': 0, 'from_decoy': 0, 'runs': 2, 'files': 0}
+apfs New scan above false false false {'calls': 350000, 'refused': 164604, 'other': 0, 'from_decoy': 0, 'runs': 2, 'files': 0}
+apfs New scan above false true false {'calls': 150000, 'refused': 89490, 'other': 0, 'from_decoy': 0, 'runs': 2, 'files': 0}
+apfs New scan above true false false {'calls': 50000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+apfs New scan emptied true false false {'calls': 400000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 3, 'files': 0}
+apfs New scan entry false false false {'calls': 400000, 'refused': 18604, 'other': 0, 'from_decoy': 0, 'runs': 2, 'files': 0}
+apfs New scan entry false false true {'calls': 100000, 'refused': 6004, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+apfs New scan files false false false {'calls': 350000, 'refused': 1167, 'other': 0, 'from_decoy': 0, 'runs': 2, 'files': 0}
+apfs New scan files false true false {'calls': 100000, 'refused': 13738, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+apfs New scan gone true false false {'calls': 350000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 2, 'files': 0}
+apfs New scan last false false false {'calls': 350000, 'refused': 171514, 'other': 0, 'from_decoy': 0, 'runs': 2, 'files': 0}
+apfs New scan last false true false {'calls': 50000, 'refused': 30670, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+apfs New scan source false false false {'calls': 550000, 'refused': 155782, 'other': 0, 'from_decoy': 0, 'runs': 3, 'files': 0}
+apfs New scan source false false true {'calls': 100000, 'refused': 78418, 'other': 10919, 'from_decoy': 0, 'runs': 1, 'files': 0}
+apfs NoEnd lookup wabove false false false {'calls': 500000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+apfs NoEnd lookup wgone true false false {'calls': 500000, 'refused': 0, 'other': 3, 'from_decoy': 0, 'runs': 1, 'files': 0}
+apfs NoEnd lookup wlast false false false {'calls': 500000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+apfs NoEnd scan above false false false {'calls': 50000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+apfs NoEnd scan emptied true false false {'calls': 50000, 'refused': 0, 'other': 1306, 'from_decoy': 0, 'runs': 1, 'files': 0}
+apfs NoEnd scan entry false false false {'calls': 100000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+apfs NoEnd scan files false false false {'calls': 50000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+apfs NoEnd scan gone true false false {'calls': 50000, 'refused': 0, 'other': 711, 'from_decoy': 0, 'runs': 1, 'files': 0}
+apfs NoEnd scan last false false false {'calls': 50000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+apfs NoEnd scan source false false false {'calls': 50000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 Control lookup wabove false false false {'calls': 8000000, 'refused': 0, 'other': 389569, 'from_decoy': 12, 'runs': 1, 'files': 0}
+ext4 Control lookup wgone true false false {'calls': 2000000, 'refused': 0, 'other': 4, 'from_decoy': 2, 'runs': 1, 'files': 0}
+ext4 Control lookup wlast false false false {'calls': 8000000, 'refused': 0, 'other': 39, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 Control scan above false false false {'calls': 4200000, 'refused': 0, 'other': 4146737, 'from_decoy': 0, 'runs': 2, 'files': 0}
+ext4 Control scan emptied true false false {'calls': 200000, 'refused': 0, 'other': 32792, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 Control scan entry false false false {'calls': 2200000, 'refused': 0, 'other': 28, 'from_decoy': 0, 'runs': 2, 'files': 0}
+ext4 Control scan files false false false {'calls': 2200000, 'refused': 0, 'other': 213491, 'from_decoy': 22, 'runs': 2, 'files': 0}
+ext4 Control scan gone true false false {'calls': 200000, 'refused': 0, 'other': 45820, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 Control scan last false false false {'calls': 4200000, 'refused': 0, 'other': 4146045, 'from_decoy': 0, 'runs': 2, 'files': 0}
+ext4 Control scan source false false false {'calls': 200000, 'refused': 0, 'other': 73371, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 Fresh scan above false false false {'calls': 200000, 'refused': 0, 'other': 199260, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 Fresh scan entry false false false {'calls': 200000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 Fresh scan files false false false {'calls': 200000, 'refused': 0, 'other': 178839, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 Fresh scan last false false false {'calls': 200000, 'refused': 0, 'other': 199312, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 Fresh scan source false false false {'calls': 200000, 'refused': 0, 'other': 145940, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 New lookup wabove false false false {'calls': 8000000, 'refused': 2577794, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 New lookup wabove false true false {'calls': 2000000, 'refused': 1477683, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 New lookup wabove true false false {'calls': 2000000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 New lookup wgone true false false {'calls': 2000000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 New lookup wlast false false false {'calls': 8000000, 'refused': 240847, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 New lookup wlast false true false {'calls': 2000000, 'refused': 438378, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 New lookup wlast true false false {'calls': 2000000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 New scan above false false false {'calls': 4000000, 'refused': 89024, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 New scan above false true false {'calls': 1000000, 'refused': 14763, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 New scan above true false false {'calls': 1000000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 New scan emptied true false false {'calls': 1000000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 New scan entry false false false {'calls': 1000000, 'refused': 640340, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 New scan entry false false true {'calls': 200000, 'refused': 120407, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 New scan entry true false false {'calls': 500000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 New scan files false false false {'calls': 2000000, 'refused': 1786481, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 New scan files false true false {'calls': 1000000, 'refused': 629077, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 New scan files true false false {'calls': 500000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 New scan gone true false false {'calls': 1000000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 New scan last false false false {'calls': 2000000, 'refused': 51041, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 New scan last false true false {'calls': 1000000, 'refused': 21845, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 New scan last true false false {'calls': 500000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 New scan source false false false {'calls': 2000000, 'refused': 138680, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 New scan source false false true {'calls': 200000, 'refused': 58091, 'other': 78822, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 New scan source false true false {'calls': 1000000, 'refused': 49717, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 New scan source true false false {'calls': 500000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 NoEnd lookup wabove false false false {'calls': 2000000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 NoEnd lookup wgone true false false {'calls': 2000000, 'refused': 0, 'other': 475, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 NoEnd scan above false false false {'calls': 200000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 NoEnd scan emptied true false false {'calls': 200000, 'refused': 0, 'other': 38509, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 NoEnd scan entry false false false {'calls': 200000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 NoEnd scan files false false false {'calls': 200000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 NoEnd scan gone true false false {'calls': 200000, 'refused': 0, 'other': 66943, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 NoEnd scan last false false false {'calls': 200000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+ext4 NoEnd scan source false false false {'calls': 200000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+overlayfs Control lookup wabove false false false {'calls': 2000000, 'refused': 0, 'other': 84729, 'from_decoy': 0, 'runs': 1, 'files': 0}
+overlayfs Control lookup wlast false false false {'calls': 2000000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+overlayfs New lookup wabove false false false {'calls': 2000000, 'refused': 42653, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+overlayfs New lookup wlast false false false {'calls': 2000000, 'refused': 47605, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+overlayfs New scan above false false false {'calls': 1000000, 'refused': 131814, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+overlayfs New scan entry false false false {'calls': 500000, 'refused': 354958, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+overlayfs New scan last false false false {'calls': 1000000, 'refused': 119615, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+overlayfs New scan source false false false {'calls': 500000, 'refused': 138582, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+tmpfs Control lookup wabove false false false {'calls': 2000000, 'refused': 0, 'other': 154179, 'from_decoy': 0, 'runs': 1, 'files': 0}
+tmpfs Control lookup wlast false false false {'calls': 2000000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+tmpfs Control scan above false false false {'calls': 200000, 'refused': 0, 'other': 198272, 'from_decoy': 0, 'runs': 1, 'files': 0}
+tmpfs New lookup wabove false false false {'calls': 4000000, 'refused': 977186, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+tmpfs New lookup wgone true false false {'calls': 1000000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+tmpfs New lookup wlast false false false {'calls': 4000000, 'refused': 1882893, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+tmpfs New scan above false false false {'calls': 2000000, 'refused': 835891, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+tmpfs New scan emptied true false false {'calls': 500000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+tmpfs New scan entry false false false {'calls': 1000000, 'refused': 88615, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+tmpfs New scan files false false false {'calls': 1000000, 'refused': 206249, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+tmpfs New scan gone true false false {'calls': 500000, 'refused': 0, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+tmpfs New scan last false false false {'calls': 1000000, 'refused': 459284, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+tmpfs New scan source false false false {'calls': 1000000, 'refused': 84030, 'other': 0, 'from_decoy': 0, 'runs': 1, 'files': 0}
+
+Control lookup apfs {'calls': 1500000, 'refused': 0, 'other': 3759, 'from_decoy': 0, 'paced_calls': 500000, 'paced_refused': 0}
+Control lookup ext4 {'calls': 18000000, 'refused': 0, 'other': 389612, 'from_decoy': 14, 'paced_calls': 2000000, 'paced_refused': 0}
+Control lookup overlayfs {'calls': 4000000, 'refused': 0, 'other': 84729, 'from_decoy': 0}
+Control lookup tmpfs {'calls': 4000000, 'refused': 0, 'other': 154179, 'from_decoy': 0}
+Control scan apfs {'calls': 600000, 'refused': 0, 'other': 176443, 'from_decoy': 0, 'paced_calls': 100000, 'paced_refused': 0}
+Control scan ext4 {'calls': 13400000, 'refused': 0, 'other': 8658284, 'from_decoy': 22, 'paced_calls': 400000, 'paced_refused': 0}
+Control scan tmpfs {'calls': 200000, 'refused': 0, 'other': 198272, 'from_decoy': 0}
+Fresh scan apfs {'calls': 300000, 'refused': 0, 'other': 158633, 'from_decoy': 0, 'paced_calls': 100000, 'paced_refused': 0}
+Fresh scan ext4 {'calls': 1000000, 'refused': 0, 'other': 723351, 'from_decoy': 0}
+New lookup apfs {'calls': 10500000, 'refused': 28, 'other': 0, 'from_decoy': 0, 'paced_calls': 3500000, 'paced_refused': 0}
+New lookup ext4 {'calls': 26000000, 'refused': 4734702, 'other': 0, 'from_decoy': 0, 'paced_calls': 6000000, 'paced_refused': 0}
+New lookup overlayfs {'calls': 4000000, 'refused': 90258, 'other': 0, 'from_decoy': 0}
+New lookup tmpfs {'calls': 9000000, 'refused': 2860079, 'other': 0, 'from_decoy': 0, 'paced_calls': 1000000, 'paced_refused': 0}
+New scan apfs {'calls': 3100000, 'refused': 645569, 'other': 0, 'from_decoy': 0, 'paced_calls': 800000, 'paced_refused': 0}
+New scan ext4 {'calls': 20000000, 'refused': 3420968, 'other': 0, 'from_decoy': 0, 'paced_calls': 5000000, 'paced_refused': 0}
+New scan overlayfs {'calls': 3000000, 'refused': 744969, 'other': 0, 'from_decoy': 0}
+New scan tmpfs {'calls': 7000000, 'refused': 1674069, 'other': 0, 'from_decoy': 0, 'paced_calls': 1000000, 'paced_refused': 0}
+NoEnd lookup apfs {'calls': 1500000, 'refused': 0, 'other': 3, 'from_decoy': 0, 'paced_calls': 500000, 'paced_refused': 0}
+NoEnd lookup ext4 {'calls': 4000000, 'refused': 0, 'other': 475, 'from_decoy': 0, 'paced_calls': 2000000, 'paced_refused': 0}
+NoEnd scan apfs {'calls': 400000, 'refused': 0, 'other': 2017, 'from_decoy': 0, 'paced_calls': 100000, 'paced_refused': 0}
+NoEnd scan ext4 {'calls': 1400000, 'refused': 0, 'other': 105452, 'from_decoy': 0, 'paced_calls': 400000, 'paced_refused': 0}
+
+Control lookup calls 27500000
+Control lookup other 632279
+Control lookup paced_calls 2500000
+Control lookup paced_refused 0
+Control scan calls 14200000
+Control scan other 9032999
+Control scan paced_calls 500000
+Control scan paced_refused 0
+Fresh scan calls 1300000
+Fresh scan other 881984
+Fresh scan paced_calls 100000
+Fresh scan paced_refused 0
+New lookup calls 49500000
+New lookup other 0
+New lookup paced_calls 10500000
+New lookup paced_refused 0
+New scan calls 33100000
+New scan other 0
+New scan paced_calls 6800000
+New scan paced_refused 0
+NoEnd lookup calls 5500000
+NoEnd lookup other 478
+NoEnd lookup paced_calls 2500000
+NoEnd lookup paced_refused 0
+NoEnd scan calls 1800000
+NoEnd scan other 107469
+NoEnd scan paced_calls 500000
+NoEnd scan paced_refused 0

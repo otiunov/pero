@@ -1,13 +1,16 @@
 //! The lookup of the folder that a working directory names (task 134-config-sources).
 //!
-//! The lookup asks the file system one kind of question only, what a path names, with links
-//! followed (`std::fs::metadata`): once for every root that is reached, and once more for
-//! the folder that is found.
+//! The lookup asks the file system only through the private walk of the crate, which reads
+//! the text of every symbolic link itself and never asks the system to follow one: what a
+//! candidate names, once for every root that is reached, and once more whether the folder
+//! that is found may be entered. All roots are asked within one attempt, and one lookup is
+//! at most two attempts (task 137-config-scan-links).
 
-use std::fs;
 use std::io;
 
 use crate::error::one_line;
+use crate::links::{self, Ask, Halt, OutOfDate};
+use crate::sources::MAX_SCAN_ENTRIES;
 
 /// Why a working directory names no folder.
 ///
@@ -72,14 +75,21 @@ pub enum WorkdirError {
         path: String,
     },
     /// The question about the place of the working directory failed in another way than
-    /// "nothing is there".
+    /// "nothing is there". With the candidate of the first root, it is also the refusal of
+    /// a lookup whose two attempts both found a symbolic link changed.
     #[error("cannot look at {}, where {} leads", one_line(.path), subject(.workdir))]
     Read {
         /// The working directory, when the caller gave one.
         workdir: Option<String>,
         /// The path that was asked about.
         path: String,
-        /// The error of the system.
+        /// The error of the system, or one that the crate built, with one of these texts:
+        /// `more than 40 symbolic links on the path`, `a symbolic link changed during each
+        /// of the two attempts to read it` and `more than 10000 symbolic links were read`,
+        /// of the kind `Other`; and, of the kind `PermissionDenied` and with the link in
+        /// its text, a candidate that ends in a symbolic link of another user in a folder
+        /// that every user may write, and a symbolic link that the user of the daemon may
+        /// not read.
         #[source]
         source: io::Error,
     },
@@ -94,7 +104,7 @@ pub enum WorkdirError {
         workdir: Option<String>,
         /// The path of the folder.
         path: String,
-        /// The error of the system.
+        /// The error of the system, always: the crate builds none for this variant.
         #[source]
         source: io::Error,
     },
@@ -135,9 +145,38 @@ fn not_found(workdir: &Option<String>, candidates: &[String]) -> String {
 ///
 /// The answer is a text: the root without the `/` characters at its end, a `/` and the
 /// working directory without its empty parts and its `.` parts. It names a folder that the
-/// user of the process may enter; links are followed by the system and not resolved in the
-/// text. The lookup lists, opens and writes nothing.
+/// user of the process may enter; links are followed and not resolved in the text. The
+/// lookup lists, opens and writes nothing.
+///
+/// The symbolic links on the way of a candidate are read by the crate and never followed by
+/// the system, through at most 40 links for one candidate. One call makes at most two
+/// attempts. An attempt asks all roots, has one text for every link, and reads every link
+/// again at its end; when a link changed, nothing of what the attempt found is returned,
+/// and a second attempt is made. So while a link on the way is replaced by a rename, the
+/// answer is that of the old state or of the new one. When the second attempt finds a link
+/// changed too, the call refuses: [`WorkdirError::Read`] with the candidate of the first
+/// root and a cause of the kind `Other` with the text `a symbolic link changed during each
+/// of the two attempts to read it`. The folder that a step enters later is the one that
+/// the returned text names then.
 pub fn resolve_workdir(
+    workdir: Option<&str>,
+    apps_roots: &[String],
+    source_root: Option<&str>,
+) -> Result<String, WorkdirError> {
+    resolve_with(
+        &mut links::System,
+        MAX_SCAN_ENTRIES,
+        workdir,
+        apps_roots,
+        source_root,
+    )
+}
+
+/// The lookup with the questions of `ask` and with the bound on the link texts of one
+/// attempt as a value.
+pub(crate) fn resolve_with<A: Ask>(
+    ask: &mut A,
+    kept: usize,
     workdir: Option<&str>,
     apps_roots: &[String],
     source_root: Option<&str>,
@@ -168,41 +207,50 @@ pub fn resolve_workdir(
 
     let rest = rest_of(workdir.unwrap_or_default());
     let given = || workdir.map(str::to_owned);
-    let mut candidates = Vec::with_capacity(roots.len());
-    for root in roots {
-        let path = candidate(root, &rest);
-        match fs::metadata(&path) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => candidates.push(path),
-            Err(source) => {
-                return Err(WorkdirError::Read {
-                    workdir: given(),
-                    path,
-                    source,
-                });
-            }
-            Ok(about) if !about.is_dir() => {
-                return Err(WorkdirError::NotAFolder {
-                    workdir: given(),
-                    path,
-                });
-            }
-            Ok(_) => {
-                // The system answers for the entry `.` of a folder only when the user may
-                // search the folder.
-                return match fs::metadata(format!("{path}/.")) {
-                    Ok(_) => Ok(path),
-                    Err(source) => Err(WorkdirError::CannotEnter {
-                        workdir: given(),
-                        path,
-                        source,
-                    }),
-                };
-            }
-        }
-    }
-    Err(WorkdirError::NotFound {
+    let candidates: Vec<String> = roots.iter().map(|root| candidate(root, &rest)).collect();
+    let read = |path: &str, source| WorkdirError::Read {
         workdir: given(),
-        candidates,
+        path: path.to_owned(),
+        source,
+    };
+
+    // One attempt asks every root, so a link that two candidates cross has one text for
+    // both.
+    let settled = links::settle(ask, kept, |attempt| {
+        for path in &candidates {
+            let (place, named) = match attempt.path(path.as_bytes()) {
+                Ok(found) => found,
+                // Only "nothing is there" moves on to the next root.
+                Err(Halt::Io(error)) if error.kind() == io::ErrorKind::NotFound => continue,
+                Err(Halt::Io(source)) => return Ok(Err(read(path, source))),
+                Err(Halt::Full) => return Ok(Err(read(path, attempt.too_many_kept()))),
+                Err(Halt::OutOfDate) => return Err(OutOfDate),
+            };
+            if !named.is_folder() {
+                return Ok(Err(WorkdirError::NotAFolder {
+                    workdir: given(),
+                    path: path.clone(),
+                }));
+            }
+            // The question goes to the folder that the walk came to.
+            return Ok(match attempt.enter(&place) {
+                Ok(()) => Ok(path.clone()),
+                Err(source) => Err(WorkdirError::CannotEnter {
+                    workdir: given(),
+                    path: path.clone(),
+                    source,
+                }),
+            });
+        }
+        Ok(Err(WorkdirError::NotFound {
+            workdir: given(),
+            candidates: candidates.clone(),
+        }))
+    });
+    // The refusal says that nothing is known about any root, and names the first.
+    settled.unwrap_or_else(|refusal| {
+        let first = candidates.first().map(String::as_str).unwrap_or_default();
+        Err(read(first, refusal))
     })
 }
 

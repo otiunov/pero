@@ -438,7 +438,8 @@ pub enum SecretsError {
         space: SpaceName,
         /// The path of the secrets file, as the space file has it.
         file: String,
-        /// The error of the system.
+        /// The error of the system, or one of the four that the crate built, which the
+        /// comment of the variant names.
         #[source]
         source: std::io::Error,
     },

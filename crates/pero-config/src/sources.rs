@@ -1,20 +1,21 @@
 //! The sources and the workflow files of a space folder: the scan, its result, the stamp of
 //! a file and the read of its bytes (task 134-config-sources).
 //!
-//! The scan asks the file system in two ways only: a question about what a path names, with
-//! links followed (`std::fs::metadata`), and a listing of a folder (`std::fs::read_dir`).
-//! It opens no file. The read of a file does not let the system follow a link: it reads the
-//! symbolic links of its path itself and opens one regular file, for reading and without
-//! waiting (task 136-config-open).
+//! The scan asks the file system only through the private walk of the crate, which reads
+//! the text of every symbolic link itself and never asks the system to follow one: a
+//! question about what a path or an entry names, and a listing of a folder at the path
+//! that the walk came to. It opens no file. One scan is at most two attempts, and an
+//! attempt whose links changed while it ran is thrown away (task 137-config-scan-links).
+//! The read of a file does not let the system follow a link either: it reads the symbolic
+//! links of its path itself and opens one regular file, for reading and without waiting
+//! (task 136-config-open).
 
-use std::ffi::{OsStr, OsString};
-use std::fs;
+use std::ffi::OsStr;
 use std::io::{self, Read};
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::MetadataExt;
 
 use crate::error::one_line;
-use crate::links::{self, Refused};
+use crate::links::{self, Ask, Attempt, Halt, OutOfDate, Place, Refused};
 
 /// The name of the folder of a source that holds its workflow files.
 pub const WORKFLOWS_FOLDER: &str = "pero";
@@ -48,12 +49,20 @@ pub enum ScanError {
         folder: String,
     },
     /// The space folder could not be asked about or listed, or the question about its entry
-    /// `pero` failed in another way than "nothing is there".
+    /// `pero` failed in another way than "nothing is there". With the space folder as
+    /// given, it is also the refusal of a scan whose two attempts both found a symbolic
+    /// link changed, and of an attempt that read more than [`MAX_SCAN_ENTRIES`] links.
     #[error("cannot read {}", one_line(.path))]
     Read {
         /// The space folder, as it was given, or its entry `pero`.
         path: String,
-        /// The error of the system.
+        /// The error of the system, or one that the crate built, with one of these texts:
+        /// `more than 40 symbolic links on the path`, `a symbolic link changed during each
+        /// of the two attempts to read it` and `more than 10000 symbolic links were read`,
+        /// of the kind `Other`; and, of the kind `PermissionDenied` and with the link in
+        /// its text, a symbolic link of another user at the end of a question in a folder
+        /// that every user may write, and a symbolic link that the user of the daemon may
+        /// not read.
         #[source]
         source: io::Error,
     },
@@ -83,7 +92,11 @@ pub enum ScanEntryError {
     Read {
         /// The path of the entry.
         path: String,
-        /// The error of the system.
+        /// The error of the system, or one that the crate built: more than 40 symbolic
+        /// links on the way of the question, of the kind `Other`; and, of the kind
+        /// `PermissionDenied` and with the link in its text, an entry that is a symbolic
+        /// link of another user in a folder that every user may write, and a symbolic link
+        /// that the user of the daemon may not read.
         #[source]
         source: io::Error,
     },
@@ -154,7 +167,8 @@ pub enum WorkflowFileError {
     Read {
         /// The path of the file.
         path: String,
-        /// The error of the system.
+        /// The error of the system, or one of the four that the crate built, which the
+        /// comment of the variant names.
         #[source]
         source: io::Error,
     },
@@ -214,15 +228,15 @@ impl FileStamp {
     }
 
     /// The stamp of the file that an answer of the system describes.
-    fn of(about: &fs::Metadata) -> FileStamp {
+    fn of(about: links::Stamp) -> FileStamp {
         FileStamp {
-            device: about.dev(),
-            file_number: about.ino(),
-            size: about.size(),
-            modified_seconds: about.mtime(),
-            modified_nanoseconds: about.mtime_nsec(),
-            changed_seconds: about.ctime(),
-            changed_nanoseconds: about.ctime_nsec(),
+            device: about.device,
+            file_number: about.file_number,
+            size: about.size,
+            modified_seconds: about.modified_seconds,
+            modified_nanoseconds: about.modified_nanoseconds,
+            changed_seconds: about.changed_seconds,
+            changed_nanoseconds: about.changed_nanoseconds,
         }
     }
 }
@@ -405,43 +419,122 @@ impl SpaceScan {
 /// every path of the result is a text: the folder as given, without the `/` characters at
 /// its end, and the names of the listings.
 ///
+/// The symbolic links on the way are read by the crate and never followed by the system:
+/// those of the path of the space folder, and every entry that is a link, a source, a
+/// workflows folder or a workflow file. A way is followed through at most 40 links, counted
+/// from the root. One call makes at most two attempts. An attempt has one text for every
+/// link, asks about every entry below the path that it walked, and reads every link again
+/// at its end; when a link changed, nothing of what the attempt found is returned, and a
+/// second attempt is made. So while a link on the way is replaced by a rename, the result
+/// is that of the old state or of the new one and never a mix of two trees. When the
+/// second attempt finds a link changed too, the call refuses: [`ScanError::Read`] with the
+/// folder as given and a cause of the kind `Other` with the text `a symbolic link changed
+/// during each of the two attempts to read it`. An attempt reads at most
+/// [`MAX_SCAN_ENTRIES`] links; one more is the same error with the text `more than 10000
+/// symbolic links were read`.
+///
 /// A failure that leaves nothing to say about the space is the error; an entry that could
 /// not be read is a fault beside the result ([`SpaceScan::faults`]). A folder that exists
 /// and holds no source is an empty result.
 ///
 /// The scan opens no file, writes nothing and keeps nothing between two calls. It blocks
-/// the calling thread for as long as the file system takes to answer.
+/// the calling thread for as long as the file system takes to answer; the questions of one
+/// call are bounded by the entries that the listings may return, the 40 links of one way
+/// and the links that an attempt may read, twice.
 pub fn scan_space(folder: &str) -> Result<SpaceScan, ScanError> {
-    scan_within(folder, MAX_SCAN_ENTRIES)
+    scan_with(
+        &mut links::System,
+        folder,
+        MAX_SCAN_ENTRIES,
+        MAX_SCAN_ENTRIES,
+    )
 }
 
-/// The scan, with the limit on the listed entries as a value, so that a test reaches it
-/// with a handful of files.
-fn scan_within(folder: &str, limit: usize) -> Result<SpaceScan, ScanError> {
+/// The scan with the questions of `ask`, and with the limit on the listed entries and the
+/// bound on the link texts of one attempt as values, so that a test reaches them with a
+/// handful of files.
+pub(crate) fn scan_with<A: Ask>(
+    ask: &mut A,
+    folder: &str,
+    limit: usize,
+    kept: usize,
+) -> Result<SpaceScan, ScanError> {
     if !folder.starts_with('/') {
         return Err(ScanError::NotAbsolute {
             folder: folder.to_owned(),
         });
     }
-    match fs::metadata(folder) {
-        Ok(about) if about.is_dir() => {}
-        Ok(_) => {
-            return Err(ScanError::NotAFolder {
-                folder: folder.to_owned(),
-            });
+    let read = |source| ScanError::Read {
+        path: folder.to_owned(),
+        source,
+    };
+    let settled = links::settle(ask, kept, |attempt| {
+        match scan_once(attempt, folder, limit) {
+            Ok(scan) => Ok(Ok(scan)),
+            Err(Ended::Error(error)) => Ok(Err(error)),
+            Err(Ended::Full) => Ok(Err(read(attempt.too_many_kept()))),
+            Err(Ended::OutOfDate) => Err(OutOfDate),
         }
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            return Err(ScanError::Missing {
-                folder: folder.to_owned(),
-            });
-        }
-        Err(source) => {
-            return Err(ScanError::Read {
-                path: folder.to_owned(),
-                source,
-            });
-        }
+    });
+    settled.unwrap_or_else(|refusal| Err(read(refusal)))
+}
+
+/// Why one attempt of a scan ended without a `SpaceScan`.
+enum Ended {
+    /// The scan has an error, which is its result when the attempt holds.
+    Error(ScanError),
+    /// A link changed under the attempt: nothing of it is used.
+    OutOfDate,
+    /// The attempt read more links than it may keep.
+    Full,
+}
+
+impl From<ScanError> for Ended {
+    fn from(error: ScanError) -> Ended {
+        Ended::Error(error)
     }
+}
+
+/// The error of a question that failed. "Out of date" and "full" are no answer about an
+/// entry: they end the attempt at once.
+fn failed(halt: Halt) -> Result<io::Error, Ended> {
+    match halt {
+        Halt::Io(error) => Ok(error),
+        Halt::OutOfDate => Err(Ended::OutOfDate),
+        Halt::Full => Err(Ended::Full),
+    }
+}
+
+/// A source: its root, a text, and the place of its workflows folder.
+type Source = (String, Place);
+
+/// One attempt of a scan: every question and every listing goes through `attempt`.
+fn scan_once<A: Ask>(
+    attempt: &mut Attempt<'_, A>,
+    folder: &str,
+    limit: usize,
+) -> Result<SpaceScan, Ended> {
+    let space = match attempt.path(folder.as_bytes()) {
+        Ok((place, named)) if named.is_folder() => place,
+        Ok(_) => {
+            return Err(Ended::Error(ScanError::NotAFolder {
+                folder: folder.to_owned(),
+            }));
+        }
+        Err(halt) => {
+            let source = failed(halt)?;
+            return Err(Ended::Error(if source.kind() == io::ErrorKind::NotFound {
+                ScanError::Missing {
+                    folder: folder.to_owned(),
+                }
+            } else {
+                ScanError::Read {
+                    path: folder.to_owned(),
+                    source,
+                }
+            }));
+        }
+    };
 
     let stem = stem_of(folder);
     let mut counter = Counter {
@@ -451,21 +544,35 @@ fn scan_within(folder: &str, limit: usize) -> Result<SpaceScan, ScanError> {
     };
     let mut faults = Vec::new();
 
-    let own = below(stem, WORKFLOWS_FOLDER);
-    let sources = match fs::metadata(&own) {
-        Ok(about) if about.is_dir() => vec![root_of(stem)],
-        Ok(_) => list_sources(folder, stem, &mut counter, &mut faults)?,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            list_sources(folder, stem, &mut counter, &mut faults)?
+    let sources: Vec<Source> = match attempt.entry(&space, WORKFLOWS_FOLDER.as_bytes()) {
+        Ok((place, named)) if named.is_folder() => vec![(root_of(stem), place)],
+        Ok(_) => list_sources(attempt, &space, folder, stem, &mut counter, &mut faults)?,
+        Err(halt) => {
+            let source = failed(halt)?;
+            if source.kind() != io::ErrorKind::NotFound {
+                return Err(Ended::Error(ScanError::Read {
+                    path: below(stem, WORKFLOWS_FOLDER),
+                    source,
+                }));
+            }
+            list_sources(attempt, &space, folder, stem, &mut counter, &mut faults)?
         }
-        Err(source) => return Err(ScanError::Read { path: own, source }),
     };
 
     let mut files = Vec::new();
-    for root in &sources {
-        list_workflows(root, &mut counter, &mut files, &mut faults)?;
+    let mut roots = Vec::with_capacity(sources.len());
+    for (root, workflows) in sources {
+        list_workflows(
+            attempt,
+            &root,
+            &workflows,
+            &mut counter,
+            &mut files,
+            &mut faults,
+        )?;
+        roots.push(root);
     }
-    Ok(SpaceScan::new(sources, files, faults))
+    Ok(SpaceScan::new(roots, files, faults))
 }
 
 /// The count of the entries that the listings of one scan returned.
@@ -489,113 +596,123 @@ impl Counter<'_> {
     }
 }
 
-/// Lists the space folder and returns the roots of the sources among its entries.
-fn list_sources(
+/// Lists the space folder at its place and returns the sources among its entries.
+fn list_sources<A: Ask>(
+    attempt: &mut Attempt<'_, A>,
+    space: &Place,
     folder: &str,
     stem: &str,
     counter: &mut Counter<'_>,
     faults: &mut Vec<ScanEntryError>,
-) -> Result<Vec<String>, ScanError> {
-    let failed = |source: io::Error| ScanError::Read {
+) -> Result<Vec<Source>, Ended> {
+    let unlisted = |source: io::Error| ScanError::Read {
         path: folder.to_owned(),
         source,
     };
     let mut sources = Vec::new();
-    for entry in fs::read_dir(folder).map_err(failed)? {
-        let entry = entry.map_err(failed)?;
+    for name in attempt.list(space).map_err(unlisted)? {
+        let name = name.map_err(unlisted)?;
         counter.one_more()?;
-        let name = entry.file_name();
-        if is_hidden(&name) {
+        // The questions go to the entry by its real name, also when it is no text.
+        let text = OsStr::from_bytes(&name);
+        if is_hidden(text) {
             continue;
         }
-        // The questions go to the entry by its real name, also when it is no text.
-        let asked = below_os(stem, &name);
-        match fs::metadata(&asked) {
-            Ok(about) if about.is_dir() => {}
+        let entry = match attempt.entry(space, &name) {
+            Ok((place, named)) if named.is_folder() => place,
             Ok(_) => continue,
-            Err(source) => {
+            Err(halt) => {
                 faults.push(ScanEntryError::Read {
-                    path: below_lossy(stem, &name),
-                    source,
+                    path: below_lossy(stem, text),
+                    source: failed(halt)?,
                 });
                 continue;
             }
-        }
-        let mut workflows = asked;
-        workflows.push("/");
-        workflows.push(WORKFLOWS_FOLDER);
-        match fs::metadata(&workflows) {
-            Ok(about) if about.is_dir() => {}
+        };
+        let workflows = match attempt.entry(&entry, WORKFLOWS_FOLDER.as_bytes()) {
+            Ok((place, named)) if named.is_folder() => place,
             Ok(_) => continue,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
-            Err(source) => {
-                faults.push(ScanEntryError::Read {
-                    path: below(&below_lossy(stem, &name), WORKFLOWS_FOLDER),
-                    source,
-                });
+            Err(halt) => {
+                let source = failed(halt)?;
+                if source.kind() != io::ErrorKind::NotFound {
+                    faults.push(ScanEntryError::Read {
+                        path: below(&below_lossy(stem, text), WORKFLOWS_FOLDER),
+                        source,
+                    });
+                }
                 continue;
             }
-        }
-        match source_root(stem, &name) {
-            Ok(root) => sources.push(root),
+        };
+        match source_root(stem, text) {
+            Ok(root) => sources.push((root, workflows)),
             Err(fault) => faults.push(fault),
         }
     }
     Ok(sources)
 }
 
-/// Lists the workflows folder of one source and adds its workflow files and its faults.
-/// When the listing fails, the source gives one fault and nothing else.
-fn list_workflows(
+/// Lists the workflows folder of one source at its place and adds its workflow files and
+/// its faults. When the listing fails, the source gives one fault and nothing else.
+fn list_workflows<A: Ask>(
+    attempt: &mut Attempt<'_, A>,
     root: &str,
+    workflows: &Place,
     counter: &mut Counter<'_>,
     files: &mut Vec<WorkflowFile>,
     faults: &mut Vec<ScanEntryError>,
-) -> Result<(), ScanError> {
+) -> Result<(), Ended> {
     let folder = workflows_folder(root);
     let mut found = Vec::new();
     let mut found_faults = Vec::new();
-    let listed = (|| -> Result<Result<(), ScanError>, io::Error> {
-        for entry in fs::read_dir(&folder)? {
-            let entry = entry?;
-            if let Err(error) = counter.one_more() {
-                return Ok(Err(error));
-            }
-            let path = match candidate(&folder, &entry.file_name()) {
-                Candidate::PassedOver => continue,
-                Candidate::Fault(fault) => {
-                    found_faults.push(fault);
-                    continue;
+    // An error of the listing, at its start or at any of its entries.
+    let mut unlisted = None;
+    match attempt.list(workflows) {
+        Err(source) => unlisted = Some(source),
+        Ok(names) => {
+            for name in names {
+                let name = match name {
+                    Ok(name) => name,
+                    Err(source) => {
+                        unlisted = Some(source);
+                        break;
+                    }
+                };
+                counter.one_more()?;
+                let path = match candidate(&folder, OsStr::from_bytes(&name)) {
+                    Candidate::PassedOver => continue,
+                    Candidate::Fault(fault) => {
+                        found_faults.push(fault);
+                        continue;
+                    }
+                    Candidate::Named(path) => path,
+                };
+                match attempt.entry(workflows, &name) {
+                    // The stamp describes the file that the walk came to.
+                    Ok((_, named)) if named.is_file() => found.push(WorkflowFile {
+                        stamp: FileStamp::of(named.stamp()),
+                        path,
+                        source_root: root.to_owned(),
+                    }),
+                    Ok(_) => found_faults.push(ScanEntryError::NotAFile { path }),
+                    Err(halt) => found_faults.push(ScanEntryError::Read {
+                        path,
+                        source: failed(halt)?,
+                    }),
                 }
-                Candidate::Named(path) => path,
-            };
-            match fs::metadata(&path) {
-                Ok(about) if about.is_file() => found.push(WorkflowFile {
-                    stamp: FileStamp::of(&about),
-                    path,
-                    source_root: root.to_owned(),
-                }),
-                Ok(_) => found_faults.push(ScanEntryError::NotAFile { path }),
-                Err(source) => found_faults.push(ScanEntryError::Read { path, source }),
             }
-        }
-        Ok(Ok(()))
-    })();
-    match listed {
-        Ok(Ok(())) => {
-            files.append(&mut found);
-            faults.append(&mut found_faults);
-            Ok(())
-        }
-        Ok(Err(error)) => Err(error),
-        Err(source) => {
-            faults.push(ScanEntryError::Read {
-                path: folder,
-                source,
-            });
-            Ok(())
         }
     }
+    match unlisted {
+        None => {
+            files.append(&mut found);
+            faults.append(&mut found_faults);
+        }
+        Some(source) => faults.push(ScanEntryError::Read {
+            path: folder,
+            source,
+        }),
+    }
+    Ok(())
 }
 
 /// What the name of an entry of a workflows folder makes of it, before any question.
@@ -684,14 +801,6 @@ fn below(above: &str, name: &str) -> String {
     format!("{above}/{name}")
 }
 
-/// `<above>/<name>` for a name as the listing gave it, for a question to the system.
-fn below_os(above: &str, name: &OsStr) -> OsString {
-    let mut path = OsString::from(above);
-    path.push("/");
-    path.push(name);
-    path
-}
-
 /// `<above>/<name>` as a text, with every part of the name that is not valid UTF-8
 /// replaced by U+FFFD.
 fn below_lossy(above: &str, name: &OsStr) -> String {
@@ -700,12 +809,19 @@ fn below_lossy(above: &str, name: &OsStr) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsString;
+    use std::fs;
     use std::io::Write;
     use std::os::unix::ffi::OsStringExt;
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
     use std::time::{Duration, UNIX_EPOCH};
 
     use super::*;
+
+    /// The scan of the system with a limit of the test on the listed entries.
+    fn scan_within(folder: &str, limit: usize) -> Result<SpaceScan, ScanError> {
+        scan_with(&mut links::System, folder, limit, MAX_SCAN_ENTRIES)
+    }
 
     /// A temporary folder with its path as a text, and the space folder `S` in it.
     struct Case {

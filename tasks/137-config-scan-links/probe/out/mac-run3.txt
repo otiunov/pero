@@ -1,0 +1,7 @@
+secrets place=<worktree>/target/design1-137/mac-tmp reader=merged paced=false me=502 owner_of_bin_sh=0 calls=500000 moves=139001 value=238895 foreign_owner=261105 moved=0 other=0 micros=49.79
+secrets place=<worktree>/target/design1-137/mac-tmp reader=merged paced=true me=502 owner_of_bin_sh=0 calls=200000 moves=34856 value=94576 foreign_owner=105424 moved=0 other=0 micros=36.22
+secrets place=<worktree>/target/design1-137/mac-tmp reader=fault paced=false me=502 owner_of_bin_sh=0 calls=200000 moves=35264 value=81734 foreign_owner=108469 moved=0 other=9797 micros=23.91
+  other x9797: OpenToOthers(755)
+secrets place=<worktree>/target/design1-137/mac-tmp reader=fault paced=true me=502 owner_of_bin_sh=0 calls=200000 moves=22265 value=88237 foreign_owner=105989 moved=0 other=5774 micros=22.88
+  other x5774: OpenToOthers(755)
+mac-run3 done
