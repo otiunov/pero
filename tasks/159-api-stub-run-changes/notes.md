@@ -63,3 +63,136 @@ Written by the design reviewer, step 2, iteration 1. The result is `design-revie
 ### Leftovers
 
 - `target/dr1-159/` in the task worktree: `main.tar` (main at 5390cdd), the unpacked `copy/` with the scratch test `crates/pero-api/src/tests/dr159.rs` and its `mod` line, `200-spec.md`, `forward.rs` and `unit-stub.rs` (files read from other branches with `git show`), and `test-1.txt` (the output of the one test run). The build output of the copy was removed with `cargo clean`. The folder is under `target/`, which git ignores, and nothing of it is committed. `cargo clean` in the worktree removes it with the rest of `target/`; this session ran no `rm`.
+
+## Acceptance tests
+
+Written by the acceptance test author, step 2a, from `spec.md` and `test-cases.md` as approved by design review 1. Before the tests, main (f0ba9cf) was merged into the task branch: the merge commit is 03f0e8f, and it was clean.
+
+No file under `crates/pero-api/src/` was read, apart from the `pub mod` lines of `lib.rs`. The contracts crate, the specifications of merged tasks and the frozen stub targets `api_stub_runs` and `api_stub_log` were read.
+
+### Files
+
+All new, all under `tests/acceptance/tests/api_stub_run_changes/`. No existing file under `tests/acceptance/` is changed: no manifest line, no harness addition, no `#[path]` to another target. Cargo finds the target by its folder.
+
+| File | Holds |
+| --- | --- |
+| `main.rs` | The rules of the target and the list of modules |
+| `support.rs` | The user ids, the calls in the test process, the clock, the assertions |
+| `seeds.rs` | `BASE`, `CH` and the other seeds, the runs and the created runs of the test cases |
+| `values.rs` | The YAML texts, the hashes, the records and the expected JSON texts |
+| `seed.rs` | Case 1 |
+| `callers.rs` | Cases 2 to 5 |
+| `start.rs` | Cases 6 to 9, 18 and 19 |
+| `ids.rs` | Cases 10 and 11 |
+| `start_errors.rs` | Cases 12 and 13 |
+| `limit.rs` | Cases 14 to 17 |
+| `rerun.rs` | Cases 20 to 25 and the test of finding F6 |
+| `resume.rs` | Cases 26 to 29 |
+| `cancel.rs` | Cases 30 to 34 |
+| `every.rs` | Cases 35 to 37 |
+| `socket.rs` | Cases 38 and 39 |
+
+### The tests
+
+Forty tests: one for each of the 39 acceptance cases, named `case_NN_…` after its case, and one more for finding F6 of design review 1.
+
+| Case | Test |
+| --- | --- |
+| 1 | `seed::case_01_the_entropy_of_a_seed_is_recorded_compared_and_held_by_the_snapshot` |
+| 2 | `callers::case_02_a_caller_without_the_level_member_is_answered_by_the_access_map` |
+| 3 | `callers::case_03_a_member_and_an_administrator_pass` |
+| 4 | `callers::case_04_the_caller_is_decided_before_every_check_of_the_command` |
+| 5 | `callers::case_05_a_body_that_is_no_request_is_answered_before_the_caller_is_looked_at` |
+| 6 | `start::case_06_a_start_creates_a_queued_run_that_the_other_commands_show_at_once` |
+| 7 | `start::case_07_the_run_id_and_the_interval_come_from_the_clock_and_the_entropy_of_the_seed` |
+| 8 | `start::case_08_a_parameter_has_the_value_of_the_request_or_its_default` |
+| 9 | `start::case_09_an_address_of_another_workflow_or_space_takes_nothing` |
+| 10 | `ids::case_10_a_start_passes_the_addresses_that_are_taken` |
+| 11 | `ids::case_11_a_start_answers_internal_when_every_address_that_it_tries_is_taken` |
+| 12 | `start_errors::case_12_a_workflow_without_a_record_in_the_space_is_not_found` |
+| 13 | `start_errors::case_13_a_parameter_that_does_not_fit_is_invalid_before_the_limit_is_looked_at` |
+| 14 | `limit::case_14_one_run_at_once_by_default_and_only_an_unfinished_run_of_the_workflow_counts` |
+| 15 | `limit::case_15_two_runs_at_once_without_a_queue` |
+| 16 | `limit::case_16_two_runs_at_once_and_a_queue_of_one` |
+| 17 | `limit::case_17_the_runs_that_the_stub_created_take_their_places` |
+| 18 | `start::case_18_a_start_after_an_apply_takes_the_new_version` |
+| 19 | `start::case_19_a_paused_workflow_starts_and_stays_paused` |
+| 20 | `rerun::case_20_a_rerun_takes_the_interval_and_the_attempt_of_its_base_and_the_version_of_today` |
+| 21 | `rerun::case_21_a_rerun_of_a_rerun_counts_the_attempt_on_and_keeps_the_first_interval` |
+| 22 | `rerun::case_22_a_rerun_from_a_later_step_in_a_folder_managed_space` |
+| 23 | `rerun::case_23_a_rerun_of_an_address_without_a_run_is_not_found` |
+| 24 | `rerun::case_24_a_step_that_the_accepted_version_does_not_have_is_invalid` |
+| 25 | `rerun::case_25_a_running_base_and_a_full_workflow_are_a_conflict` |
+| 26 | `resume::case_26_a_resume_adds_one_request_and_the_run_still_needs_attention` |
+| 27 | `resume::case_27_a_run_that_has_a_cancel_request_is_resumed` |
+| 28 | `resume::case_28_only_a_run_that_needs_attention_is_resumed` |
+| 29 | `resume::case_29_a_resume_of_an_address_without_a_run_is_not_found` |
+| 30 | `cancel::case_30_a_cancel_adds_one_request_and_the_run_keeps_its_status` |
+| 31 | `cancel::case_31_a_second_cancel_is_answered_with_success_and_records_nothing` |
+| 32 | `cancel::case_32_every_unfinished_run_is_cancelled_and_no_finished_one` |
+| 33 | `cancel::case_33_a_finished_run_that_has_a_cancel_request_is_a_conflict` |
+| 34 | `cancel::case_34_a_cancel_of_an_address_without_a_run_is_not_found` |
+| 35 | `every::case_35_a_stub_made_from_a_snapshot_creates_the_run_that_the_first_stub_creates` |
+| 36 | `every::case_36_nothing_happens_after_a_command` |
+| 37 | `every::case_37_a_command_changes_one_thing_and_nothing_else_of_the_state` |
+| 38 | `socket::case_38_the_four_commands_are_served_to_the_peer_of_the_connection` |
+| 39 | `socket::case_39_the_errors_of_the_four_commands_cross_the_socket` |
+| Finding F6 of design review 1 | `rerun::finding_f6_of_design_review_1_a_cancelled_run_that_has_ended_is_rerun` |
+
+The bindings of design review 1 were followed. No file of the target holds one of the nine phrases of check 54, comments and test names included. No case rests on a statement that the specification marks as *shown*: no second resume, no parameters of a rerun compared, no NUL character, no request with two faulty parameters, no start or rerun of a workflow that has a run that needs attention, no base that is `queued` or needs attention. Whole bodies are compared as JSON; case 17 compares `{"run":S_NEW(wide, i)}` for each of its three run ids. A message of section 5.5 is checked for its form and for the one value that the case names, never against a text. `RUN_ID_TRIES` is always the constant of the crate.
+
+The assertion of finding F6, a rerun of a `cancelled` base that has `ended_at`, is a test of its own beside case 20, so that case 20 stays as approved.
+
+### Names that the developer must provide
+
+`cargo check -p pero-acceptance --test api_stub_run_changes` on the branch fails with 27 errors of two kinds, and no other:
+
+- `pero_api::stub::RUN_ID_TRIES`, a `u32` constant;
+- `Seed::entropy(self, u32) -> Seed`, which is part of what `==` of two seeds compares and of what `Stub::snapshot()` returns.
+
+Until both exist, this target does not compile on the branch. Every other acceptance target still builds when it is named with `--test`, but a build of all targets, as `scripts/check.sh` does, fails. Everything else that the target names exists on main.
+
+### What was verified, and how
+
+The tests cannot run against the stub before development, so they ran against a stand-in in a scratch workspace under `target/acc-159/ws/`, which is never committed. The stand-in is a crate with the name `pero-api` that gives the real crate back and wraps the real `Seed` and `Stub`: the wrapper keeps the entropy and serves the four commands as section 6 of the specification says, on top of the commands of the real stub (`workflow_show`, `run_list`, `space_vars`, `set_run`, `snapshot`). The real harness and the files of the target are built by path, unchanged.
+
+- All 40 tests pass against the stand-in, three times in a row with the same list, once on one thread.
+- With `RUN_ID_TRIES` of the stand-in set to 5 and to 40, all 40 pass too: no test depends on the number.
+- `cargo fmt --all -- --check` passes in the worktree.
+- `cargo clippy -p pero-acceptance --test api_stub_run_changes -- -D warnings` passes in the scratch workspace, with the `clippy.toml` of the repository.
+- Check 54 prints no line for the target; `RUN_ID_TRIES` is named in five files of it.
+
+83 faults were put into the stand-in, one at a time, switched on by an environment variable that only the stand-in reads. 76 make at least one test fail. 39 of the 40 tests catch at least one fault. The one that catches none is case 5: a body that is no request is answered by the dispatch of the server before a command of the stub is called, so no fault of the stand-in reaches it, and it passes on main already.
+
+The faults by group, with the number of faults in each: the seed and its snapshot (3); the caller, the level and the recorded name (4); the limit (8); the search for a free run id and the entropy (11); the created run of a start, its status, times, interval, version, parameters and variables (10); the order and the codes of the errors of a start (8); the rerun (19); the resume (7); the cancel (9); the request that a resume or a cancel records, and the unusable address (3); a run that changes by itself later (1).
+
+Seven faults survive:
+
+| Fault in the stand-in | Why no acceptance test catches it | The unit case that must |
+| --- | --- | --- |
+| A run that needs attention does not count toward the limit | *Shown*, not promised | 45 |
+| A text value with a NUL character is accepted | *Shown*, not promised | 47, and 46 for the message |
+| A rerun of a base that is `queued` is accepted | *Shown*, not promised | 48 |
+| A rerun takes the parameters of its base and not the defaults | *Shown*, not promised | 48 |
+| A second resume is answered `conflict` | *Shown*, not promised | 50 |
+| The entropy stops at `u32::MAX` and does not wrap | No acceptance case starts a run at the largest entropy; case 1 only builds that state | 49 |
+| A resume answers with the summary of the run as it was before | Not a fault that can be seen: a `RunSummary` does not show a resume request, so the two texts are the same | None; the state is compared by cases 26 and 27 |
+
+### What was not verified
+
+- Nothing ran against the stub of this task: it does not exist yet. The stand-in was written from the same specification as the tests, so an error of reading that both share is not found by it.
+- `scripts/check.sh` was not run: it cannot pass on the branch before development. For the same reason the test `ops_wire_prune case_67` was not run; no whole check was started in this step.
+- Linux: everything ran on macOS only.
+- The tests start no process, send no signal and use no network. They wait only inside `Served::start`, `Served::stop` and `http_request` of the harness, in cases 38 and 39, on a Unix socket in the temporary folder of the test.
+
+### For the designer and the developer
+
+- Case 3 gives answers and no state; the test compares what the case gives, and a comment names the cases that compare the state.
+- Case 6 says that `N1.step_states()` is empty; the test asserts it of the run in the snapshot and of the value that the test builds.
+- Cases 38 and 39 name the user id of the test itself in the seed. On a machine where that user id is one of the seeded ones, 1001 to 1005, the call of `user` replaces the name, as 154 defines, and the cases use only the name `me`.
+- Nothing in the specification was too inexact to write a case from, and a search of `tests/acceptance/` found no frozen line that calls one of the four commands on the stub or expects its answer for a command that it does not serve: the other stub targets do not name them, and `dashboard_ui` turns them down itself.
+
+### Leftovers
+
+- `target/acc-159/` in the task worktree: `ws/` with the scratch workspace (three manifests, a copy of `Cargo.lock` and the one source file of the stand-in) and `out/` with the outputs of the builds and of the test runs. The build output of the scratch workspace was removed with `cargo clean`. The folder is under `target/`, which git ignores, and nothing of it is committed. `cargo clean` in the worktree removes it with the rest of `target/`; this session ran no `rm`.
+- `cargo check` of the new target left its build output in `target/debug/` of the worktree, where the developer builds anyway.
