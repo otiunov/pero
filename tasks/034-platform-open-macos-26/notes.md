@@ -262,3 +262,35 @@ Nothing of these can be removed without `rm`; the build output of the scratch co
 No container is left: the one that ran was started with `--rm` and ended by itself. No image, volume or other container was touched.
 
 `ls -d ~/.pero` at the start and at the end of the session: no such folder, both times.
+
+## Publish
+
+Publish, attempt 1, on the head 438cceb of the task branch (integration 1, approved). No code and no test was changed. This section is the last commit of the branch before the push; what happened after the push (the pull request, the check on Linux and the run of `check-macos` of section 11 of `spec.md`) is in the report of the publish session to the main session, not here, because nothing is committed after the push.
+
+### What was run before the push
+
+macOS 27.3.1 (Darwin 27.3.0, arm64), an ordinary user, in the worktree, in this order:
+
+- `ls -d ~/.pero`: no such folder. `df -h /System/Volumes/Data`: 85 GiB free.
+- `git fetch origin`: `origin/main` is still 76c2cb5, and `git merge-base --is-ancestor origin/main HEAD` exits 0. Nothing was merged and no merge commit was made.
+- `scripts/check.sh` holds `cargo test --workspace --locked --no-fail-fast`.
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone and first: `test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 46 filtered out`.
+- `scripts/check.sh`, once, whole: exit 0, `==> all checks passed`. 93 lines that begin `test result:`, together 3 930 passed, 0 failed, 0 ignored; 16 of them are targets with no test. `platform_open`: `test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out`, the cases 26 and 61 among them. Its swap cases, each with `2 of 2 rounds passed`:
+  - case 24: 40 000 calls, 7 583 moves, (a) 19 795, (b) 20 205, (c) 0, (d) 0.
+  - case 25: 40 000 calls, 7 752 moves, (a) 19 407, (b) 20 593, (c) 0, (d) 0.
+  - case 43: 377 940 calls, 4 011 moves; case 44: 40 000 calls, 2 343 moves.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit 0.
+
+### The tree
+
+- Machine paths: among the lines that `git diff origin/main...HEAD` adds (16 files, 1 861 lines added), none holds an absolute path of this machine, a user name, an account name, a host name or an email address.
+- Freeze: `git diff --exit-code ebbf824683b17f84b34a6201ed980b07858d7e69 HEAD -- tests/acceptance/`: exit 0. `git diff --name-only origin/main HEAD -- tests/acceptance/`: exactly `tests/acceptance/tests/platform_open/main.rs`, `tests/acceptance/tests/platform_open/support/swap.rs` and `tests/acceptance/tests/platform_open/swapped.rs`.
+
+### Leftovers
+
+Nothing of these can be removed without `rm`; all of it is ignored by git and goes with the worktree:
+
+- `target/publish-034/` in the worktree: `case_67.log`, `check.log`, `clippy-linux.log`, `branch.diff`, the body of the pull request `pr-body.txt`, and the log of the run of `check-macos` when one ran.
+- The build output of the worktree in `target/`; `cargo clean` clears it.
+
+No container, image or volume was touched.
