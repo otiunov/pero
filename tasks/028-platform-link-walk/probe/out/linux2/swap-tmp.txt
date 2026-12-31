@@ -1,0 +1,17 @@
+swap above new-open paced=0 calls=2000000 moves=2150124 wrong=0 refused=0 seconds=19.6
+       916009  "r1"
+      1083991  "r2"
+swap last new-open paced=0 calls=2000000 moves=2207583 wrong=0 refused=0 seconds=21.5
+       959459  "x"
+      1040541  "y"
+swap twice new-open paced=0 calls=2000000 moves=3631413 wrong=0 refused=0 seconds=33.1
+      1013889  "r1a"
+       986111  "r2b"
+swap pair new-open paced=0 calls=1000000 moves=2197007 wrong=0 refused=0 seconds=20.6
+       504100  "sa"
+       495900  "sb"
+swap scan-two new-scan paced=0 calls=1000000 moves=4525674 wrong=0 refused=578475 seconds=36.6
+       578475  "REFUSED"
+          426  "m.yaml=1,w.yaml=1"
+       348362  "m.yaml=2,w.yaml=1"
+        72737  "m.yaml=2,w.yaml=2"
