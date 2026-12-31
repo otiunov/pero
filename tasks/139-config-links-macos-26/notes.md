@@ -364,3 +364,119 @@ Two containers ran, `pero-linux-acc-139-1` and `pero-linux-acc-139-2`, both with
 - The folder `/e/acc-139` on the Docker volume `pero-linux-ext4`: 26 small files, the logs and the output of the two container runs. It is the person’s to remove.
 - The folder `/tgt/139` on the Docker volume `pero-linux-target-137`: it now holds `pero-config` built from the branch, where it held the prototype of the design. Everything else in it is as the design left it, with the test programs of this step added.
 - The volume `pero-linux-cargo` was used and holds nothing new of this step.
+
+## Development 1
+
+Development, iteration 1, on the branch at 14d3aa0 (the freeze). The code is `crates/pero-config/src/links.rs` and nothing else below `crates/`. Every path below is relative to the root of the repository.
+
+### What was done
+
+- **K1 to K4 in `walk_from`**, with the constant `MAX_TEXT_ASKS` (16). The arm for `InvalidInput` from the question for the text asks `Ask::about` for the entry: an error ends the walk with that error; an entry that is no link is added as a part; a link is asked for its text again in a loop, with nothing kept and nothing counted; when the sixteenth answer is such an error for a link too, the walk ends as `Halt::OutOfDate`. The existing second attempts and refusals follow (136 X8, 137 E3 and E4). The part is added in one place, behind `let Some(text) = text else`, which is reached only when the question about the entry said that it is no link. No public item, no error variant, no branch by system, no dependency, no `unsafe`, no manifest and no lock file changed. The two questions for a path followed by `/.` and the end check are untouched (D6, D7).
+- **The comments of W5:** the documentation of the module and of `walk_from`, and the one of `Ask::text`, which said that `InvalidInput` means that the entry is no link.
+- **The doubles of the test module, as section 5 allows.** `Staged` got `text_at` and `about_at`, answers by the number of a question about one entry (a value or an error), asked before `text_of` and `about_of`; and `most_texts`, 1 000, above which the double fails the test. `Scripted` is a double over `BuiltAsk` that fails the first questions for a text by their number. No double answers a test of main otherwise than before.
+- **The unit cases 20 to 34**, 12 new tests and two cases in a test of 136:
+
+  | Case | Test |
+  | --- | --- |
+  | 20 | `a_link_whose_text_does_not_come_at_once_is_asked_again_and_followed` |
+  | 21 | `a_read_behind_a_link_without_a_text_two_times_gives_the_file_in_one_attempt` |
+  | 22 | `a_lookup_behind_a_link_without_a_text_asks_nothing_through_the_link` |
+  | 23 | `a_scan_behind_a_link_without_a_text_keeps_the_text_and_gives_one_tree` |
+  | 24 | `two_files_behind_one_link_without_a_text_are_of_one_tree` |
+  | 25 | `a_link_that_never_gives_its_text_ends_the_attempt_after_sixteen_questions` |
+  | 26 | `an_error_of_the_question_about_an_entry_ends_the_walk` |
+  | 27 | `a_question_without_a_text_counts_no_link` |
+  | 28 | `a_kept_text_is_the_answer_and_neither_question_is_asked_for_its_link` |
+  | 29 | `the_folder_questions_and_the_rules_of_a_link_are_as_they_were` |
+  | 30 | `a_path_with_a_nul_byte_ends_the_walk_at_the_part_that_holds_it`, parts (a) and (b) in one loop |
+  | 32 | The first part of `a_link_that_takes_the_place_of_the_file_after_the_walk_is_walked_again` |
+  | 33 | `a_kept_link_without_a_text_at_the_end_check_makes_the_attempt_out_of_date` |
+  | 34 | The third part of the same test of 136 |
+
+- **The seven unit tests of section 9** (case 31). No expectation of a result changed in any of them.
+
+  | Unit test | What changed | Statement |
+  | --- | --- | --- |
+  | `a_scan_and_a_lookup_without_links_ask_what_is_counted_and_nothing_at_their_end` | `p` + 7 and `p` + 14 questions about an entry, which may name a part of the text of the folder; 2`p` + 2 for the lookup, the last of them the look | Section 9, 8.3 (a) and (b) |
+  | `the_question_about_an_entry_asks_once_for_what_is_no_link_and_walks_a_link` | One `about` of the file more in each of the two lists for `l`; the first question about `g` staged as “a regular file”; `Err(Halt::OutOfDate)` kept | Section 9, 8.3 (c) |
+  | `a_lookup_whose_link_changed_is_made_a_second_time_and_then_refused` | The folder that is found is asked about 2 times for 1 | Section 9, K1 |
+  | `a_link_that_takes_the_place_of_the_file_after_the_walk_is_walked_again` | First part: the two observations of case 32 added. Second part: 32 questions for 2, and its one comment, which said that the walk is told that the entry is no link. Third part: case 34 | Section 9, K2 |
+  | `a_link_of_another_user_at_the_last_part_of_a_shared_folder_is_refused` | Three lists of the entries asked about gain the parts that are no link | Section 9, K1 |
+  | `an_own_link_in_a_shared_folder_is_followed` | Two such lists | Section 9, K1 |
+  | `a_link_that_may_not_be_read_is_named_and_a_closed_folder_is_not` | One such list | Section 9, K1 |
+
+- **The 22 changes of section 8**, in `tasks/136-config-open/spec.md` (8), `tasks/137-config-scan-links/spec.md` (11) and `tasks/137-config-scan-links/test-cases.md` (3), made with the editor. A program in the scratch folder, `target/dev1-139/check_section8_applied.py`, made the 22 changes in memory on the three files of 14d3aa0 and compared: each file of the worktree is byte for byte that result; each new text stands once; the old text is left in 8.1 (b), 8.1 (h), 8.2 (i), 8.2 (k) and 8.3 (c) only.
+
+### Departures and things for the reviewer
+
+- **No departure from the specification in the product code.**
+- *The count of case 25 is in every `Staged`,* not in the double of case 25 alone: `most_texts` is 1 000 for all of them. The reason was found by running: with a walk without a bound seeded, the second part of the test of 136 (a link that never gives its text, staged since 136) asked for ever and hung the test program before case 25 could fail. No test of main asks for one text 1 000 times, so none changed by it.
+- *One comment in the second part of the test of 136 changed,* beside its number: it read “The walk is told that the entry is no link, and the look then meets one”, which reading 42 does not allow to stay. Reading 45 says that the part changed only in the one number; the staging and the assertions did.
+- *Case 22 has one observation more than its row:* every part of `c` was asked for its text once. Without it the case passed under “the attempt ends at the first question without a text”, by a coincidence of counts (one question in the first attempt and two in the second are 3 too).
+- *Case 23 counts 5 questions for the text of the link* (without a text, with one, the end check, and the walk and the end check of the second attempt); its row names the two listings only.
+- *A process of this session was stopped.* The first run with the seeded walk without a bound hung in the test of 136, in the scratch copy. It was the session’s own background command and was stopped with the task tool of the session; no `kill` command was issued. `pgrep` found no test program afterwards.
+
+### Which test fails under which wrong rule
+
+In a scratch copy of the branch, `target/dev1-139/ws/`, the walk got eight wrong rules chosen by an environment variable; nothing in the worktree’s own files was changed for it. `cargo test -p pero-config --lib --locked`, 120 tests, macOS 27.3.1. Without a wrong rule: 120 passed.
+
+| The wrong rule | Failed | The tests that fail |
+| --- | --- | --- |
+| 1. The rule of main: `InvalidInput` from the text adds the part | 18 | The cases 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, the test of 136 (the cases 32 and 34), and the six other tests of section 9. Case 33 passes, as design review 2 found |
+| 2. The attempt ends at the first question without a text | 10 | The cases 20, 21, 22, 23, 24, 25, 27, 28, 29 and the test of 136 (case 32) |
+| 3. No text at the end check is no change | 1 | Case 33, and no other |
+| 4. No bound | 2 | Case 25 and the second part of the test of 136, both by the panic of the double at question 1 001; the program ends |
+| 5. A bound of 15 | 3 | The cases 20 (`k` = 15) and 25, and the test of 136 (30 questions for 32) |
+| 6. A bound of 17 | 2 | Case 25 and the test of 136 |
+| 7. An error of the question about the entry is taken for “no link” | 3 | The cases 26 and 30, and `a_target_that_is_removed_after_its_link_was_read_is_walked_again` of 136 |
+| 8. At the bound the error of the text is returned, not “out of date” | 2 | Case 25 and the test of 136 |
+
+### The command cases
+
+- **Case 50.** `scripts/check.sh` in the worktree, at 4162036: exit 0, “all checks passed”. 106 `test result` lines: 3 944 passed, 0 failed, 0 ignored, which is the 3 932 of the freeze and the 12 new unit tests. The four lines:
+
+  ```text
+  config_link_premise: system macos, version 27.3.1, build 26C91, 12 processors
+  config_link_premise: case 1: 4 of 4 rounds passed; 824611 calls, 8061 moves, 409289 times the text one, 415322 times the text two, 0 questions without a text, at most 0 of them in one call
+  config_link_premise: case 2: 4 of 4 rounds passed; 800000 calls, 15658 moves, 800000 times a symbolic link; the text after it: 404515 times one, 395485 times two, 0 times none, 0 times anything else
+  config_link_premise: case 3: 4 of 4 rounds passed; 812545 calls, 9211 moves, 407263 times the file of 1 byte, 405282 times the file of 2 bytes, 0 times InvalidInput, 0 times NotFound, 0 times anything else
+  ```
+
+- **Case 51.** `git diff --exit-code main -- tests/acceptance`: exit 1, and `--stat` names the five new files below `tests/acceptance/tests/config_link_premise/` and nothing else. `git diff --stat main -- crates Cargo.toml Cargo.lock`: `crates/pero-config/src/links.rs`, 918 insertions and 41 deletions, and nothing else. The freeze check, `git diff --exit-code 14d3aa0 HEAD -- tests/acceptance/`: exit 0.
+- Case 54 was the acceptance test author’s; case 55 is the publish session’s.
+
+### What was run
+
+On the Mac (macOS 27.3.1), in the worktree, in this order:
+
+- `ls -d ~/.pero`: “No such file or directory”. `df -h /System/Volumes/Data`: 58 GiB free.
+- `cargo test -p pero-config --lib --locked`: 120 passed.
+- `cargo test -p pero-acceptance --locked --test ops_wire_prune case_67`, alone and first: 1 passed.
+- One target at a time: `config_link_premise` 3 passed (no question without a text); `config_links` 20 passed; `config_open` 31 passed; `config_sources` 60 passed; `config_secrets` 64 passed; `preflight_layers` 105 passed. No swap case failed.
+- `scripts/check.sh`, whole: above.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: clean.
+- `ls -d ~/.pero` at the end: “No such file or directory”.
+
+On Linux, once, in the container `pero-linux-dev1-139-1` of the image `ubuntu:26.04` (kernel 7.0.12-linuxkit, 12 processors, Rust 1.101.0), as an ordinary user, the worktree mounted read-only, the build in `/tgt/139`. `cargo clean -p pero-config` came first (175 files, 59.5 MiB), and Cargo then compiled `pero-config` from the worktree for the unit tests and for the acceptance targets.
+
+| Pass | Unit tests of `pero-config` | `config_link_premise` | `config_links` | `config_open` |
+| --- | --- | --- | --- | --- |
+| ext4 (`/e/dev1-139`) | 120 passed | 3 passed; no question without a text; case 3 counted 8 times `NotFound`, the fault of 136 M9 that Q3 names | 20 passed, “20 of 20 rounds passed” for each of its eleven swap cases | 31 passed, “20 of 20 rounds passed” for each of its thirteen |
+| tmpfs | 120 passed | 3 passed; no question without a text, no `NotFound` | 20 passed, 20 of 20 for each | 31 passed, 20 of 20 for each |
+
+### Not run
+
+- Nothing on macOS 26. The arm of K1 behind a question without a text ran only against the doubles of the unit tests, on both systems; no system of the loop gave such an answer. The run of `check-macos` on the pushed branch is the first run of the fix against the fault (case 53).
+- The whole check on Linux; the reading cases 40 to 46, which are the reviewer’s; the cases 52, 53 and 55.
+- No workflow on GitHub was started, started again or cancelled. Nothing was pushed.
+
+### Leftovers
+
+The one container ran with `--rm` and ended by itself. No image was built, no volume was made, nothing was deleted but build output with `cargo clean`.
+
+- `target/dev1-139/` in the task worktree, ignored by git; it can only be removed with `rm`, or goes with the worktree:
+  - `ws/`: the scratch copy of the branch with the eight seeded rules, and `head.tar`, the archive from which it was unpacked. Its build output, 342 MiB, was removed with `cargo clean`;
+  - `out/`: the output of the runs on the Mac, `rule-0.log` to `rule-8.log` of the seeded rules, and the output of the container run (`linux-run.log` and one file for each target and pass);
+  - `check_section8_applied.py`, `run-linux.sh`, and `docker-run.log`, which is empty.
+- The folder `/e/dev1-139` on the Docker volume `pero-linux-ext4`: 18 small files, the logs and the output of the container run. It is the person’s to remove.
+- The folder `/tgt/139` on the Docker volume `pero-linux-target-137`: it holds `pero-config` built from the branch at 4162036. A later step that builds there runs `cargo clean -p pero-config` first.
