@@ -10,7 +10,10 @@
 //! crate, points of the code review, commands of the integration tester and the pull request
 //! check. Two tests more are the cases 58 and 59 of
 //! `tasks/026-platform-open-swap-answer/test-cases.md`: they give built values to the support
-//! of the swap cases, do not call the function under test and open nothing.
+//! of the swap cases, do not call the function under test and open nothing. One more is case
+//! 61 of `tasks/034-platform-open-macos-26/test-cases.md`: it gives built values to the judge
+//! of the answer of macOS, does not call the function under test, and asks the system only
+//! for two errors in a temporary folder.
 //!
 //! The rules T1 to T7 of the specification (section 7) hold for every module:
 //!
@@ -33,9 +36,10 @@
 //!   on a pipe in the cases 10, 11 and 16 through `support::threaded`, and the reader of the
 //!   swap in the cases 24, 25, 43 and 44 (T3).
 //! - Both systems run every case, and no case expects different things of them, with one
-//!   exception that task 026 made: on Linux the cases 24 and 25 allow one answer more, and a
-//!   swap case is more rounds there. The acceptance crate has no `cfg(target_os)` and no
-//!   `unsafe`; a test that must know the system asks `pero_platform::Platform::current()` (T4).
+//!   exception that the tasks 026 and 034 made: the cases 24 and 25 allow one answer more on
+//!   Linux and another one more on macOS, and a swap case is more rounds on Linux. The
+//!   acceptance crate has no `cfg(target_os)` and no `unsafe`; a test that must know the
+//!   system asks `pero_platform::Platform::current()` (T4).
 //! - A case that cannot establish what it needs fails with a message that names what is
 //!   missing: `mkfifo` that cannot be run, a volume that does not keep a mode (every mode is
 //!   read back after it was set), a `/bin/sh` that does not belong to the user 0, a hard link
