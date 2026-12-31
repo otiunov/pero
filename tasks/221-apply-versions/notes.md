@@ -116,3 +116,110 @@ The review is `design-review-2.md`. This section only records what the review le
 
 - Docker, from the two Linux runs of the review: the folder `/tgt/dr2` in the volume `pero-linux-target-221` (the build output of the reviewer's probe), and the folder `/e/dr2-221` with an empty folder `tmp` in the volume `pero-linux-ext4`. No container is left: every run was `docker run --rm`.
 - `target/dr2-221/` in the task worktree, which git ignores: the sources of the probe, the logs and the two container scripts, 492 KiB. The build output of the probe on macOS was cleared with `cargo clean` for that crate. `cargo clean` removes the rest with the rest of `target/`; nothing needs `rm`. `target/dr1-221/` of review 1 is as it was.
+
+## Acceptance tests
+
+Step 2a, written from `spec.md` and `test-cases.md` of design iteration 2 (design review 2, approved). The implementation code of `crates/pero-preflight/src` was not read, and neither were the prototypes of the design and of the reviews under `target/`. Before the tests were written the branch was updated with main (the merge commit 2a44496).
+
+### The files
+
+The task adds eleven files under `tests/acceptance/`, all new, all in `tests/acceptance/tests/apply_versions/`, and changes no other file there: no line in `tests/acceptance/Cargo.toml` (the target is found by its `main.rs`; every dependency it uses is already listed), nothing in `tests/acceptance/src/`.
+
+| File | Holds |
+| --- | --- |
+| `tests/acceptance/tests/apply_versions/main.rs` | The rules of the target and the list of its modules |
+| `tests/acceptance/tests/apply_versions/support.rs` | The names of `test-cases.md`: the texts and their hashes, `TMP` with `DEV`, `DEV_FOLDER`, `TEAM` and `TEAM_FOLDER`, the callers, `NAMES`, `COUNT`, `REC` with the poll numbers and the failing methods, the polls by hand, the runtime with a held blocking pool, the log listener, the starts |
+| `tests/acceptance/tests/apply_versions/surface.rs` | Cases 1 to 6 |
+| `tests/acceptance/tests/apply_versions/errors.rs` | Cases 7 to 28 |
+| `tests/acceptance/tests/apply_versions/accepted.rs` | Cases 29 to 42 |
+| `tests/acceptance/tests/apply_versions/check.rs` | Cases 43 to 50 |
+| `tests/acceptance/tests/apply_versions/front.rs` | Cases 53 to 59 |
+| `tests/acceptance/tests/apply_versions/store_calls.rs` | Cases 60 to 67 |
+| `tests/acceptance/tests/apply_versions/leftovers.rs` | Cases 69 to 74 |
+| `tests/acceptance/tests/apply_versions/damaged.rs` | Cases 75 to 82 and 110 |
+| `tests/acceptance/tests/apply_versions/delete.rs` | Cases 83 to 98 |
+| `tests/acceptance/tests/apply_versions/log_records.rs` | Case 99 |
+
+### The tests
+
+98 tests for the 97 cases of kind A (1 to 50, 53 to 67, 69 to 99, 110). No case is left out. The name of a test starts with `case_<n>_`, and `<n>` is the case it covers; a case with several parts or starts is one test that walks them and names the failing part in its message. Case 65 is the one case with two tests, because the document puts its two parts on two runtimes: (a) on the runtime of the cases 43 to 45, (b) on the runtime of every other case. The cases 51, 52, 68 and 100 to 103 are by reading and the cases 104 to 109 are unit cases; none of them is here.
+
+- `surface`: `case_1_every_name_is_imported_from_the_crate_root`, `case_2_the_functions_ask_nothing_of_the_store_and_the_provider_but_the_traits`, `case_3_a_call_with_an_rc_of_the_store_runs_in_a_local_task`, `case_4_of_takes_the_eight_values_of_a_space_from_the_configuration`, `case_5_environment_is_the_environment_that_the_configuration_gives`, `case_6_the_system_space_is_served_through_a_value_built_by_hand`.
+- `errors`: `case_7_apply_not_admitted`, `case_8_apply_other_space`, `case_9_apply_request_has_the_text_and_the_kind_of_its_inner_error`, `case_10_apply_folder_managed`, `case_11_apply_worker_keeps_the_join_error_as_its_source`, `case_12_apply_refused_writes_the_message_of_the_refusal`, `case_13_apply_refused_for_a_report_without_findings`, `case_14_apply_leftover_keeps_the_error_of_the_removal_as_its_source`, `case_15_apply_damaged_record_names_the_way_out_before_the_path`, `case_16_apply_store_conflict_is_a_conflict`, `case_17_apply_store_version_overflow_is_internal`, `case_18_apply_store_audit_full_is_internal`, `case_19_apply_store_storage_has_the_text_and_the_source_of_its_inner_error`, `case_20_delete_not_admitted_and_other_space`, `case_21_delete_folder_managed`, `case_22_delete_not_found`, `case_23_delete_damaged_says_that_the_workflow_was_removed`, `case_24_delete_leftover_says_that_the_workflow_was_removed`, `case_25_delete_store_is_internal_for_every_inner_error`, `case_26_every_text_starts_in_lower_case_and_has_no_full_stop_at_its_end`, `case_27_a_cut_message_loses_the_end_of_the_path_and_keeps_what_the_caller_must_know`, `case_28_both_error_types_are_smaller_than_128_bytes`.
+- `accepted`: `case_29_a_first_apply_creates_the_version_1`, `case_30_after_an_apply_the_store_holds_the_record_and_the_text`, `case_31_the_accepted_text_from_the_same_root_changes_nothing`, `case_32_the_accepted_text_from_another_root_changes_the_root_alone`, `case_33_the_accepted_text_without_a_root_takes_the_root_away`, `case_34_another_text_with_the_right_base_version_replaces_the_version`, `case_35_another_text_without_a_base_version_replaces_the_version`, `case_36_a_text_that_was_accepted_before_gets_a_new_version`, `case_37_the_workflow_of_an_apply_is_the_name_of_the_file`, `case_38_a_record_that_the_reload_wrote_is_a_record_like_every_other`, `case_39_the_text_is_stored_byte_for_byte`, `case_40_a_text_of_the_greatest_size_is_accepted_and_two_more_bytes_are_refused`, `case_41_the_definition_is_the_workflow_that_the_check_gives_for_the_text`, `case_42_the_source_root_is_recorded_as_written_and_used_by_the_check`.
+- `check`: `case_43_the_check_runs_on_the_blocking_pool_and_nothing_is_done_before_it_returns`, `case_44_the_time_of_an_acceptance_is_read_when_the_check_has_returned`, `case_45_a_call_that_is_dropped_while_it_waits_has_changed_nothing`, `case_46_a_text_that_is_no_yaml_is_refused_before_the_store_and_the_clock`, `case_47_a_file_with_a_fault_is_invalid_whatever_the_base_version_is`, `case_48_the_names_of_the_secrets_are_read_once_and_go_into_the_check`, `case_49_the_check_uses_every_value_of_the_space_it_is_given`, `case_50_an_empty_text_and_a_text_with_a_nul_character_are_refused_without_a_panic`.
+- `front`: `case_53_a_folder_managed_space_is_answered_before_anything_is_looked_at`, `case_54_a_caller_without_the_level_of_the_command_in_the_space_is_not_admitted`, `case_55_the_values_of_another_space_are_refused`, `case_56_a_source_root_that_is_no_absolute_path_is_a_bad_request`, `case_57_the_checks_in_front_are_made_in_their_order`, `case_58_of_the_caller_only_the_actor_is_used`, `case_59_the_clock_is_read_once_in_a_call_that_reaches_its_store_calls`.
+- `store_calls`: `case_60_the_store_calls_of_an_apply_are_those_of_st3_and_no_others`, `case_61_a_base_version_that_is_not_the_accepted_one_is_a_conflict`, `case_62_every_base_version_conflicts_for_a_workflow_that_does_not_exist`, `case_63_the_accepted_text_with_the_accepted_version_as_its_base_is_unchanged`, `case_64_of_two_applies_with_the_same_base_version_exactly_one_is_accepted`, `case_65_a_the_store_calls_of_a_create_fall_into_one_poll_after_the_check`, `case_65_b_the_store_calls_of_every_kind_of_apply_fall_into_one_poll`, `case_66_an_error_of_the_accept_is_returned_as_it_is_after_the_leftovers_are_gone`, `case_67_an_error_of_the_look_at_the_record_only_keeps_the_leftovers`.
+- `leftovers`: `case_69_an_apply_that_creates_a_workflow_forgets_the_leftovers_of_its_name`, `case_70_a_name_that_was_deleted_starts_afresh`, `case_71_an_apply_for_a_workflow_that_exists_keeps_its_pause_and_its_last_interval`, `case_72_an_apply_that_conflicts_or_is_refused_keeps_the_leftovers`, `case_73_a_paused_state_that_cannot_be_removed_stops_the_apply`, `case_74_a_last_interval_that_cannot_be_removed_stops_the_apply`.
+- `damaged`: `case_75_an_apply_without_a_base_version_replaces_a_damaged_record`, `case_76_an_apply_with_a_base_version_is_refused_over_a_damaged_record`, `case_77_an_apply_gets_past_a_damaged_tombstone_and_forgets_the_leftovers`, `case_78_a_record_of_a_newer_format_is_neither_accepted_over_nor_removed`, `case_79_a_version_without_a_next_one_is_internal`, `case_80_the_error_that_follows_a_removal_of_leftovers_is_internal`, `case_81_an_audit_trail_without_a_next_number_is_internal`, `case_82_an_apply_of_the_accepted_text_writes_a_cut_or_missing_copy_anew`, `case_110_a_tombstone_of_a_newer_format_under_a_name_without_a_workflow`.
+- `delete`: `case_83_a_delete_removes_the_workflow_and_forgets_its_pause_and_its_last_interval`, `case_84_a_delete_touches_the_files_of_its_workflow_and_nothing_else`, `case_85_a_delete_of_a_workflow_that_does_not_exist_is_not_found`, `case_86_a_delete_that_is_not_found_keeps_the_leftovers_of_the_name`, `case_87_a_second_delete_is_not_found_and_the_next_apply_counts_on`, `case_88_a_delete_makes_both_removals_also_when_there_is_nothing_to_forget`, `case_89_a_delete_is_complete_at_its_first_poll`, `case_90_of_two_deletes_at_once_one_removes_and_the_other_finds_nothing`, `case_91_a_delete_in_a_folder_managed_space_is_a_conflict`, `case_92_a_delete_outside_the_admission_or_with_the_values_of_another_space`, `case_93_the_checks_in_front_of_a_delete_are_made_in_their_order`, `case_94_a_delete_removes_a_workflow_whose_record_is_damaged_and_says_so`, `case_95_a_paused_state_that_cannot_be_removed_does_not_stop_the_second_removal`, `case_96_the_first_removal_that_failed_is_the_one_that_is_reported`, `case_97_a_leftover_is_reported_before_a_damaged_record`, `case_98_an_error_of_the_removal_leaves_the_workflow_and_its_leftovers`.
+- `log_records`: `case_99_no_everyday_call_writes_a_log_record`.
+
+### How the tests keep the rules
+
+- Everything runs in process. No test starts `pero` or any other process, sleeps, reads the system time, reads the environment of the machine, uses the network or is marked `#[ignore]`. Time comes from `pero_contracts::ManualClock`, also below `COUNT`, whose two sleeps panic. Every folder is below a `tempfile::tempdir()` of the test.
+- No case has a condition under which it does not run, so none writes `did not run`: the removals that fail (cases 73, 74, 95 to 97) and the reads that fail are made by `REC`, never by the file system, and the two programs that case 49 names are never started.
+- The cases 65 and 89 compare what the document compares: the store calls of one apply have one poll number, in 65 (a) a number greater than the 50 polls that the case made itself, and a delete that the case polls once by hand is complete, with its calls at the poll number 1 (the case made that one poll). No test holds a number that a run showed.
+- The async cases are `#[tokio::test(flavor = "local")]`. The cases 43 to 45 and 65 (a) build a `LocalRuntime` of their own with one blocking thread and hold that thread through a channel of the case; the runtime is left with `shutdown_background`.
+
+### Readings
+
+Places where the test had to choose how to write what the document says. None changes an expected result.
+
+- `NAMES` notes the space of every call of `names`, and the cases that count its calls compare the list of spaces, so a call for another space than `request.space` fails them (CK1).
+- Case 5 compares the `secrets` of the environment built from an `Err` by the address of the error, since `SecretsError` has no `PartialEq`; TS2 says that the reference is passed on.
+- Case 11: the `JoinError` is that of a local task that waits for ever and is aborted by the case.
+- The `api` of a `Refused` is taken by building the variant again from its two fields, because `ApiError::from` takes the error by value and `ApplyError` is not `Clone`.
+- Case 84 names the member of the space `team` `tom`; the document gives the caller no name.
+- Case 65 as two tests, as said above.
+
+### The state of the build
+
+The target cannot compile until the developer has written the interface of section 5.2: `pero_preflight` has no `TargetSpace`, `Applied`, `ApplyError`, `DeleteError`, `apply_workflow` or `delete_workflow` yet. The specification names no way to keep the target out of the build, so the committed tree is red in one place, as it was after step 2a of 220 and of 230:
+
+```
+$ cargo clippy --workspace --all-targets --locked --offline --keep-going -- -D warnings
+error[E0432]: unresolved imports `pero_preflight::Applied`, `pero_preflight::ApplyError`, `pero_preflight::DeleteError`, `pero_preflight::TargetSpace`, `pero_preflight::apply_workflow`, `pero_preflight::delete_workflow`
+…
+error[E0425]: cannot find type `Applied` in crate `pero_preflight`
+error: could not compile `pero-acceptance` (test "apply_versions") due to 11 previous errors
+```
+
+Twelve lines start with `error`: ten `E0432` for the imports of the new names in the modules, one `E0425`, and the line that names the unit. No line starts with `warning`. With `--keep-going` every other unit of the workspace compiles without a warning. `scripts/check.sh` passes the dashboard steps and `cargo fmt --all -- --check`, and stops at “rust: linter” with the same twelve lines and the exit code 101. `Cargo.lock` is unchanged.
+
+### What was run
+
+The tests were run against a stand-in for the two functions, written from the specification alone: a workspace of its own in `target/acc-221/model/`, outside the workspace members. Its crate `pero-preflight` (version 0.0.221) passes on the public items of the real crate, which is the code of 220, and adds the items of section 5.2. Its package `pero-acceptance` has the committed `main.rs` as its test target and the committed `tests/acceptance/src/state.rs` as its `tree`, so what was built and run is the committed files. One sentence of the module comment of `main.rs` was written after the repeated runs and the Linux runs; the committed files were built and run once more on macOS after it, 98 of 98. No committed file names the model.
+
+- **The linter.** In the model workspace, with the `clippy.toml` and the lint table of the real workspace: `cargo clippy -p pero-acceptance@0.0.221 --tests -- -D warnings` is clean. In the real workspace `cargo fmt --all -- --check` is clean.
+- **macOS**, 12 processors, an ordinary user, a debug build, the program under an alarm of 300 seconds, `TMPDIR` set to `target/acc-221/tmp`: 98 of 98 pass. Repeated: 200 runs one after the other, 4 programs at once for 60 runs each, and 150 runs beside 16 busy loops; every run passes. `target/acc-221/tmp` is empty after every run.
+- **Linux**, `ubuntu:26.04` in Docker (`docker run --rm`, the worktree mounted read-only, the build in `/tgt/acc` of the volume `pero-linux-target-221`), Rust 1.101.0, the user `pero`, `TMPDIR` on a `tmpfs`: 98 of 98 pass; 200 runs on 12 processors all pass; on 2 processors (`--cpuset-cpus 0-1`) 100 runs pass, and 100 more beside 8 busy loops. `/t` is empty afterwards.
+- **Seeded faults.** The model has switches, one fault each, that a variable of the environment turns on (the model reads it; the tests read nothing). 93 faults were seeded one at a time on macOS, and 91 make at least one test fail. They cover: the checks in front and their order, for both functions; the request check; the check in place of the blocking pool; the time read before the check; the names of the secrets read twice, not at all, for the wrong space, or their error swallowed; each of the eight members of `TargetSpace` and of the environment left out; every field of the new version; the look at the record with and without a base version; the clear in every wrong condition and order; a `yield_now` at every place between two store calls of an apply and of a delete, and before the first call of a delete; the two removals of a delete left out, swapped, or stopped at the first failure; which error is reported; the code and the text of every variant; `removed()`; the log record missing, written at another level, or joined by a second record. The faults that touch the polls (the check in place, and the yields) were seeded again on Linux, on 12 processors and on 2 with busy loops: the same cases fail there.
+
+  The two faults that no test sees:
+
+  1. A `yield_now` after `accept_workflow` has answered and before the function returns. This is finding 1 of design review 2: ST4 speaks of the store calls, and nothing is called after the last one. Reading case 68 holds it.
+  2. A log record at the level `warn` from a delete that removed a workflow with a damaged record. Case 99 holds “no record” for the everyday calls only; LG2 for a delete that answers `Damaged` or `Leftover`, and for an apply that answers `Leftover`, is held by reading case 100 alone.
+
+### For the designer
+
+Open points that change no expected result; no case was found that cannot be typed, cannot fail or contradicts the specification.
+
+- P3. LG2 has no case of kind A for the calls that fail after they changed something: a delete that answers `Damaged` or `Leftover`, an apply that answers `Leftover` (the second fault above). One line in the cases 73, 94 and 95, “no log record”, would hold it; today it is reading case 100.
+- P3. The same point as finding 1 of design review 2, seen from the tests: an await after the last store call of an apply is invisible to case 65 (the first fault above).
+
+### For the developer
+
+- The tests use the interface exactly as 5.2 writes it, derives included: `TargetSpace` and `Applied` are cloned, compared and printed (`Debug`, `Clone`, `PartialEq`, `Eq`); both error types are printed and read through `std::error::Error` (`source()`), and nothing clones or compares them; `ApiError: From<ApplyError>` and `From<DeleteError>` take the error by value. `apply_workflow` is called with a `FileStore`, an `Rc<FileStore>` inside `spawn_local`, and with a store type of the tests, so nothing but `WorkflowStore` and `SecretProvider` may be asked of the two type parameters, and the futures need not be `Send`.
+- Await nothing after `accept_workflow` has answered (finding 1 of design review 2); no test sees it.
+- The provider of the tests panics in `fetch`, and the clock of the cases that count panics in both sleeps.
+- The listener of the target expects exactly one record for an apply over a damaged file, at the level `Warn`, with the text of LG1 (cases 75 and 77), and none for the calls of the cases 50, 76, 78 and 99.
+- Unit cases that the tests leave to the crate, as `test-cases.md` says: `code()` of `Store(Misplaced)` and `Store(Encode)` (105), an `Acceptance` with `previous` and `damaged` both set (107), `Removal::Absent` from a double (108), ST6 (109), with 104 and 106; and by reading, the worker that fails (52), the awaits of an apply (68) and LG2 (100).
+
+### Leftovers
+
+Nothing in the source tree; no process is left; every container ran with `docker run --rm`.
+
+- `target/acc-221/` in the task worktree, which git ignores, about 715 MiB: `build/` (about 710 MiB, the build output of the model workspace on macOS), `model/` and `model-linux/` (the stand-in, with the paths of macOS and of the container), `out/` (the logs of the builds and runs, 1.5 MiB), `linux-out/` (the two container scripts and their logs) and the empty folder `tmp/`. `cargo clean` was not run, as the main session asked; `cargo clean` in the worktree removes all of it with the rest of `target/`, and nothing needs `rm`.
+- Docker: the folder `/tgt/acc` in the volume `pero-linux-target-221`, the build output of the model workspace on Linux.
+- `scripts/check.sh` wrote its usual ignored folders: `crates/pero-dashboard/ui/node_modules` and the dashboard build in `crates/pero-dashboard/pages/dist`.
