@@ -46,7 +46,66 @@ All of it is under `target/design1-024/` of the worktree, which git ignores.
 - Anything on Linux.
 - The prototype on a main newer than 040a26c.
 
+## Acceptance tests: work in progress
+
+Step 2a, paused by the person before it was finished. **Nothing here is frozen.** The commit that holds this section is a save of the work, on top of the merge of main 666bd27 (b4bf4d2); the commit that becomes the freeze is made when the step is resumed.
+
+### Files
+
+The new target `tests/acceptance/tests/contracts_attempt_log_stop/`, eleven files, all whole (each was read to its end after the disk of the machine had been full, and the target compiles):
+
+| File | Holds |
+| --- | --- |
+| `main.rs` | The module list and the rules of the target |
+| `values.rs` | The texts of sections 4.3 and 6 of the specification and of “Values and texts” of the test cases |
+| `examples.rs` | The values A0, A1, A2, E3, Y1, Y2 and the sixteen values; the one complete `Attempt` literal, in `a1` |
+| `support.rs` | The helpers |
+| `interface.rs` | Cases 1 and 2 |
+| `writing.rs` | Cases 3 to 8 |
+| `reading.rs` | Cases 9 to 22 |
+| `schemas.rs` | Cases 23 to 26 |
+| `old_reader.rs` | Case 27 |
+| `show.rs` | Cases 28 to 32 |
+| `stub.rs` | Cases 33 to 39 |
+
+One test per acceptance case, 39 tests, named `case_NN_…` by the number of the case. No file is missing.
+
+The eight lines in seven frozen files of merged tasks, exactly as section 9.1 of the specification and section 3 of design review 1 give them: `contracts_state/examples.rs` (two lines), `contracts_state/schemas.rs` (one line: the expected set of optional members of case 45 of 012 for `Attempt` gains `log_stop`), `state_runs/step_state.rs`, `state_logs/support.rs`, `state_prune/support.rs`, `ops_prune/support.rs` and `ops_wire_prune/support.rs` (one line each). `git diff origin/main -- tests/acceptance/` shows, in existing files, these eight added lines and no removed line. Every line number of the design review fitted at 666bd27. The search of section 9.4 has 33 hits in 13 files on the merged tree, and no ninth site.
+
+### Verified
+
+In the scratch copy `target/acc-024/ws/`: `git archive` of b4bf4d2, with a throwaway model of the change in its `crates/` (the member of section 4.1, `log_stop: None,` at the eight literal sites, the setter of section 4.2 with its import) and the acceptance tests of the worktree copied in. The model is not in the worktree's own `crates/`; `diff -ru` of the two `crates` folders shows the model and nothing else, and the crate `pero` differs by four lines `log_stop: None,`.
+
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone and first, twice: 1 passed.
+- `cargo test -p pero-acceptance --test contracts_attempt_log_stop`: 39 passed, 0 failed, no compiler warning.
+
+### Not verified yet
+
+- The whole acceptance crate against the model (that nothing else fails with the eight lines).
+- `cargo fmt --check` and `cargo clippy` on the new files. The files are not formatted by `cargo fmt` yet, so `scripts/check.sh` may still ask for a change of layout in them.
+- The model faults, one at a time (the member always written as `None`, left out of the schema, `null` read as an error, declared first, and others), and which case catches each.
+- Anything on Linux.
+
+On the task branch itself the acceptance crate does not compile until the developer adds the member, and `scripts/check.sh` is red until then; that is the expected state (specification, section 9.5).
+
+### Notes on cases that the design review calls weak
+
+Written as the specification states them, with a comment at the test:
+
+- Case 32 examines the text D1 of the specification and no code; the cases 28, 36 and 37 hold that the code writes D1.
+- Case 34 holds that the log is the same with and without the call and has two entries; it does not compare the entries. Case 38 holds them as the answer L.
+- Case 27: three of its four parts read a struct of the test, `AttemptBefore`, and no product code.
+- Case 39 freezes what the stub does with a seed that no daemon writes (finding 6).
+
+Nothing in the specification was found that cannot be tested as written.
+
+### What happened to the session
+
+The disk of the machine filled while the target was being written; two files could not be written and no command could run. After space was freed, every file was checked and the two were written again.
+
 ## Leftovers
+
+Under `target/acc-024/` of the worktree, from the acceptance step, not tracked: `ws.tar` and `ws/` (the scratch copy with the model; its build output, 1.2 GiB, was removed with `cargo clean` at the pause) and `out/` (output files). The resumed step uses the scratch copy again.
 
 Under `target/design1-024/` of the worktree, about 42 MB after `cargo clean` in `ws/` and in `probe-old/`. Nothing of it is tracked, and it goes with the worktree:
 
