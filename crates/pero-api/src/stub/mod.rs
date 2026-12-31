@@ -1,5 +1,6 @@
-//! The stub engine of the tasks 154-api-stub, 156-api-stub-apply and 151-api-runs: a
-//! [`Backend`](pero_contracts::api::Backend) in memory, for the tests of the clients.
+//! The stub engine of the tasks 154-api-stub, 156-api-stub-apply, 151-api-runs and
+//! 158-api-stub-run-log: a [`Backend`](pero_contracts::api::Backend) in memory, for the tests
+//! of the clients.
 //!
 //! A test builds a [`Seed`] through its functions, gives it to [`Stub::new`], serves the stub
 //! with `Commands::new(stub)` and reads back with [`Stub::snapshot`] what a command changed.
@@ -13,19 +14,21 @@
 //! reads the time zone database of the system. A caller passes `pero_access::admit`, with the
 //! users, the administrators and the grants of the seed.
 //!
-//! Thirteen commands are served: `workflow_list`, `workflow_show`, `workflow_schema`,
+//! Fourteen commands are served: `workflow_list`, `workflow_show`, `workflow_schema`,
 //! `workflow_check`, `workflow_apply`, `workflow_delete`, `workflow_pause`, `workflow_resume`,
-//! `daemon_status`, `secret_names`, `space_vars`, `run_list` and `run_show`. The check is in the
-//! module `check`, the apply and the delete in the module `change`, the two run commands in the
-//! module `list`. The other six, `run_start`, `run_rerun`, `run_resume`, `run_cancel`, `run_log`
-//! and `daemon_reload`, are answered `unavailable` until the tasks 159, 158 and 155 serve them.
+//! `daemon_status`, `secret_names`, `space_vars`, `run_list`, `run_show` and `run_log`. The
+//! check is in the module `check`, the apply and the delete in the module `change`, the list
+//! and the view of runs in the module `list`, the log of an attempt in the module `log`. The
+//! other five, `run_start`, `run_rerun`, `run_resume`, `run_cancel` and `daemon_reload`, are
+//! answered `unavailable` until the tasks 159 and 155 serve them.
 //!
 //! Runs do not execute. A run is a set of documents that a test stated through the builders of
 //! the module `runs` ([`RunSeed`], [`StepSeed`], [`AttemptSeed`]), with the text of the workflow
-//! file that it started from. Nothing changes a run but [`Stub::set_run`], which stands in for
-//! everything that a daemon does to a run by itself; no time that passes on the clock does.
-//! `pero_workflow::parse` reads the copy of a run in `Stub::new` and in `set_run`, and nothing
-//! but its argument.
+//! file that it started from and, for every attempt, the entries of its log. Nothing changes a
+//! run but [`Stub::set_run`], which stands in for everything that a daemon does to a run by
+//! itself, a command that writes on to its log among it; no time that passes on the clock
+//! does. `pero_workflow::parse` reads the copy of a run in `Stub::new` and in `set_run`, and
+//! nothing but its argument.
 //!
 //! Layer 1 of a check is the code of the daemon. Layers 2 and 3 are a model over the seed: the
 //! names of the variables, the secrets and the pools of the space, the working directory as a
@@ -42,11 +45,11 @@ use pero_access::{
 };
 use pero_contracts::api::{
     AccessLevel, ApiError, Caller, Command, DaemonReloadRequest, DaemonStatus, DaemonStatusRequest,
-    ErrorCode, Handle, ManagedBy, RunCancelRequest, RunLogRequest, RunRef, RunRerunRequest,
-    RunResumeRequest, RunStartRequest, SecretNamesRequest, SecretNamesResponse, SpaceStatus,
-    SpaceVarsRequest, SpaceVarsResponse, StepLoad, WorkflowDetail, WorkflowListRequest,
-    WorkflowListResponse, WorkflowPauseRequest, WorkflowResumeRequest, WorkflowSchemaRequest,
-    WorkflowSchemaResponse, WorkflowShowRequest, WorkflowSummary,
+    ErrorCode, Handle, ManagedBy, RunCancelRequest, RunRef, RunRerunRequest, RunResumeRequest,
+    RunStartRequest, SecretNamesRequest, SecretNamesResponse, SpaceStatus, SpaceVarsRequest,
+    SpaceVarsResponse, StepLoad, WorkflowDetail, WorkflowListRequest, WorkflowListResponse,
+    WorkflowPauseRequest, WorkflowResumeRequest, WorkflowSchemaRequest, WorkflowSchemaResponse,
+    WorkflowShowRequest, WorkflowSummary,
 };
 use pero_contracts::state::{AcceptedWorkflow, PausedState};
 use pero_contracts::workflow::{PoolName, SecretName, VarName, Workflow};
@@ -59,8 +62,10 @@ use crate::server::workflow_schema_response;
 mod change;
 mod check;
 mod list;
+mod log;
 mod runs;
 
+pub use log::SeedLogError;
 pub use runs::{AttemptSeed, RunSeed, StepSeed};
 
 /// The version text of a seed that sets none: the version of this build of `pero-api`.
@@ -79,6 +84,11 @@ pub const DEFAULT_TIMEZONE: &str = "UTC";
 /// How many addresses of one answer of `run_list` may give no run before the stub cuts the
 /// answer: one answer examines at most `effective_limit() + 1 + RUN_LIST_SLACK` addresses.
 pub const RUN_LIST_SLACK: u32 = 2;
+
+/// How many lines one answer of `run_log` with `after` may pass over before the stub cuts
+/// the answer: one answer examines at most `limit() + 1 + RUN_LOG_SLACK` entries, where
+/// `limit()` is that of `LogBudget::of(&request)`.
+pub const RUN_LOG_SLACK: u32 = 2;
 
 /// The apps root of the stub: the folder under which a working directory is looked for
 /// that is not relative to the source of its workflow.
@@ -501,7 +511,7 @@ impl Seed {
         Ok((map, definitions))
     }
 
-    /// The two checks of the runs, which come after those of `check`, and what they yield:
+    /// The three checks of the runs, which come after those of `check`, and what they yield:
     /// the definition that the copy of every run reads as.
     fn check_runs(&self) -> Result<BTreeMap<RunKey, Workflow>, SeedError> {
         // 6. The space of every run and of every unusable address is defined. The keys go by
@@ -518,6 +528,15 @@ impl Seed {
         for (key, slot) in &self.runs {
             if let RunSlot::Run(run) = slot {
                 copies.insert(key.clone(), read_copy(run)?);
+            }
+        }
+
+        // 8. Every log of every run can be the log of a step, in the same order of the runs.
+        // It is a pass of its own, so that a copy that does not read is found first, also
+        // when the run of a refused log comes before it.
+        for slot in self.runs.values() {
+            if let RunSlot::Run(run) = slot {
+                log::check_logs(run)?;
             }
         }
         Ok(copies)
@@ -642,6 +661,22 @@ pub enum SeedError {
         /// Why the copy does not read. Behind a `Box`, so that `SeedError` keeps its size.
         #[source]
         source: Box<pero_workflow::ParseError>,
+    },
+
+    /// The log of an attempt of a run cannot be the log of a step.
+    #[error(
+        "the log seeded for the run {run_id} of the workflow {workflow} of the space {space} is refused"
+    )]
+    RunLog {
+        /// The space of the address.
+        space: SpaceName,
+        /// The workflow of the address.
+        workflow: WorkflowName,
+        /// The run id of the address.
+        run_id: RunId,
+        /// Which log, and why. Behind a `Box`, so that `SeedError` keeps its size.
+        #[source]
+        source: Box<SeedLogError>,
     },
 
     /// The copy of a run names another workflow than its address.
@@ -827,8 +862,9 @@ impl Stub {
     /// run, a mark of an unusable address or nothing.
     ///
     /// It is how a test does what a daemon does to a run by itself. The run is checked as a
-    /// run of a seed is: its space is defined, and its copy reads and names the workflow of its
-    /// address. It is compared with nothing that the state holds, and a refused call changes
+    /// run of a seed is: its space is defined, its copy reads and names the workflow of its
+    /// address, and every log of it can be the log of a step, in this order. It is compared
+    /// with nothing that the state holds, a log among it, and a refused call changes
     /// nothing. No caller is admitted, nothing is waited for, and the state changes as one
     /// step, as for a command.
     pub fn set_run(&self, run: RunSeed) -> Result<(), SeedError> {
@@ -838,6 +874,7 @@ impl Stub {
             return Err(SeedError::NoSpace { space: key.0 });
         }
         let definition = read_copy(&run)?;
+        log::check_logs(&run)?;
         state.copies.insert(key.clone(), definition);
         state.seed.runs.insert(key, RunSlot::Run(Box::new(run)));
         Ok(())
@@ -928,7 +965,6 @@ not_served!(
     RunRerunRequest,
     RunResumeRequest,
     RunCancelRequest,
-    RunLogRequest,
     DaemonReloadRequest,
 );
 
