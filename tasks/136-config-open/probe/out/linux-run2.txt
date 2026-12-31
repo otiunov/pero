@@ -1,0 +1,149 @@
+=== the writer on a named pipe
+--- pipe /e 20000 --reader idle
+mode=pipe reader=idle | calls=20000 in 338 ms | control 1: the writer came through after 3 opens of the test | the read let the writer through: never | control 2: the writer came through after 11 opens of the test | answers: 20000 x nothing-asked | mount: /e ext4
+exit 0
+--- pipe /e 20000 --reader idle
+mode=pipe reader=idle | calls=20000 in 337 ms | control 1: the writer came through after 1 opens of the test | the read let the writer through: never | control 2: the writer came through after 13 opens of the test | answers: 20000 x nothing-asked | mount: /e ext4
+exit 0
+--- pipe /e 20000 --reader idle
+mode=pipe reader=idle | calls=20000 in 340 ms | control 1: the writer came through after 4 opens of the test | the read let the writer through: never | control 2: the writer came through after 10 opens of the test | answers: 20000 x nothing-asked | mount: /e ext4
+exit 0
+--- pipe /e 20000 --reader open
+mode=pipe reader=open | calls=20000 in 22 ms | control 1: the writer came through after 3 opens of the test | the read let the writer through: seen after call 1 | control 2: not needed | answers: 20000 x NotRegular:NamedPipe | mount: /e ext4
+exit 0
+--- pipe /e 20000 --reader open
+mode=pipe reader=open | calls=20000 in 25 ms | control 1: the writer came through after 4 opens of the test | the read let the writer through: seen after call 1 | control 2: not needed | answers: 20000 x NotRegular:NamedPipe | mount: /e ext4
+exit 0
+--- pipe /e 20000 --reader open
+mode=pipe reader=open | calls=20000 in 22 ms | control 1: the writer came through after 2 opens of the test | the read let the writer through: seen after call 1 | control 2: not needed | answers: 20000 x NotRegular:NamedPipe | mount: /e ext4
+exit 0
+--- pipe /e 20000 --reader walk-nolook
+mode=pipe reader=walk-nolook | calls=20000 in 52 ms | control 1: the writer came through after 1 opens of the test | the read let the writer through: seen after call 6 | control 2: not needed | answers: 20000 x NotRegular:NamedPipe | mount: /e ext4
+exit 0
+--- pipe /e 20000 --reader walk-nolook
+mode=pipe reader=walk-nolook | calls=20000 in 56 ms | control 1: the writer came through after 1 opens of the test | the read let the writer through: seen after call 6 | control 2: not needed | answers: 20000 x NotRegular:NamedPipe | mount: /e ext4
+exit 0
+--- pipe /e 20000 --reader walk-nolook
+mode=pipe reader=walk-nolook | calls=20000 in 56 ms | control 1: the writer came through after 1 opens of the test | the read let the writer through: seen after call 2 | control 2: not needed | answers: 20000 x NotRegular:NamedPipe | mount: /e ext4
+exit 0
+--- pipe /e 20000 --reader walk
+mode=pipe reader=walk | calls=20000 in 36 ms | control 1: the writer came through after 1 opens of the test | the read let the writer through: never | control 2: the writer came through after 10 opens of the test | answers: 20000 x NotRegular:Other | mount: /e ext4
+exit 0
+--- pipe /e 20000 --reader walk
+mode=pipe reader=walk | calls=20000 in 36 ms | control 1: the writer came through after 2 opens of the test | the read let the writer through: never | control 2: the writer came through after 10 opens of the test | answers: 20000 x NotRegular:Other | mount: /e ext4
+exit 0
+--- pipe /e 20000 --reader walk
+mode=pipe reader=walk | calls=20000 in 36 ms | control 1: the writer came through after 2 opens of the test | the read let the writer through: never | control 2: the writer came through after 10 opens of the test | answers: 20000 x NotRegular:Other | mount: /e ext4
+exit 0
+--- pipe /t 20000 --reader idle
+mode=pipe reader=idle | calls=20000 in 333 ms | control 1: the writer came through after 1 opens of the test | the read let the writer through: never | control 2: the writer came through after 11 opens of the test | answers: 20000 x nothing-asked | mount: /t tmpfs
+exit 0
+--- pipe /t 20000 --reader idle
+mode=pipe reader=idle | calls=20000 in 336 ms | control 1: the writer came through after 3 opens of the test | the read let the writer through: never | control 2: the writer came through after 11 opens of the test | answers: 20000 x nothing-asked | mount: /t tmpfs
+exit 0
+--- pipe /t 20000 --reader idle
+mode=pipe reader=idle | calls=20000 in 339 ms | control 1: the writer came through after 4 opens of the test | the read let the writer through: never | control 2: the writer came through after 9 opens of the test | answers: 20000 x nothing-asked | mount: /t tmpfs
+exit 0
+--- pipe /t 20000 --reader open
+mode=pipe reader=open | calls=20000 in 22 ms | control 1: the writer came through after 3 opens of the test | the read let the writer through: seen after call 1 | control 2: not needed | answers: 20000 x NotRegular:NamedPipe | mount: /t tmpfs
+exit 0
+--- pipe /t 20000 --reader open
+mode=pipe reader=open | calls=20000 in 21 ms | control 1: the writer came through after 1 opens of the test | the read let the writer through: seen after call 1 | control 2: not needed | answers: 20000 x NotRegular:NamedPipe | mount: /t tmpfs
+exit 0
+--- pipe /t 20000 --reader open
+mode=pipe reader=open | calls=20000 in 25 ms | control 1: the writer came through after 3 opens of the test | the read let the writer through: seen after call 1 | control 2: not needed | answers: 20000 x NotRegular:NamedPipe | mount: /t tmpfs
+exit 0
+--- pipe /t 20000 --reader walk-nolook
+mode=pipe reader=walk-nolook | calls=20000 in 55 ms | control 1: the writer came through after 1 opens of the test | the read let the writer through: seen after call 2 | control 2: not needed | answers: 20000 x NotRegular:NamedPipe | mount: /t tmpfs
+exit 0
+--- pipe /t 20000 --reader walk-nolook
+mode=pipe reader=walk-nolook | calls=20000 in 53 ms | control 1: the writer came through after 1 opens of the test | the read let the writer through: seen after call 2 | control 2: not needed | answers: 20000 x NotRegular:NamedPipe | mount: /t tmpfs
+exit 0
+--- pipe /t 20000 --reader walk-nolook
+mode=pipe reader=walk-nolook | calls=20000 in 53 ms | control 1: the writer came through after 1 opens of the test | the read let the writer through: seen after call 2 | control 2: not needed | answers: 20000 x NotRegular:NamedPipe | mount: /t tmpfs
+exit 0
+--- pipe /t 20000 --reader walk
+mode=pipe reader=walk | calls=20000 in 36 ms | control 1: the writer came through after 3 opens of the test | the read let the writer through: never | control 2: the writer came through after 9 opens of the test | answers: 20000 x NotRegular:Other | mount: /t tmpfs
+exit 0
+--- pipe /t 20000 --reader walk
+mode=pipe reader=walk | calls=20000 in 37 ms | control 1: the writer came through after 1 opens of the test | the read let the writer through: never | control 2: the writer came through after 7 opens of the test | answers: 20000 x NotRegular:Other | mount: /t tmpfs
+exit 0
+--- pipe /t 20000 --reader walk
+mode=pipe reader=walk | calls=20000 in 37 ms | control 1: the writer came through after 3 opens of the test | the read let the writer through: never | control 2: the writer came through after 9 opens of the test | answers: 20000 x NotRegular:Other | mount: /t tmpfs
+exit 0
+--- pipe /tmp 20000 --reader idle
+mode=pipe reader=idle | calls=20000 in 338 ms | control 1: the writer came through after 2 opens of the test | the read let the writer through: never | control 2: the writer came through after 9 opens of the test | answers: 20000 x nothing-asked | mount: / overlay
+exit 0
+--- pipe /tmp 20000 --reader idle
+mode=pipe reader=idle | calls=20000 in 339 ms | control 1: the writer came through after 2 opens of the test | the read let the writer through: never | control 2: the writer came through after 10 opens of the test | answers: 20000 x nothing-asked | mount: / overlay
+exit 0
+--- pipe /tmp 20000 --reader idle
+mode=pipe reader=idle | calls=20000 in 338 ms | control 1: the writer came through after 1 opens of the test | the read let the writer through: never | control 2: the writer came through after 12 opens of the test | answers: 20000 x nothing-asked | mount: / overlay
+exit 0
+--- pipe /tmp 20000 --reader open
+mode=pipe reader=open | calls=20000 in 23 ms | control 1: the writer came through after 2 opens of the test | the read let the writer through: seen after call 1 | control 2: not needed | answers: 20000 x NotRegular:NamedPipe | mount: / overlay
+exit 0
+--- pipe /tmp 20000 --reader open
+mode=pipe reader=open | calls=20000 in 23 ms | control 1: the writer came through after 3 opens of the test | the read let the writer through: seen after call 1 | control 2: not needed | answers: 20000 x NotRegular:NamedPipe | mount: / overlay
+exit 0
+--- pipe /tmp 20000 --reader open
+mode=pipe reader=open | calls=20000 in 23 ms | control 1: the writer came through after 1 opens of the test | the read let the writer through: seen after call 1 | control 2: not needed | answers: 20000 x NotRegular:NamedPipe | mount: / overlay
+exit 0
+--- pipe /tmp 20000 --reader walk-nolook
+mode=pipe reader=walk-nolook | calls=20000 in 55 ms | control 1: the writer came through after 1 opens of the test | the read let the writer through: seen after call 2 | control 2: not needed | answers: 20000 x NotRegular:NamedPipe | mount: / overlay
+exit 0
+--- pipe /tmp 20000 --reader walk-nolook
+mode=pipe reader=walk-nolook | calls=20000 in 55 ms | control 1: the writer came through after 1 opens of the test | the read let the writer through: seen after call 3 | control 2: not needed | answers: 20000 x NotRegular:NamedPipe | mount: / overlay
+exit 0
+--- pipe /tmp 20000 --reader walk-nolook
+mode=pipe reader=walk-nolook | calls=20000 in 55 ms | control 1: the writer came through after 1 opens of the test | the read let the writer through: seen after call 2 | control 2: not needed | answers: 20000 x NotRegular:NamedPipe | mount: / overlay
+exit 0
+--- pipe /tmp 20000 --reader walk
+mode=pipe reader=walk | calls=20000 in 39 ms | control 1: the writer came through after 2 opens of the test | the read let the writer through: never | control 2: the writer came through after 7 opens of the test | answers: 20000 x NotRegular:Other | mount: / overlay
+exit 0
+--- pipe /tmp 20000 --reader walk
+mode=pipe reader=walk | calls=20000 in 39 ms | control 1: the writer came through after 3 opens of the test | the read let the writer through: never | control 2: the writer came through after 9 opens of the test | answers: 20000 x NotRegular:Other | mount: / overlay
+exit 0
+--- pipe /tmp 20000 --reader walk
+mode=pipe reader=walk | calls=20000 in 39 ms | control 1: the writer came through after 4 opens of the test | the read let the writer through: never | control 2: the writer came through after 9 opens of the test | answers: 20000 x NotRegular:Other | mount: / overlay
+exit 0
+=== a chain of links
+--- chain /e 1
+mode=chain links=1 | open_regular with Follow: A | std::fs::metadata: file-of-10-bytes | the walk: A | mount: /e ext4
+exit 0
+--- chain /e 32
+mode=chain links=32 | open_regular with Follow: A | std::fs::metadata: file-of-10-bytes | the walk: A | mount: /e ext4
+exit 0
+--- chain /e 33
+mode=chain links=33 | open_regular with Follow: A | std::fs::metadata: file-of-10-bytes | the walk: A | mount: /e ext4
+exit 0
+--- chain /e 36
+mode=chain links=36 | open_regular with Follow: A | std::fs::metadata: file-of-10-bytes | the walk: A | mount: /e ext4
+exit 0
+--- chain /e 40
+mode=chain links=40 | open_regular with Follow: A | std::fs::metadata: file-of-10-bytes | the walk: A | mount: /e ext4
+exit 0
+--- chain /e 41
+mode=chain links=41 | open_regular with Follow: Io:FilesystemLoop | std::fs::metadata: Io:FilesystemLoop (number Some(40)) | the walk: TooManyLinks | mount: /e ext4
+exit 0
+=== the remedy without a decoy, and with a long link text
+--- above /e 16000000 --reader walk
+mode=above reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=16000000 moves=12573846 | 4270 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 8238197 x A; 7761803 x B | mount: /e ext4
+exit 0
+--- above /e 8000000 --reader walk --absolute
+mode=above reader=walk decoy=false absolute=true paced=false second-look=true swap=true | link text of 23 bytes | calls=8000000 moves=8017500 | 6487 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 4070424 x B; 3929576 x A | mount: /e ext4
+exit 0
+--- last /e 4000000 --reader walk --long
+mode=last reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 91 bytes | calls=4000000 moves=112672 | 5182 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 2002158 x A; 1997842 x B | mount: /e ext4
+exit 0
+=== a look by the system in front of the walk (the fault S1 in a caller)
+--- above /e 8000000 --reader statfirst-walk
+mode=above reader=statfirst-walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=8000000 moves=6830739 | 4816 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 4006613 x B; 3993317 x A; 70 x LOOK:Io:NotFound | mount: /e ext4
+exit 0
+--- above /e 8000000 --reader statfirst-walk --decoy
+mode=above reader=statfirst-walk decoy=true absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=8000000 moves=6823673 | 4597 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 4035083 x A; 3964917 x B | mount: /e ext4
+exit 0
+--- above /t 4000000 --reader statfirst-walk
+mode=above reader=statfirst-walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=4000000 moves=7933189 | 4739 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 2054276 x A; 1945724 x B | mount: /t tmpfs
+exit 0
+=== done

@@ -4,6 +4,8 @@ Design iteration 2. The statement numbers refer to `spec.md`: O, K, L, V, H, N, 
 
 Task 026-platform-open-swap-answer changed cases of this file after the first failure of the target `platform_open` on Linux: the sentence on the cases of kind A below, the short forms of T1 and of T4, the convention “The swap”, the paragraph under “A path that is given to another entry while it is opened”, the cases 24 and 25, a new case 44 of kind A, case 39, and the sections “What only one system can check”, “Coverage” and “Count”. The old and the new text of each stand in section 8 of `tasks/026-platform-open-swap-answer/spec.md`. This file holds the new text, and it holds from the merge of 026.
 
+Task 136-config-open changed one row of this file, the row of K5 in the section “Coverage”. The old and the new text stand in section 8 of `tasks/136-config-open/spec.md`. This file holds the new text, and it holds from the merge of 136. No case changed.
+
 These are the cases of the task 135, the open in `pero-platform`, and of no other task. They keep the numbers of iteration 1. Case 43 was added in iteration 2 and case 44 by 026, and both are of kind A, so the cases of kind A are 1 to 26, 43 and 44. The cases that iteration 1 wrote for the callers in `pero-config`, 101 to 116, are not here: they are in `draft-136.md`, which is a draft for the designer of 136 and no source of tests.
 
 Kinds, as 017 and 134 use them:
@@ -176,7 +178,7 @@ One answer: (c) of the cases 24 and 25 is allowed on Linux only, so only a run o
 | K2 | 12, 13, 33 |
 | K3 | 15, 16, 33 |
 | K4 | 22, 23: for an ordinary user they hold the rows that K4 is about. What K4 says of the user 0 is what they expect of that user, and no run of this loop is one (specification, section 14) |
-| K5 | 43 for the instance with `Refuse`; 24 and 25 allow the answer of Linux for a link at the last part that is replaced, and 44 holds that a path without such a link gets no third answer (026); the third instance, a replaced link above the last part, was not seen and has no case; the rest is stated as a limit |
+| K5 | 43 for the instance with `Refuse`; 24 and 25 allow the answer of Linux for a link at the last part that is replaced, and 44 holds that a path without such a link gets no third answer (026); the third instance, a replaced link above the last part, has no case here: it was seen in the probe of the design of 136 (its section 2), and the cases 31 and 36 of `tasks/136-config-open/test-cases.md` stage it against the two reads of `pero-config`, which follow no link through the system; the rest is stated as a limit (Text of 136: the words after “the last part,”, which stood as “was not seen and has no case”) |
 | L1 | 6, 15 |
 | L2 | 15, 16, 31; 43 under a swap |
 | L3 | 19 |

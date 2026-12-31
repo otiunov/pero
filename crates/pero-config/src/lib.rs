@@ -64,12 +64,26 @@
 //! main file check `administrators`. The crate that checks a caller turns this data into
 //! its own mapping; this crate does not depend on it. A change of either key takes effect
 //! at the next start of the daemon.
+//!
+//! Built by task 136-config-open: the read of a secrets file and [`WorkflowFile::read`] may
+//! lead through a symbolic link that is replaced by a rename while the daemon runs, such as
+//! the `current` link of a deploy. Both read the symbolic links of their path themselves and
+//! never ask the system to follow one, look once at what the path then names, and open a
+//! regular file without waiting, through `pero_platform::open_regular`. A read then answers
+//! for the old target of the link or for the new one and never for a third file, and the
+//! kind, the owner, the mode, the size and the bytes are those of one opened file. A secrets
+//! file must belong to the user that the daemon runs as ([`SecretsError::ForeignOwner`]). A
+//! path is followed through at most 40 symbolic links; a path that ends in a link of another
+//! user, in a folder that every user may write and that has the sticky bit, is not read; and
+//! a link whose text the user of the daemon may not read is refused by its name. The scan of
+//! a space folder and [`resolve_workdir`] still let the system follow links.
 
 mod access;
 mod environment;
 mod error;
 mod file;
 mod level;
+mod links;
 mod load;
 mod secret_text;
 mod secrets;
