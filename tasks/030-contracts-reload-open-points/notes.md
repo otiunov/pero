@@ -191,3 +191,69 @@ Nothing in the tracked tree and nothing in the main checkout. No `rm` was run, s
 
 - `target/acc-030/`, 25 MB after `cargo clean` in its copy `ws` (which removed 25.1 GiB of build output): the copy of the sources with the stand-in and its fault switches (`ws/`), the two diffs of the stand-in, `check_texts.py`, `sum_results.py` and the logs `01-…` to `06-…`, `f00-none.log`, `f99-none.log` and `f-*.log`. It goes with the worktree.
 - The output files of two background commands in the session’s temporary folder under `/private/tmp/claude-502/`.
+
+## Development 1
+
+Development, iteration 1, on the task branch at the freeze commit `04d56f5`. No file under `tests/acceptance/`, no manifest, no `Cargo.lock` and nothing of `crates/pero` was changed.
+
+### What was done
+
+- **`crates/pero-contracts/src/api/daemon.rs`** (19 lines added, 9 removed, as the specification measured): `ReloadedFile::file` is `Option<String>` with `#[serde(default, skip_serializing_if = "Option::is_none")]`, still the second member; the comments of the type, of `space`, `file`, `workflow`, of `files`, of `new` and inside `new` are those of section 4.1, line for line. The line that sorts is the line of main.
+- **`crates/pero-contracts/src/api/mod.rs`** (10 added, 6 removed): the two points on `daemon_reload`. See “Departure” below.
+- **`crates/pero-contracts/src/api/workflow_daemon_tests.rs`** (141 added, 2 removed): the two lines of case 19 (57 and 558), three helpers (`rej`, `removed`, `keys`) and four tests:
+  - `a_reload_answer_puts_an_entry_without_a_file_first_and_a_text_before_a_longer_one`: unit case 20, with the list and the expected order of its row.
+  - `a_reload_answer_puts_an_entry_without_a_file_before_one_with_the_empty_text`: for F3 (a).
+  - `a_reload_answer_compares_the_spaces_with_their_hyphens`: for F3 (b).
+  - `an_entry_without_a_file_is_read_from_an_absent_member_and_from_null`: unit case 21.
+- **`crates/pero-api/src/stub/reload.rs`** (5 added, 5 removed): `Some(…)` around the value of `file` at the lines 84, 248, 279, 295 and 313, and nothing else. `SeedError::NoSourceFile` stays.
+- **The thirty amendments**, each as one edit of old text to new text with the file tools: AM1 to AM17 in the specification of 016, AM18 to AM21 in its test cases, AM22 and AM23 in the specification of 023, AM24 in its test cases, AM25 to AM29 in the specification of 155, AM30 in the specification of 131.
+- **`docs/open-questions.md`**: one entry at the end of the section of this task, for the departure below.
+
+### Departure from the specification: the lines of `mod.rs` (design review 1, F4)
+
+Section 4.2 fixes the sixteen lines, and T2 and the reading case 23 ask for them line for line. Finding F4 of design review 1 asks for another wording of two sentences, and the main session asked for it in this iteration. The source has the wording of F4: “A workflow whose record names a file is removed exactly when no file of the space names it and the file of its record is neither a rejected path nor below one”, and “its workflow is removed when no file names it and the reload rejected in that space neither a file in the file layer nor a path that it could not read”. Nothing else of the text changed; the lines of the first point break at other places, none is longer than 93 columns. The second point is that of section 4.2, line for line.
+
+What follows for the test cases: case 23 holds but for those lines; **case 40 will show `10 6` for `mod.rs`, not `13 9`** (three more lines came out equal to lines of main); `19 9` for `daemon.rs` and `5 5` for the stub are as the case says. `spec.md` was not edited. Recorded in `docs/open-questions.md` as an assumption.
+
+### F5: the anchor of AM25
+
+AM25 quotes the paragraph “that begins ‘016’ is …” with single quotation marks; line 5 of the specification of 155 begins with double ones, `“016” is`. The pointer paragraph was placed after line 5 of the file as it is, with an empty line before and after it.
+
+### F3: the two faults, and the test that fails for each
+
+Each fault was put into `DaemonReloadResponse::new` of the scratch copy `target/dev1-030/ws/` (the sources without `target/`, `.git` and `node_modules`, copied with `rsync`), one at a time, and `cargo test -p pero-contracts --locked --lib a_reload_answer` was run with the copy as its working directory. Nothing of the worktree’s own files held a fault.
+
+| Fault | Test that fails | The other three tests of the filter | Log |
+| --- | --- | --- | --- |
+| (a) An entry without a file compared as the empty text (`a.file.as_deref().unwrap_or("")`) | `a_reload_answer_puts_an_entry_without_a_file_before_one_with_the_empty_text` | pass | `target/dev1-030/f3a-none-as-empty.log` |
+| (b) The spaces compared without their `-` (`a.space.as_str().replace('-', "")`) | `a_reload_answer_compares_the_spaces_with_their_hyphens` | pass | `target/dev1-030/f3b-spaces-without-hyphen.log` |
+
+Test (a) gives `rej("team", "")` and `removed("team", Some(""), "c", 3)` beside entries without a file, in two lists, with the empty text given before and after them. Test (b) has the spaces `team`, `team-a`, `team-eu` and `teamb`, with an entry without a file in two of them. The list of unit case 20 itself is as its row has it; the two tests stand beside it, so that the case reads as the test cases write it.
+
+### Verified
+
+All in the worktree, on macOS, each output in a file under `target/dev1-030/`.
+
+- `cargo test -p pero-acceptance --locked --test ops_wire_prune case_67`, alone and first: 1 passed (`01-guard.log`).
+- `scripts/check.sh`: “all checks passed”, exit code 0; 3 951 tests passed, none failed, none ignored (`03-check.log`). That is the 3 947 of the acceptance step and the four new unit tests.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit code 0, no warning (`04-clippy-linux.log`).
+- The three targets, three times each (`05-three-targets-run1.log` to `run3.log`): `contracts_reload_open_points` 18 passed, `contracts_api_workflows_daemon` 64 passed, `api_stub_reload` 83 passed, every time, none failed, none ignored.
+- `git diff --exit-code 04d56f5 HEAD -- tests/acceptance/` after the commit: exit code 0.
+- **The amendments:** `target/dev1-030/check_am.py` reads sections 7 and 8 of `spec.md`, takes every “New” and every “Old” text of AM1 to AM30 from there and looks for it in its file: 31 new texts, each found exactly once; 20 old texts, each gone, or (AM4, AM16, AM17, AM23) standing only as the unchanged beginning of its new text; 0 faults. The command of case 43 prints 15, 3, 2, 1, 5 and 1.
+- `awk 'length($0) > 100'` over `daemon.rs` and `mod.rs` prints nothing.
+- **The search of section 10.4**, `git grep -nE "ReloadedFile \{" -- crates tests`: 28 hits in 9 files. They are the 18 hits in 7 files of the specification, the 7 hits in 2 files of the new target, and 3 new hits in `workflow_daemon_tests.rs`: the signatures of `rej` and `removed` and the literal in `removed`, which names `file` as an `Option`. No site outside these.
+
+### Not run
+
+- Anything on Linux, but the linter for the Linux target.
+- `bun run check` by hand (nothing of the dashboard is touched; `scripts/check.sh` ran what it runs).
+- The acceptance targets with a fault seeded: only the unit tests of `pero-contracts` were run per fault.
+- No `pero` binary was started by hand. `ls -d ~/.pero` at the start and at the end: the folder does not exist.
+
+### Leftovers
+
+Nothing in the tracked tree and nothing in the main checkout. No `rm` was run, so this stays under the git-ignored `target/` of the task worktree:
+
+- `target/dev1-030/`: the scratch copy `ws/` (sources only, after `cargo clean` there, which removed 332.5 MiB; its `daemon.rs` still holds fault (b)), `check_am.py`, `sum_results.py` and the logs `01-…` to `05-…`, `f3a-…` and `f3b-…`.
+- The build output of the worktree itself in `target/`, from the check.
+- The output files of two background commands in the session’s temporary folder under `/private/tmp/claude-502/`.

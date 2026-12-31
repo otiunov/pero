@@ -4,6 +4,8 @@ Design pass 1, iteration 1. The statement numbers Z1 to Z17 refer to `spec.md`, 
 
 The cases 1 to 36 are the cases of this task. The cases 205 to 221 are cases for a backend: they go on after the cases 174 to 204 of 016 and are not tests of this task.
 
+Task 030-contracts-reload-open-points added the cases 222 to 241 of kind B in its own `test-cases.md`. Two of them are the cases that design review 1 of this task found missing here (finding 4): case 222, the reload after case 215 with the folder readable again, belongs to the table “An unreadable path at the place of a folder”, and case 223, the second reload of case 220, to “The order of the files, and a second reload”, where case 221 leaves case 220 out. No row of this file changed.
+
 Kinds:
 
 - **R**: checked by the code reviewer by reading; no automated test. The reviewer reads the local diff between main and the task branch, `git diff main...HEAD` in the task worktree, the files of that worktree, and the rules and cases of 016 that a case names. There is no pull request at that step.
