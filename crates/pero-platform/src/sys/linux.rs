@@ -104,7 +104,12 @@ fn mount_flags(link: &File) -> io::Result<u64> {
     // before the call, it holds only integers, and every bit pattern of them is a value.
     #[allow(unsafe_code)]
     let answer = unsafe { answer.assume_init() };
-    Ok(u64::from(answer.f_flag))
+    #[allow(
+        clippy::useless_conversion,
+        reason = "the field has the width of a pointer: on a processor with 32 bits the conversion widens it"
+    )]
+    let flags = u64::from(answer.f_flag);
+    Ok(flags)
 }
 
 /// Reads the answer of the question for the flags: whether the mount has `nosymfollow`. A
@@ -145,4 +150,152 @@ pub(super) fn set_socket_mode(path: &Path, mode: u32) -> Result<(), SocketModeFa
         return Err(SocketModeFailure::NotASocket(file_type));
     }
     proc_fd::set_mode(Path::new("/proc"), &handle, mode)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write;
+    use std::os::unix::fs::symlink;
+
+    use super::super::{HeldLink, Hold, hold_link};
+    use super::*;
+
+    /// The variable that names a folder on a mount with the option `nosymfollow`.
+    const NOSYMFOLLOW_ENV: &str = "PERO_TEST_NOSYMFOLLOW";
+
+    /// The mounts of the process, in the order of `/proc/self/mountinfo`: the mount point,
+    /// which is the fifth field of a line, and the options of the mount, the sixth.
+    fn mounts() -> Vec<(String, Vec<String>)> {
+        std::fs::read_to_string("/proc/self/mountinfo")
+            .unwrap()
+            .lines()
+            .filter_map(|line| {
+                let mut fields = line.split(' ');
+                let point = fields.nth(4)?.to_owned();
+                let options = fields.next()?.split(',').map(str::to_owned).collect();
+                Some((point, options))
+            })
+            .collect()
+    }
+
+    /// The options of the mount whose mount point is the longest one that `path` lies below.
+    fn options_of(path: &str) -> Vec<String> {
+        let mut best: Option<(String, Vec<String>)> = None;
+        for (point, options) in mounts() {
+            let below = point == "/" || path == point || path.starts_with(&format!("{point}/"));
+            if below
+                && best
+                    .as_ref()
+                    .is_none_or(|(kept, _)| point.len() >= kept.len())
+            {
+                best = Some((point, options));
+            }
+        }
+        best.unwrap().1
+    }
+
+    fn held(path: &Path) -> HeldLink {
+        match hold_link(path).unwrap() {
+            Hold::Link(link) => link,
+            other => panic!("the hold of {} is {other:?}", path.display()),
+        }
+    }
+
+    fn say(line: &str) {
+        let _ = io::stderr().write_all(format!("{line}\n").as_bytes());
+    }
+
+    // Case 54 of 028, part (a) (L2, D6, T7): the question reaches the mount of the link, and
+    // the right field is read, for three bits that are set on a real mount.
+    #[test]
+    fn case_54a_the_flags_of_the_handle_of_proc_self_agree_with_the_options_of_its_mount() {
+        let link = held(Path::new("/proc/self"));
+        let flags = mount_flags(&link.file).unwrap();
+        let options = mounts()
+            .into_iter()
+            .rev()
+            .find(|(point, _)| point == "/proc")
+            .expect("no mount at /proc")
+            .1;
+        for (bit, word) in [(0x2_u64, "nosuid"), (0x4, "nodev"), (0x8, "noexec")] {
+            assert_eq!(
+                flags & bit != 0,
+                options.iter().any(|option| option == word),
+                "the bit {bit:#x} of the flags {flags:#x} against the word {word} of the options {options:?}"
+            );
+        }
+    }
+
+    // Case 54 of 028, part (b): with the variable set, a real link on a mount with the
+    // option is seen with the flag, and a link in the ordinary temporary folder without it.
+    #[test]
+    fn case_54b_a_link_on_a_real_mount_with_nosymfollow_has_the_flag() {
+        let named = std::env::var_os(NOSYMFOLLOW_ENV).filter(|value| !value.is_empty());
+        let Some(named) = named else {
+            say(
+                "pero-platform: unit case 54 did not see a mount with nosymfollow: PERO_TEST_NOSYMFOLLOW is not set",
+            );
+            return;
+        };
+        // The variable is set: the part must run, and it first checks what the variable
+        // promises.
+        let s = named
+            .to_str()
+            .unwrap_or_else(|| panic!("{NOSYMFOLLOW_ENV} is not UTF-8"));
+        assert!(
+            s.starts_with('/'),
+            "{NOSYMFOLLOW_ENV}={s} is no absolute path"
+        );
+        for above in Path::new(s).ancestors() {
+            let about = std::fs::symlink_metadata(above).unwrap_or_else(|error| {
+                panic!("{NOSYMFOLLOW_ENV}={s}: {}: {error}", above.display())
+            });
+            assert!(
+                !about.file_type().is_symlink(),
+                "{NOSYMFOLLOW_ENV}={s}: {} is a symbolic link",
+                above.display()
+            );
+        }
+        assert!(Path::new(s).is_dir(), "{NOSYMFOLLOW_ENV}={s} is no folder");
+        let options = options_of(s);
+        assert!(
+            options.iter().any(|option| option == "nosymfollow"),
+            "{NOSYMFOLLOW_ENV}={s}: its mount has not the option nosymfollow: {options:?}"
+        );
+        let there = tempfile::tempdir_in(s).unwrap_or_else(|error| {
+            panic!("{NOSYMFOLLOW_ENV}={s}: no folder can be made there: {error}")
+        });
+        let ordinary = tempfile::tempdir().unwrap();
+
+        let on_the_mount = there.path().join("l");
+        symlink("x", &on_the_mount).unwrap();
+        let elsewhere = ordinary.path().join("l");
+        symlink("x", &elsewhere).unwrap();
+
+        assert!(
+            held(&on_the_mount).no_follow_mount,
+            "the hold of a link on the mount of {s} does not have the flag"
+        );
+        assert!(
+            !held(&elsewhere).no_follow_mount,
+            "the hold of a link in the ordinary temporary folder has the flag"
+        );
+        say("pero-platform: unit case 54 saw the flag of nosymfollow on a real mount");
+    }
+
+    // Case 54 of 028, part (c): how the answer of the question for the flags is read.
+    #[test]
+    fn case_54c_the_answer_of_the_question_for_the_flags() {
+        assert!(no_follow_answer(Ok(ST_NOSYMFOLLOW)).unwrap());
+        assert!(no_follow_answer(Ok(0x1006 | ST_NOSYMFOLLOW)).unwrap());
+        assert!(!no_follow_answer(Ok(0)).unwrap());
+        assert!(!no_follow_answer(Ok(0x100e)).unwrap());
+        assert!(!no_follow_answer(Ok(!ST_NOSYMFOLLOW)).unwrap());
+        assert!(!no_follow_answer(Err(io::Error::from_raw_os_error(libc::EBADF))).unwrap());
+        let other = no_follow_answer(Err(io::Error::from_raw_os_error(libc::EIO))).unwrap_err();
+        assert_eq!(other.raw_os_error(), Some(libc::EIO));
+        let denied = no_follow_answer(Err(io::Error::from_raw_os_error(libc::EACCES))).unwrap_err();
+        assert_eq!(denied.kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(ST_NOSYMFOLLOW, 8192);
+    }
 }

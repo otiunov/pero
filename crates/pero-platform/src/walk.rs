@@ -370,6 +370,24 @@ trait Ask {
     fn user(&mut self) -> u32;
 }
 
+/// What a hold of the system gave, as the walk reads it. Whichever call of a hold gave no
+/// answer, the walk does the same: the hold is made again.
+fn held(hold: sys::Hold) -> Held<std::fs::File> {
+    match hold {
+        sys::Hold::Link(link) => Held::Link(Seen {
+            handle: link.file,
+            id: (link.device, link.number),
+            owner: link.owner,
+            names: link.names,
+            text: link.text,
+            no_follow: link.no_follow_mount,
+        }),
+        sys::Hold::NotALink => Held::NotALink,
+        sys::Hold::Nothing(_) => Held::Nothing,
+        sys::Hold::NotOpened(error) => Held::NotOpened(error),
+    }
+}
+
 /// The one implementation that asks the system.
 struct System;
 
@@ -381,19 +399,7 @@ impl Ask for System {
     }
 
     fn hold(&mut self, path: &Path) -> io::Result<Held<Self::Handle>> {
-        Ok(match sys::hold_link(path)? {
-            sys::Hold::Link(link) => Held::Link(Seen {
-                handle: link.file,
-                id: (link.device, link.number),
-                owner: link.owner,
-                names: link.names,
-                text: link.text,
-                no_follow: link.no_follow_mount,
-            }),
-            sys::Hold::NotALink => Held::NotALink,
-            sys::Hold::Nothing(_) => Held::Nothing,
-            sys::Hold::NotOpened(error) => Held::NotOpened(error),
-        })
+        sys::hold_link(path).map(held)
     }
 
     fn open(&mut self, path: &Path) -> Result<OpenedFile, OpenError> {
@@ -902,4 +908,1976 @@ fn open<A: Ask>(ask: &mut A, walked: &[u8]) -> Result<OpenedFile, Halt> {
         }
     }
     Err(Halt::OutOfDate)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+    use std::collections::HashMap;
+    use std::fs;
+    use std::io::Read;
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    use std::rc::Rc;
+
+    use crate::sys::premise::{self, NoAnswers, ROUNDS, Swapper};
+
+    use super::*;
+
+    // ----- The double: an implementation of the questions that counts, hooks and builds -----
+
+    /// The kind of a question.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+    enum Q {
+        About,
+        Hold,
+        Open,
+    }
+
+    /// The tokens of the holds of a double: how many are alive, the most that were alive at
+    /// one moment, and how many were made.
+    #[derive(Debug, Default)]
+    struct Tokens {
+        alive: Cell<usize>,
+        most: Cell<usize>,
+        made: Cell<usize>,
+    }
+
+    /// What a double hands out as the handle of a hold. It counts when it is made and when
+    /// it is dropped, and keeps the real handle when the hold was one of the system.
+    #[derive(Debug)]
+    struct Token {
+        _file: Option<fs::File>,
+        tokens: Rc<Tokens>,
+    }
+
+    impl Token {
+        fn new(tokens: &Rc<Tokens>, file: Option<fs::File>) -> Token {
+            tokens.alive.set(tokens.alive.get() + 1);
+            tokens.most.set(tokens.most.get().max(tokens.alive.get()));
+            tokens.made.set(tokens.made.get() + 1);
+            Token {
+                _file: file,
+                tokens: Rc::clone(tokens),
+            }
+        }
+    }
+
+    impl Drop for Token {
+        fn drop(&mut self) {
+            self.tokens.alive.set(self.tokens.alive.get() - 1);
+        }
+    }
+
+    /// A built answer for the question with this path that is asked for the n-th time, from
+    /// 1; `None` passes the question on to the system.
+    type Built<T> = Box<dyn FnMut(&[u8], usize) -> Option<T>>;
+
+    /// What a double runs directly after a question: its kind, its path, and how often it
+    /// was asked with this path, this time included.
+    type Hook = Box<dyn FnMut(Q, &[u8], usize)>;
+
+    /// The double. Every question is counted by its kind and its path. A built answer takes
+    /// the place of the system; `after` runs directly after a question was answered.
+    struct Double {
+        asked: Vec<(Q, Vec<u8>)>,
+        users: usize,
+        about: Built<io::Result<About>>,
+        hold: Built<io::Result<Held<Token>>>,
+        open: Built<Result<OpenedFile, OpenError>>,
+        after: Hook,
+        me: Option<u32>,
+        tokens: Rc<Tokens>,
+    }
+
+    impl Double {
+        /// A counting double: every question goes to the system.
+        fn counting() -> Double {
+            Double {
+                asked: Vec::new(),
+                users: 0,
+                about: Box::new(|_, _| None),
+                hold: Box::new(|_, _| None),
+                open: Box::new(|_, _| None),
+                after: Box::new(|_, _, _| {}),
+                me: None,
+                tokens: Rc::default(),
+            }
+        }
+
+        /// A double that runs `hook` directly after every question.
+        fn hooked(hook: impl FnMut(Q, &[u8], usize) + 'static) -> Double {
+            Double {
+                after: Box::new(hook),
+                ..Double::counting()
+            }
+        }
+
+        fn note(&mut self, q: Q, path: &Path) -> (Vec<u8>, usize) {
+            let bytes = path.as_os_str().as_bytes().to_vec();
+            self.asked.push((q, bytes.clone()));
+            let n = self.count(q, &bytes);
+            (bytes, n)
+        }
+
+        /// How often the question of this kind was asked with this path.
+        fn count(&self, q: Q, path: impl AsRef<[u8]>) -> usize {
+            self.asked
+                .iter()
+                .filter(|(kind, asked)| *kind == q && asked.as_slice() == path.as_ref())
+                .count()
+        }
+
+        /// How often a question of this kind was asked at all.
+        fn total(&self, q: Q) -> usize {
+            self.asked.iter().filter(|(kind, _)| *kind == q).count()
+        }
+
+        /// Every question with how often it was asked.
+        fn tally(&self) -> BTreeMap<(Q, Vec<u8>), usize> {
+            let mut tally = BTreeMap::new();
+            for asked in &self.asked {
+                *tally.entry(asked.clone()).or_insert(0) += 1;
+            }
+            tally
+        }
+    }
+
+    impl Ask for Double {
+        type Handle = Token;
+
+        fn about(&mut self, path: &Path) -> io::Result<About> {
+            let (bytes, n) = self.note(Q::About, path);
+            let answer = (self.about)(&bytes, n).unwrap_or_else(|| System.about(path));
+            (self.after)(Q::About, &bytes, n);
+            answer
+        }
+
+        fn hold(&mut self, path: &Path) -> io::Result<Held<Token>> {
+            let (bytes, n) = self.note(Q::Hold, path);
+            let answer = (self.hold)(&bytes, n).unwrap_or_else(|| {
+                Ok(match System.hold(path)? {
+                    Held::Link(seen) => Held::Link(Seen {
+                        handle: Token::new(&self.tokens, Some(seen.handle)),
+                        id: seen.id,
+                        owner: seen.owner,
+                        names: seen.names,
+                        text: seen.text,
+                        no_follow: seen.no_follow,
+                    }),
+                    Held::NotALink => Held::NotALink,
+                    Held::Nothing => Held::Nothing,
+                    Held::NotOpened(error) => Held::NotOpened(error),
+                })
+            });
+            (self.after)(Q::Hold, &bytes, n);
+            answer
+        }
+
+        fn open(&mut self, path: &Path) -> Result<OpenedFile, OpenError> {
+            let (bytes, n) = self.note(Q::Open, path);
+            let answer = (self.open)(&bytes, n).unwrap_or_else(|| System.open(path));
+            (self.after)(Q::Open, &bytes, n);
+            answer
+        }
+
+        fn user(&mut self) -> u32 {
+            self.users += 1;
+            self.me.unwrap_or_else(|| System.user())
+        }
+    }
+
+    fn no_answer() -> io::Error {
+        io::Error::from(io::ErrorKind::InvalidInput)
+    }
+
+    // ----- A built world: every answer is scripted, and the system is never asked -----
+
+    /// The user of the process in a built world.
+    const ME: u32 = 1000;
+
+    /// One scripted answer of the question about an entry.
+    #[derive(Debug, Clone)]
+    enum Said {
+        Is(About),
+        Fails(io::ErrorKind),
+    }
+
+    /// One scripted hold.
+    #[derive(Debug, Clone)]
+    enum Plan {
+        Link {
+            id: u64,
+            owner: u32,
+            names: u64,
+            text: Vec<u8>,
+            no_follow: bool,
+        },
+        NotALink,
+        Nothing,
+        NotOpened(io::ErrorKind),
+        Fails(io::ErrorKind),
+    }
+
+    fn built(kind: Kind, mode: u32, id: u64) -> About {
+        About {
+            kind,
+            mode,
+            owner: ME,
+            id: (1, id),
+            names: 1,
+        }
+    }
+
+    fn a_folder(id: u64) -> Said {
+        Said::Is(built(Kind::Other(EntryKind::Folder), 0o040_755, id))
+    }
+
+    fn a_file(id: u64) -> Said {
+        Said::Is(built(Kind::File, 0o100_644, id))
+    }
+
+    fn a_link(id: u64) -> Said {
+        Said::Is(built(Kind::Link, 0o120_777, id))
+    }
+
+    fn a_link_with_names(id: u64, names: u64) -> Said {
+        Said::Is(About {
+            names,
+            ..built(Kind::Link, 0o120_777, id)
+        })
+    }
+
+    fn holds_link(id: u64, text: &str) -> Plan {
+        Plan::Link {
+            id,
+            owner: ME,
+            names: 1,
+            text: text.as_bytes().to_vec(),
+            no_follow: false,
+        }
+    }
+
+    /// The scripts of a built world. The n-th question with a path gets the answer of its
+    /// script at the place `(n - 1) % length`, so that a second attempt, which asks as the
+    /// first did, gets the same answers. A question with a path that has no script fails the
+    /// test, and so does every open.
+    #[derive(Default)]
+    struct World {
+        about: HashMap<Vec<u8>, Vec<Said>>,
+        hold: HashMap<Vec<u8>, Vec<Plan>>,
+    }
+
+    impl World {
+        fn says(mut self, path: impl AsRef<[u8]>, script: &[Said]) -> World {
+            self.about.insert(path.as_ref().to_vec(), script.to_vec());
+            self
+        }
+
+        fn holds(mut self, path: impl AsRef<[u8]>, script: &[Plan]) -> World {
+            self.hold.insert(path.as_ref().to_vec(), script.to_vec());
+            self
+        }
+
+        fn double(self) -> Double {
+            let World { about, hold } = self;
+            let tokens = Rc::new(Tokens::default());
+            let for_holds = Rc::clone(&tokens);
+            Double {
+                about: Box::new(move |path, n| {
+                    let script = about.get(path).unwrap_or_else(|| {
+                        panic!(
+                            "the double was asked about {}",
+                            String::from_utf8_lossy(path)
+                        )
+                    });
+                    Some(match &script[(n - 1) % script.len()] {
+                        Said::Is(about) => Ok(*about),
+                        Said::Fails(kind) => Err(io::Error::from(*kind)),
+                    })
+                }),
+                hold: Box::new(move |path, n| {
+                    let script = hold.get(path).unwrap_or_else(|| {
+                        panic!(
+                            "the double was asked to hold {}",
+                            String::from_utf8_lossy(path)
+                        )
+                    });
+                    Some(match &script[(n - 1) % script.len()] {
+                        Plan::Link {
+                            id,
+                            owner,
+                            names,
+                            text,
+                            no_follow,
+                        } => Ok(Held::Link(Seen {
+                            handle: Token::new(&for_holds, None),
+                            id: (1, *id),
+                            owner: *owner,
+                            names: *names,
+                            text: text.clone(),
+                            no_follow: *no_follow,
+                        })),
+                        Plan::NotALink => Ok(Held::NotALink),
+                        Plan::Nothing => Ok(Held::Nothing),
+                        Plan::NotOpened(kind) => Ok(Held::NotOpened(io::Error::from(*kind))),
+                        Plan::Fails(kind) => Err(io::Error::from(*kind)),
+                    })
+                }),
+                open: Box::new(|path, _| {
+                    panic!(
+                        "the double was asked to open {}",
+                        String::from_utf8_lossy(path)
+                    )
+                }),
+                me: Some(ME),
+                tokens,
+                ..Double::counting()
+            }
+        }
+    }
+
+    // ----- A real tree in a temporary folder that is made canonical -----
+
+    struct Tree {
+        _dir: tempfile::TempDir,
+        /// The canonical path of the folder: a text without a link.
+        c: String,
+    }
+
+    fn tree() -> Tree {
+        let dir = tempfile::tempdir().unwrap();
+        let c = fs::canonicalize(dir.path())
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_owned();
+        Tree { _dir: dir, c }
+    }
+
+    fn file(path: &str, bytes: &[u8]) {
+        fs::create_dir_all(Path::new(path).parent().unwrap()).unwrap();
+        fs::write(path, bytes).unwrap();
+    }
+
+    fn link(path: &str, text: &str) {
+        fs::create_dir_all(Path::new(path).parent().unwrap()).unwrap();
+        symlink(text, path).unwrap();
+    }
+
+    /// Replaces what is at `path` by a symbolic link, in one step.
+    fn put(path: &str, text: &str) {
+        let spare = format!("{path}.next");
+        symlink(text, &spare).unwrap();
+        fs::rename(&spare, path).unwrap();
+    }
+
+    /// Replaces what is at `path` by a regular file, in one step.
+    fn put_file(path: &str, bytes: &[u8]) {
+        let spare = format!("{path}.next");
+        fs::write(&spare, bytes).unwrap();
+        fs::rename(&spare, path).unwrap();
+    }
+
+    impl Tree {
+        fn at(&self, rel: &str) -> String {
+            format!("{}/{rel}", self.c)
+        }
+
+        fn file(&self, rel: &str, bytes: &[u8]) {
+            file(&self.at(rel), bytes);
+        }
+
+        fn dir(&self, rel: &str) {
+            fs::create_dir_all(self.at(rel)).unwrap();
+        }
+
+        fn link(&self, rel: &str, text: &str) {
+            link(&self.at(rel), text);
+        }
+
+        /// The first part of the folder, as a path: with links whose texts are relative, a
+        /// walk asks about it exactly once, so its count is the count of the attempts.
+        fn first_part(&self) -> String {
+            let name = self.c.split('/').nth(1).unwrap();
+            assert!(
+                self.c.len() > name.len() + 1,
+                "the folder has one part only"
+            );
+            format!("/{name}")
+        }
+
+        fn attempts(&self, double: &Double) -> usize {
+            double.count(Q::About, self.first_part())
+        }
+    }
+
+    fn bytes_of(result: Result<OpenedFile, WalkError>) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        result.unwrap().into_file().read_to_end(&mut bytes).unwrap();
+        bytes
+    }
+
+    fn assert_changed<T: std::fmt::Debug>(result: Result<T, WalkError>, given: &str) {
+        match result {
+            Err(WalkError::Changed { path }) => assert_eq!(path, given),
+            other => panic!("expected Changed, got {other:?}"),
+        }
+    }
+
+    fn assert_io<T: std::fmt::Debug>(
+        result: Result<T, WalkError>,
+        given: &str,
+        kind: io::ErrorKind,
+    ) {
+        match result {
+            Err(WalkError::Io { path, source }) => {
+                assert_eq!(path, given);
+                assert_eq!(source.kind(), kind, "{source:?}");
+            }
+            other => panic!("expected Io({kind:?}), got {other:?}"),
+        }
+    }
+
+    fn walked_bytes(result: &Result<(Vec<u8>, usize), Stopped>) -> (&[u8], usize) {
+        match result {
+            Ok((walked, links)) => (walked.as_slice(), *links),
+            Err(stopped) => panic!("the walk stopped: {stopped:?}"),
+        }
+    }
+
+    // ----- The cases -----
+
+    // Case 40 (W1): the parts of a text.
+    #[test]
+    fn case_40_the_parts_of_a_text() {
+        let name = |text: &str| Part::Name(text.as_bytes().to_vec());
+        assert_eq!(parts(b"/a//b/./c"), [name("a"), name("b"), name("c")]);
+        assert_eq!(parts(b"/a/b/"), [name("a"), name("b"), Part::Mark]);
+        assert_eq!(parts(b"/a/b/."), [name("a"), name("b"), Part::Mark]);
+        assert_eq!(parts(b"/"), [Part::Mark]);
+        assert_eq!(parts(b"a/../b"), [name("a"), Part::Up, name("b")]);
+        assert_eq!(parts(b""), []);
+        // Beyond the row: the texts that a link can have.
+        assert_eq!(parts(b"."), [Part::Mark]);
+        assert_eq!(parts(b".."), [Part::Up]);
+        assert_eq!(parts(b"../a/"), [Part::Up, name("a"), Part::Mark]);
+        assert_eq!(parts(b"...").len(), 1);
+    }
+
+    #[test]
+    fn a_walked_path_gets_a_name_and_loses_its_last_one() {
+        assert_eq!(with_name(b"/", b"a"), b"/a");
+        assert_eq!(with_name(b"/a", b"b"), b"/a/b");
+        for (from, to) in [("/a/b", "/a"), ("/a", "/"), ("/", "/")] {
+            let mut walked = from.as_bytes().to_vec();
+            without_last_name(&mut walked);
+            assert_eq!(walked, to.as_bytes(), "{from}");
+        }
+    }
+
+    fn stopped_with(halt: Halt, links: usize) -> Result<u8, Stopped> {
+        Err(Stopped { halt, links })
+    }
+
+    fn io_halt(kind: io::ErrorKind) -> Halt {
+        Halt::Io(io::Error::from(kind))
+    }
+
+    // Case 41 (A3, A4): what decides about a second attempt, with built results.
+    #[test]
+    fn case_41_a_second_attempt_is_made_in_two_cases_and_never_a_third() {
+        use io::ErrorKind::{NotFound, PermissionDenied};
+
+        assert!(second_attempt(&stopped_with(Halt::OutOfDate, 0)));
+        assert!(second_attempt(&stopped_with(io_halt(NotFound), 1)));
+        assert!(!second_attempt(&stopped_with(io_halt(NotFound), 0)));
+        assert!(!second_attempt(&stopped_with(io_halt(PermissionDenied), 3)));
+        assert!(!second_attempt(&stopped_with(
+            Halt::NotRegular(EntryKind::Folder),
+            2
+        )));
+        assert!(!second_attempt(&stopped_with(Halt::TooManyLinks, 41)));
+        assert!(!second_attempt(&stopped_with(
+            Halt::Foreign {
+                link: b"/l".to_vec(),
+                owner: 7
+            },
+            1
+        )));
+        assert!(!second_attempt(&stopped_with(
+            Halt::Unreadable {
+                link: b"/l".to_vec()
+            },
+            1
+        )));
+        assert!(!second_attempt(&stopped_with(
+            Halt::NoFollow {
+                link: b"/l".to_vec()
+            },
+            1
+        )));
+        assert!(!second_attempt(&Ok::<u8, Stopped>(1)));
+
+        // The call: the attempts are taken from a list, and their number is counted.
+        let run = |attempts: Vec<Result<u8, Stopped>>| {
+            let mut attempts = attempts.into_iter();
+            let mut made = 0;
+            let result = call("/p", || {
+                made += 1;
+                attempts.next().unwrap()
+            });
+            (result, made)
+        };
+
+        // The result is that of the second attempt.
+        let (result, made) = run(vec![stopped_with(Halt::OutOfDate, 0), Ok(7)]);
+        assert_eq!((result.unwrap(), made), (7, 2));
+        let (result, made) = run(vec![stopped_with(io_halt(NotFound), 1), Ok(8)]);
+        assert_eq!((result.unwrap(), made), (8, 2));
+        let (result, made) = run(vec![
+            stopped_with(Halt::OutOfDate, 0),
+            stopped_with(Halt::NotRegular(EntryKind::Socket), 0),
+            Ok(9),
+        ]);
+        assert!(matches!(
+            result,
+            Err(WalkError::NotRegular {
+                kind: EntryKind::Socket,
+                ..
+            })
+        ));
+        assert_eq!(made, 2);
+
+        // Never a third: a second attempt that is out of date is `Changed`, and one that
+        // finds nothing is the error.
+        let (result, made) = run(vec![
+            stopped_with(Halt::OutOfDate, 0),
+            stopped_with(Halt::OutOfDate, 0),
+            Ok(9),
+        ]);
+        assert_changed(result, "/p");
+        assert_eq!(made, 2);
+        let (result, made) = run(vec![
+            stopped_with(io_halt(NotFound), 2),
+            stopped_with(io_halt(NotFound), 2),
+            Ok(9),
+        ]);
+        assert_io(result, "/p", NotFound);
+        assert_eq!(made, 2);
+
+        // One attempt for everything else.
+        let (result, made) = run(vec![stopped_with(io_halt(NotFound), 0), Ok(9)]);
+        assert_io(result, "/p", NotFound);
+        assert_eq!(made, 1);
+        let (result, made) = run(vec![stopped_with(io_halt(PermissionDenied), 3), Ok(9)]);
+        assert_io(result, "/p", PermissionDenied);
+        assert_eq!(made, 1);
+        let (result, made) = run(vec![stopped_with(Halt::TooManyLinks, 41), Ok(9)]);
+        assert!(matches!(result, Err(WalkError::TooManyLinks { .. })));
+        assert_eq!(made, 1);
+        let (result, made) = run(vec![Ok(3), Ok(9)]);
+        assert_eq!((result.unwrap(), made), (3, 1));
+    }
+
+    /// The layout of acceptance case 22: the text of a link in each tree leads back through
+    /// the link that is replaced.
+    fn crossed_twice() -> Tree {
+        let t = tree();
+        for (rel, bytes) in [
+            ("r1/a", "r1a"),
+            ("r1/b", "r1b"),
+            ("r2/a", "r2a"),
+            ("r2/b", "r2b"),
+        ] {
+            t.file(rel, bytes.as_bytes());
+        }
+        t.link("r1/s", "../cur/a");
+        t.link("r2/s", "../cur/b");
+        t.link("cur", "r1");
+        t
+    }
+
+    // Case 42 (L9, W3, H2): the second crossing of a link takes the record and asks nothing.
+    #[test]
+    fn case_42_a_link_that_is_crossed_twice_is_asked_and_held_once() {
+        let t = crossed_twice();
+        let cur = t.at("cur");
+        let moved = cur.clone();
+        let mut double = Double::hooked(move |q, path, n| {
+            if q == Q::Hold && path == moved.as_bytes() && n == 1 {
+                put(&moved, "r2");
+            }
+        });
+        let result = walk(&mut double, t.at("cur/s").as_bytes());
+        assert_eq!(walked_bytes(&result), (t.at("r1/a").as_bytes(), 3));
+        assert_eq!(double.count(Q::About, &cur), 1);
+        assert_eq!(double.count(Q::Hold, &cur), 1);
+        // Two links were held: `cur` and `r1/s`.
+        assert_eq!(double.total(Q::Hold), 2);
+        // No link is at the last part in a folder that every user may write, so the user of
+        // the process is not asked (N3), and nothing is opened by a walk.
+        assert_eq!(double.users, 0);
+        assert_eq!(double.total(Q::Open), 0);
+        // The same walk without the record would read `r2/a`: the name now holds `r2`.
+        assert_eq!(fs::read(t.at("cur/a")).unwrap(), b"r2a");
+    }
+
+    // Case 43 (L3, H3): one link under two walked paths is one record, by its number.
+    #[test]
+    fn case_43_one_link_under_two_walked_paths_is_one_record() {
+        let t = tree();
+        t.file("r1/f", b"in");
+        t.link("cur", "r1");
+        let (cur, upper) = (t.at("cur"), t.at("CUR"));
+        let tokens = Rc::new(Tokens::default());
+        let alive_later = Rc::new(Cell::new(usize::MAX));
+
+        let mut double = Double::counting();
+        double.tokens = Rc::clone(&tokens);
+        // The double answers for `CUR` as the system answers for `cur`.
+        let (from, to) = (upper.clone(), cur.clone());
+        double.about = Box::new(move |path, _| {
+            (path == from.as_bytes()).then(|| System.about(Path::new(&to)))
+        });
+        let (from, to, for_holds) = (upper.clone(), cur.clone(), Rc::clone(&tokens));
+        double.hold = Box::new(move |path, _| {
+            (path == from.as_bytes()).then(|| {
+                Ok(match System.hold(Path::new(&to))? {
+                    Held::Link(seen) => Held::Link(Seen {
+                        handle: Token::new(&for_holds, Some(seen.handle)),
+                        id: seen.id,
+                        owner: seen.owner,
+                        names: seen.names,
+                        text: seen.text,
+                        no_follow: seen.no_follow,
+                    }),
+                    other => panic!("the hold of the link is {other:?}"),
+                })
+            })
+        });
+        // The tokens that are alive when the walk asks its next question after the hold of
+        // `CUR`: the part `r1`, for the second time.
+        let (r1, seen_alive, counted) = (t.at("r1"), Rc::clone(&alive_later), Rc::clone(&tokens));
+        double.after = Box::new(move |q, path, n| {
+            if q == Q::About && path == r1.as_bytes() && n == 2 {
+                seen_alive.set(counted.alive.get());
+            }
+        });
+
+        let path = t.at("cur/../CUR/../CUR/f");
+        let result = walk(&mut double, path.as_bytes());
+        // The count goes up at every crossing: three times.
+        assert_eq!(walked_bytes(&result), (t.at("r1/f").as_bytes(), 3));
+        // One record: the second hold was made, and released at once.
+        assert_eq!(tokens.made.get(), 2);
+        assert_eq!(alive_later.get(), 1);
+        assert_eq!(tokens.alive.get(), 0);
+        // The record is kept under both walked paths: the second crossing of `CUR` asks
+        // nothing.
+        assert_eq!(double.count(Q::About, &cur), 1);
+        assert_eq!(double.count(Q::Hold, &cur), 1);
+        assert_eq!(double.count(Q::About, &upper), 1);
+        assert_eq!(double.count(Q::Hold, &upper), 1);
+        // No question of the folder rule: the folder is asked as a part of the path alone.
+        assert_eq!(double.count(Q::About, &t.c), 1);
+    }
+
+    /// The built world of case 44: the folder `/w/d` with the links `one` (the number 101,
+    /// the text `t`) and `two` (the number 102, the text `u`), and a file `f` behind each
+    /// text. A part adds what the questions about the two entries answer.
+    fn two_names() -> World {
+        World::default()
+            .says("/w", &[a_folder(1)])
+            .says("/w/d", &[a_folder(10)])
+            .says("/w/d/t", &[a_folder(11)])
+            .says("/w/d/t/.", &[a_folder(11)])
+            .says("/w/d/u", &[a_folder(12)])
+            .says("/w/d/t/f", &[a_file(21)])
+            .says("/w/d/u/f", &[a_file(22)])
+            .holds("/w/d/one", &[holds_link(101, "t")])
+            .holds("/w/d/two", &[holds_link(102, "u")])
+    }
+
+    /// The path of case 44 that comes to `one` first and then to `two`.
+    const BOTH: &str = "/w/d/one/../two/f";
+
+    fn walked_to(double: &mut Double, path: &str) -> (String, usize) {
+        let walked = walk_with(double, path).unwrap();
+        (walked.path().to_str().unwrap().to_owned(), walked.links())
+    }
+
+    // Case 44 (L4, L5, H3, D5): the folder rule, one part for each branch.
+    #[test]
+    fn case_44_the_folder_rule_compares_a_new_link_with_the_kept_links_of_its_folder() {
+        use io::ErrorKind::{NotFound, PermissionDenied};
+
+        // (a) The folder of the second entry is another folder than the folder of the
+        // record: a new record, and the walked path of the record is not asked.
+        let mut double = World::default()
+            .says("/w", &[a_folder(1)])
+            .says("/w/e", &[a_folder(20)])
+            .says("/w/e/one", &[a_link(101)])
+            .holds("/w/e/one", &[holds_link(101, "/w/d")])
+            .says("/w/d", &[a_folder(10)])
+            .says("/w/d/two", &[a_link(102)])
+            .holds("/w/d/two", &[holds_link(102, "u")])
+            .says("/w/d/u", &[a_folder(12)])
+            .says("/w/d/u/f", &[a_file(22)])
+            .double();
+        assert_eq!(
+            walked_to(&mut double, "/w/e/one/two/f"),
+            ("/w/d/u/f".to_owned(), 2)
+        );
+        assert_eq!(double.count(Q::About, "/w/e/one"), 1);
+        // Each folder once as a part of the path and once for the rule.
+        assert_eq!(double.count(Q::About, "/w/d"), 2);
+        assert_eq!(double.count(Q::About, "/w/e"), 2);
+        assert_eq!(double.count(Q::About, "/w/d/two"), 1);
+
+        // (b) One folder; the walked path of the record names the link of the new hold, and
+        // the second entry, asked once more, still names it: the record is the answer, with
+        // its text, and the new hold is released.
+        let mut double = two_names()
+            .says("/w/d/one", &[a_link(101), a_link(102)])
+            .says("/w/d/two", &[a_link(102)])
+            .double();
+        let alive = Rc::new(Cell::new(usize::MAX));
+        let (seen_alive, counted) = (Rc::clone(&alive), Rc::clone(&double.tokens));
+        double.after = Box::new(move |q, path, n| {
+            if q == Q::About && path == b"/w/d/t" && n == 2 {
+                seen_alive.set(counted.alive.get());
+            }
+        });
+        assert_eq!(walked_to(&mut double, BOTH), ("/w/d/t/f".to_owned(), 2));
+        assert_eq!(double.tokens.made.get(), 2);
+        assert_eq!(alive.get(), 1);
+        // The folder: once as a part, once as the folder of the entry, once as the folder of
+        // the record. One question about each entry beyond the one of the walk.
+        assert_eq!(double.count(Q::About, "/w/d"), 3);
+        assert_eq!(double.count(Q::About, "/w/d/one"), 2);
+        assert_eq!(double.count(Q::About, "/w/d/two"), 2);
+
+        // (c) One folder, and the walked path of the record names the link of the record:
+        // two entries, a new record.
+        let mut double = two_names()
+            .says("/w/d/one", &[a_link(101)])
+            .says("/w/d/two", &[a_link(102)])
+            .double();
+        assert_eq!(walked_to(&mut double, BOTH), ("/w/d/u/f".to_owned(), 2));
+        assert_eq!(double.count(Q::About, "/w/d"), 3);
+        assert_eq!(double.count(Q::About, "/w/d/one"), 2);
+        assert_eq!(double.count(Q::About, "/w/d/two"), 1);
+
+        // (d) It names a third link, and the second entry still names the new hold: two
+        // entries, a new record.
+        let mut double = two_names()
+            .says("/w/d/one", &[a_link(101), a_link(103)])
+            .says("/w/d/two", &[a_link(102)])
+            .double();
+        assert_eq!(walked_to(&mut double, BOTH), ("/w/d/u/f".to_owned(), 2));
+        assert_eq!(double.count(Q::About, "/w/d/one"), 2);
+        assert_eq!(double.count(Q::About, "/w/d/two"), 2);
+        // The same when the question about the walked path of the record fails.
+        let mut double = two_names()
+            .says("/w/d/one", &[a_link(101), Said::Fails(NotFound)])
+            .says("/w/d/two", &[a_link(102)])
+            .double();
+        assert_eq!(walked_to(&mut double, BOTH), ("/w/d/u/f".to_owned(), 2));
+
+        // (e) As (d), but the second entry names something else: out of date, and the call
+        // makes its second attempt.
+        let mut double = two_names()
+            .says("/w/d/one", &[a_link(101), a_link(103)])
+            .says("/w/d/two", &[a_link(102), a_link(104)])
+            .double();
+        assert_changed(walk_with(&mut double, BOTH), BOTH);
+        assert_eq!(double.count(Q::About, "/w"), 2);
+
+        // (f) One folder and one name, under two walked paths: the record is the answer,
+        // and nothing is asked about it.
+        let mut double = two_names()
+            .says("/w/d/one", &[a_link(101)])
+            .says("/w/d/.", &[a_folder(10)])
+            .says("/w/D", &[a_folder(10)])
+            .says("/w/D/one", &[a_link(105)])
+            .holds("/w/D/one", &[holds_link(105, "u")])
+            .says("/w/D/t", &[a_folder(11)])
+            .says("/w/D/t/f", &[a_file(21)])
+            .double();
+        assert_eq!(
+            walked_to(&mut double, "/w/d/one/../../D/one/f"),
+            ("/w/D/t/f".to_owned(), 2)
+        );
+        assert_eq!(double.count(Q::About, "/w/d/one"), 1);
+        assert_eq!(double.count(Q::About, "/w/D/one"), 1);
+        assert_eq!(double.count(Q::About, "/w/D"), 2);
+        assert_eq!(double.count(Q::About, "/w/d"), 2);
+
+        // (g) No record is held: no question about any folder.
+        let mut double = two_names().says("/w/d/two", &[a_link(102)]).double();
+        assert_eq!(
+            walked_to(&mut double, "/w/d/two/f"),
+            ("/w/d/u/f".to_owned(), 1)
+        );
+        assert_eq!(double.count(Q::About, "/w/d"), 1);
+        assert_eq!(double.count(Q::About, "/w/d/two"), 1);
+
+        // (h) As (b), but the answer for the walked path of the record has the link count
+        // 2: a link with a second name is not taken for one entry under two names.
+        let mut double = two_names()
+            .says("/w/d/one", &[a_link(101), a_link_with_names(102, 2)])
+            .says("/w/d/two", &[a_link(102)])
+            .double();
+        assert_changed(walk_with(&mut double, BOTH), BOTH);
+        assert_eq!(double.count(Q::About, "/w"), 2);
+        // The entry was not asked once more: one question about it in each attempt.
+        assert_eq!(double.count(Q::About, "/w/d/two"), 2);
+        // And once more with the link count 2 in the answer of the new hold about itself and
+        // 1 in the other.
+        let mut double = two_names()
+            .says("/w/d/one", &[a_link(101), a_link(102)])
+            .says("/w/d/two", &[a_link(102)])
+            .holds(
+                "/w/d/two",
+                &[Plan::Link {
+                    id: 102,
+                    owner: ME,
+                    names: 2,
+                    text: b"u".to_vec(),
+                    no_follow: false,
+                }],
+            )
+            .double();
+        assert_changed(walk_with(&mut double, BOTH), BOTH);
+        assert_eq!(double.count(Q::About, "/w"), 2);
+        assert_eq!(double.count(Q::About, "/w/d/two"), 2);
+
+        // (i) As (b), but the second entry, asked once more, names something else: the link
+        // has left the entry.
+        let mut double = two_names()
+            .says("/w/d/one", &[a_link(101), a_link(102)])
+            .says("/w/d/two", &[a_link(102), a_link(104)])
+            .double();
+        assert_changed(walk_with(&mut double, BOTH), BOTH);
+        assert_eq!(double.count(Q::About, "/w"), 2);
+        // And once more with that question failing.
+        let mut double = two_names()
+            .says("/w/d/one", &[a_link(101), a_link(102)])
+            .says("/w/d/two", &[a_link(102), Said::Fails(NotFound)])
+            .double();
+        assert_changed(walk_with(&mut double, BOTH), BOTH);
+        assert_eq!(double.count(Q::About, "/w"), 2);
+
+        // (j) The question about the folder of the second entry fails: the error, after one
+        // attempt.
+        let mut double = two_names()
+            .says("/w/d", &[a_folder(10), Said::Fails(PermissionDenied)])
+            .says("/w/d/one", &[a_link(101)])
+            .says("/w/d/two", &[a_link(102)])
+            .double();
+        assert_io(walk_with(&mut double, BOTH), BOTH, PermissionDenied);
+        assert_eq!(double.count(Q::About, "/w"), 1);
+        assert_eq!(double.count(Q::About, "/w/d"), 2);
+        // And once more with the question about the folder of the record failing so.
+        let mut double = two_names()
+            .says(
+                "/w/d",
+                &[a_folder(10), a_folder(10), Said::Fails(PermissionDenied)],
+            )
+            .says("/w/d/one", &[a_link(101)])
+            .says("/w/d/two", &[a_link(102)])
+            .double();
+        assert_io(walk_with(&mut double, BOTH), BOTH, PermissionDenied);
+        assert_eq!(double.count(Q::About, "/w"), 1);
+        assert_eq!(double.count(Q::About, "/w/d"), 3);
+    }
+
+    // The folder of a record is asked once in an attempt, however many links are compared
+    // with it (L4).
+    #[test]
+    fn the_folder_of_a_record_is_asked_once_in_an_attempt() {
+        let mut double = two_names()
+            .says("/w/d/one", &[a_link(101)])
+            .says("/w/d/two", &[a_link(102)])
+            .says("/w/d/u/.", &[a_folder(12)])
+            .says("/w/d/three", &[a_link(106)])
+            .holds("/w/d/three", &[holds_link(106, "t")])
+            .double();
+        assert_eq!(
+            walked_to(&mut double, "/w/d/one/../two/../three/f"),
+            ("/w/d/t/f".to_owned(), 3)
+        );
+        // As a part once; for `two`: the folder of the entry and the folder of `one`; for
+        // `three`: the folder of the entry alone, because the folders of both records are
+        // known by then.
+        assert_eq!(double.count(Q::About, "/w/d"), 4);
+        // `three` was compared with both records.
+        assert_eq!(double.count(Q::About, "/w/d/one"), 3);
+        assert_eq!(double.count(Q::About, "/w/d/two"), 2);
+    }
+
+    // Case 45 (L2, A4, H5): a link on a mount with `nosymfollow` is refused.
+    #[test]
+    fn case_45_a_link_on_a_mount_with_nosymfollow_is_refused_and_nothing_is_followed() {
+        let flagged = |id: u64| Plan::Link {
+            id,
+            owner: ME,
+            names: 1,
+            text: b"t".to_vec(),
+            no_follow: true,
+        };
+        let world = || {
+            World::default()
+                .says("/w", &[a_folder(1)])
+                .says("/w/cur", &[a_link(101)])
+                .holds("/w/cur", &[flagged(101)])
+        };
+        let asked = vec![
+            (Q::About, b"/w".to_vec()),
+            (Q::About, b"/w/cur".to_vec()),
+            (Q::Hold, b"/w/cur".to_vec()),
+        ];
+
+        let mut double = world().double();
+        match open_with(&mut double, "/w/cur/f") {
+            Err(WalkError::NoFollowMount { path, link }) => {
+                assert_eq!(path, "/w/cur/f");
+                assert_eq!(link, Path::new("/w/cur"));
+            }
+            other => panic!("{other:?}"),
+        }
+        // No later part is asked, nothing is opened, and there is one attempt.
+        assert_eq!(double.asked, asked);
+
+        let mut double = world().double();
+        match walk_with(&mut double, "/w/cur/f") {
+            Err(WalkError::NoFollowMount { path, link }) => {
+                assert_eq!(path, "/w/cur/f");
+                assert_eq!(link, Path::new("/w/cur"));
+            }
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(double.asked, asked);
+
+        // The link is first reached through a hold without the flag, and a second time
+        // under another walked path through a hold with the flag and the same number: the
+        // flag is judged before the record is looked up.
+        let mut double = World::default()
+            .says("/w", &[a_folder(1)])
+            .says("/w/cur", &[a_link(101)])
+            .holds("/w/cur", &[holds_link(101, "t")])
+            .says("/w/t", &[a_folder(11)])
+            .says("/w/t/.", &[a_folder(11)])
+            .says("/w/.", &[a_folder(1)])
+            .says("/v", &[a_folder(30)])
+            .says("/v/cur", &[a_link(101)])
+            .holds("/v/cur", &[flagged(101)])
+            .double();
+        let path = "/w/cur/../../v/cur/f";
+        match walk_with(&mut double, path) {
+            Err(WalkError::NoFollowMount { path: given, link }) => {
+                assert_eq!(given, path);
+                assert_eq!(link, Path::new("/v/cur"));
+            }
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(double.count(Q::About, "/w"), 1);
+    }
+
+    // Case 46 (L6, H4): the rule of the sticky folder.
+    #[test]
+    fn case_46_a_link_at_the_last_part_of_a_sticky_folder_is_judged_by_the_owner_of_its_handle() {
+        // (a) The function of four values: not followed in exactly one combination.
+        let (me, folder_owner, third) = (501, 0, 777);
+        for mode in [0o041_777, 0o041_775, 0o040_777, 0o040_755] {
+            for link_owner in [me, folder_owner, third] {
+                let refused = mode == 0o041_777 && link_owner == third;
+                assert_eq!(
+                    followed(mode, folder_owner, link_owner, me),
+                    !refused,
+                    "the mode {mode:o}, a link of {link_owner}"
+                );
+            }
+        }
+        // A folder of the user of the process, and a link of a third user.
+        assert!(!followed(0o041_777, me, third, me));
+        assert!(followed(0o041_777, me, me, me));
+        assert!(shared(0o041_777) && !shared(0o041_775) && !shared(0o040_777));
+
+        // (b) The function of the parts still to go.
+        let name = Part::Name(b"x".to_vec());
+        assert!(at_last_part(&VecDeque::new()));
+        assert!(at_last_part(&VecDeque::from([Part::Mark, Part::Mark])));
+        assert!(!at_last_part(&VecDeque::from([name.clone()])));
+        assert!(!at_last_part(&VecDeque::from([Part::Mark, name])));
+        assert!(!at_last_part(&VecDeque::from([Part::Up])));
+
+        // (c) A real folder of the mode 1777 with links of the user of the process, and a
+        // double whose holds say that the links belong to another user.
+        let t = tree();
+        t.file("real/f", b"own");
+        t.dir("pub");
+        fs::set_permissions(t.at("pub"), fs::Permissions::from_mode(0o1777)).unwrap();
+        t.link("pub/l", "../real/f");
+        t.link("pub/d", "../real");
+        let other = crate::current_uid().wrapping_add(4242);
+        let foreign = move || {
+            let mut double = Double::counting();
+            let tokens = Rc::clone(&double.tokens);
+            double.hold = Box::new(move |path, _| {
+                Some(Ok(match System.hold(as_path(path)) {
+                    Ok(Held::Link(seen)) => Held::Link(Seen {
+                        handle: Token::new(&tokens, Some(seen.handle)),
+                        id: seen.id,
+                        owner: other,
+                        names: seen.names,
+                        text: seen.text,
+                        no_follow: seen.no_follow,
+                    }),
+                    other => panic!("the hold of the link is {other:?}"),
+                }))
+            });
+            double
+        };
+
+        // A walk that ends in the link.
+        for path in [t.at("pub/l"), t.at("pub/l/"), t.at("pub/d/.")] {
+            let link_path = path.trim_end_matches(['/', '.']).to_owned();
+            let mut double = foreign();
+            match walk_with(&mut double, &path) {
+                Err(WalkError::ForeignLink {
+                    path: given,
+                    link,
+                    owner,
+                }) => {
+                    assert_eq!(given, path);
+                    assert_eq!(link, Path::new(&link_path));
+                    assert_eq!(owner, other);
+                }
+                other => panic!("{path}: {other:?}"),
+            }
+            // The folder is asked once for the rule, beyond the question of the walk; the
+            // link is not asked again after its hold; and there is one attempt.
+            assert_eq!(double.count(Q::About, t.at("pub")), 2, "{path}");
+            assert_eq!(double.count(Q::About, &link_path), 1, "{path}");
+            assert_eq!(double.count(Q::Hold, &link_path), 1, "{path}");
+            assert_eq!(double.users, 1, "{path}");
+            assert_eq!(t.attempts(&double), 1, "{path}");
+        }
+        let mut double = foreign();
+        assert!(matches!(
+            open_with(&mut double, &t.at("pub/l")),
+            Err(WalkError::ForeignLink { .. })
+        ));
+        assert_eq!(double.total(Q::Open), 0);
+
+        // The link above a file is followed whoever owns it, and nothing is asked for the
+        // rule.
+        let mut double = foreign();
+        assert_eq!(bytes_of(open_with(&mut double, &t.at("pub/d/f"))), b"own");
+        assert_eq!(double.count(Q::About, t.at("pub")), 1);
+        assert_eq!(double.users, 0);
+
+        // With the owner that the system gives, the link of the user is followed.
+        let mut double = Double::counting();
+        assert_eq!(bytes_of(open_with(&mut double, &t.at("pub/l"))), b"own");
+        assert_eq!(double.users, 1);
+
+        // (d) A link of the owner of the folder, who is not the user of the process, is
+        // followed; a link of a third user in the same folder is not.
+        let sticky = Said::Is(About {
+            owner: 2000,
+            ..built(Kind::Other(EntryKind::Folder), 0o041_777, 40)
+        });
+        let world = |link_owner: u32| {
+            World::default()
+                .says("/w", &[a_folder(1)])
+                .says("/w/pub", std::slice::from_ref(&sticky))
+                .says("/w/pub/l", &[a_link(101)])
+                .holds(
+                    "/w/pub/l",
+                    &[Plan::Link {
+                        id: 101,
+                        owner: link_owner,
+                        names: 1,
+                        text: b"x".to_vec(),
+                        no_follow: false,
+                    }],
+                )
+                .says("/w/pub/x", &[a_file(41)])
+                .double()
+        };
+        let mut double = world(2000);
+        assert_eq!(
+            walked_to(&mut double, "/w/pub/l"),
+            ("/w/pub/x".to_owned(), 1)
+        );
+        assert_eq!(double.users, 1);
+        let mut double = world(3000);
+        match walk_with(&mut double, "/w/pub/l") {
+            Err(WalkError::ForeignLink { link, owner, .. }) => {
+                assert_eq!(link, Path::new("/w/pub/l"));
+                assert_eq!(owner, 3000);
+            }
+            other => panic!("{other:?}"),
+        }
+        // A link of the user of the process, in the folder of another.
+        let mut double = world(ME);
+        assert_eq!(
+            walked_to(&mut double, "/w/pub/l"),
+            ("/w/pub/x".to_owned(), 1)
+        );
+    }
+
+    // Case 47 (L1, L8, A3, H7): the ends of a hold, for an entry of which the walk was told
+    // that it is a symbolic link.
+    #[test]
+    fn case_47_the_ends_of_a_hold_that_gives_no_link() {
+        use io::ErrorKind::{NotFound, Other, PermissionDenied};
+
+        const PATH: &str = "/w/l";
+        let world = |about: &[Said], hold: Plan| {
+            World::default()
+                .says("/w", &[a_folder(1)])
+                .says(PATH, about)
+                .holds(PATH, &[hold])
+                .double()
+        };
+        let a_socket = Said::Is(built(Kind::Other(EntryKind::Socket), 0o140_755, 9));
+
+        // (a) The open fails with `PermissionDenied`, and the entry is a link.
+        let mut double = world(&[a_link(101)], Plan::NotOpened(PermissionDenied));
+        match open_with(&mut double, PATH) {
+            Err(WalkError::UnreadableLink { path, link }) => {
+                assert_eq!(path, PATH);
+                assert_eq!(link, Path::new(PATH));
+            }
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(double.count(Q::About, "/w"), 1);
+        assert_eq!(double.count(Q::About, PATH), 2);
+
+        // (b) The same, and the entry is a regular file: out of date, a second attempt.
+        let mut double = world(&[a_link(101), a_file(9)], Plan::NotOpened(PermissionDenied));
+        assert_changed(walk_with(&mut double, PATH), PATH);
+        assert_eq!(double.count(Q::About, "/w"), 2);
+
+        // (c) The same, and the question about the entry fails: the error of the open.
+        let mut double = world(
+            &[a_link(101), Said::Fails(NotFound)],
+            Plan::NotOpened(PermissionDenied),
+        );
+        assert_io(walk_with(&mut double, PATH), PATH, PermissionDenied);
+        assert_eq!(double.count(Q::About, "/w"), 1);
+
+        // (d) The open fails with an error of another kind, and the entry is a link.
+        let mut double = world(&[a_link(101)], Plan::NotOpened(Other));
+        assert_io(walk_with(&mut double, PATH), PATH, Other);
+        assert_eq!(double.count(Q::About, "/w"), 1);
+
+        // (e) As (d), and the entry is a socket: out of date.
+        let mut double = world(&[a_link(101), a_socket], Plan::NotOpened(Other));
+        assert_changed(walk_with(&mut double, PATH), PATH);
+        assert_eq!(double.count(Q::About, "/w"), 2);
+
+        // (f) The hold says "no link": out of date.
+        let mut double = world(&[a_link(101)], Plan::NotALink);
+        assert_changed(walk_with(&mut double, PATH), PATH);
+        assert_eq!(double.count(Q::About, "/w"), 2);
+        assert_eq!(double.count(Q::Hold, PATH), 2);
+
+        // (g) A question to the handle fails: that error, and not `UnreadableLink`; the
+        // entry is not asked.
+        let mut double = world(&[a_link(101)], Plan::Fails(PermissionDenied));
+        assert_io(walk_with(&mut double, PATH), PATH, PermissionDenied);
+        assert_eq!(double.count(Q::About, PATH), 1);
+        assert_eq!(double.count(Q::About, "/w"), 1);
+
+        // Beyond the row: a hold that gives nothing every time is made sixteen times in each
+        // attempt, and the entry is not asked again.
+        let mut double = world(&[a_link(101)], Plan::Nothing);
+        assert_changed(walk_with(&mut double, PATH), PATH);
+        assert_eq!(double.count(Q::Hold, PATH), 2 * MAX_ASKS);
+        assert_eq!(double.count(Q::About, PATH), 2);
+    }
+
+    // Case 48(L1, A3, H7): another entry takes the name between the question and the hold.
+    #[test]
+    fn case_48_a_file_that_takes_the_name_of_a_link_before_the_hold_is_read_by_the_second_attempt()
+    {
+        let t = tree();
+        t.file("x", b"behind the link");
+        t.link("p", "x");
+        let p = t.at("p");
+        let moved = p.clone();
+        let mut double = Double::hooked(move |q, path, n| {
+            if q == Q::About && path == moved.as_bytes() && n == 1 {
+                put_file(&moved, b"regular");
+            }
+        });
+        assert_eq!(bytes_of(open_with(&mut double, &p)), b"regular");
+        // The first attempt is out of date at the hold, whose handle says of itself that
+        // it is no link; the second finds no link and holds nothing.
+        assert_eq!(double.count(Q::Hold, &p), 1);
+        assert_eq!(t.attempts(&double), 2);
+        assert_eq!(double.tokens.made.get(), 0);
+    }
+
+    // Case 49 (A1 to A3, A5, N5): a link that takes the name between the walk and the look.
+    #[test]
+    fn case_49_a_link_at_the_look_is_out_of_date() {
+        // (a) Once: the file behind the link, from the second attempt.
+        for opens in [true, false] {
+            let t = tree();
+            t.file("p", b"plain");
+            t.file("q", b"behind");
+            let p = t.at("p");
+            let moved = p.clone();
+            let mut double = Double::hooked(move |q, path, n| {
+                if q == Q::About && path == moved.as_bytes() && n == 1 {
+                    put(&moved, "q");
+                }
+            });
+            if opens {
+                assert_eq!(bytes_of(open_with(&mut double, &p)), b"behind");
+            } else {
+                let walked = walk_with(&mut double, &p).unwrap();
+                assert_eq!(walked.path(), Path::new(&t.at("q")));
+                assert_eq!(walked.links(), 1);
+                assert!(walked.is_file());
+            }
+            assert_eq!(t.attempts(&double), 2);
+        }
+
+        // (b) In both attempts, with the file put back before each attempt: `Changed`.
+        for opens in [true, false] {
+            let t = tree();
+            t.file("p", b"plain");
+            t.file("q", b"behind");
+            let p = t.at("p");
+            let moved = p.clone();
+            let mut double = Double::hooked(move |q, path, n| {
+                if q != Q::About || path != moved.as_bytes() {
+                    return;
+                }
+                if n % 2 == 1 {
+                    // After the last question of a walk: the look will find a link.
+                    put(&moved, "q");
+                } else {
+                    // After the look: the file is back before the next attempt.
+                    put_file(&moved, b"plain");
+                }
+            });
+            if opens {
+                assert_changed(open_with(&mut double, &p), &p);
+            } else {
+                assert_changed(walk_with(&mut double, &p), &p);
+            }
+            // Exactly two attempts, each with one question of the walk and one look.
+            assert_eq!(t.attempts(&double), 2);
+            assert_eq!(double.count(Q::About, &p), 4);
+            assert_eq!(double.total(Q::Open), 0);
+            assert_eq!(double.total(Q::Hold), 0);
+        }
+    }
+
+    // Case 50 (A3, H6): an old target that is gone is walked again, once.
+    #[test]
+    fn case_50_not_found_behind_a_link_gives_a_second_attempt() {
+        // (a) The layout of acceptance case 27, and its move after the question for the
+        // last part of the first attempt.
+        let t = tree();
+        t.file("k/r1/f", b"r1");
+        t.file("park/r2/f", b"r2");
+        t.link("k/cur", "r1");
+        let last = t.at("k/r1/f");
+        let (park_r2, k_r2, cur, k_r1, park_r1) = (
+            t.at("park/r2"),
+            t.at("k/r2"),
+            t.at("k/cur"),
+            t.at("k/r1"),
+            t.at("park/r1"),
+        );
+        let mut double = Double::hooked(move |q, path, n| {
+            if q == Q::About && path == last.as_bytes() && n == 1 {
+                fs::rename(&park_r2, &k_r2).unwrap();
+                put(&cur, "r2");
+                fs::rename(&k_r1, &park_r1).unwrap();
+            }
+        });
+        assert_eq!(bytes_of(open_with(&mut double, &t.at("k/cur/f"))), b"r2");
+        assert_eq!(t.attempts(&double), 2);
+
+        // (b) Without a move: one attempt where no link was on the way, two where one was.
+        let t = tree();
+        t.file("k/r1/f", b"r1");
+        t.link("k/cur", "r1");
+        let mut double = Double::counting();
+        let path = t.at("k/r1/missing");
+        assert_io(
+            open_with(&mut double, &path),
+            &path,
+            io::ErrorKind::NotFound,
+        );
+        assert_eq!(t.attempts(&double), 1);
+        let mut double = Double::counting();
+        let path = t.at("k/cur/missing");
+        assert_io(
+            open_with(&mut double, &path),
+            &path,
+            io::ErrorKind::NotFound,
+        );
+        assert_eq!(t.attempts(&double), 2);
+        assert_eq!(double.count(Q::Hold, t.at("k/cur")), 2);
+    }
+
+    /// A chain of links in the folder: `l1` leads to `l2`, and so on, and the last to
+    /// `real`.
+    fn chain(t: &Tree, links: usize) {
+        t.file("real", b"end");
+        for number in 1..links {
+            t.link(&format!("l{number}"), &format!("l{}", number + 1));
+        }
+        t.link(&format!("l{links}"), "real");
+    }
+
+    // Case 51 (L7, L9, N2, A3): the bound of 40 links, and a text that is empty.
+    #[test]
+    fn case_51_forty_links_are_read_and_the_walk_ends_when_the_count_passes_forty() {
+        // (a) Forty links.
+        let t = tree();
+        chain(&t, 40);
+        let mut double = Double::counting();
+        let result = walk(&mut double, t.at("l1").as_bytes());
+        assert_eq!(walked_bytes(&result), (t.at("real").as_bytes(), 40));
+        assert_eq!(double.total(Q::Hold), 40);
+
+        // (b) One link more: the walk ends when the count passes 40.
+        let t = tree();
+        chain(&t, 41);
+        let mut double = Double::counting();
+        match walk(&mut double, t.at("l1").as_bytes()) {
+            Err(Stopped {
+                halt: Halt::TooManyLinks,
+                links: 41,
+            }) => {}
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(double.total(Q::Hold), 41);
+        assert_eq!(double.count(Q::About, t.at("real")), 0);
+        let path = t.at("l1");
+        match open_with(&mut Double::counting(), &path) {
+            Err(WalkError::TooManyLinks { path: given }) => assert_eq!(given, path),
+            other => panic!("{other:?}"),
+        }
+        // A circle ends at the bound too.
+        let t = tree();
+        t.link("a", "b");
+        t.link("b", "a");
+        let mut double = Double::counting();
+        assert!(matches!(
+            walk_with(&mut double, &t.at("a/x")),
+            Err(WalkError::TooManyLinks { .. })
+        ));
+        assert_eq!(double.total(Q::Hold), 2);
+        assert_eq!(t.attempts(&double), 1);
+
+        // (d) A link that the walk comes to again counts each time, and is held once.
+        let t = tree();
+        t.file("k/f", b"in");
+        t.link("k/self", ".");
+        let mut double = Double::counting();
+        let p40 = format!("{}{}/f", t.at("k"), "/self".repeat(40));
+        let result = walk(&mut double, p40.as_bytes());
+        assert_eq!(walked_bytes(&result), (t.at("k/f").as_bytes(), 40));
+        assert_eq!(double.total(Q::Hold), 1);
+        let p41 = format!("{}{}/f", t.at("k"), "/self".repeat(41));
+        assert!(matches!(
+            open_with(&mut Double::counting(), &p41),
+            Err(WalkError::TooManyLinks { .. })
+        ));
+
+        // (e) A link whose hold gives an empty text leads nowhere.
+        let world = || {
+            World::default()
+                .says("/w", &[a_folder(1)])
+                .says("/w/cur", &[a_link(101)])
+                .holds("/w/cur", &[holds_link(101, "")])
+                .double()
+        };
+        match walk(&mut world(), b"/w/cur/f") {
+            Err(Stopped {
+                halt: Halt::Io(error),
+                links: 1,
+            }) => assert_eq!(error.kind(), io::ErrorKind::NotFound),
+            other => panic!("{other:?}"),
+        }
+        let mut double = world();
+        assert_io(
+            walk_with(&mut double, "/w/cur/f"),
+            "/w/cur/f",
+            io::ErrorKind::NotFound,
+        );
+        assert_eq!(double.count(Q::About, "/w"), 2);
+    }
+
+    // Case 52 (A6, N1): the handles of an attempt.
+    #[test]
+    fn case_52_at_most_41_links_are_held_and_none_after_the_walk() {
+        let t = tree();
+        chain(&t, 41);
+        t.link("nowhere", "missing");
+        t.file("d/f", b"f");
+        t.link("dir", "d");
+
+        // The tokens that are alive at each question about the path that the look asks.
+        let run = |path: String, looked: String| {
+            let at_look = Rc::new(Cell::new(usize::MAX));
+            let mut double = Double::counting();
+            let (seen, counted) = (Rc::clone(&at_look), Rc::clone(&double.tokens));
+            double.after = Box::new(move |q, asked, _| {
+                if q == Q::About && asked == looked.as_bytes() {
+                    seen.set(counted.alive.get());
+                }
+            });
+            let result = open_with(&mut double, &path);
+            // When the call has returned, every token was dropped.
+            assert_eq!(double.tokens.alive.get(), 0, "{path}");
+            (result, double.tokens.most.get(), at_look.get())
+        };
+
+        // Forty links: `l2` to `l41`.
+        let (result, most, at_look) = run(t.at("l2"), t.at("real"));
+        assert_eq!(bytes_of(result), b"end");
+        assert_eq!((most, at_look), (40, 0));
+
+        // Forty-one: the handle that is being asked is the forty-first.
+        let (result, most, _) = run(t.at("l1"), t.at("real"));
+        assert!(matches!(result, Err(WalkError::TooManyLinks { .. })));
+        assert_eq!(most, 41);
+
+        // A link to nothing: both attempts end with an error, and nothing stays open.
+        let (result, most, _) = run(t.at("nowhere"), t.at("missing"));
+        assert!(matches!(result, Err(WalkError::Io { .. })));
+        assert_eq!(most, 1);
+
+        // A link above a file.
+        let (result, most, at_look) = run(t.at("dir/f"), t.at("d/f"));
+        assert_eq!(bytes_of(result), b"f");
+        assert_eq!((most, at_look), (1, 0));
+    }
+
+    // Case 55 (P1 to P3, W5): what `walk_path` asks and gives.
+    #[test]
+    fn case_55_walk_path_asks_about_entries_and_holds_links_and_opens_nothing() {
+        let t = tree();
+        t.file("d/f", b"f");
+        t.file("d/sub/g", b"g");
+        t.link("dir", "d");
+        t.link("nowhere", "missing");
+        t.link("d/back", "../dir/sub/g");
+        t.link("two", "dir/back");
+
+        let check = |double: &Double| {
+            assert_eq!(double.total(Q::Open), 0);
+            for (q, path) in &double.asked {
+                if *q == Q::Hold {
+                    // Nothing is held but links.
+                    assert!(
+                        fs::symlink_metadata(as_path(path))
+                            .unwrap()
+                            .file_type()
+                            .is_symlink()
+                    );
+                }
+            }
+        };
+
+        let mut double = Double::counting();
+        let walked = walk_with(&mut double, &t.at("dir")).unwrap();
+        assert_eq!(walked.path(), Path::new(&t.at("d")));
+        assert_eq!(walked.kind(), Some(EntryKind::Folder));
+        assert!(walked.is_folder() && !walked.is_file());
+        assert_eq!(walked.links(), 1);
+        assert_eq!(walked.owner(), crate::current_uid());
+        assert_eq!(
+            walked.mode(),
+            fs::metadata(t.at("d")).unwrap().mode() & 0o7777
+        );
+        // The look is one question about the walked path, and the last question of the call.
+        assert_eq!(
+            double.asked.last(),
+            Some(&(Q::About, t.at("d").into_bytes()))
+        );
+        assert_eq!(double.count(Q::About, t.at("d")), 2);
+        check(&double);
+
+        let mut double = Double::counting();
+        let walked = walk_with(&mut double, &t.at("two")).unwrap();
+        assert_eq!(walked.path(), Path::new(&t.at("d/sub/g")));
+        assert_eq!(walked.kind(), None);
+        assert!(walked.is_file() && !walked.is_folder());
+        assert_eq!(walked.links(), 4);
+        assert_eq!(walked.clone().into_path(), PathBuf::from(t.at("d/sub/g")));
+        // Three links were held; `dir` was used a second time from its record.
+        assert_eq!(double.total(Q::Hold), 3);
+        assert_eq!(double.count(Q::About, t.at("d/sub/g")), 2);
+        check(&double);
+
+        let mut double = Double::counting();
+        let path = t.at("nowhere");
+        assert_io(
+            walk_with(&mut double, &path),
+            &path,
+            io::ErrorKind::NotFound,
+        );
+        check(&double);
+
+        // `/` names a folder, and nothing is asked on the way.
+        let mut double = Double::counting();
+        let root = walk_with(&mut double, "/").unwrap();
+        assert_eq!(root.path(), Path::new("/"));
+        assert!(root.is_folder());
+        assert_eq!(double.asked, [(Q::About, b"/".to_vec())]);
+    }
+
+    // The text of a link is bytes: a text that is not UTF-8 is followed byte for byte, and
+    // the walked path holds its bytes (D13, P1).
+    #[test]
+    fn a_link_text_that_is_not_utf_8_is_followed_byte_for_byte() {
+        let target: &[u8] = b"/w/t\xFF";
+        let mut double = World::default()
+            .says("/w", &[a_folder(1)])
+            .says("/w/l", &[a_link(101)])
+            .holds(
+                "/w/l",
+                &[Plan::Link {
+                    id: 101,
+                    owner: ME,
+                    names: 1,
+                    text: b"t\xFF".to_vec(),
+                    no_follow: false,
+                }],
+            )
+            .says(target, &[a_file(9)])
+            .double();
+        let walked = walk_with(&mut double, "/w/l").unwrap();
+        assert_eq!(walked.path().as_os_str().as_bytes(), target);
+        assert!(walked.path().to_str().is_none());
+        assert_eq!(walked.links(), 1);
+    }
+
+    // Case 56 (A5): the messages.
+    #[test]
+    fn case_56_the_eight_messages_and_the_one_source() {
+        use std::error::Error;
+
+        let path = || "/p/q".to_owned();
+        let link = || PathBuf::from("/p/l");
+        let plain = [
+            (
+                WalkError::NotAbsolute {
+                    path: "p/q".to_owned(),
+                },
+                "the path p/q does not start with /",
+            ),
+            (
+                WalkError::TooManyLinks { path: path() },
+                "more than 40 symbolic links on the path /p/q",
+            ),
+            (
+                WalkError::ForeignLink {
+                    path: path(),
+                    link: link(),
+                    owner: 1002,
+                },
+                "the symbolic link /p/l on the path /p/q is not followed: it belongs to the user with the id 1002, and every user may write the folder that holds it",
+            ),
+            (
+                WalkError::UnreadableLink {
+                    path: path(),
+                    link: link(),
+                },
+                "the symbolic link /p/l on the path /p/q may not be read by the user of the process",
+            ),
+            (
+                WalkError::NoFollowMount {
+                    path: path(),
+                    link: link(),
+                },
+                "the symbolic link /p/l on the path /p/q is not followed: it lies on a mount with the option nosymfollow",
+            ),
+            (
+                WalkError::Changed { path: path() },
+                "the symbolic links on the path /p/q changed during each of the two attempts to walk it",
+            ),
+            (
+                WalkError::NotRegular {
+                    path: path(),
+                    kind: EntryKind::NamedPipe,
+                },
+                "/p/q is a named pipe, not a regular file",
+            ),
+        ];
+        for (error, message) in plain {
+            assert_eq!(error.to_string(), message);
+            assert!(error.source().is_none(), "{message}");
+        }
+        let io = WalkError::Io {
+            path: path(),
+            source: io::Error::from(io::ErrorKind::NotFound),
+        };
+        assert_eq!(io.to_string(), "cannot walk the path /p/q");
+        let source = io.source().unwrap().downcast_ref::<io::Error>().unwrap();
+        assert_eq!(source.kind(), io::ErrorKind::NotFound);
+    }
+
+    // The paths that are refused before anything is asked (A5, D12).
+    #[test]
+    fn a_path_that_is_not_absolute_asks_nothing() {
+        for path in ["d/f", "", "./d/f"] {
+            let mut double = Double::counting();
+            match open_with(&mut double, path) {
+                Err(WalkError::NotAbsolute { path: given }) => assert_eq!(given, path),
+                other => panic!("{other:?}"),
+            }
+            assert!(matches!(
+                walk_with(&mut double, path),
+                Err(WalkError::NotAbsolute { .. })
+            ));
+            assert!(double.asked.is_empty());
+        }
+    }
+
+    // Case 88 (S5, S6, A2): premise 4, a regular file whose name is replaced.
+    #[test]
+    fn case_88_premise_4_a_regular_file_whose_name_is_replaced() {
+        let _turn = premise::turn();
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("p");
+        fs::write(&p, b"x").unwrap();
+        let (name, spare) = (p.clone(), dir.path().join("p.next"));
+        let mut swapper = Swapper::start(move |made| {
+            let bytes: &[u8] = if made % 2 == 0 { b"yy" } else { b"x" };
+            fs::write(&spare, bytes)?;
+            fs::rename(&spare, &name)
+        });
+
+        let (mut regular, mut file_x, mut file_yy) = (0_u64, 0_u64, 0_u64);
+        let mut no_question = NoAnswers::default();
+        let mut no_open = NoAnswers::default();
+        let done = premise::rounds(&mut swapper, 100_000, |_, _| {
+            match fs::symlink_metadata(&p) {
+                Ok(about) if about.file_type().is_file() => {
+                    regular += 1;
+                    no_question.answered();
+                }
+                Err(error) if error.kind() == io::ErrorKind::InvalidInput => {
+                    no_question.none().map_err(|()| {
+                        "premise 4: the question about the entry gave no answer sixteen times in a row".to_owned()
+                    })?;
+                }
+                Ok(about) => {
+                    return Err(format!(
+                        "premise 4: the question about the entry answered {:?}, which is no regular file",
+                        about.file_type()
+                    ));
+                }
+                Err(error) => {
+                    return Err(format!(
+                        "premise 4: the question about the entry failed with {error:?}"
+                    ));
+                }
+            }
+            match open_regular(&p, LastLink::Refuse) {
+                Ok(opened) => {
+                    no_open.answered();
+                    let size = opened.size();
+                    let mut bytes = Vec::new();
+                    opened
+                        .into_file()
+                        .read_to_end(&mut bytes)
+                        .map_err(|error| {
+                            format!("premise 4: the read of the opened file failed with {error:?}")
+                        })?;
+                    match (size, bytes.as_slice()) {
+                        (1, b"x") => file_x += 1,
+                        (2, b"yy") => file_yy += 1,
+                        _ => {
+                            return Err(format!(
+                                "premise 4: the open gave a file of the size {size} with the bytes {:?}, which is neither of the two files",
+                                String::from_utf8_lossy(&bytes)
+                            ));
+                        }
+                    }
+                    Ok(())
+                }
+                Err(OpenError::Io { source, .. })
+                    if source.kind() == io::ErrorKind::InvalidInput =>
+                {
+                    no_open.none().map_err(|()| {
+                        "premise 4: the open gave no answer sixteen times in a row".to_owned()
+                    })
+                }
+                Err(other) => Err(format!("premise 4: the open answered {other:?}")),
+            }
+        });
+        let moves = swapper.moves();
+        let stopped = swapper.stop();
+        premise::say(&format!(
+            "pero-platform: premise 4 (a file whose name is replaced): {} of {ROUNDS} rounds passed; {} calls, {moves} moves; the question: {regular} times a regular file, {} times no answer, at most {} in a row; the open: {file_x} times the file x, {file_yy} times the file yy, {} times no answer, at most {} in a row",
+            done.passed,
+            done.calls,
+            no_question.times,
+            no_question.most,
+            no_open.times,
+            no_open.most
+        ));
+        if let Some(failure) = done.failure {
+            panic!("{failure}");
+        }
+        stopped.unwrap();
+    }
+
+    /// The layout of acceptance case 20: the link `cur` above the file `f`, and the decoy
+    /// `f` beside the link.
+    fn with_decoy() -> Tree {
+        let t = tree();
+        t.file("r1/f", b"r1");
+        t.file("f", b"decoy");
+        t.link("cur", "r1");
+        t
+    }
+
+    /// What must hold in every part of case 89: the decoy was not asked about, and `cur`
+    /// was never added to the walked path.
+    fn never_as_no_link(t: &Tree, double: &Double) {
+        let below = format!("{}/", t.at("cur"));
+        for (_, path) in &double.asked {
+            assert!(
+                !path.starts_with(below.as_bytes()),
+                "cur was walked as a folder"
+            );
+            assert_ne!(path.as_slice(), t.at("f").as_bytes(), "the decoy was asked");
+        }
+    }
+
+    // Case 89 (W6, L1, A2, A3, A5, N2, N5, D18): an answer of the kind `InvalidInput` is no
+    // answer, wherever it comes from.
+    #[test]
+    fn case_89_no_answer_is_asked_again_in_place_and_is_never_no_link() {
+        let t = with_decoy();
+        let path = t.at("cur/f");
+        let (cur, looked) = (t.at("cur"), t.at("r1/f"));
+
+        // What a call asks when everything answers.
+        let mut plain = Double::counting();
+        assert_eq!(bytes_of(open_with(&mut plain, &path)), b"r1");
+        let plain = plain.tally();
+        let more = |q: Q, asked: &str, times: usize| {
+            let mut tally = plain.clone();
+            *tally.get_mut(&(q, asked.as_bytes().to_vec())).unwrap() += times;
+            tally
+        };
+
+        // The question about an entry (W6): (a) once, (b) 15 times.
+        for times in [1, 15] {
+            let mut double = Double::counting();
+            let entry = cur.clone();
+            double.about = Box::new(move |asked, n| {
+                (asked == entry.as_bytes() && n <= times).then(|| Err(no_answer()))
+            });
+            assert_eq!(bytes_of(open_with(&mut double, &path)), b"r1");
+            // The question was made once more than it gave no answer, and nothing else was
+            // asked a second time.
+            assert_eq!(double.tally(), more(Q::About, &cur, times));
+            assert_eq!(t.attempts(&double), 1);
+            never_as_no_link(&t, &double);
+        }
+        // (c) 16 times in each attempt.
+        let mut double = Double::counting();
+        let entry = cur.clone();
+        double.about =
+            Box::new(move |asked, _| (asked == entry.as_bytes()).then(|| Err(no_answer())));
+        assert_changed(open_with(&mut double, &path), &path);
+        assert_eq!(t.attempts(&double), 2);
+        assert_eq!(double.count(Q::About, &cur), 32);
+        assert_eq!(double.total(Q::Hold), 0);
+        assert_eq!(double.total(Q::Open), 0);
+        never_as_no_link(&t, &double);
+
+        // (d) The look gives none once: it is the second question about the walked path.
+        let mut double = Double::counting();
+        let entry = looked.clone();
+        double.about = Box::new(move |asked, n| {
+            (asked == entry.as_bytes() && n == 2).then(|| Err(no_answer()))
+        });
+        assert_eq!(bytes_of(open_with(&mut double, &path)), b"r1");
+        assert_eq!(double.tally(), more(Q::About, &looked, 1));
+        never_as_no_link(&t, &double);
+        // And the question for a folder mark gives none once.
+        let mut double = Double::counting();
+        let mark = t.at("r1/.");
+        let entry = mark.clone();
+        double.about = Box::new(move |asked, n| {
+            (asked == entry.as_bytes() && n == 1).then(|| Err(no_answer()))
+        });
+        let marked = t.at("cur/");
+        let walked = walk_with(&mut double, &marked).unwrap();
+        assert_eq!(walked.path(), Path::new(&t.at("r1")));
+        assert!(walked.is_folder());
+        assert_eq!(walked.links(), 1);
+        assert_eq!(double.count(Q::About, &mark), 2);
+        assert_eq!(t.attempts(&double), 1);
+        never_as_no_link(&t, &double);
+
+        // (e) The look gives none 16 times in each attempt: the question of the walk about
+        // the same path answers, the 16 looks behind it do not.
+        let mut double = Double::counting();
+        let entry = looked.clone();
+        double.about = Box::new(move |asked, n| {
+            (asked == entry.as_bytes() && n % 17 != 1).then(|| Err(no_answer()))
+        });
+        assert_changed(open_with(&mut double, &path), &path);
+        assert_eq!(t.attempts(&double), 2);
+        assert_eq!(double.count(Q::About, &looked), 2 + 32);
+        assert_eq!(double.total(Q::Open), 0);
+        never_as_no_link(&t, &double);
+
+        // The hold (L1): (f) once, whichever of its four calls gave no answer; (g) 15 times.
+        for which in [
+            sys::NoAnswer::Open,
+            sys::NoAnswer::Itself,
+            sys::NoAnswer::Text,
+            sys::NoAnswer::Flags,
+        ] {
+            assert!(matches!(held(sys::Hold::Nothing(which)), Held::Nothing));
+        }
+        for times in [1, 15] {
+            let mut double = Double::counting();
+            let entry = cur.clone();
+            double.hold = Box::new(move |asked, n| {
+                (asked == entry.as_bytes() && n <= times).then(|| Ok(Held::Nothing))
+            });
+            assert_eq!(bytes_of(open_with(&mut double, &path)), b"r1");
+            // The question of the walk about `cur` was asked once.
+            assert_eq!(double.tally(), more(Q::Hold, &cur, times));
+            assert_eq!(double.count(Q::About, &cur), 1);
+            never_as_no_link(&t, &double);
+        }
+        // (h) 16 times in each attempt.
+        let mut double = Double::counting();
+        let entry = cur.clone();
+        double.hold =
+            Box::new(move |asked, _| (asked == entry.as_bytes()).then(|| Ok(Held::Nothing)));
+        assert_changed(open_with(&mut double, &path), &path);
+        assert_eq!(t.attempts(&double), 2);
+        assert_eq!(double.count(Q::Hold, &cur), 32);
+        assert_eq!(double.count(Q::About, &cur), 2);
+        assert_eq!(double.total(Q::Open), 0);
+        never_as_no_link(&t, &double);
+
+        // The open (A2): (i) once, (j) 15 times.
+        let no_open = |asked: &[u8]| OpenError::Io {
+            path: owned_path(asked.to_vec()),
+            source: no_answer(),
+        };
+        for times in [1, 15] {
+            let mut double = Double::counting();
+            double.open = Box::new(move |asked, n| (n <= times).then(|| Err(no_open(asked))));
+            assert_eq!(bytes_of(open_with(&mut double, &path)), b"r1");
+            // The look was asked once: nothing but the open was made again.
+            assert_eq!(double.tally(), more(Q::Open, &looked, times));
+            never_as_no_link(&t, &double);
+        }
+        // (k) 16 times in each attempt.
+        let mut double = Double::counting();
+        double.open = Box::new(move |asked, _| Some(Err(no_open(asked))));
+        assert_changed(open_with(&mut double, &path), &path);
+        assert_eq!(t.attempts(&double), 2);
+        assert_eq!(double.count(Q::Open, &looked), 32);
+        assert_eq!(double.count(Q::About, &looked), 4);
+        never_as_no_link(&t, &double);
+
+        // An open that fails for another reason is the error, at once.
+        let mut double = Double::counting();
+        double.open = Box::new(|asked, _| {
+            Some(Err(OpenError::Io {
+                path: owned_path(asked.to_vec()),
+                source: io::Error::from(io::ErrorKind::PermissionDenied),
+            }))
+        });
+        assert_io(
+            open_with(&mut double, &path),
+            &path,
+            io::ErrorKind::PermissionDenied,
+        );
+        assert_eq!(double.total(Q::Open), 1);
+        // A link under the name at the open is out of date, and another kind is named.
+        let mut double = Double::counting();
+        double.open = Box::new(|asked, _| {
+            Some(Err(OpenError::NotRegular {
+                path: owned_path(asked.to_vec()),
+                kind: EntryKind::Link,
+            }))
+        });
+        assert_changed(open_with(&mut double, &path), &path);
+        assert_eq!(double.total(Q::Open), 2);
+        let mut double = Double::counting();
+        double.open = Box::new(|asked, _| {
+            Some(Err(OpenError::NotRegular {
+                path: owned_path(asked.to_vec()),
+                kind: EntryKind::NamedPipe,
+            }))
+        });
+        assert!(matches!(
+            open_with(&mut double, &path),
+            Err(WalkError::NotRegular {
+                kind: EntryKind::NamedPipe,
+                ..
+            })
+        ));
+        assert_eq!(double.total(Q::Open), 1);
+
+        // (l) A path with a NUL byte: the error that `std` gives for it, and nothing is
+        // asked.
+        for path in [
+            format!("{}/d\0/f", t.c),
+            format!("{}/missing/a\0b", t.c),
+            "/\0".to_owned(),
+        ] {
+            let mut double = Double::hooked(|q, asked, _| {
+                panic!("asked {q:?} of {}", String::from_utf8_lossy(asked))
+            });
+            assert_io(
+                open_with(&mut double, &path),
+                &path,
+                io::ErrorKind::InvalidInput,
+            );
+            assert_io(
+                walk_with(&mut double, &path),
+                &path,
+                io::ErrorKind::InvalidInput,
+            );
+            assert!(double.asked.is_empty());
+            assert_eq!(double.users, 0);
+        }
+    }
+
+    // The two public functions ask the system as the doubles of the cases above do.
+    #[test]
+    fn the_public_functions_read_through_a_link_and_refuse_what_is_no_file() {
+        let t = with_decoy();
+        assert_eq!(bytes_of(open_walked(&t.at("cur/f"))), b"r1");
+        let walked = walk_path(&t.at("cur")).unwrap();
+        assert_eq!(walked.path(), Path::new(&t.at("r1")));
+        assert_eq!(walked.links(), 1);
+        match open_walked(&t.at("cur")) {
+            Err(WalkError::NotRegular { path, kind }) => {
+                assert_eq!(path, t.at("cur"));
+                assert_eq!(kind, EntryKind::Folder);
+            }
+            other => panic!("{other:?}"),
+        }
+    }
 }
