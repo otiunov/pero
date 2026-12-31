@@ -1,18 +1,24 @@
 # 200-engine-core: test cases
 
-Design iteration 1. The statements are those of `spec.md`, section 5 (R, O, A, V, W, S, E, N, L, F, T, G, Z, I, Y), section 4 (P) and section 9 (H, Q).
+Design iteration 2. The statements are those of `spec.md`, section 5 (R, O, A, V, W, S, E, N, L, F, T, G, Z, I, Y), section 4 (P) and section 9 (H, Q).
+
+The cases 1 to 90 keep the numbers of iteration 1, which design review 1 cites. The cases 91 to 98 are new in iteration 2 and stand at the end of their kind. Changed in iteration 2: the workflow texts, which are now written out in full; the names of the gate events; and the cases 4, 11, 13, 15, 16, 35 to 37, 39, 49 to 51, 56, 58, 60, 61, 67, 72 and 86 to 88.
 
 ## Kinds
 
-| Kind | Who writes or runs it | Where |
-| --- | --- | --- |
-| **acceptance** | The acceptance test author, from the specification alone; frozen | `tests/acceptance/tests/engine_core/` |
-| **acceptance, real** | The same | `tests/acceptance/tests/engine_core_real/` |
-| **unit** | The developer | `crates/pero-engine/src/` |
-| **reading** | The code reviewer, by reading the code | |
-| **command** | The integration tester, by running a command | |
+| Kind | Who writes or runs it | Where | Cases |
+| --- | --- | --- | --- |
+| **acceptance** | The acceptance test author, from the specification alone; frozen | `tests/acceptance/tests/engine_core/` | 1 to 64, 91 to 96 |
+| **acceptance, real** | The same | `tests/acceptance/tests/engine_core_real/` | 65 to 72 |
+| **unit** | The developer | `crates/pero-engine/src/` | 73 to 82, 97 |
+| **reading** | The code reviewer, by reading the code | | 83 to 85, 98 |
+| **command** | The integration tester, by running a command | | 86 to 90 |
 
 A case that cannot run where it must run fails, or writes a line that starts with `did not run` to standard error; the command case 86 looks for such lines. No case passes by counting cases.
+
+A test never matches an error enum of the engine exhaustively: it uses `matches!` or `let … else`, so that a variant which a later task adds breaks no frozen test (`spec.md`, 4.6).
+
+The acceptance tests are written after `032-contracts-run-source-root` is merged (`spec.md`, 11.2). “The run's document” in a case is the document that 032 gives the member `source_root` to, the run context or the run state, read through the store.
 
 ## The fixture of `engine_core`
 
@@ -22,14 +28,16 @@ Every acceptance case starts from this unless it says otherwise.
 - The configuration is `Config::load(None, …)` with `PERO_DAEMON_SPACES_ROOT = ROOT/spaces`, `PERO_DAEMON_APPS_ROOT = ROOT/apps`, `PERO_DAEMON_DATA_ROOT = ROOT/data` and `PERO_DAEMON_PATH = /usr/bin:/bin`; the spaces are `Spaces::load` of it. So the space is `demo`, with no variable.
 - The store is the recording store of 9.3 around `FileStore::new(ROOT/data)`. The workflow text of the case is accepted as version 1 of the workflow `w` of `demo`: `accepted_at` T0, `accepted_by` the daemon, `through` reload, no source root, no source file.
 - The clock is `ManualClock::new(T0)`, T0 = `2026-12-25T03:00:00.000Z`.
-- The engine is `Engine::new(store, spaces, provider, launcher, clock, EngineSettings::new("/usr/bin:/bin", "testhost"))` with the stand-ins of 9.3. The launcher gives every attempt the process `{ "pid": 2147483647, "start": "stand-in" }`.
+- The engine is `Engine::new(store, spaces, provider, launcher, clock, EngineSettings::new("/usr/bin:/bin", "testhost"))` with the stand-ins of 9.3. The launcher gives every attempt the process `{ "pid": 2147483647, "start": "stand-in" }`. The gate is `Unlimited` unless the case names the recording gate.
 - The start is `RunStart::manual(demo, w, Actor::User { name: "alice" }, Interval::new(T0 − 1 day, T0), 7)`. Its run id is `RID` = `2026-12-25T03-00-00Z_0007`.
 - `RUN` is `run_files` of the run, `STEP(x)` is `step_files` of the step `x`, `ATT(x)` is `attempt_files` of its attempt 1, and `HASH` is the text of `ContentHash::of` of the workflow text.
 - “`x` ends with E at T0 + n s” means: the test sets the clock to T0 + n s, the stand-in writes the result `{ format: 1, run_id: RID, step: x, attempt: 1, started_at: T0, ended_at: T0 + n s, exit: E }` to `ATT(x).result_file` and ends the wait of `x`. A `stop` or a `log_stop` is in the result only when the case names it.
-- A document is compared as the value of its type. A JSON text below is that value in compact form; a member that the text does not show is absent.
+- A document is compared as the value of its type. A JSON text below is that value in compact form; a member that the text does not show is absent. So every document of a case without a source root has no member `source_root`, whichever document 032 gives it to. The number of `format` in a text is that of main `40cd2fb`; a test takes it from the constant of the type.
 - Every await of a test is inside `within` (H2). At the end of every case the list of events holds no call of a `StopFn` (Y2).
 
-The events of the list are written like this: `create` (`create_run`), `run S` (a write of the run state with the status S), `x S` (a write of the state of the step `x` with the status S), `start x` (the launcher is called for `x`), `fetch` (the provider is called), `ask run`, `ask x`, `grant`, `drop`.
+The events of the list are written like this: `create` (`create_run`), `run S` (a write of the run state with the status S), `x S` (a write of the state of the step `x` with the status S), `start x` (the launcher is called for `x`), `fetch` (the provider is called), and for the recording gate `ask run` and `ask x` (a request), `grant` (the request named before it got its permit), `drop x` (the permit of the step `x` was dropped), `drop run` (the run permit was dropped) and `drop ask x` (a request for `x` was dropped before it got a permit).
+
+The recording gate has two modes (9.3), and a case names one: *by hand*, where a request waits until the test grants it, and *at once*, where every request gets its permit when it is first polled, so that `ask …` is directly followed by `grant`.
 
 `ENV(x)` is this map, the environment of the step `x` in the fixture:
 
@@ -45,7 +53,7 @@ PERO_RUN_ID=2026-12-25T03-00-00Z_0007
 
 ## The workflows
 
-Every text starts with these three lines; a case that changes them says so.
+Every workflow text of this file is `HEAD` followed by the text that the table or the case gives, with a line feed at the end of every line. `HEAD` is these three lines:
 
 ```yaml
 format: 1
@@ -53,17 +61,119 @@ name: w
 defaults: {timeout: 1m}
 ```
 
-| Name | What follows |
-| --- | --- |
-| ONE | `steps:` `- {id: a, run: echo a}` |
-| PAR | `steps:` `- {id: a, run: echo a}` `- {id: b, run: echo b}` `- {id: c, run: echo c}` |
-| CHAIN | `steps:` `- {id: a, run: echo a}` `- {id: b, run: echo b, needs: [a]}` `- {id: c, run: echo c, needs: [b]}` |
-| DIAMOND | `steps:` `- {id: a, run: echo a}` `- {id: b, run: echo b, needs: [a]}` `- {id: c, run: echo c}` `- {id: d, run: echo d, needs: [b, c]}` |
-| JOIN | `steps:` `- {id: a, run: echo a}` `- {id: b, run: echo b}` `- {id: c, run: echo c, needs: [a, b]}` |
-| PARAMS | `params:` `region: {type: string, default: eu}` `limit: {type: number, default: 3}` `full: {type: bool, default: false}`, then the steps of ONE |
-| SECRET | `steps:` `- {id: a, run: echo a, secrets: [TOKEN, API_KEY]}` `- {id: b, run: echo b}` |
-| POOL | `steps:` `- {id: a, run: echo a, pool: db}` `- {id: b, run: echo b}` `- {id: c, run: echo c}` |
-| WD(x) | `steps:` `- {id: a, run: echo a, workdir: x}` `- {id: b, run: echo b, needs: [a]}` |
+Every text below was run through `pero_workflow::check_bytes` of main `40cd2fb` in a scratch copy, and passes; the text of case 4 fails, as the case expects (`notes.md`, iteration 2). The format has no `grace` in `defaults`: the grace is a member of a step, and a step without one has 60 s.
+
+**ONE**
+
+```yaml
+steps:
+  - {id: a, run: echo a}
+```
+
+**PAR**
+
+```yaml
+steps:
+  - {id: a, run: echo a}
+  - {id: b, run: echo b}
+  - {id: c, run: echo c}
+```
+
+**CHAIN**
+
+```yaml
+steps:
+  - {id: a, run: echo a}
+  - {id: b, run: echo b, needs: [a]}
+  - {id: c, run: echo c, needs: [b]}
+```
+
+**DIAMOND**
+
+```yaml
+steps:
+  - {id: a, run: echo a}
+  - {id: b, run: echo b, needs: [a]}
+  - {id: c, run: echo c}
+  - {id: d, run: echo d, needs: [b, c]}
+```
+
+**JOIN**
+
+```yaml
+steps:
+  - {id: a, run: echo a}
+  - {id: b, run: echo b}
+  - {id: c, run: echo c, needs: [a, b]}
+```
+
+**FORK**
+
+```yaml
+steps:
+  - {id: a, run: echo a}
+  - {id: b, run: echo b}
+  - {id: c, run: echo c, needs: [b]}
+```
+
+**PARAMS**
+
+```yaml
+params:
+  region: {type: string, default: eu}
+  limit: {type: number, default: 3}
+  full: {type: bool, default: false}
+steps:
+  - {id: a, run: echo a}
+```
+
+**SECRET**
+
+```yaml
+steps:
+  - {id: a, run: echo a, secrets: [TOKEN, API_KEY]}
+  - {id: b, run: echo b}
+```
+
+**POOL**
+
+```yaml
+steps:
+  - {id: a, run: echo a, pool: db}
+  - {id: b, run: echo b}
+  - {id: c, run: echo c}
+```
+
+**LIMITS**
+
+```yaml
+steps:
+  - {id: a, run: echo a, timeout: 5m, grace: 10s}
+  - {id: b, run: echo b}
+```
+
+**RESERVED**
+
+```yaml
+steps:
+  - {id: a, run: echo a, secrets: [TOKEN, PERO_RUN_ID, PATH]}
+```
+
+**TEXT.** The command is in double quotes, and `\t` is the two characters of the YAML escape, which the reader turns into a tab.
+
+```yaml
+steps:
+  - id: a
+    run: "printf 'a\tb'; echo ü"
+```
+
+**WD(x)**, for a working directory `x`. The cases use `nope`, `jobs/export`, `./scripts`, `locked/x` and `./s`.
+
+```yaml
+steps:
+  - {id: a, run: echo a, workdir: x}
+  - {id: b, run: echo b, needs: [a]}
+```
 
 No acceptance workflow has `retries`, `check`, a hook, `notify` or `safe_to_restart`, and no space of a case has default notifications: 201 to 203 change what such a workflow does.
 
@@ -84,7 +194,7 @@ The file `RUN.context_file` holds the bytes of `to_json()` of that context. *Che
 
 **3. No accepted version.** *Start:* nothing is accepted. *Action:* `start_run`. *Expect:* `StartRunError::NoWorkflow { space: demo, workflow: w }`; no event. *Checks:* R2, R10.
 
-**4. An accepted copy that is not valid.** *Start:* the accepted text is the three first lines and `steps: []`. *Action:* `start_run`. *Expect:* `StartRunError::Workflow` with `version` 1 and a `source` whose text equals that of `check_bytes(text).result`; no event. *Checks:* R3, R10.
+**4. An accepted copy that is not valid.** *Start:* the accepted text is `HEAD` and the line `steps: []`. *Action:* `start_run`. *Expect:* `StartRunError::Workflow` with `version` 1 and a `source` whose text equals that of the error of `check_bytes(text).result`, which is `fault 1 of 1: the workflow has no steps`; no event. *Checks:* R3, R10.
 
 **5. Parameters take their defaults.** *Start:* PARAMS. *Action:* `start_run` without `params`. *Expect:* the context has `"params":{"full":false,"limit":3,"region":"eu"}` and `"overridden":[]`. *Checks:* R5.
 
@@ -98,11 +208,11 @@ The file `RUN.context_file` holds the bytes of `to_json()` of that context. *Che
 
 **10. A run of the schedule.** *Start:* ONE. *Action:* `start_run(RunStart::scheduled(demo, w, T0, Interval::new(T0 − 1 day, T0), 7))`. *Expect:* the context has `"trigger":{"kind":"schedule","scheduled_for":"2026-12-25T03:00:00.000Z"}` and `"started_by":{"kind":"daemon"}`; every other member is as in case 1. *Checks:* R5.
 
-**11. A run id that is taken.** *Start:* ONE; a gate that grants nothing. *Action:* `start_run` twice with the entropy 7, the clock at T0. *Expect:* the ids are `2026-12-25T03-00-00Z_0007` and `2026-12-25T03-00-00Z_0008`; both runs are `queued`; the events are `create` three times, of which the second failed. *Checks:* R7, R9.
+**11. A run id that is taken.** *Start:* ONE; the recording gate, by hand, which the test never grants. *Action:* `start_run` twice with the entropy 7, the clock at T0. *Expect:* the ids are `2026-12-25T03-00-00Z_0007` and `2026-12-25T03-00-00Z_0008`; both runs are `queued`; the events that are calls of the store are `create` three times, of which the second failed. *Checks:* R7, R9.
 
 **12. No free run id.** *Start:* as case 11. *Action:* `start_run` 17 times with the entropy 7. *Expect:* the first 16 succeed, the last id being `2026-12-25T03-00-00Z_000m`; the 17th is `StartRunError::IdsTaken { space: demo, workflow: w, tried: 16 }`, and `RUN_ID_TRIES` is 16. *Checks:* R7.
 
-**13. The store refuses the creation.** *Start:* ONE; the store fails `create_run`. *Action:* `start_run`. *Expect:* `StartRunError::Create` whose source is `CreateRunError::ContextMismatch`; the events are `create`; the gate is never asked. *Checks:* R7, R8.
+**13. The store refuses the creation.** *Start:* ONE; the store fails `create_run`; the recording gate, at once. *Action:* `start_run`. *Expect:* `StartRunError::Create` whose source is `CreateRunError::ContextMismatch`; the events are `create`; the gate is never asked. *Checks:* R7, R8.
 
 ### One run
 
@@ -115,9 +225,9 @@ The file `RUN.context_file` holds the bytes of `to_json()` of that context. *Che
 
 Afterwards `active_runs()` is empty, and the bytes of `RUN.context_file` are those of case 1. *Checks:* O1, A1, A4 to A6, E1 to E3, E6, F1 to F3, T2, V6.
 
-**15. What the launcher gets.** *Start:* ONE. *Action:* as case 14, up to the call of the launcher. *Expect:* the `StepLaunch` has `run_id` RID, `step` `a`, `attempt` 1, `command` `echo a`, `workdir` `<ROOT>/apps`, which is what `resolve_workdir(None, apps_roots, None)` answers, `env` equal to `ENV(a)`, `timeout` 60 s, `grace` 60 s, `result_file` `ATT(a).result_file`, `log_file` `ATT(a).log_file`, and an empty `mask`. At the moment of the call the store held the first `a running` of case 14, and `STEP(a).output_dir` was a folder. *Checks:* A3 to A5, V1, V4, W1, W3, W4.
+**15. What the launcher gets.** *Start:* ONE. *Action:* as case 14, up to the call of the launcher. *Expect:* the `StepLaunch` has `run_id` RID, `step` `a`, `attempt` 1, `command` `echo a`, `workdir` `<ROOT>/apps`, which is what `resolve_workdir(None, apps_roots, None)` answers, `env` equal to `ENV(a)`, `timeout` `Some` of 60 s, `grace` 60 s, `result_file` `ATT(a).result_file`, `log_file` `ATT(a).log_file`, and an empty `mask`. At the moment of the call the store held the first `a running` of case 14, and `STEP(a).output_dir` was a folder. *Checks:* A2 to A5, V1, V4, W1, W3, W4.
 
-**16. The timeout and the grace of a step.** *Start:* the first three lines with `defaults: {timeout: 1m, grace: 10s}`, then `steps:` `- {id: a, run: echo a, timeout: 5m}` `- {id: b, run: echo b}`. *Action:* `start_run`, until both are launched. *Expect:* the launch of `a` has `timeout` 300 s and `grace` 10 s; that of `b` has `timeout` 60 s and `grace` 10 s. *Checks:* A4.
+**16. The timeout and the grace of a step.** *Start:* LIMITS. *Action:* `start_run`, until both steps are launched. *Expect:* the launch of `a` has `timeout` `Some` of 300 s and `grace` 10 s, both from the step; that of `b` has `timeout` `Some` of 60 s, from `defaults`, and `grace` 60 s, the default of the format. *Checks:* A4.
 
 **17. Steps without a dependency run together, in the order of the file.** *Start:* PAR. *Action:* `start_run`, until three launches are recorded; no attempt has ended. *Expect:* the events after `run running` are `a running`, `start a`, `a running`, `b running`, `start b`, `b running`, `c running`, `start c`, `c running`. Then `c`, `a`, `b` end in that order with code 0: `end()` is `Ok(Success)`. *Checks:* O3, O5, O6.
 
@@ -162,15 +272,15 @@ In each of them the run ends as `failed`.
 
 **34. A working directory in the apps root.** *Start:* WD(`jobs/export`); the folder `ROOT/apps/jobs/export` exists. *Expect:* the launch of `a` and its `invocation` have the working directory `<ROOT>/apps/jobs/export`. *Checks:* W1, W3, W4.
 
-**35. A working directory in the source of the workflow.** *Start:* WD(`./scripts`), accepted with the source root `ROOT/clone`; the folder `ROOT/clone/scripts` exists. *Expect:* the working directory of `a` is `<ROOT>/clone/scripts`. *Checks:* W2, R11.
+**35. A working directory in the source of the workflow.** *Start:* WD(`./scripts`), accepted with the source root `ROOT/clone`; the folder `ROOT/clone/scripts` exists. *Expect:* the working directory of `a` is `<ROOT>/clone/scripts`. The member `source_root` of the run's document, read from the store, is `<ROOT>/clone`. *Checks:* W2, R5, R11.
 
-**36. A working directory in the source, and no source root.** *Start:* WD(`./scripts`), accepted without a source root. *Expect:* `a` is `failed` with `start_failed`, and its `detail` is `error_line` of `StepStartError::Workdir` with the error of `resolve_workdir(Some("./scripts"), apps_roots, None)`. *Checks:* W5.
+**36. A working directory in the source, and no source root.** *Start:* WD(`./scripts`), accepted without a source root. *Expect:* `a` is `failed` with `start_failed`, and its `detail` is `error_line` of `StepStartError::Workdir` with the error of `resolve_workdir(Some("./scripts"), apps_roots, None)`, which is `WorkdirError::NoSourceRoot`. The run's document has no member `source_root`. *Checks:* W2, W5.
 
-**37. A run keeps its source root and its workflow.** *Start:* WD(`./scripts`) accepted with the source root `ROOT/one`; the folders `ROOT/one/scripts` and `ROOT/two/scripts` exist. *Action:* `start_run`; when `a` is launched, the test accepts a second version of `w` with the source root `ROOT/two`, in which the command of `b` is `echo changed`; then `a` ends with code 0. *Expect:* the launch of `b` has the working directory `<ROOT>/one/scripts` and the command `echo b`. *Checks:* W2, R3, R11.
+**37. A run keeps its source root and its workflow.** *Start:* WD(`./scripts`) accepted with the source root `ROOT/one`; the folders `ROOT/one/scripts` and `ROOT/two/scripts` exist. *Action:* `start_run`; when `a` is launched, the test accepts a second version of `w` with the source root `ROOT/two`, which is WD(`./scripts`) with the command `echo changed` for `b`; the test reads the run's document; then `a` ends with code 0; when `b` is launched it ends with code 0; `end()`; the test reads the run's document again. *Expect:* the launch of `b` has the working directory `<ROOT>/one/scripts` and the command `echo b`. At both reads the member `source_root` is `<ROOT>/one`, and the context has `workflow_version` 1. `Ok(Success)`. *Checks:* W2, R3, R5, R11.
 
 **38. A folder on the way that may not be read.** *Start:* WD(`locked/x`); `ROOT/apps/locked/x` exists and `ROOT/apps/locked` has the mode 000. The test gives the mode 755 back before its folder is removed, also when it fails. When the test can list `ROOT/apps/locked` all the same, because it runs as root, it writes `did not run` to standard error. *Expect:* the error of `resolve_workdir(Some("locked/x"), apps_roots, None)` is `WorkdirError::Read`; `a` is `failed` with `start_failed` and the `detail` of that error; the step has exactly one attempt, and the launcher was not called. *Checks:* W5.
 
-**39. A secret with a reserved name.** *Start:* the steps `- {id: a, run: echo a, secrets: [TOKEN, PERO_RUN_ID, PATH]}`. *Expect:* `a` is `failed` with `start_failed` and the `detail` `the secret PERO_RUN_ID has a reserved name and cannot be passed to a step`; no `fetch`, no `start`. *Checks:* S4, A2.
+**39. A secret with a reserved name.** *Start:* RESERVED. *Expect:* `a` is `failed` with `start_failed` and the `detail` `the secret PERO_RUN_ID has a reserved name and cannot be passed to a step`; no `fetch`, no `start`. *Checks:* S4, A2.
 
 **40. The provider refuses.** *Start:* SECRET; the provider answers `SecretsError::UnknownSpace { space: demo }`. *Expect:* `a` is `failed` with `start_failed` and the `detail` `cannot fetch the secrets: there is no space demo`; no `start a`; `b` is launched all the same, since it does not need `a`. *Checks:* S2, A2, A7, N4.
 
@@ -216,15 +326,15 @@ and nothing else. `step_environment("/usr/bin:/bin", &context, &RUN, &STEP(a))` 
 **49. The functions of the environment.** No fixture. *Expect:*
 
 - `base_environment("/bin", {A: "1", B_2: ""})` is exactly `PATH=/bin`, `PERO_VAR_A=1`, `PERO_VAR_B_2=` ;
-- `param_text` gives `eu` for `"eu"`, `a b"c` for `"a b\"c"`, the empty text for `""`, `3` for `3`, `2.5` for `2.5`, `true` for `true`, `false` for `false`, `null` for `null`;
+- `param_text` gives `eu` for `"eu"`, `a b"c` for `"a b\"c"`, the empty text for `""`, `3` for `3`, `2.5` for `2.5`, `true` for `true`, `false` for `false`, `null` for `null`; and for the value that `serde_json` reads from the text `1e3` it gives `1000.0`, for the one it reads from `1000` it gives `1000`;
 - `is_reserved` holds for `PATH`, `PERO_`, `PERO_RUN_ID`, `PERO_X`, and not for `PATHS`, `MY_PATH`, `PERO`, `XPERO_A`, `TOKEN`;
 - `error_line` of `StartRunError::IdsTaken { demo, w, 16 }` is `no free run id for the workflow w of the space demo after 16 tries`; of `StepStartError::OutputDir { path: "/x", source }`, with a source of the text `first`, a tab, `second`, it is `cannot create the output folder /x: first`, U+FFFD, `second`.
 
 *Checks:* V2, V3, 4.5.
 
-**50. A command text is passed as it is.** *Start:* the steps `- id: a` with `run: "printf 'a\tb'; echo ü"`, where the YAML escape gives a tab. *Expect:* `command` of the launch and of the invocation is that text with its tab and its `ü`, character for character. *Checks:* A4.
+**50. A command text is passed as it is.** *Start:* TEXT. *Expect:* `command` of the launch and of the invocation is `printf 'a`, a tab, `b'; echo ü`, character for character. *Checks:* A4.
 
-**51. A source root with a control character.** *Start:* WD(`./s`), accepted with the source root `ROOT/cl`, U+001B, `one`; the folder `s` exists in it. When the file system refuses such a name, the case fails with a message that says so. *Expect:* the `workdir` of the launch and of the invocation that the store gives back is that path with `/s`, character for character; no value of `env` holds `ROOT/cl`. *Checks:* W4, V5.
+**51. A source root with a control character.** *Start:* WD(`./s`), accepted with the source root `ROOT/cl`, U+001B, `one`; the folder `s` exists in it. When the file system refuses such a name, the case fails with a message that says so. *Expect:* the `workdir` of the launch and of the invocation that the store gives back is that path with `/s`, character for character; the member `source_root` of the run's document, read from the store, is that root, character for character; no value of `env` holds `ROOT/cl`. *Checks:* W4, V5, R5.
 
 ### The log stop of an attempt
 
@@ -238,11 +348,11 @@ and nothing else. `step_environment("/usr/bin:/bin", &context, &RUN, &STEP(a))` 
 
 ### The gate
 
-**56. A run waits for its admission.** *Start:* ONE; the recording gate. *Action:* `start_run`; the test awaits the event `ask run`, reads the store, grants, and goes on as case 14. *Expect:* at the read the run is `queued` and nothing was launched. The events are `create`, `ask run`, `grant`, `run running`, `ask a`, `grant`, `a running`, …, `a success`, `drop` of the permit of `a`, `run success`, `drop` of the run permit. `Gate::run` got the `RunRef` of the run and a workflow with the one step `a`. *Checks:* O1, G1 to G4, A8.
+**56. A run waits for its admission.** *Start:* ONE; the recording gate, by hand. *Action:* `start_run`; the test awaits the event `ask run`, reads the store, grants, awaits `ask a`, grants, and goes on as case 14. *Expect:* at the read the run is `queued` and nothing was launched. The events are `create`, `ask run`, `grant`, `run running`, `ask a`, `grant`, `a running`, `start a`, `a running`, `a success`, `drop a`, `run success`, `drop run`. `Gate::run` got the `RunRef` of the run and a workflow with the one step `a`. *Checks:* O1, G1 to G4, A8.
 
-**57. A step that waits for its permit holds back nothing.** *Start:* POOL; the recording gate. *Action:* the run is admitted; the test awaits three `ask` events; it grants `b`; `b` is launched and ends with code 0; then it grants `a` and `c` and ends both. *Expect:* the gate was asked for `a` with the pool `db`, then for `b` and `c` without a pool. While `a` and `c` wait, their states are `waiting`, and `b success` is written. The launches are `b`, `a`, `c`. `Ok(Success)`. *Checks:* O3 to O5, G2.
+**57. A step that waits for its permit holds back nothing.** *Start:* POOL; the recording gate, by hand. *Action:* the run is admitted; the test awaits three `ask` events; it grants `b`; `b` is launched and ends with code 0; then it grants `a` and `c` and ends both. *Expect:* the gate was asked for `a` with the pool `db`, then for `b` and `c` without a pool. While `a` and `c` wait, their states are `waiting`, and `b success` is written. The launches are `b`, `a`, `c`. `Ok(Success)`. *Checks:* O3 to O5, G2.
 
-**58. A lost attempt drops the pending requests.** *Start:* PAR; the recording gate. *Action:* the run is admitted; the test grants `a` only; the wait of `a` ends with no result. *Expect:* after `run needs_attention` the events hold the `drop` of the two pending requests, for `b` and `c`; `b` and `c` are `waiting`; one launch; `Ok(NeedsAttention)`; then the `drop` of the run permit. *Checks:* L2, G4, G5.
+**58. A lost attempt drops the pending requests.** *Start:* PAR; the recording gate, by hand. *Action:* the run is admitted; the test grants `a` only; the wait of `a` ends with no result; `end()`. *Expect:* after `run needs_attention` the events hold `drop ask b` and `drop ask c`, and no `ask` and no `start` follows; `b` and `c` are `waiting`; one launch; `Ok(NeedsAttention)`. The case asserts nothing about the run permit: it compares no event `drop run`, neither its presence nor its absence (G4, A18). *Checks:* L2, G5.
 
 ### A store that refuses a write
 
@@ -250,9 +360,9 @@ In each case the store fails the write named with `WriteStateError::NotOwned`.
 
 **59. The first state of an attempt.** *Start:* CHAIN. *The write:* the first `a running`. *Expect:* `end()` is `Err(RunError::WriteStepState)` with the step `a` and that source. No `start`. The store holds the run as `running`, `a`, `b` and `c` as `waiting`; `active_runs()` holds the run. No event follows the failed write. *Checks:* Z1, A5.
 
-**60. The end of an attempt, while another runs.** *Start:* DIAMOND. *The write:* `a success`. *Action:* `a` and `c` are launched; `a` ends with code 0; then `c` ends with code 0. *Expect:* after the failed write the events are `c success` and nothing more: no `ask`, no launch of `b`, no write of the run. The store holds `a` as `running`, `c` as `success`, `b` and `d` as `waiting`, the run as `running`. `end()` is `Err(RunError::WriteStepState)` with the step `a`, and it returns only after `c success`. *Checks:* Z1.
+**60. The end of an attempt, while another runs.** *Start:* DIAMOND; the recording gate, at once. *The write:* `a success`. *Action:* `a` and `c` are launched; `a` ends with code 0; then `c` ends with code 0. *Expect:* before the failed write the gate was asked for the run, for `a` and for `c`. After the failed write, the events that are writes, launches or requests are `c success` and nothing more: no `ask b`, no launch of `b`, no write of the run. Events that are drops of permits are not compared. The store holds `a` as `running`, `c` as `success`, `b` and `d` as `waiting`, the run as `running`. `end()` is `Err(RunError::WriteStepState)` with the step `a`, and it returns only after `c success`. *Checks:* Z1.
 
-**61. The run state `running`.** *Start:* ONE. *The write:* `run running`. *Expect:* `Err(RunError::WriteRunState)`; no `ask` of a step, no launch; the store holds the run as `queued`. *Checks:* Z1, O1.
+**61. The run state `running`.** *Start:* ONE; the recording gate, at once. *The write:* `run running`. *Expect:* `Err(RunError::WriteRunState)`; the only request is `ask run`: no `ask a`, no launch; the store holds the run as `queued`. *Checks:* Z1, O1.
 
 **62. The finished run state.** *Start:* ONE. *The write:* `run success`. *Action:* as case 14. *Expect:* `Err(RunError::WriteRunState)`; the store holds `a` as `success` and the run as `running`; that write was tried once. *Checks:* Z1, Z2.
 
@@ -262,25 +372,106 @@ In each case the store fails the write named with `WriteStateError::NotOwned`.
 
 **64. Two runs of one engine.** *Start:* ONE. *Action:* `start_run` with the entropy 7 and, on a clone of the engine, with the entropy 9; both `a` end with code 0. *Expect:* two runs, `…_0007` and `…_0009`, both `success`; every write of a step names the run it belongs to. *Checks:* D1, R7.
 
+### Added in iteration 2
+
+**91. A start that fails gives its permit back.** *Start:* WD(`nope`); the recording gate, at once. *Action:* `start_run`; `end()`. *Expect:* `Ok(Failed)`. The events are `create`, `ask run`, `grant`, `run running`, `ask a`, `grant`, `a failed`, `b not_run`, `run failed`, `drop run`, and one `drop a`, which stands after `a failed` and before `run failed`. There is no `ask b`. *Checks:* A7, A8, G3, N3.
+
+**92. A launch that is refused gives its permit back.** *Start:* CHAIN; the launcher refuses `a` as in case 43; the recording gate, at once. *Action:* `start_run`; `end()`. *Expect:* `Ok(Failed)`. The events are `create`, `ask run`, `grant`, `run running`, `ask a`, `grant`, `a running`, `start a`, `a failed`, `b not_run`, `c not_run`, `run failed`, `drop run`, and one `drop a`, which stands after `a failed` and before `run failed`. There is no `ask b` and no `ask c`. *Checks:* A6, A8, G3, N3.
+
+**93. A broken run drops its pending requests.** *Start:* PAR; the recording gate, by hand; the store fails the write `a success` with `WriteStateError::NotOwned`. *Action:* the run is admitted; the test awaits three `ask` events and grants `a` only; `a` is launched and ends with code 0; `end()`. *Expect:* `Err(RunError::WriteStepState)` with the step `a`. After the failed write the events hold `drop ask b` and `drop ask c`, and no `ask`, no `start` and no write follows. The store holds `a` as `running`, `b` and `c` as `waiting` and the run as `running`; one launch. *Checks:* Z1, G5.
+
+**94. An attempt that fails after the run needs attention marks what needs it.** *Start:* FORK. *Action:* `start_run`; `a` and `b` are launched; the wait of `a` ends with no result at T0 + 5 s; then `b` ends with `exited`, code 1, at T0 + 9 s; `end()`. *Expect:* the events after the launches are `a lost`, `run needs_attention`, `b failed`, `c not_run`, and nothing more. The state of `c` is `not_run` with `{"kind":"step_failed","step":"b"}`. The run state is `needs_attention` without `ended_at`, written once. Two launches. `Ok(NeedsAttention)`, which `end()` gives only after `c not_run`. *Checks:* L1, L3, L5, N1.
+
+**95. A record that does not read.** *Start:* ONE; the store answers `accepted_workflow` with `ReadWorkflowError::CopyMissing { path: "/gone" }`. *Action:* `start_run`. *Expect:* `StartRunError::ReadWorkflow { space: demo, workflow: w, .. }`, and `error_line` of it is `cannot read the accepted workflow w of the space demo: the accepted copy /gone is missing`; no `create`, no other event; the tree below `ROOT/data` is as before. *Checks:* R2, R10.
+
+**96. The source root is written with the run and stays.** *Start:* ONE, accepted with the source root `ROOT/clone`; that folder exists. *Action:* `start_run`; before the test awaits anything it reads the run's document from the store; then as case 14; after `end()` it reads the document again. *Expect:* at both reads the member `source_root` is `<ROOT>/clone`. The documents that the event `create` recorded hold the same value in that member. If the member lies in the run state, the documents of the writes `run running` and `run success` hold it too. Everything else is as in case 14: a step without a `./` working directory runs in the apps root, whatever the source root is. *Checks:* R5, R11.
+
 ## Acceptance cases, `engine_core_real`
 
-The fixture: a `Sandbox`; the configuration from its three roots with `PERO_DAEMON_PATH` = `STEP_PATH`; the space `demo` as a folder in its spaces root; a `FileStore` on its data root; a `ManualClock` at T0 for the engine; the launcher `pero_acceptance::launcher(&sandbox)`; the provider of 9.3. A workflow is accepted as in the other fixture, and the start is the same. Every `end()` is awaited through `within`.
+The fixture: a `Sandbox`; the configuration from its three roots with `PERO_DAEMON_PATH` = `STEP_PATH`; the space `demo` as a folder in its spaces root; a `FileStore` on its data root; a `ManualClock` at T0 for the engine; the launcher `pero_acceptance::launcher(&sandbox)`; the provider of 9.3; the gate `Unlimited`. A workflow is accepted as in the other fixture, and the start is the same. Every `end()` is awaited through `within`. The workflow of a case is `HEAD` and the text that the case shows.
 
 **65. One command.** *Workflow:* ONE. *Action:* `start_run`; `end()`. *Expect:* `Ok(Success)`. The attempt of `a` has a `process`, `exit_code: 0`, no reason, and `ended_at` equal to `ended_at` of the result that the store reads. The log of the attempt, read through the store, has one entry with the text `a`. `active_runs()` is empty. *Checks:* P1, P2, A6, E3.
 
-**66. What a command finds in its environment.** *Workflow:* PARAMS with the command `env > "$PERO_OUTPUT_DIR/env.txt"` and `secrets: [TOKEN]`; the variables of case 47, with the main file and the space file in the sandbox; `region` = `us`; the provider has `TOKEN` = `tok-200-not-real`. *Expect:* the file holds every line of `ENV(a)`, the five lines of case 47 with `PERO_PARAM_LIMIT=3`, and `TOKEN=tok-200-not-real`. Every other name in it is one of `PWD`, `OLDPWD`, `SHLVL` and `_`. No name starts with `PERO_DAEMON_`, and `PERO_TEST_CLOCK` and `PERO_ACCEPTANCE_CANARY` are not among the names. *Checks:* V1, V4, V5, S2.
+**66. What a command finds in its environment.** *Workflow:*
 
-**67. Where a command runs.** *Workflow:* WD(`jobs`) with the command `pwd -P > "$PERO_OUTPUT_DIR/pwd.txt"` for `a`; the folder `jobs` exists in the apps root. *Expect:* the file holds the canonical path of that folder and a line feed, and `invocation.workdir` is the path that `resolve_workdir` answers. *Checks:* W4.
+```yaml
+params:
+  region: {type: string, default: eu}
+  limit: {type: number, default: 3}
+  full: {type: bool, default: false}
+steps:
+  - id: a
+    run: env > "$PERO_OUTPUT_DIR/env.txt"
+    secrets: [TOKEN]
+```
 
-**68. The context file.** *Workflow:* ONE with the command `cat "$PERO_CONTEXT_FILE" > "$PERO_OUTPUT_DIR/context.json"`. *Expect:* the file holds the bytes of `to_json()` of the context that the store reads. *Checks:* V1, V6.
+The variables of case 47, with the main file and the space file in the sandbox; `region` = `us`; the provider has `TOKEN` = `tok-200-not-real`. *Expect:* the file holds every line of `ENV(a)`, the five lines of case 47 with `PERO_PARAM_LIMIT=3`, and `TOKEN=tok-200-not-real`. Every other name in it is one of `PWD`, `OLDPWD`, `SHLVL` and `_`. No name starts with `PERO_DAEMON_`, and `PERO_TEST_CLOCK` and `PERO_ACCEPTANCE_CANARY` are not among the names. *Checks:* V1, V4, V5, S2.
 
-**69. The output of an earlier step.** *Workflow:* `a` with `echo 42 > "$PERO_OUTPUT_DIR/n.txt"`, and `b`, which needs `a`, with `cat "$PERO_INPUTS_DIR/a/output/n.txt" > "$PERO_OUTPUT_DIR/copy.txt"`. *Expect:* `Ok(Success)`; `STEP(b).output_dir/copy.txt` holds `42` and a line feed. *Checks:* V1, A3, O2.
+**67. Where a command runs.** *Workflow:*
 
-**70. A secret in the output.** *Workflow:* `a` with `echo "token=$TOKEN"` and `secrets: [TOKEN]`; the provider has `tok-200-not-real`. *Expect:* the log of the attempt has one entry with the text `token=***`; no file below the data root holds `tok-200-not-real`. *Checks:* S3, S5, P1.
+```yaml
+steps:
+  - id: a
+    workdir: jobs
+    run: pwd -P > "$PERO_OUTPUT_DIR/pwd.txt"
+```
 
-**71. A command that fails.** *Workflow:* CHAIN with the command `exit 3` for `a`. *Expect:* `Ok(Failed)`; `a` has `exit_code: 3` and the reason `exit_code`; `b` and `c` are `not_run` and name `a`. *Checks:* E3, N1.
+The folder `jobs` exists in the apps root. *Expect:* the file holds the canonical path of that folder and a line feed, and `invocation.workdir` is the path that `resolve_workdir` answers. *Checks:* W4.
 
-**72. The timeout of a step.** *Workflow:* `defaults: {timeout: 1m, grace: 10s}` and `a` with `echo ready > "$PERO_OUTPUT_DIR/ready.txt"; exec sleep 25`. *Action:* `start_run`; the test starts `end()` as a task of its own with `spawn_local`; `poll_until` the file exists; the clock of the sandbox is set to T0 + 60 s; `poll_until` that task has finished, and at every poll that finds it unfinished the clock of the sandbox moves forward by `GROUP_POLL`. *Expect:* `Ok(Failed)`. The attempt of `a` has `signal: 15`, the reason `timeout`, no `exit_code`, and `ended_at` equal to that of the result and not before T0 + 60 s. Nothing is asserted about the number of moves. *Checks:* E3, D17, Q2 to Q4.
+**68. The context file.** *Workflow:*
+
+```yaml
+steps:
+  - id: a
+    run: cat "$PERO_CONTEXT_FILE" > "$PERO_OUTPUT_DIR/context.json"
+```
+
+*Expect:* the file holds the bytes of `to_json()` of the context that the store reads. *Checks:* V1, V6.
+
+**69. The output of an earlier step.** *Workflow:*
+
+```yaml
+steps:
+  - id: a
+    run: echo 42 > "$PERO_OUTPUT_DIR/n.txt"
+  - id: b
+    needs: [a]
+    run: cat "$PERO_INPUTS_DIR/a/output/n.txt" > "$PERO_OUTPUT_DIR/copy.txt"
+```
+
+*Expect:* `Ok(Success)`; `STEP(b).output_dir/copy.txt` holds `42` and a line feed. *Checks:* V1, A3, O2.
+
+**70. A secret in the output.** *Workflow:*
+
+```yaml
+steps:
+  - id: a
+    run: echo "token=$TOKEN"
+    secrets: [TOKEN]
+```
+
+The provider has `TOKEN` = `tok-200-not-real`. *Expect:* the log of the attempt has one entry with the text `token=***`; no file below the data root holds `tok-200-not-real`. *Checks:* S3, S5, P1.
+
+**71. A command that fails.** *Workflow:*
+
+```yaml
+steps:
+  - {id: a, run: exit 3}
+  - {id: b, run: echo b, needs: [a]}
+  - {id: c, run: echo c, needs: [b]}
+```
+
+*Expect:* `Ok(Failed)`; `a` has `exit_code: 3` and the reason `exit_code`; `b` and `c` are `not_run` and name `a`. *Checks:* E3, N1.
+
+**72. The timeout of a step.** *Workflow:*
+
+```yaml
+steps:
+  - id: a
+    run: echo ready > "$PERO_OUTPUT_DIR/ready.txt"; exec sleep 25
+```
+
+So `a` has the timeout of `HEAD`, 1 minute, and the default grace, 60 s. *Action:* `start_run`; the test starts `end()` as a task of its own with `spawn_local`; `poll_until` the file `ready.txt` exists; the clock of the sandbox is set to T0 + 60 s; `poll_until` that task has finished, and at every poll that finds it unfinished the clock of the sandbox moves forward by `GROUP_POLL`. *Expect:* `Ok(Failed)`. The attempt of `a` has the reason `timeout`, no `exit_code`, the `signal` of the result that the store reads, which is 15 or 9, and `ended_at` equal to that of the result and not before T0 + 60 s. Nothing is asserted about the number of moves, and nothing about which of the two signals it was. *Checks:* E3, D17, Q2 to Q4.
 
 ## Unit cases
 
@@ -288,7 +479,7 @@ The fixture: a `Sandbox`; the configuration from its three roots with `PERO_DAEM
 | --- | --- | --- |
 | 73 | A chain of `MAX_STEPS` steps runs to its end, and a failure of its first step marks all others, without a deep stack | O9, N1 |
 | 74 | The table of E3 for every pair of the three exits and the three values of `stop` | E3 |
-| 75 | The `Display` text of every variant of the three error types, as section 4.6 writes it | 4.6 |
+| 75 | The `Display` text of every variant of the three error types, as section 4.6 writes it, `NoTimeout` included | 4.6 |
 | 76 | The clock moves between two tries of a run id: the second id has the later time, and `started_at` of both documents is that time | R7 |
 | 77 | A symbolic link to a folder at the place of the output folder is refused | A3 |
 | 78 | Several permits that are there at the same moment start in the order of the file | O5 |
@@ -296,6 +487,7 @@ The fixture: a `Sandbox`; the configuration from its three roots with `PERO_DAEM
 | 80 | A run state in which a step waits and nothing can start it ends as `RunError::Stuck` | Z4 |
 | 81 | An error of `StartedAttempt::wait` is the end of the attempt: the result decides | E1 |
 | 82 | The `Debug` text of a `StepLaunch` | P3, S5 |
+| 97 | A step without a timeout does not start. The workflow value is read with `serde_json` from `{"format":1,"name":"w","steps":[{"id":"a","run":"echo a"}]}`, which `check_bytes` refuses, and handed to the run task: `a` becomes `failed` with `start_failed` and the `detail` `the step a has no timeout`; no lookup of a working directory, no `fetch`, no launch, and no state `running` is written | A2, A7, D23 |
 
 ## Reading cases
 
@@ -304,13 +496,16 @@ The fixture: a `Sandbox`; the configuration from its three roots with `PERO_DAEM
 | 83 | The crate names none of `send_signal`, `Signal`, `std::process::Command`, `Launcher::new`, `log_cap`, `std::env`; nothing calls `stopper` or a `StopFn` | Y1, Y2 |
 | 84 | The lookup of the working directory is inside `spawn_blocking`; no secret value is kept after the call of the launcher; every `detail` comes from `error_line`, from E3 or from the two constants | W1, Y5, D21 |
 | 85 | Outside tests there is no `unwrap`, `expect`, `panic!`, `unreachable!`; every document takes `format` from its constant; the file system is touched only as Y3 says | Y3, `CLAUDE.md` |
+| 98 | The source root that `resolve_workdir` gets is read from the document value of the run, the one that `create_run` was given; the run task has no member, no variable and no captured value that holds it besides that document; nothing reads `accepted_workflow` after `create_run`; no `source_root: None` is written where the record has a value | R5, R11, W2 |
 
 ## Command cases
 
+Every command that runs `engine_core_real`, alone or within the workspace, has a time limit of ten minutes at least, and the session never interrupts the test binary while it runs (Q7).
+
 | # | Command | Expect | Checks |
 | --- | --- | --- | --- |
-| 86 | `cargo test -p pero-acceptance --test engine_core --test engine_core_real`, on macOS and on Linux | Green; no line of standard error starts with `did not run` | Q6 |
-| 87 | `cargo test -p pero-acceptance --test engine_core_real`, five times in a row | Green every time; a failure that does not repeat is recorded as flaky | Q4 |
-| 88 | `pgrep -fl "pero wrapper"` after 86 and 87, and 30 seconds after a run that failed on a watchdog | Nothing that the session started | Q5 |
+| 86 | `cargo test -p pero-acceptance --test engine_core --test engine_core_real`, on macOS and on Linux | Green; no line of standard error starts with `did not run` | Q6, Q7 |
+| 87 | `cargo test -p pero-acceptance --test engine_core_real`, five times in a row, one run at a time | Green every time; a failure that does not repeat is recorded as flaky | Q4, Q7 |
+| 88 | `pgrep -fl "pero wrapper"` after 86 and 87, and 30 seconds after a run that failed on a watchdog or was cut off | Nothing that the session started; what is found is reported and not signalled | Q5, Q7 |
 | 89 | `scripts/check.sh` | Green; the frozen tests of 020 pass unchanged | section 8 |
 | 90 | `ls -d ~/.pero` before and after | It does not exist | |
