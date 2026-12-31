@@ -141,3 +141,230 @@ Nothing in the source tree. Scratch that this session made and that only `rm` or
 - On the volume `pero-linux-ext4`: the folder `design2-028` with the layouts of the runs `linux1` and `linux2`, beside `design1-028`.
 - On the volume `pero-linux-target-137`: the folder `028`, the same one as in iteration 1.
 - No container, no new volume, no new image.
+
+## Acceptance tests
+
+Step 2a. Written from `spec.md` and `test-cases.md` of design 2, as `design-review-2.md` approved them, before any code of the task and without reading one. The branch first took main `76c2cb5` by a local merge, so the target is written on the check with `--no-fail-fast`. The target cannot compile on the branch until development adds the interface of section 4 of the specification; `scripts/check.sh` was therefore not run in the worktree.
+
+### Files
+
+Added, and nothing else under `tests/acceptance/` was added or changed: no manifest (Cargo finds the target by its folder), no other test file, nothing in `tests/acceptance/src/`. The freeze of this task is the folder `tests/acceptance/tests/platform_walk/`.
+
+| File | Lines | What it holds |
+| --- | --- | --- |
+| `tests/acceptance/tests/platform_walk/main.rs` | 94 | The rules of the target (T1 to T5) and its modules |
+| `tests/acceptance/tests/platform_walk/support.rs` | 549 | The lines `did not run` and `did not check`, the temporary folder as `<t>` and as `<c>`, the layout helpers, `read`, and one `expect_…` function for every answer of the conventions |
+| `tests/acceptance/tests/platform_walk/support/mounts.rs` | 168 | `/proc/self/mountinfo` read as text, the mount of a path, and the second path of a folder for case 24 |
+| `tests/acceptance/tests/platform_walk/support/swap.rs` | 757 | The swap: the rounds, the two threads, the floors, the paced swapper, the one lock, the guard, the line of a case and the line of the system |
+| `tests/acceptance/tests/platform_walk/at_rest.rs` | 333 | Cases 1, 2, 6, 12 |
+| `tests/acceptance/tests/platform_walk/bounds.rs` | 159 | Cases 3, 4 |
+| `tests/acceptance/tests/platform_walk/kinds.rs` | 189 | Cases 5, 15 |
+| `tests/acceptance/tests/platform_walk/permissions.rs` | 473 | Cases 7, 8, 9, 13, 14 |
+| `tests/acceptance/tests/platform_walk/texts.rs` | 124 | Cases 10, 11 |
+| `tests/acceptance/tests/platform_walk/swapped.rs` | 363 | Cases 20 to 28 |
+
+### The tests by case
+
+24 tests, one for each of the 24 acceptance cases of `test-cases.md` (1 to 15 and 20 to 28).
+
+| Case | Test |
+| --- | --- |
+| 1 | `at_rest::case_01_a_path_without_a_link_reads_as_an_open_does` |
+| 2 | `at_rest::case_02_links_on_the_path_are_read_as_the_system_follows_them` |
+| 3 | `bounds::case_03_forty_links_are_read_and_one_more_is_refused` |
+| 4 | `bounds::case_04_paths_that_are_refused_before_or_without_a_walk` |
+| 5 | `kinds::case_05_what_is_no_regular_file_is_named_and_a_named_pipe_is_not_opened` |
+| 6 | `at_rest::case_06_walk_path_gives_the_path_without_links_and_what_it_names` |
+| 7 | `permissions::case_07_a_folder_that_may_not_be_searched_is_named_and_not_entered` |
+| 8 | `permissions::case_08_a_link_of_the_user_in_a_sticky_folder_that_everybody_may_write_is_followed` |
+| 9 | `permissions::case_09_a_link_that_may_not_be_read_is_refused_with_an_error_that_names_it` |
+| 10 | `texts::case_10_a_link_text_that_is_not_utf_8_is_followed_as_the_system_follows_it` |
+| 11 | `texts::case_11_a_link_with_an_empty_text_leads_nowhere` |
+| 12 | `at_rest::case_12_nothing_is_kept_from_one_call_to_the_next` |
+| 13 | `permissions::case_13_a_link_of_another_user_in_a_sticky_folder_is_refused_at_the_last_part` |
+| 14 | `permissions::case_14_a_link_on_a_mount_with_nosymfollow_is_refused_with_an_error_that_names_it` |
+| 15 | `kinds::case_15_the_messages_their_sources_and_the_three_types_that_are_send` |
+| 20 | `swapped::case_20_a_link_above_the_file_gives_one_file_with_its_own_values` |
+| 21 | `swapped::case_21_a_link_as_the_last_part_gives_one_of_its_two_files` |
+| 22 | `swapped::case_22_a_path_that_crosses_the_link_twice_has_one_text_for_it` |
+| 23 | `swapped::case_23_one_link_under_two_spellings_is_one_link` |
+| 24 | `swapped::case_24_one_link_under_two_paths_of_its_folder_is_one_link` |
+| 25 | `swapped::case_25_a_second_link_in_the_folder_of_the_name_is_not_taken_for_the_first` |
+| 26 | `swapped::case_26_a_name_that_is_a_file_and_a_link_in_turn_gives_one_of_the_two_files` |
+| 27 | `swapped::case_27_an_old_target_that_is_gone_at_once_is_walked_again` |
+| 28 | `swapped::case_28_walk_path_leads_into_the_old_target_or_into_the_new_one` |
+
+### Where a test follows a finding, and where a row left a choice
+
+- **Case 10 follows F20 of `design-review-2.md`.** In the branch “the file could not be made”, when the test's own `std::fs::read(<c>/l)` fails with the kind `InvalidInput`, the expected answer of both calls is `Changed` (G1, point 12). With every other kind both calls are an `Io` of that kind, as the row has it. No other row was read with a finding: F17 and F18 change no expected value of an acceptance case.
+- Nothing is written for Appendix A. Cases 20, 21, 22, 25 and 28 do not allow `Changed`, as their rows say.
+- Cases 13 and 14: a variable that is set to the empty text counts as not set. `S` must be written as a walked path is written (no empty part, no part `.` or `..`, no `/` at its end), because the case builds the walked path of a link from it and compares it with the field `link` byte for byte; another spelling fails the case with a message that says so. Case 13 fails when the two links have two owners, and when the tests run as the user id 0 (the row has “`me` is not 0” among what the layout promises).
+- Case 1 also asks `into_path()` and compares the two answers of `walk_path` for one path with `==`, which the derived `PartialEq` of section 4 gives.
+- Case 7, the user who is stopped: “the same `path()`” is asserted as `<c>/locked` for both.
+- Cases 23 and 24 decide once, in a folder of their own before the first round, whether they can run, and write `did not run` there. A round whose folder then answers otherwise fails the case.
+- Case 24 on Linux takes a second path from the lines of `/proc/self/mountinfo` that name the same device and the same root as the mount of `c`; when that file cannot be read there is no second path. On macOS the second path is `/System/Volumes/Data` in front of `c`. Either is used only when it differs from `c`, has no symbolic link on it and names the same device and file number as `c`.
+- The line for the user id 0 is written with the user id that the test reads, which is 0 whenever the line is written.
+- The line of the system holds the folder of a round, so a log of a run holds a path of the machine that ran it. No verdict depends on the line.
+
+Nothing in the specification was too inexact to write a test from, and no row was bent.
+
+### How the target was verified
+
+The function under test does not exist, so the target ran against a stand-in in a scratch copy of the branch (`target/acc-028/copy`, an export of the head after the merge, with the new target copied in). The stand-in is the test author's own, written from sections 5 and 6 of the specification: a module `src/walk.rs` of the copy's `pero-platform` with the walk, and the hold of a link in the copy's `src/sys/` (`freadlink` on macOS; `readlinkat` on the handle and `fstatvfs` on Linux). It is not committed and is handed to nobody. A variable of its own, `PERO_STANDIN_FAULT`, switches one deliberate fault on.
+
+In the scratch copy, with the stand-in:
+
+- `cargo fmt --all -- --check`, `cargo clippy -p pero-acceptance --test platform_walk --locked -- -D warnings` and `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: clean.
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67` alone and first: 1 passed. Then `scripts/check.sh`, once, whole: `==> all checks passed`, 79 result lines, none failed; the target `platform_walk` 24 passed.
+- The target alone on the Mac (macOS 27.3.1, build 26C91, APFS that ignores case, 12 processors): 24 passed at its first run.
+- The target in a container of `ubuntu:26.04` (kernel 7.0.12-linuxkit, 12 processors, the user `pero` with the id 1001), with `TMPDIR` on ext4 (`/e/acc-028`, the volume mounted a second time at `/e2`) and on tmpfs (`/t/tmp`): 24 passed on each, at the first run.
+
+No swap case failed in any run without a seeded fault, so nothing was run again for a verdict.
+
+What did not run, as the rows say, without a seeded fault:
+
+| System | `did not run` | `did not check` |
+| --- | --- | --- |
+| macOS, APFS | 13, 14 | 10: a walked path that is not UTF-8 |
+| Linux, ext4 | 9, 11, 13, 14, 23 | none |
+| Linux, tmpfs | 9, 11, 13, 14, 23, 24 | none |
+
+**Case 13 with its folder.** In the container only, the root of the container made the folder of the row at `/t/foreign` (mode `1777`, owner 0; `file` and `dir/file` with the bytes `foreign`) and a second user, `other` with the id 1002, made the two links. With `PERO_TEST_FOREIGN_LINKS=/t/foreign` the case ran as the user `pero` and passed, alone and within the whole target on ext4. `/proc/sys/fs/protected_symlinks` was 1.
+
+**Case 14 with a folder that keeps no promise.** In the container, with `PERO_TEST_NOSYMFOLLOW=/t/tmp`, which lies on a mount without the option, the case failed as it must and wrote no `did not run`: `case 14: PERO_TEST_NOSYMFOLLOW is set to "/t/tmp", and its mount has not the option nosymfollow`. The case never ran against a mount with `nosymfollow`: there is none here (the four refusals of design 1 stand, and nothing new was tried).
+
+Neither variable was set on the Mac.
+
+### What every swap case printed against the stand-in
+
+The lines are those of the first run on each file system, word for word. The line of the system is shortened where it holds a path of the machine.
+
+APFS, 5 rounds (`platform_walk: the system: macos, version 27.3.1, build 26C91; processors 12; the folder of a round …`):
+
+```
+platform_walk: case 20: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 53771 moves, 49873 times the mode 0600, the size 2 and the bytes r1, 50127 times the mode 0644, the size 9 and the bytes r2-longer
+platform_walk: case 21: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 52054 moves, 50028 times Bytes(x), 49972 times Bytes(y)
+platform_walk: case 22: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 68428 moves, 49910 times Bytes(r1a), 50090 times Bytes(r2b)
+platform_walk: case 23: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 93604 moves, 50078 times Bytes(r1a), 49922 times Bytes(r2b), 0 times Changed
+platform_walk: case 24: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 89133 moves, 50037 times Bytes(r1a), 49963 times Bytes(r2b), 0 times Changed
+platform_walk: case 25: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 88828 moves, 50126 times Bytes(sa), 49874 times Bytes(sb)
+platform_walk: case 26: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 21287 moves, 51638 times Bytes(file), 48362 times Bytes(two)
+platform_walk: case 27: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 17876 moves, 50044 times Bytes(r1), 49956 times Bytes(r2)
+platform_walk: case 28: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 38422 moves, 50063 times an Ok with is_folder() whose path() is <c>/r1/app, 49937 times an Ok with is_folder() whose path() is <c>/r2/app
+```
+
+The run of the target inside `scripts/check.sh` gave 5 of 5 rounds for the nine cases again, with 0 times `Changed` in cases 23 and 24.
+
+ext4, 20 rounds (`platform_walk: the system: linux, kernel 7.0.12-linuxkit; processors 12; the folder of a round /e/acc-028/.tmp9bgDOX; its mount /e, type ext4, source /dev/vda1, options rw,relatime`):
+
+```
+platform_walk: case 23 did not run: the volume of the temporary folder tells case apart
+platform_walk: case 20: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 886676 moves, 197704 times the mode 0600, the size 2 and the bytes r1, 202296 times the mode 0644, the size 9 and the bytes r2-longer
+platform_walk: case 21: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 879942 moves, 200181 times Bytes(x), 199819 times Bytes(y)
+platform_walk: case 22: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 1290192 moves, 202256 times Bytes(r1a), 197744 times Bytes(r2b)
+platform_walk: case 24: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 1737706 moves, 205349 times Bytes(r1a), 194651 times Bytes(r2b), 0 times Changed
+platform_walk: case 25: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 1566684 moves, 203092 times Bytes(sa), 196908 times Bytes(sb)
+platform_walk: case 26: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 93498 moves, 107530 times Bytes(file), 292470 times Bytes(two)
+platform_walk: case 27: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 133611 moves, 200293 times Bytes(r1), 199707 times Bytes(r2)
+platform_walk: case 28: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 720608 moves, 200573 times an Ok with is_folder() whose path() is <c>/r1/app, 199427 times an Ok with is_folder() whose path() is <c>/r2/app
+```
+
+tmpfs, 20 rounds (`platform_walk: the system: linux, kernel 7.0.12-linuxkit; processors 12; the folder of a round /t/tmp/.tmpC9W3gK; its mount /t, type tmpfs, source tmpfs, options rw,nosuid,nodev,relatime`):
+
+```
+platform_walk: case 23 did not run: the volume of the temporary folder tells case apart
+platform_walk: case 24 did not run: no second path to the temporary folder
+platform_walk: case 20: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 1780984 moves, 201222 times the mode 0600, the size 2 and the bytes r1, 198778 times the mode 0644, the size 9 and the bytes r2-longer
+platform_walk: case 21: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 1763610 moves, 207527 times Bytes(x), 192473 times Bytes(y)
+platform_walk: case 22: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 2759679 moves, 201637 times Bytes(r1a), 198363 times Bytes(r2b)
+platform_walk: case 25: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 3360378 moves, 200322 times Bytes(sa), 199678 times Bytes(sb)
+platform_walk: case 26: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 199180 moves, 104707 times Bytes(file), 295293 times Bytes(two)
+platform_walk: case 27: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 198539 moves, 199984 times Bytes(r1), 200016 times Bytes(r2)
+platform_walk: case 28: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 1448721 moves, 203651 times an Ok with is_folder() whose path() is <c>/r1/app, 196349 times an Ok with is_folder() whose path() is <c>/r2/app
+```
+
+### The faults seeded in the stand-in
+
+33 faults, each switched on alone, in the scratch copy only. On Linux every fault ran against the whole target on ext4, with the folder of case 13 set (two container runs, each with a first pass without a fault: 24 passed). On the Mac a fault that touches the walk under a swap ran against the whole target; a fault that can only show at rest ran with `--skip swapped`, and those rows are marked *(at rest)*. “none” means that the target passed.
+
+| Fault | What the stand-in does wrong | Cases that failed on the Mac (APFS) | Cases that failed on Linux (ext4) |
+| --- | --- | --- | --- |
+| `follow` | No walk: the system follows the links (`open_regular` with `LastLink::Follow`; `canonicalize` for `walk_path`) | 3, 4, 6, 7, 8, 9, 15, 22, 23, 24 | 3, 4, 6, 7, 8, 13, 15, 20, 21, 22, 24, 25, 26, 27 |
+| `no-kept-text` | A text is read again at every crossing of a link | 22, 23, 24 | 22, 24 |
+| `path-only` | A kept link is known by its walked path alone (no L3, no L4) | 23, 24 | 24 |
+| `number-only` | A kept link is known by device and file number, without the folder rule (no L4) | 23, 24 | 24 |
+| `loose-folder` | The folder rule without its last question | 23 | none |
+| `strict-folder` | The folder rule ends the attempt whenever a kept link has left its name | 25 | 25 |
+| `no-link-count` | The folder rule does not look at the link counts (L4, step 2) | none | none |
+| `recheck` | Every kept link is asked again at the end of the walk, and a change ends the attempt | 20, 21, 22, 25, 28 | 20, 21, 22, 25, 28 |
+| `one-attempt` | No second attempt | 26, 27 | 26, 27 |
+| `out-of-date-no-retry` | No second attempt after an attempt that is out of date | 26 | 26 |
+| `not-found-no-retry` | No second attempt after `NotFound` behind a link | 27 | 27 |
+| `cache` | Texts are kept from one call to the next | 12, 20, 21, 22, 23, 24, 25, 27, 28 | 12, 13, 20, 21, 22, 24, 25, 26, 27, 28 |
+| `last-part-not-walked` | A link at the last part is left to the open | 16 cases: 2, 3, 5 to 12, 21 to 26 | 14 cases, among them 10, 13, 21 and 26 |
+| `mark-not-asked` | The folder mark asks nothing (W4) | 2, 6, 7 *(at rest)* | 2, 6, 7 |
+| `absolute-not-reset` | A text that starts with `/` is walked from where the link lies | 2, 6, 8 *(at rest)* | 2, 6, 8, 20, 21, 24, 28 |
+| `empty-text-is-dot` | An empty text names the folder of the link | 11 *(at rest)* | none: case 11 does not run |
+| `lossy-text` | A text that is not UTF-8 is repaired | none *(at rest)*: APFS holds no such name | 10 |
+| `bound-41` | 41 links are read | 3 *(at rest)* | 3 |
+| `bound-39` | 40 links are refused | 3 *(at rest)* | 3 |
+| `count-once` | A text that is used again is not counted | 6; case 3 never returned and the run was stopped *(at rest)* | 6; case 3 never returned and the run ended by its time limit |
+| `links-plus-one` | `links()` is one too large | 1, 3, 6, 8 *(at rest)* | 1, 3, 6, 8 |
+| `mode-raw` | `mode()` holds the bits of the file type | 1, 7 *(at rest)* | 1, 7 |
+| `fifo-as-other` | A named pipe is named `Other` | 5 *(at rest)* | 5 |
+| `walked-in-error` | The field `path` of an error after the walk is the walked path | 2, 5 *(at rest)* | 2, 5 |
+| `relative-walked` | A path without `/` at its start is walked | 4, 15 *(at rest)* | 4, 15 |
+| `nul-walked` | A path with a NUL byte is walked | 4 | 4 |
+| `unreadable-as-io` | A link that may not be read is an `Io` | 9 *(at rest)* | none: case 9 does not run |
+| `no-sticky-rule` | No rule L6 | none *(at rest)*: case 13 does not run | 13 |
+| `sticky-every-part` | L6 at every part and not only at the last | none *(at rest)*: case 13 does not run | 13 |
+| `sticky-any-owner` | L6 refuses the link of the user of the process too | 8 *(at rest)* | 8 |
+| `sticky-no-folder-owner` | L6 refuses a link of the owner of the folder | none *(at rest)* | none |
+| `no-follow-ignored` | The flag of the mount is not looked at (L2) | none *(at rest)* | none |
+| `invalid-input-is-io` | An answer of the kind `InvalidInput` to a question about an entry is an `Io` and is not asked again (W6) | none | none |
+
+Every acceptance case failed under at least one fault, except case 14, which ran nowhere: 1 (`mode-raw`, `links-plus-one`), 2, 3, 4, 5, 6, 7, 8, 9 (on the Mac), 10 (`lossy-text` on Linux), 11 (on the Mac), 12 (`cache`), 13 (in the container, with its folder), 15, 20 and 28 (`recheck`, `cache`), 21, 22, 23 (on the Mac), 24, 25 (`strict-folder`, `recheck`), 26, 27.
+
+**The faults that survived everywhere here**, for which the unit tests of the developer are the only hold:
+
+- `no-follow-ignored`: L2. Acceptance case 14 runs only with `PERO_TEST_NOSYMFOLLOW`; unit cases 45 and 54 hold the rule.
+- `invalid-input-is-io`: W6, and with it the no-answer rule of L1 and A2. Neither system here gives that answer; unit cases 85 to 89 hold it.
+- `no-link-count`: L4, step 2. No acceptance case has a hard link to a link; the specification puts that outside the premise (M24).
+- `sticky-no-folder-owner`: L6, the owner of the folder. No acceptance case has a link of the owner of a sticky folder who is not the user of the process; it needs a second user.
+
+**Survived on one system:** `loose-folder` on Linux (only case 23 catches it, and it runs only where the volume ignores case); `path-only` and `number-only` are caught on tmpfs by nothing, because there case 24 does not run either (not run with a fault on tmpfs; it follows from what runs there); `empty-text-is-dot` and `unreadable-as-io` on Linux; `lossy-text`, `no-sticky-rule` and `sticky-every-part` on the Mac.
+
+**Not seeded:** a handle on a link that stays open after the walk (A6); a wrong message text or a missing `Send` (case 15 compares the texts with those of section 4 and would not compile without the bounds); anything of Appendix A.
+
+Two of the runs with a fault did not end by themselves, as the brief of the step foresaw: with `count-once` a circle of two links is never counted out, and case 3 does not return. On the Mac the background command was stopped with the task tool of the session; in the container the run ended by its time limit of 1500 seconds.
+
+### What was not run
+
+- Anything on macOS 26, and anything on a macOS before 13. The Mac of the loop has macOS 27.3.1.
+- Case 14 against a mount with `nosymfollow`, on any system.
+- Case 13 with its folder on the Mac, and on ext4 as the place of the folder (the folder lay on tmpfs).
+- Case 9 and case 11 on Linux, case 23 on Linux, case 24 on tmpfs: the rows say that they do not run there.
+- Case 10 in its branch of F20: on APFS the test's own read did not fail with the kind `InvalidInput`, so the branch that expects `Changed` was compiled and never taken.
+- The line for the user id 0 of cases 7, 9 and 13: nothing ran as the user id 0, on the Mac or as the test user of the container.
+- `scripts/check.sh` in the worktree itself, and the whole check on Linux; on Linux only the target `platform_walk` ran, and the Linux lint ran on the Mac for the target `x86_64-unknown-linux-gnu`.
+- The faults at rest against the swap cases on the Mac (the rows marked above).
+
+### The container
+
+Three runs, each one `docker run --rm` of `ubuntu:26.04` under a name that starts with `pero-linux-acc-028`, without privileges and on the default network: the volume `pero-linux-cargo` at `/cargo`, the volume `pero-linux-ext4` at `/e` and a second time at `/e2`, the volume `pero-linux-target-137` at `/tgt`, `--tmpfs /t:exec,mode=1777`, and the scratch copy read-only at `/src`. No `mount` and no `unshare` inside. The root of the container installed the compiler tools, made the users `pero` and `other` and the folder of case 13, and started everything else as `pero`. The build went into `/tgt/u028/t`, which cargo made itself, with `CARGO_INCREMENTAL=0`; that folder is kept for the later steps of this task.
+
+### Other checks
+
+- `ls -d ~/.pero` at the start and at the end: no such folder. No `pero` binary was started by hand.
+- `df -h /System/Volumes/Data` before the builds and before every container run: 116 GB free at the start, 75 GB before the last container run (other programs wrote on the volume meanwhile).
+- At the end: `cargo clean` in the scratch copy. `docker ps -a` with the name of this step as its filter shows no container.
+- Said plainly: one message of this session held two test runs (two faults at rest, one after the other), and the heading of this section was first appended with a shell command and not with a file tool. Neither changed a result.
+
+### Leftovers
+
+Nothing in the source tree. Scratch that this step made and that only `rm` or a command of the container tool can remove; none of it is tracked by git.
+
+- In the worktree, `target/acc-028/` (203 MB after the clean): `head.tar` (the export), `copy/` (the scratch copy with the stand-in, the two scripts of the container in `copy/acc-linux/`, and what the dashboard build of the check installed and built there), `out/` (every output).
+- On the volume `pero-linux-ext4`: the empty folder `acc-028`.
+- On the volume `pero-linux-target-137`: the build folder `u028/t`, kept on purpose; `cargo clean` with `CARGO_TARGET_DIR=/tgt/u028/t` clears it.
+- No container, no new volume, no new image.
