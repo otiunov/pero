@@ -63,7 +63,9 @@ pub enum SocketModeError {
     },
     /// The system refused the look at the entry or the change of its mode. On macOS an error
     /// of the kind `NotFound` from the change says that the socket which the look saw is not
-    /// found any more: it was removed, or its only name was given to another entry.
+    /// found any more: it was removed, or its only name was given to another entry. On a
+    /// volume that is not APFS, seen on HFS+, the answer can also come for a socket that still
+    /// has a name, while another name of it is being replaced or moved. Nothing was changed.
     #[error("cannot change the mode of the socket {}", path.display())]
     Io {
         /// The path that was given, unchanged.

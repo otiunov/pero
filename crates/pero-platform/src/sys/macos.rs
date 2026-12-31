@@ -370,15 +370,65 @@ mod tests {
         fs::write(&v, b"victim").unwrap();
         set(&v, 0o644);
         symlink(&v, &l).unwrap();
-        assert_ne!(mode_of(&l), 0o600, "the link must start with another mode");
+        // The mode that a new link has comes from the mode mask of the process and cannot be
+        // set with `std`. So the mode that is asked for is chosen to differ from it, and from
+        // the mode of `v`, under every mask.
+        let asked = if mode_of(&l) == 0o600 { 0o640 } else { 0o600 };
         let (device, number) = numbers_of(&l);
         assert_ne!(number, numbers_of(&v).1);
 
-        match change_by_number(vol(), device, number, 0o600) {
+        match change_by_number(vol(), device, number, asked) {
             Ok(()) => {}
             Err(failure) => panic!("the change failed: {failure:?}"),
         }
         assert_eq!(mode_of(&v), 0o644, "the target of the link got the mode");
-        assert_eq!(mode_of(&l), 0o600, "the link itself did not get the mode");
+        assert_eq!(mode_of(&l), asked, "the link itself did not get the mode");
+    }
+
+    // R5, step 5: an error of the change that is not `NotFound` is `Io`, without the look at
+    // the root of the volume. With a regular file in the place of the volume that look would
+    // fail too, and the answer would be `NoVol`.
+    #[test]
+    fn an_error_of_the_change_that_is_not_not_found_is_io() {
+        let dir = short_dir();
+        fs::write(dir.path().join("7"), b"x").unwrap();
+        match change_by_number(dir.path(), 7, 1, 0o600) {
+            Err(SocketModeFailure::Io(error)) => {
+                assert_eq!(error.kind(), io::ErrorKind::NotADirectory);
+            }
+            other => panic!("a file in the place of the volume gave {other:?}"),
+        }
+    }
+
+    // R5, step 3: neither conversion is unwrapped. A root with a NUL byte, and a mode that
+    // does not fit the type of the system, are `Io` with `InvalidInput` and no number of the
+    // system: the system was not asked.
+    #[test]
+    fn a_root_with_a_nul_byte_and_a_mode_that_does_not_fit_are_invalid_input() {
+        use std::ffi::OsStr;
+
+        let dir = short_dir();
+        let s = dir.path().join("s");
+        let _listener = UnixListener::bind(&s).unwrap();
+        set(&s, 0o755);
+        let (device, number) = numbers_of(&s);
+
+        let root = Path::new(OsStr::from_bytes(b"/root\0x"));
+        match change_by_number(root, device, number, 0o600) {
+            Err(SocketModeFailure::Io(error)) => {
+                assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+                assert_eq!(error.raw_os_error(), None);
+            }
+            other => panic!("a root with a NUL byte gave {other:?}"),
+        }
+        let too_wide = u32::from(libc::mode_t::MAX) + 1;
+        match change_by_number(vol(), device, number, too_wide) {
+            Err(SocketModeFailure::Io(error)) => {
+                assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+                assert_eq!(error.raw_os_error(), None);
+            }
+            other => panic!("a mode that does not fit gave {other:?}"),
+        }
+        assert_eq!(mode_of(&s), 0o755);
     }
 }

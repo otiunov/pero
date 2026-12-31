@@ -1,5 +1,98 @@
 # 018-platform-mode-nofollow: notes
 
+## Development 2
+
+Development, iteration 2, on the head `fc98422`, to close code review 1 (`code-review-1.md`). Only tests and one comment changed: no line of code outside a test module, so the behaviour of the function is as in iteration 1. Files: `crates/pero-platform/src/sys/proc_fd.rs`, `src/sys/macos.rs`, `src/mode.rs`, and this section. Nothing under `tests/acceptance/`.
+
+### The findings
+
+| # | Level | What was done |
+| --- | --- | --- |
+| F1 | P2 | **Closed.** In the tests of `src/sys/proc_fd.rs` the helper `open_file` now sets the mode of its file `h` to the constant `HANDLE_FILE_MODE` (`0o644`) and reads it back, and unit case 27 compares the mode of the handle’s file with that constant after the call. What the case asserts is kept: the socket has `0o600`, and the file behind the handle is untouched |
+| F2 | P3 | **Taken.** The comment of `SocketModeError::Io` in `src/mode.rs` now names the third cause of E6: on a volume that is not APFS, seen on HFS+, the answer can come for a socket that still has a name, while another name of it is being replaced or moved; and that nothing was changed. The `#[error]` text is untouched |
+| F3 | P3 | **Taken.** New test `sys::macos::tests::an_error_of_the_change_that_is_not_not_found_is_io`: a regular file stands in the place of `<vol_root>/<device>`, the change fails with `NotADirectory`, and the answer must be `Io`. A function that went to the look at `@` for every error would answer `NoVol` |
+| F4 | P3 | **Taken.** New test `sys::macos::tests::a_root_with_a_nul_byte_and_a_mode_that_does_not_fit_are_invalid_input`: `change_by_number` with a root that holds a NUL byte, and with the mode `mode_t::MAX + 1`, is `Io` with `InvalidInput` and no number of the system each time, and the socket keeps `0o755` |
+| F5 | P3 | **Left**, as told: the design decided it (reading; a seam one level up is for a designer) |
+| F6 | P3 | **Left**, as told: command case 46 of the integration tester holds it. There is still no second look at the path and no change by the path |
+
+### The same dependence in the other tests of this task
+
+Every test that I wrote in iteration 1 was read again for a mode that it compares without having set it.
+
+- `src/sys/proc_fd.rs`, case 27: the one of F1, fixed. The socket there was set to `0o755` before already. The cases 28 and 29 compare no mode.
+- `src/sys/macos.rs`, **case 51: one more, found and fixed.** The test asked for `0o600` and asserted first that the new link had another mode. The mode of a new symbolic link on macOS is `0o777` without the bits of the mask, and `std` cannot set it. Under a mask that leaves a link with exactly `0o600` the test would have failed at that assertion. The mode that is asked for is now chosen after reading the link: `0o600`, or `0o640` when the link has `0o600` already; both differ from the `0o644` of `v`. No mask that the reviewer or I ran reaches this (022, 002, 027 and 077 give a link `0o755`, `0o775`, `0o750` and `0o700`), so it was latent, not red.
+- `src/sys/macos.rs`, cases 31, 32 and 33: every mode that is compared is set with the helper `set`, which reads it back. The socket of case 32 has the mode of the mask and is never compared.
+- `src/mode.rs`: both tests compare no mode of an entry.
+- The two new tests: the first compares no mode; the second sets the socket with `set`.
+
+Case 51 was checked again against its purpose after the change: with the fourth argument of `fchmodat` as `0` in the working tree, `cargo test -p pero-platform --locked --lib sys::macos` gave `5 passed; 1 failed`, the failure being case 51, “the target of the link got the mode”, `left: 384, right: 420`; the argument was put back before anything else ran (`target/dev2-018/logs/unit-51-noflag.log`).
+
+### The runs under the masks
+
+Each as one command, `sh -c 'umask <mask>; exec cargo test -p pero-platform --locked'`, on the Mac with the output in `target/dev2-018/logs/umask-<mask>.log`; the mask of my own shell was never changed.
+
+| Mask | Mac | Linux container, `TMPDIR=/t` |
+| --- | --- | --- |
+| 022 | 85 passed, 0 failed | 79 passed, 0 failed |
+| 002 | 85 passed, 0 failed | 79 passed, 0 failed |
+| 027 | 85 passed, 0 failed | not asked |
+| 077 | 85 passed, 0 failed | 79 passed, 0 failed |
+
+85 is 83 and the two new tests; on Linux the count stays 79, because the six tests of `sys::macos` are not compiled there. In review 1 the masks 002, 027 and 077 each gave one failure.
+
+One run more, which nobody asked for and which shows nothing: the mask 177, tried for case 51. It takes the search bit from every folder that a test makes, so 32 tests of the crate failed at their first step, old ones and new ones alike (`umask-177.log`). No temporary folder was left by it in `$TMPDIR` or `/tmp`. It is not a finding against anything.
+
+### Commands and results
+
+On the Mac (macOS 27.3.1, arm64, user id 502, APFS). Logs in `target/dev2-018/logs/`.
+
+| Command | Result |
+| --- | --- |
+| `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | Exit 0. `clippy-linux.log` |
+| `cargo test -p pero-acceptance --locked --test platform_mode -- --nocapture`, three runs | Each `27 passed; 0 failed`. `acc-mac-1.log` to `acc-mac-3.log` |
+| `scripts/check.sh`, limit 30 minutes | Exit 0, `==> all checks passed`, 72 lines `test result: ok`, none failed. `check.log` |
+
+The swap lines on the Mac, all `2 of 2 rounds passed` (calls; Ok; refusal; not found):
+
+| Run | Case 23 | Case 24 | Case 50 |
+| --- | --- | --- | --- |
+| 1 | 214 981; 5 259; 209 722; 0 | 170 795; 25 122; 145 673; 0 | 61 206; 38 485; 22 597; 124 |
+| 2 | 221 629; 5 281; 216 348; 0 | 169 639; 24 886; 144 753; 0 | 62 205; 39 105; 22 958; 142 |
+| 3 | 218 480; 5 206; 213 274; 0 | 170 207; 25 148; 145 059; 0 | 60 513; 38 152; 22 238; 123 |
+| In the check | 233 468; 5 269; 228 199; 0 | 180 195; 25 761; 154 434; 0 | 62 217; 39 462; 22 637; 118 |
+
+**Linux**, one container, `pero-linux-dev2-018-run1`, `docker run --rm`, `ubuntu:26.04`, kernel 7.0.12-linuxkit on aarch64, 12 processors, Rust 1.101.0, the user `pero` (1001), its own mask 022. The worktree read-only at `/src`, `target/dev2-018/out` at `/out`, the build in `/tgt/dev2`. No `--privileged`, no `--cap-add`, no host network. Script `target/dev2-018/out/run1.sh`, output `run1.log` with the log of every run beside it. The SHA-256 that it printed for `mode.rs` (`36fed893…7f35fa0`), `sys/macos.rs` (`a94b182f…6483323`) and `sys/proc_fd.rs` (`a5451ea5…92921a5`) are those of the commit.
+
+| Temporary folder | `cargo test -p pero-platform --locked` | `platform_mode`, three runs |
+| --- | --- | --- |
+| ext4, `/e/dev2-018` | 79 passed, 0 failed | Each 27 passed, 0 failed |
+| tmpfs, `/t` | 79 passed, 0 failed | Each 27 passed, 0 failed |
+
+All 18 swap lines say `20 of 20 rounds passed`, `400000 calls returned` and `0 times not found`. Times Ok; times the refusal:
+
+| Place and run | Case 23 | Case 24 | Case 50 |
+| --- | --- | --- | --- |
+| ext4, 1 | 204 492; 195 508 | 190 056; 209 944 | 151 485; 248 515 |
+| ext4, 2 | 203 786; 196 214 | 189 564; 210 436 | 150 801; 249 199 |
+| ext4, 3 | 204 275; 195 725 | 190 566; 209 434 | 153 850; 246 150 |
+| tmpfs, 1 | 215 335; 184 665 | 246 940; 153 060 | 129 715; 270 285 |
+| tmpfs, 2 | 212 284; 187 716 | 241 434; 158 566 | 128 850; 271 150 |
+| tmpfs, 3 | 210 729; 189 271 | 247 472; 152 528 | 128 483; 271 517 |
+
+No swap case failed and none was rerun. No line with `did not check` or `did not run`.
+
+### What did not run
+
+As in “Development 1”: the user id 0 and a second user, x86_64 for real, a volume that is not APFS, the command cases 46 and 47. The two new tests are macOS tests and did not run on Linux. The fault that F3 names was not seeded again here; the reviewer ran this very test against it.
+
+### Leftovers
+
+Nothing was removed with `rm`, no deletion ran in a script, `cargo clean` was not run, no process was sent a signal. The container ran with `--rm` and ended by itself.
+
+- `target/dev2-018/` in the worktree, ignored by git: `logs/` and `out/`. `target/dev1-018/` is as it was.
+- In the Docker volume `pero-linux-target-018`: `/tgt/dev2`, beside `/tgt/dev1`.
+- In the Docker volume `pero-linux-ext4`: the folder `/e/dev2-018`, empty, beside the empty `/e/dev1-018`. No deletion ran in the container; the listing at the end of `run1.log` shows the folder empty.
+
 ## Development 1
 
 Development, iteration 1, on the frozen tests of `ce6e17d`. There is no code review and no integration report yet, so no finding was to close.

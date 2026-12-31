@@ -55,10 +55,16 @@ mod tests {
         fs::symlink_metadata(path).unwrap().mode() & 0o7777
     }
 
-    /// A file that the test has open, to have a descriptor with a number.
+    /// The mode that the file of `open_file` is given.
+    const HANDLE_FILE_MODE: u32 = 0o644;
+
+    /// A file that the test has open, to have a descriptor with a number. Its mode is set
+    /// here and read back, so that it does not depend on the mode mask of the process.
     fn open_file(dir: &Path) -> File {
         let path = dir.join("h");
         fs::write(&path, b"h").unwrap();
+        fs::set_permissions(&path, Permissions::from_mode(HANDLE_FILE_MODE)).unwrap();
+        assert_eq!(mode_of(&path), HANDLE_FILE_MODE);
         File::open(path).unwrap()
     }
 
@@ -83,7 +89,7 @@ mod tests {
         }
         assert_eq!(mode_of(&socket), 0o600);
         // The file behind the handle itself was not what the root named, and is untouched.
-        assert_eq!(handle.metadata().unwrap().mode() & 0o7777, 0o644);
+        assert_eq!(handle.metadata().unwrap().mode() & 0o7777, HANDLE_FILE_MODE);
     }
 
     // Case 28 (R4, E3): a root that has no name for the handle is `NoProc`.
