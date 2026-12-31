@@ -383,6 +383,16 @@ On Linux (aarch64, the container `pero-linux-dev2-200` of the image `ubuntu:26.0
 - The two acceptance targets and the whole workspace on Linux in this iteration; no product code changed since they ran there.
 - The acceptance targets against the seeded faults: the faults were run against the unit tests only.
 
+## Publish
+
+Publish, attempt 1. No product code and no test changed.
+
+- `ls -d ~/.pero`: it does not exist. `df -h /System/Volumes/Data`: 69 GiB free.
+- `git fetch origin`: `origin/main` is still `f0ba9cf`, which is already an ancestor of the branch (merged as `d4e58ae`). So there was no merge and no new run of `scripts/check.sh`: integration 1 ran the whole check on this tree, on macOS and in a Linux container, and the only commit since is its report.
+- Freeze: `git diff --name-only origin/main...HEAD -- tests/acceptance/` lists exactly the nineteen frozen files, and `git diff --exit-code 7bb55029dbf13c6593a02d7f6d5a0d7db47c1565 HEAD` over those nineteen files exits 0.
+- The repository is public: the added lines of `git diff origin/main...HEAD` (11 626 lines in 47 files) were searched for an absolute path of the machine, a user or account name and an email address. Nothing was found, so nothing was replaced.
+- The head that is pushed: the commit that adds this section, directly on top of `4c30c44`. One push, without force; the pull request is opened after it.
+
 ## Leftovers
 
 Cannot be removed without `rm`; ignored by git:
@@ -393,3 +403,4 @@ Cannot be removed without `rm`; ignored by git:
 - In the docker volume `pero-linux-target-137`: the empty folder `u200`. Its build output was removed with `cargo clean` inside the container.
 - `target/dev1-200/` in the worktree, from development 1: the outputs of the runs and the two scripts of the container run, a few hundred kilobytes.
 - `target/dev2-200/` in the worktree, from development 2: `head.tar` (the archive of `8ea17a3`), the scratch copy `ws/` with the seeded faults and without build output (removed with `cargo clean`, 628 MiB), the two scripts of the container run, and the outputs of the runs.
+- `target/publish-200/` in the worktree, from the publish: `task.diff` (the diff of the branch against main), the text of the pull request and, if the check on GitHub is red, its log.
