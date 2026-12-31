@@ -293,6 +293,20 @@ A note on how the work was done: several early shell calls of this session joine
 
 Under `target/dev1-155/logs/` in the task worktree, ignored by git, text only: `build-1.log`, `unit-1.log`, `unit-faults.log`, `clippy-api.log`, `clippy-linux.log`, `prune-case-67.log`, `check-1.log`, `reload-1.log` to `reload-4.log`. The build output is the `target/` of the worktree itself. Nothing was written outside the worktree.
 
+## Publish
+
+Publish, attempt 1, by a developer session whose only job was to publish. No code and no test was changed.
+
+- The work tree was clean. `git fetch origin`, then `git merge origin/main --no-edit` brought main `5d6634d` (task 221) into the branch without a conflict; `docs/open-questions.md` merged by itself. The merge commit is `70f055c`.
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67` alone, before any other test: 1 passed.
+- `scripts/check.sh` on the merged tree, on macOS: green, exit code 0, “all checks passed”. 75 lines `test result: ok.`, 3777 tests passed, 0 failed, 0 ignored. The target `api_stub_reload`: 83 passed, 0 failed.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: clean.
+- `cargo build --workspace --locked`: clean.
+- Freeze: `git diff --exit-code 7930be0 HEAD -- tests/acceptance/tests/api_stub_reload/` exits 0. `git diff --name-status origin/main...HEAD -- tests/acceptance/` lists exactly the 13 files of `tests/acceptance/tests/api_stub_reload/`, all added.
+- `~/.pero` did not exist at the start.
+
+Leftovers of the publish, under `target/publish-155/` in the task worktree, ignored by git, text only: `case67.log`, `check.log`, `clippy-linux.log`, `build.log`, `pr-body.txt`, and the log of the GitHub job.
+
 ## Leftovers
 
 Scratch of the acceptance step, all under `target/acc-155/` in the task worktree, which git ignores. The build output of the stand-in (`target/acc-155/standin-target/`) was removed with `cargo clean` (909.1 MiB, `logs/standin-clean.log`). What is left is text, 1.8 MiB in all, and can be deleted by hand:
