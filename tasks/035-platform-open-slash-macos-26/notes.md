@@ -330,3 +330,15 @@ These can be removed only with `rm`, which no session of the loop runs:
 - In the worktree, which git ignores: the scratch folder `target/dev1-035/` with the outputs of the runs and the two container scripts under `linux/`, and the file `target/dev1-035-case67.txt`.
 - On the Docker volume `pero-linux-ext4`: the folder `dev1-035` with an empty folder `tmp`.
 - On the Docker volume `pero-linux-target-137`: the folder `u035`, empty, cleaned with `cargo clean` inside the container.
+
+## Code review 1
+
+Step 4, iteration 1, on the head 5f63f47. The review is `code-review-1.md`, and its first line is the verdict. No tracked file was changed but that file and this section.
+
+### Leftovers of code review 1
+
+These can be removed only with `rm`, which no session of the loop runs. They are left in place for the person:
+
+- In the worktree, the scratch folder `target/cr1-035/`, which git ignores: `tree.tar` and the scratch copy `tree/`, with the stand-in and the seeded faults in `crates/pero-platform/src/open.rs`, one changed line in `crates/pero-platform/src/lib.rs` and the scratch target `tests/acceptance/tests/cr035_matrix/`, whose build output was removed with `cargo clean`; the six container scripts under `linux/`; the two documents of 135 as rebuilt from main, under `amend/`; the outputs of the runs under `out/`. The outputs hold paths of temporary folders of this machine; none of them is committed.
+- On the Docker volume `pero-linux-ext4`: the folder `cr1-035` with the folder `tmp`, which holds 561 small temporary folders of test cases. They are a mistake of this review. In the second container run a seeded fault that keeps handles open used up the 1024 descriptors of the test process, and the temporary folders of the cases that ran after it could not be removed by their own cleanup. The third run, with a limit of 65536 descriptors, left none: the folder held 561 entries before it and 561 after it.
+- On the Docker volume `pero-linux-target-137`: the folder `u035`, empty, cleaned with `cargo clean` inside the container in each of the three runs.
