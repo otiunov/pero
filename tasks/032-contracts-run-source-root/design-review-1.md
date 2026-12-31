@@ -127,7 +127,7 @@ Not run: `scripts/check.sh` as a whole (no build of the dashboard); anything on 
 
 ## Leftovers
 
-Under `/Users/otiun/Projects/20k_experiment/pero/.worktrees/032-contracts-run-source-root/target/dr1-032/`, ignored by git, for the person to delete; the build output was removed with `cargo clean`:
+Under `target/dr1-032/` in the task worktree, ignored by git, for the person to delete; the build output was removed with `cargo clean`:
 
 - `ws.tar`, the archive of main `40cd2fb`;
 - `ws/`, its copy with the prototype of the change and my probe (`tests/acceptance/tests/probe_dr1/main.rs`);
