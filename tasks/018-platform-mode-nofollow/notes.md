@@ -1,6 +1,108 @@
 # 018-platform-mode-nofollow: notes
 
+## Design 3
+
+Changed: `spec.md`, `test-cases.md`, the section `## 018-platform-mode-nofollow` of `docs/open-questions.md`, and this part of the notes. No code and no test was changed. Main was not merged into the branch. The function, its interface, its errors and the cases 1 to 49 are as design review 2 found them, but for the words that are named below. The design is ready for review.
+
+### Answers to design review 2
+
+| # | Level | The finding, in short | What changed, and where |
+| --- | --- | --- | --- |
+| A | P2 | The place of the socket, in the words of section 6, does not close S4 and L-8, although sections 6, 13 and 14, W5 and PM12 said that it does: a folder that holds a link of the configured path is not checked, and on HFS+ the system names a socket by another name than the daemon’s | The claim is withdrawn, and the condition is worded for the path that the calls use. (1) *The condition* counts every entry that the system passes when it resolves the socket path as it is configured, the folders that hold a symbolic link included, and the bind is made at the path that was checked (section 6, “The condition”). (2) *What a closed place gives* is said for each system, with what it does not give: on macOS “nothing but the socket gets the mode” is a measurement everywhere; the specification claims more than the measurement in one case only, a socket on an APFS volume in a place that is closed in fact, and there by one fact that is measured and not documented; on a volume that is not APFS it claims the measurement and no more, and a closed place gives nothing there for a socket that other users can reach (section 6, the table and the sentence under it). (3) *What 300 does on a volume that is not APFS* is a question for the person, PM14; this design takes neither answer and proposes no task before the person answers. (4) The words for 300 and for 232 are two paragraphs of section 6 that can go to the board as they stand. The sentences that changed are listed below |
+| B | P3 | The check of the place sees no access control list and no volume that ignores its owners | Taken as words: section 6, “What such a reading cannot see”, which also binds every place where the specification says what a closed place gives; the paragraph for 300; section 13; PM13; the row of section 16 |
+| C | P3 | E6 and L-4 understate HFS+ | Taken as words: E6 and L-4 give the numbers of both orders, the rare one of this function and the usual one of a change with no look before it; L-4 says that a user who can link the socket can make the bind fail on HFS+, and what of that was not run; section 13, 300, point 3 |
+| D | P3 | Section 2.4 is not shown to be the kernel that ran | Taken as words: the end of section 2.4 says the two things that are not known and cites the targeted runs of the review (the deep path, the two-step program, the three times); the row of section 16 no longer gives “APFS is not public” as the whole reason |
+| E | P3 | Two seeded faults pass every case; a swap in which the socket has no second name would catch the worse one | **Added, after it was run on both systems.** Case 50, of kind A, is that swap. In the prototype it failed the fault it is there for, a change by the path when the change by number found nothing, in 11 of 11 runs on macOS, where every other case and every unit case passed that fault; and it passed with the function as specified in 40 runs on macOS and 17 on Linux. The second fault, `AT_SYMLINK_NOFOLLOW` left out, cannot be failed by an acceptance case (all of them passed it in 4 of 4 runs, case 50 included), so it is held by a new unit case, 51, which failed it in 5 of 5 runs. Specification, the end of section 2.6; T5, T9 and T10; the convention “The swap of case 50” |
+| F | P3 | The swap cases put no bound on the answer “not found” | **Added, after it was run.** The bound is read from the lines of the frozen cases and changes no test: case 46 asks for `0 times not found` in the lines of the cases 23 and 24 on a Mac whose folders for the tests are on APFS, and in all three lines on Linux; the cases 48 and 49 name the three lines. Two seeded faults show what it holds: “not found” for nine of ten calls gave 22 532 to 110 406 such answers in the lines that the cases 23 and 24 let pass; a second look at the path that answers “not found” when the name has gone passed every acceptance and unit case, with 52 to 71 such answers, so the bound is the only thing that fails it. With the function as specified the two lines showed 0 in 40 of 40 runs, 14 056 924 calls |
+| G | P3 | The remedy for `NoVol` is not said | Taken as words: both board paragraphs of section 6; section 13, 300, point 3, and 232; E5; L-2; the row of section 16 |
+| H | P3 | T11: “every number still rising” cannot be read from one output | Taken as words: T11 and the last rule of the convention “The swap” name the counts that a round waits for; a watchdog with one of them at zero is a finding, the others may be rerun once |
+
+### The sentences that changed for finding A
+
+Each line gives the place, what stood there, and what stands there now. `grep -n "closes" tasks/018-platform-mode-nofollow/spec.md` now finds five lines, and each says that something does not close what stays open: the first lines of the file, S4, W5, the sentence under the table of section 6, and L-1.
+
+| Where | Iteration 2 | Iteration 3 |
+| --- | --- | --- |
+| Section 6, the third point | “This holds by measurement (S3) and not by construction (S4).” | “This is a measurement (S3) and not a promise of the system (S4), and nothing that the function does makes it more. Where the socket lies can: “The place of the socket” below says where it does, on what that rests, and where it does not.” |
+| Section 6, “What stays open on macOS, exactly” | “the real path of the socket”, three points | “the path that the system builds for the socket”, four points. The new point 2 says which path that is: the first name on APFS, by 712 909 of 712 909 questions of the review, and not so on HFS+. Point 4 names the hard link to the socket as unchecked. “Who cannot use it” has two more sentences, for APFS and for another volume |
+| Section 6, “The place of the socket” | “One condition closes S4, and L-8 on Linux, for every mode”; “Take the folder that holds the socket file, made canonical … and every folder above it”; “A place that passes can be changed afterwards only by the two users that are trusted, so the check is made once, before the bind” | All three sentences are gone. Written anew: the condition for the path as it is configured; the two shorter forms that are not enough, the second of which is the one of iteration 2; what a check can read with `std`; what such a reading cannot see; the table of what a closed place gives and does not give; “So this specification does not say that the place of the socket closes S4, and no text of the task may say it …”; the two paragraphs for the board; what stays open for the person |
+| S4, the last sentence | “Section 6 says who could use it, what they would gain and what closes it.” | “Nothing closes it everywhere. Section 6 says who could use it, what they would gain, where the place of the socket takes the use of it away from other users, and where it does not.” |
+| W5, and with it case 39 | “… what `NoVol` means, and what closes S4: the place of the socket (section 6).” | “… that the function does not look at where the socket lies, and that on macOS it depends on that place, which is the caller’s, whether another user could use what the measurement leaves open (section 6); and what `NoVol` means. No comment says that the function, a condition of 140 or the place of the socket closes S4, and none says of macOS that the promise holds by construction.” |
+| Section 13, 300, point 2 | “On macOS it is what turns the measured promise of this function into one that holds by construction (S3, S4)” | “It does not turn the promise of this function on macOS into one that holds by construction. On an APFS volume, in a place that is closed in fact, the promise holds by the place and by one measured fact. On a volume that is not APFS it is a measurement alone for a socket that other users can reach, and whether a daemon binds with `Everyone` there is the question PM14 …” |
+| Section 13, 232 | “a place that is closed in the words of section 6, which is more than the folder that condition 4 of 140 names” | The same, and: the folders that hold a link, a local APFS volume on macOS, the remedy for `NoVol` |
+| L-1 | “… and what closes it: the place of the socket, which 300 and 232 hold.” | “Nothing that the function does closes it, and nothing closes it everywhere. Section 6 says … what the place of the socket takes away: on an APFS volume, in a place that is closed in fact, the use of it by another user, resting on one measured fact; on a volume that is not APFS nothing, for a socket that other users can reach (PM14).” The runs of design review 2 are cited beside the others |
+| L-8 | “… and the place of the socket closes both.” | “A place that is closed in fact takes both away from other users, because its condition counts the folders that hold a link of the path as it is configured (section 6). The canonical folders alone, which iteration 2 named, do not.” |
+| PM5, in section 15 and in `docs/open-questions.md` | “the place of the socket closes the rest”; “What closes it is the place of the socket (PM12).” | “nothing in the function makes it more. Where the place of the socket does, and where it does not, is in section 6 (PM12, PM14)”; “Nothing in the function closes it, and nothing closes it everywhere …” |
+| PM12, in both | “On macOS it is what makes the promise of PM5 hold by construction” | The condition for the path as configured; “It does not close what PM5 leaves open: on macOS the specification claims more than the measurement only for a socket on an APFS volume, in a place that is closed in fact, and there by one fact that is measured and not documented” |
+| PM13, in both | “two facts”; “No claim of the design rests on the first” | “three facts”, the link to a socket among them; “Statements of the design rest on them and say so”, with the statements named; the volume that ignores its owners as a fourth, from the manual |
+| PM14, in both | - | New: the question for the person, and the assumption that this task builds nothing for it |
+| The first lines of the specification; section 12, point 6; two rows of section 16 | “what closes it”; the place of the socket | No “closes”; the question PM14 beside the place; the link to a socket and the volume that ignores its owners among what needs a second user |
+
+### For the main session
+
+- **Nothing of the function changed.** `pero_platform::set_socket_mode(path: &Path, mode: u32) -> Result<(), SocketModeError>`, six values of the error, `pero-platform` only, no split, nothing that 018 waits for.
+- **The board.**
+  1. *`api-socket-mode`*, as before: specification, section 12, points 1 to 6.
+  2. *The words for 300 and for 232* are in the specification, section 6, under “What 300 and 232 must hold”: one paragraph each, to be copied as they stand. They take the place of what “Design 2” below says about the two tasks.
+  3. *No new task now.* A function of `pero-platform` that names the kind of a volume becomes a task only if the person answers PM14 with no.
+- **For the person.** One new question, PM14: is a socket that is open to every user wanted on a Mac whose socket lies on a volume that is not APFS? There no place of the socket makes the promise of the function more than a measurement. It need not be answered before 018 is developed; 300 needs the answer before it binds with `Everyone` on a Mac. PM3, the kernel floor, stands. PM13 lists what one command each as a second user would settle: a hard link to a file and to a socket of another user, the rule of the sticky bit, and a volume that ignores its owners.
+- **The cases:** 51. 27 of kind A (1 to 26, and 50), 8 of kind U (27 to 33, and 51), 9 of kind R, 6 of kind C, 1 of kind I.
+
+### What was run in iteration 3, and how to run it again
+
+Everything is under `target/design3-018/` of the task worktree, which git ignores.
+
+- `proto/`: the prototype of iteration 2 with three additions. The swap of case 50 in `tests/cases.rs`. The unit case 51 in `src/sys/macos.rs`. And faults that the variable `PROTO018_FAULT` switches on; without it the code is that of iteration 2. On macOS: `fallback` (a change by the path when the change by number found nothing), `follow` (`AT_SYMLINK_NOFOLLOW` left out), `notfound9c` (“not found” for nine of ten calls that saw a socket), `gone` (a second look at the path, “not found” when the name has gone), and `notfound9` (“not found” for nine of ten sockets by their number, a first try: it failed the cases 3 to 9 and 26, and the cases 23 and 24 by the watchdog, because their one socket was never answered). On Linux: `bypath` (the handle is judged and the path is changed). `PROTO018_ROUNDLOG=1` writes one line for every round.
+- `mac-run1.sh`: on the Mac, 20 runs one after the other and 5 times four at once with the function as specified, then the faults. `timeout 1500 ./mac-run1.sh`.
+- `linux-run1.sh`: in one container, the unit tests, then 3 runs on each of ext4, tmpfs and overlayfs and 2 times four at once on ext4, then `bypath` 3 times on ext4 and on tmpfs:
+
+  ```sh
+  W=<the task worktree>
+  docker run -d --rm --name pero-linux-design3-018-run1 -v "${W}:/src:ro" -v "${W}/target/design3-018:/src/target/design3-018" \
+    -v pero-linux-cargo:/cargo -v pero-linux-ext4:/e -v pero-linux-target-018:/tgt --tmpfs /t:exec,mode=1777 \
+    ubuntu:26.04 timeout 2400 bash /src/target/design3-018/linux-run1.sh
+  ```
+
+  No `--cap-add` and no `--privileged`. The folder on ext4 is `/e/design2-018` of iteration 2, used again. The script holds no command that deletes: the tests remove their own folders, and the run ended with 0 entries in that folder.
+- The output is in `out/`: `mac-run1.log`, `mac-honest-seq-*.log`, `mac-honest-par-*.log`, `mac-fault-*.log`, `linux-run1.log`, `linux-honest*.log`, `linux-fault-bypath*.log`. The numbers are in the specification, at the end of section 2.6.
+- The systems: macOS 27.3.1 (Darwin 27.3.0, arm64), the folders of the tests on APFS; Linux 7.0.12-linuxkit, arm64, Ubuntu 26.04, Rust 1.101.0, as the user 1001. Everything ran as an ordinary user. The Mac was loaded by other sessions during the runs.
+- The numbers of design review 2 that the specification cites are taken from `design-review-2.md` as it gives them. None was run again by this design.
+
+### For the acceptance test author
+
+The notes of “Design 2” and “Design 1” stand, and:
+
+- Case 50 is the swap with four differences, and the convention “The swap of case 50” lists them. Its swapper binds a socket at `t/n` for every second move and drops the listener at once; `t/n` is free each time, because the move before took it away. On macOS its reader goes on until it has seen `Io` with `NotFound` once; on Linux that answer fails the case, as in the cases 23 and 24.
+- Case 50 reads nothing when a round ends. The cases 23 and 24 still read the mode of `t/s`.
+- The line of a case is the same for the three cases. Case 46 reads its last number.
+
+### For the developer
+
+The notes of “Design 2” and “Design 1” stand, and:
+
+- The unit case 51 gives `change_by_number` the numbers of a symbolic link. It needs no socket.
+- Case 50 fails a function that changes by the path after the change by number found nothing. There is no such second way (R5, step 5).
+- The documentation comments must not say that anything closes S4, and must not say “by construction” of macOS (W5, case 39).
+
+### Leftovers
+
+Nothing was removed with `rm`, and no command of this iteration deleted anything.
+
+- `target/design3-018/` in the task worktree, 45 MB: the prototype with its build output, the two scripts, `out/` with 103 files, and `sec6-place.md`, a draft of one part of section 6. `cargo clean` in the worktree should remove it.
+- In the Docker volume `pero-linux-target-018`: the folder `/tgt/proto3`, beside those of the earlier iterations and of the reviews. The folder `/e/design2-018` on `pero-linux-ext4` is empty.
+- No container is left: the one of this iteration was started with `--rm` and has ended. No disk image was made or attached in this iteration.
+- `target/design1-018/`, `target/design2-018/`, and the reviewers’ `target/dr1-018/` and `target/dr2-018/` are as they were.
+
+### Not run
+
+- The cases on a volume of macOS that is not APFS: no image was attached in this iteration. Case 50 waits on macOS for an answer that was measured on APFS (specification, section 16).
+- The lint on the prototype of iteration 3, which holds the seeded faults; the product shape is that of iteration 2, which passed it for both systems.
+- A second user; the user id 0; a network volume; x86_64; a kernel other than 7.0.12; a macOS other than 27.3.1.
+- `scripts/check.sh`: the design changes no code.
+
 ## Design 2
+
+Kept as the record of iteration 2. Where “Design 3” above says otherwise, it holds: what the place of the socket gives and what it does not, the words for 300 and 232, the question PM14, and the cases 50 and 51.
 
 Written again: `spec.md`, `test-cases.md`, the section `## 018-platform-mode-nofollow` of `docs/open-questions.md`, and this part of the notes. No code and no test was changed. Main was not merged into the branch. The design is ready for review.
 
