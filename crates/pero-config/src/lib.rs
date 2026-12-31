@@ -75,8 +75,17 @@
 //! file must belong to the user that the daemon runs as ([`SecretsError::ForeignOwner`]). A
 //! path is followed through at most 40 symbolic links; a path that ends in a link of another
 //! user, in a folder that every user may write and that has the sticky bit, is not read; and
-//! a link whose text the user of the daemon may not read is refused by its name. The scan of
-//! a space folder and [`resolve_workdir`] still let the system follow links.
+//! a link whose text the user of the daemon may not read is refused by its name.
+//!
+//! Built by task 137-config-scan-links: [`scan_space`] and [`resolve_workdir`] read the
+//! symbolic links on their way themselves too, with the same walk, and never ask the system
+//! to follow one. One call is at most two attempts. An attempt has one text for every link,
+//! asks about every entry below the path that it walked, and reads every link again at its
+//! end; an attempt whose links changed is thrown away. So while a link on the way is
+//! replaced by a rename, a scan or a lookup answers for the old state or for the new one,
+//! or refuses with a `Read` error whose cause has the text `a symbolic link changed during
+//! each of the two attempts to read it`, and never with a mix of two trees. The lookup
+//! still returns the path as given, with the link in it.
 
 mod access;
 mod environment;

@@ -1,0 +1,381 @@
+=== (0) fixed paths with the final probe: the sticky folder, the bound of E6
+--- /tgt/release/probe137 fixed /e/design1-137
+fixed same   one source: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   one source, a / at the end: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   one source, // at the end: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   one source, /. at the end: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   one source, a .. in the text: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   nothing there: missing
+fixed same   a file as the space folder: notafolder
+fixed same   a file with a / at the end: read(S/,NotADirectory)
+fixed same   a path through a file: read(S,NotADirectory)
+fixed same   several sources: ok sources=[S/a,S/b,S/empty] files=[S/a/pero/x.yaml:1,S/b/pero/y.yml:2] faults=[notafile(S/a/pero/dir.yaml)]
+fixed same   the space folder is a link: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   the space folder is a link to nothing: missing
+fixed same   the space folder is a link to a file: notafolder
+fixed DIFFER the space folder is a link in a circle
+    main: read(S,FilesystemLoop)
+    new:  read(S,Other:more than 40 symbolic links on the path)
+fixed same   the space folder is a link whose text ends with /: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed DIFFER sources that are links, and links that lead nowhere or in a circle
+    main: ok sources=[S/billing,S/crm] files=[S/billing/pero/x.yaml:1,S/crm/pero/y.yaml:2] faults=[read(S/a/pero,FilesystemLoop),read(S/b,FilesystemLoop),read(S/gone,NotFound)]
+    new:  ok sources=[S/billing,S/crm] files=[S/billing/pero/x.yaml:1,S/crm/pero/y.yaml:2] faults=[read(S/a/pero,Other:more than 40 symbolic links on the path),read(S/b,Other:more than 40 symbolic links on the path),read(S/gone,NotFound)]
+fixed same   the own pero is a link to nothing: ok sources=[] files=[] faults=[read(S/pero,NotFound)]
+fixed DIFFER the own pero is a link in a circle
+    main: read(S/pero,FilesystemLoop)
+    new:  read(S/pero,Other:more than 40 symbolic links on the path)
+fixed same   the own pero is a link with a relative text: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed DIFFER workflow files that are links
+    main: ok sources=[S] files=[S/pero/l.yaml:12,S/pero/up.yaml:12] faults=[notafile(S/pero/dir.yaml),read(S/pero/d.yaml,NotFound),read(S/pero/loop.yaml,FilesystemLoop),read(S/pero/slash.yaml,NotADirectory)]
+    new:  ok sources=[S] files=[S/pero/l.yaml:12,S/pero/up.yaml:12] faults=[notafile(S/pero/dir.yaml),read(S/pero/d.yaml,NotFound),read(S/pero/loop.yaml,Other:more than 40 symbolic links on the path),read(S/pero/slash.yaml,NotADirectory)]
+fixed same   the space folder through 32 links: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   the space folder through 33 links: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   the space folder through 40 links: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed DIFFER the space folder through 41 links
+    main: read(S,FilesystemLoop)
+    new:  read(S,Other:more than 40 symbolic links on the path)
+fixed same   31 links to the space folder, then a workflow file through 1 links: ok sources=[S] files=[S/pero/w.yaml:1] faults=[]
+fixed same   31 links to the space folder, then a workflow file through 2 links: ok sources=[S] files=[S/pero/w.yaml:1] faults=[]
+fixed same   39 links to the space folder, then a workflow file through 1 links: ok sources=[S] files=[S/pero/w.yaml:1] faults=[]
+fixed DIFFER 39 links to the space folder, then a workflow file through 2 links
+    main: ok sources=[S] files=[] faults=[read(S/pero/w.yaml,FilesystemLoop)]
+    new:  ok sources=[S] files=[] faults=[read(S/pero/w.yaml,Other:more than 40 symbolic links on the path)]
+fixed DIFFER 40 links to the space folder, then a workflow file through 1 links
+    main: ok sources=[S] files=[] faults=[read(S/pero/w.yaml,FilesystemLoop)]
+    new:  ok sources=[S] files=[] faults=[read(S/pero/w.yaml,Other:more than 40 symbolic links on the path)]
+fixed same   a closed space folder: read(S/pero,PermissionDenied)
+fixed DIFFER a closed space folder with a / at the end
+    main: read(S/pero,PermissionDenied)
+    new:  read(S/,PermissionDenied)
+fixed same   a space folder of the mode 0400: read(S/pero,PermissionDenied)
+fixed same   a space folder of the mode 0100: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   several sources, the space folder of the mode 0300: read(S,PermissionDenied)
+fixed same   closed sources and closed workflows folders: ok sources=[S/b,S/c,S/d] files=[S/d/pero/x.yaml:1] faults=[read(S/a/pero,PermissionDenied),read(S/b/pero,PermissionDenied),read(S/c/pero/x.yaml,PermissionDenied),read(S/c/pero/y.yaml,PermissionDenied)]
+fixed same   lookup of "billing": ok(~/c21/own/billing)
+fixed same   lookup of "crm": ok(~/c21/main/crm)
+fixed same   lookup of "billing/etl": ok(~/c21/main/billing/etl)
+fixed same   lookup of "nope": notfound([~/c21/own/nope,~/c21/main/nope])
+fixed same   lookup of "plain": notafolder(~/c21/own/plain)
+fixed same   lookup of "plain/x": read(~/c21/own/plain/x,NotADirectory)
+fixed same   lookup of "lbilling": ok(~/c21/own/lbilling)
+fixed same   lookup of "lbilling/inner": ok(~/c21/own/lbilling/inner)
+fixed same   lookup of "lcrm": ok(~/c21/main/lcrm)
+fixed same   lookup of "doc": notafolder(~/c21/own/doc)
+fixed DIFFER lookup of "loop"
+    main: read(~/c21/own/loop,FilesystemLoop)
+    new:  read(~/c21/own/loop,Other:more than 40 symbolic links on the path)
+fixed same   lookup of "up/elsewhere": ok(~/c21/own/up/elsewhere)
+fixed same   lookup of "slash": ok(~/c21/own/slash)
+fixed same   lookup of "": ok(~/c21/own)
+fixed same   lookup with roots that end with /: ok(~/c21/own/billing)
+fixed same   lookup without a root: notfound([])
+fixed same   lookup below a root through 32 links: ok(~/c22/l1/app)
+fixed same   lookup below a root through 33 links: ok(~/c23/l1/app)
+fixed same   lookup below a root through 40 links: ok(~/c24/l1/app)
+fixed DIFFER lookup below a root through 41 links
+    main: read(~/c25/l1/app,FilesystemLoop)
+    new:  read(~/c25/l1/app,Other:more than 40 symbolic links on the path)
+fixed same   lookup of a folder of the mode 0100: ok(~/c26/main/enter-only)
+fixed same   lookup of a folder of the mode 0: cannotenter(~/c26/main/locked,PermissionDenied)
+fixed same   lookup of a folder of the mode 400: cannotenter(~/c26/main/locked,PermissionDenied)
+fixed same   lookup of a folder of the mode 600: cannotenter(~/c26/main/locked,PermissionDenied)
+fixed same   lookup below a closed root: read(~/c26/own/billing,PermissionDenied)
+fixed same   lookup of a closed root itself: cannotenter(~/c26/own,PermissionDenied)
+fixed same   lookup of a link to a closed folder: cannotenter(~/c26/main/tolocked,PermissionDenied)
+fixed DIFFER lookup of a link to a closed folder whose text ends with /
+    main: cannotenter(~/c26/main/tolockedslash,PermissionDenied)
+    new:  read(~/c26/main/tolockedslash,PermissionDenied)
+fixed same   the space folder is a link of the user in a sticky folder: ok sources=[S/app] files=[S/app/pero/a.yaml:1] faults=[]
+fixed same   a source is a link of the user in a sticky space folder: ok sources=[S/app] files=[S/app/pero/a.yaml:1] faults=[]
+fixed same   lookup of a link of the user in a sticky folder: ok(~/c27/pub/work)
+fixed: a link without the read permission cannot be made here; not run
+fixed bound: 10 000 links: ok sources=[S/app] files=[S/app/pero/w000.yaml:1,S/app/pero/w001.yaml:1,S/app/pero/w002.yaml:1,S/app ... l:1,S/app/pero/w248.yaml:1,S/app/pero/w249.yaml:1] faults=[] (31761 questions)
+fixed bound: 10 001 links: read(S,Other:more than 10000 symbolic links were read) (31767 questions)
+fixed: 55 the same, 11 differ
+exit 0
+--- /tgt/release/probe137 fixed /t
+fixed same   one source: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   one source, a / at the end: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   one source, // at the end: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   one source, /. at the end: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   one source, a .. in the text: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   nothing there: missing
+fixed same   a file as the space folder: notafolder
+fixed same   a file with a / at the end: read(S/,NotADirectory)
+fixed same   a path through a file: read(S,NotADirectory)
+fixed same   several sources: ok sources=[S/a,S/b,S/empty] files=[S/a/pero/x.yaml:1,S/b/pero/y.yml:2] faults=[notafile(S/a/pero/dir.yaml)]
+fixed same   the space folder is a link: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   the space folder is a link to nothing: missing
+fixed same   the space folder is a link to a file: notafolder
+fixed DIFFER the space folder is a link in a circle
+    main: read(S,FilesystemLoop)
+    new:  read(S,Other:more than 40 symbolic links on the path)
+fixed same   the space folder is a link whose text ends with /: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed DIFFER sources that are links, and links that lead nowhere or in a circle
+    main: ok sources=[S/billing,S/crm] files=[S/billing/pero/x.yaml:1,S/crm/pero/y.yaml:2] faults=[read(S/a/pero,FilesystemLoop),read(S/b,FilesystemLoop),read(S/gone,NotFound)]
+    new:  ok sources=[S/billing,S/crm] files=[S/billing/pero/x.yaml:1,S/crm/pero/y.yaml:2] faults=[read(S/a/pero,Other:more than 40 symbolic links on the path),read(S/b,Other:more than 40 symbolic links on the path),read(S/gone,NotFound)]
+fixed same   the own pero is a link to nothing: ok sources=[] files=[] faults=[read(S/pero,NotFound)]
+fixed DIFFER the own pero is a link in a circle
+    main: read(S/pero,FilesystemLoop)
+    new:  read(S/pero,Other:more than 40 symbolic links on the path)
+fixed same   the own pero is a link with a relative text: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed DIFFER workflow files that are links
+    main: ok sources=[S] files=[S/pero/l.yaml:12,S/pero/up.yaml:12] faults=[notafile(S/pero/dir.yaml),read(S/pero/d.yaml,NotFound),read(S/pero/loop.yaml,FilesystemLoop),read(S/pero/slash.yaml,NotADirectory)]
+    new:  ok sources=[S] files=[S/pero/l.yaml:12,S/pero/up.yaml:12] faults=[notafile(S/pero/dir.yaml),read(S/pero/d.yaml,NotFound),read(S/pero/loop.yaml,Other:more than 40 symbolic links on the path),read(S/pero/slash.yaml,NotADirectory)]
+fixed same   the space folder through 32 links: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   the space folder through 33 links: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   the space folder through 40 links: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed DIFFER the space folder through 41 links
+    main: read(S,FilesystemLoop)
+    new:  read(S,Other:more than 40 symbolic links on the path)
+fixed same   31 links to the space folder, then a workflow file through 1 links: ok sources=[S] files=[S/pero/w.yaml:1] faults=[]
+fixed same   31 links to the space folder, then a workflow file through 2 links: ok sources=[S] files=[S/pero/w.yaml:1] faults=[]
+fixed same   39 links to the space folder, then a workflow file through 1 links: ok sources=[S] files=[S/pero/w.yaml:1] faults=[]
+fixed DIFFER 39 links to the space folder, then a workflow file through 2 links
+    main: ok sources=[S] files=[] faults=[read(S/pero/w.yaml,FilesystemLoop)]
+    new:  ok sources=[S] files=[] faults=[read(S/pero/w.yaml,Other:more than 40 symbolic links on the path)]
+fixed DIFFER 40 links to the space folder, then a workflow file through 1 links
+    main: ok sources=[S] files=[] faults=[read(S/pero/w.yaml,FilesystemLoop)]
+    new:  ok sources=[S] files=[] faults=[read(S/pero/w.yaml,Other:more than 40 symbolic links on the path)]
+fixed same   a closed space folder: read(S/pero,PermissionDenied)
+fixed DIFFER a closed space folder with a / at the end
+    main: read(S/pero,PermissionDenied)
+    new:  read(S/,PermissionDenied)
+fixed same   a space folder of the mode 0400: read(S/pero,PermissionDenied)
+fixed same   a space folder of the mode 0100: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   several sources, the space folder of the mode 0300: read(S,PermissionDenied)
+fixed same   closed sources and closed workflows folders: ok sources=[S/b,S/c,S/d] files=[S/d/pero/x.yaml:1] faults=[read(S/a/pero,PermissionDenied),read(S/b/pero,PermissionDenied),read(S/c/pero/x.yaml,PermissionDenied),read(S/c/pero/y.yaml,PermissionDenied)]
+fixed same   lookup of "billing": ok(~/c21/own/billing)
+fixed same   lookup of "crm": ok(~/c21/main/crm)
+fixed same   lookup of "billing/etl": ok(~/c21/main/billing/etl)
+fixed same   lookup of "nope": notfound([~/c21/own/nope,~/c21/main/nope])
+fixed same   lookup of "plain": notafolder(~/c21/own/plain)
+fixed same   lookup of "plain/x": read(~/c21/own/plain/x,NotADirectory)
+fixed same   lookup of "lbilling": ok(~/c21/own/lbilling)
+fixed same   lookup of "lbilling/inner": ok(~/c21/own/lbilling/inner)
+fixed same   lookup of "lcrm": ok(~/c21/main/lcrm)
+fixed same   lookup of "doc": notafolder(~/c21/own/doc)
+fixed DIFFER lookup of "loop"
+    main: read(~/c21/own/loop,FilesystemLoop)
+    new:  read(~/c21/own/loop,Other:more than 40 symbolic links on the path)
+fixed same   lookup of "up/elsewhere": ok(~/c21/own/up/elsewhere)
+fixed same   lookup of "slash": ok(~/c21/own/slash)
+fixed same   lookup of "": ok(~/c21/own)
+fixed same   lookup with roots that end with /: ok(~/c21/own/billing)
+fixed same   lookup without a root: notfound([])
+fixed same   lookup below a root through 32 links: ok(~/c22/l1/app)
+fixed same   lookup below a root through 33 links: ok(~/c23/l1/app)
+fixed same   lookup below a root through 40 links: ok(~/c24/l1/app)
+fixed DIFFER lookup below a root through 41 links
+    main: read(~/c25/l1/app,FilesystemLoop)
+    new:  read(~/c25/l1/app,Other:more than 40 symbolic links on the path)
+fixed same   lookup of a folder of the mode 0100: ok(~/c26/main/enter-only)
+fixed same   lookup of a folder of the mode 0: cannotenter(~/c26/main/locked,PermissionDenied)
+fixed same   lookup of a folder of the mode 400: cannotenter(~/c26/main/locked,PermissionDenied)
+fixed same   lookup of a folder of the mode 600: cannotenter(~/c26/main/locked,PermissionDenied)
+fixed same   lookup below a closed root: read(~/c26/own/billing,PermissionDenied)
+fixed same   lookup of a closed root itself: cannotenter(~/c26/own,PermissionDenied)
+fixed same   lookup of a link to a closed folder: cannotenter(~/c26/main/tolocked,PermissionDenied)
+fixed DIFFER lookup of a link to a closed folder whose text ends with /
+    main: cannotenter(~/c26/main/tolockedslash,PermissionDenied)
+    new:  read(~/c26/main/tolockedslash,PermissionDenied)
+fixed same   the space folder is a link of the user in a sticky folder: ok sources=[S/app] files=[S/app/pero/a.yaml:1] faults=[]
+fixed same   a source is a link of the user in a sticky space folder: ok sources=[S/app] files=[S/app/pero/a.yaml:1] faults=[]
+fixed same   lookup of a link of the user in a sticky folder: ok(~/c27/pub/work)
+fixed: a link without the read permission cannot be made here; not run
+fixed bound: 10 000 links: ok sources=[S/app] files=[S/app/pero/w000.yaml:1,S/app/pero/w001.yaml:1,S/app/pero/w002.yaml:1,S/app ... l:1,S/app/pero/w248.yaml:1,S/app/pero/w249.yaml:1] faults=[] (31760 questions)
+fixed bound: 10 001 links: read(S,Other:more than 10000 symbolic links were read) (31766 questions)
+fixed: 55 the same, 11 differ
+exit 0
+--- /tgt/release/probe137 fixed /tmp
+fixed same   one source: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   one source, a / at the end: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   one source, // at the end: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   one source, /. at the end: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   one source, a .. in the text: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   nothing there: missing
+fixed same   a file as the space folder: notafolder
+fixed same   a file with a / at the end: read(S/,NotADirectory)
+fixed same   a path through a file: read(S,NotADirectory)
+fixed same   several sources: ok sources=[S/a,S/b,S/empty] files=[S/a/pero/x.yaml:1,S/b/pero/y.yml:2] faults=[notafile(S/a/pero/dir.yaml)]
+fixed same   the space folder is a link: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   the space folder is a link to nothing: missing
+fixed same   the space folder is a link to a file: notafolder
+fixed DIFFER the space folder is a link in a circle
+    main: read(S,FilesystemLoop)
+    new:  read(S,Other:more than 40 symbolic links on the path)
+fixed same   the space folder is a link whose text ends with /: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed DIFFER sources that are links, and links that lead nowhere or in a circle
+    main: ok sources=[S/billing,S/crm] files=[S/billing/pero/x.yaml:1,S/crm/pero/y.yaml:2] faults=[read(S/a/pero,FilesystemLoop),read(S/b,FilesystemLoop),read(S/gone,NotFound)]
+    new:  ok sources=[S/billing,S/crm] files=[S/billing/pero/x.yaml:1,S/crm/pero/y.yaml:2] faults=[read(S/a/pero,Other:more than 40 symbolic links on the path),read(S/b,Other:more than 40 symbolic links on the path),read(S/gone,NotFound)]
+fixed same   the own pero is a link to nothing: ok sources=[] files=[] faults=[read(S/pero,NotFound)]
+fixed DIFFER the own pero is a link in a circle
+    main: read(S/pero,FilesystemLoop)
+    new:  read(S/pero,Other:more than 40 symbolic links on the path)
+fixed same   the own pero is a link with a relative text: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed DIFFER workflow files that are links
+    main: ok sources=[S] files=[S/pero/l.yaml:12,S/pero/up.yaml:12] faults=[notafile(S/pero/dir.yaml),read(S/pero/d.yaml,NotFound),read(S/pero/loop.yaml,FilesystemLoop),read(S/pero/slash.yaml,NotADirectory)]
+    new:  ok sources=[S] files=[S/pero/l.yaml:12,S/pero/up.yaml:12] faults=[notafile(S/pero/dir.yaml),read(S/pero/d.yaml,NotFound),read(S/pero/loop.yaml,Other:more than 40 symbolic links on the path),read(S/pero/slash.yaml,NotADirectory)]
+fixed same   the space folder through 32 links: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   the space folder through 33 links: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   the space folder through 40 links: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed DIFFER the space folder through 41 links
+    main: read(S,FilesystemLoop)
+    new:  read(S,Other:more than 40 symbolic links on the path)
+fixed same   31 links to the space folder, then a workflow file through 1 links: ok sources=[S] files=[S/pero/w.yaml:1] faults=[]
+fixed same   31 links to the space folder, then a workflow file through 2 links: ok sources=[S] files=[S/pero/w.yaml:1] faults=[]
+fixed same   39 links to the space folder, then a workflow file through 1 links: ok sources=[S] files=[S/pero/w.yaml:1] faults=[]
+fixed DIFFER 39 links to the space folder, then a workflow file through 2 links
+    main: ok sources=[S] files=[] faults=[read(S/pero/w.yaml,FilesystemLoop)]
+    new:  ok sources=[S] files=[] faults=[read(S/pero/w.yaml,Other:more than 40 symbolic links on the path)]
+fixed DIFFER 40 links to the space folder, then a workflow file through 1 links
+    main: ok sources=[S] files=[] faults=[read(S/pero/w.yaml,FilesystemLoop)]
+    new:  ok sources=[S] files=[] faults=[read(S/pero/w.yaml,Other:more than 40 symbolic links on the path)]
+fixed same   a closed space folder: read(S/pero,PermissionDenied)
+fixed DIFFER a closed space folder with a / at the end
+    main: read(S/pero,PermissionDenied)
+    new:  read(S/,PermissionDenied)
+fixed same   a space folder of the mode 0400: read(S/pero,PermissionDenied)
+fixed same   a space folder of the mode 0100: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   several sources, the space folder of the mode 0300: read(S,PermissionDenied)
+fixed same   closed sources and closed workflows folders: ok sources=[S/b,S/c,S/d] files=[S/d/pero/x.yaml:1] faults=[read(S/a/pero,PermissionDenied),read(S/b/pero,PermissionDenied),read(S/c/pero/x.yaml,PermissionDenied),read(S/c/pero/y.yaml,PermissionDenied)]
+fixed same   lookup of "billing": ok(~/c21/own/billing)
+fixed same   lookup of "crm": ok(~/c21/main/crm)
+fixed same   lookup of "billing/etl": ok(~/c21/main/billing/etl)
+fixed same   lookup of "nope": notfound([~/c21/own/nope,~/c21/main/nope])
+fixed same   lookup of "plain": notafolder(~/c21/own/plain)
+fixed same   lookup of "plain/x": read(~/c21/own/plain/x,NotADirectory)
+fixed same   lookup of "lbilling": ok(~/c21/own/lbilling)
+fixed same   lookup of "lbilling/inner": ok(~/c21/own/lbilling/inner)
+fixed same   lookup of "lcrm": ok(~/c21/main/lcrm)
+fixed same   lookup of "doc": notafolder(~/c21/own/doc)
+fixed DIFFER lookup of "loop"
+    main: read(~/c21/own/loop,FilesystemLoop)
+    new:  read(~/c21/own/loop,Other:more than 40 symbolic links on the path)
+fixed same   lookup of "up/elsewhere": ok(~/c21/own/up/elsewhere)
+fixed same   lookup of "slash": ok(~/c21/own/slash)
+fixed same   lookup of "": ok(~/c21/own)
+fixed same   lookup with roots that end with /: ok(~/c21/own/billing)
+fixed same   lookup without a root: notfound([])
+fixed same   lookup below a root through 32 links: ok(~/c22/l1/app)
+fixed same   lookup below a root through 33 links: ok(~/c23/l1/app)
+fixed same   lookup below a root through 40 links: ok(~/c24/l1/app)
+fixed DIFFER lookup below a root through 41 links
+    main: read(~/c25/l1/app,FilesystemLoop)
+    new:  read(~/c25/l1/app,Other:more than 40 symbolic links on the path)
+fixed same   lookup of a folder of the mode 0100: ok(~/c26/main/enter-only)
+fixed same   lookup of a folder of the mode 0: cannotenter(~/c26/main/locked,PermissionDenied)
+fixed same   lookup of a folder of the mode 400: cannotenter(~/c26/main/locked,PermissionDenied)
+fixed same   lookup of a folder of the mode 600: cannotenter(~/c26/main/locked,PermissionDenied)
+fixed same   lookup below a closed root: read(~/c26/own/billing,PermissionDenied)
+fixed same   lookup of a closed root itself: cannotenter(~/c26/own,PermissionDenied)
+fixed same   lookup of a link to a closed folder: cannotenter(~/c26/main/tolocked,PermissionDenied)
+fixed DIFFER lookup of a link to a closed folder whose text ends with /
+    main: cannotenter(~/c26/main/tolockedslash,PermissionDenied)
+    new:  read(~/c26/main/tolockedslash,PermissionDenied)
+fixed same   the space folder is a link of the user in a sticky folder: ok sources=[S/app] files=[S/app/pero/a.yaml:1] faults=[]
+fixed same   a source is a link of the user in a sticky space folder: ok sources=[S/app] files=[S/app/pero/a.yaml:1] faults=[]
+fixed same   lookup of a link of the user in a sticky folder: ok(~/c27/pub/work)
+fixed: a link without the read permission cannot be made here; not run
+fixed bound: 10 000 links: ok sources=[S/app] files=[S/app/pero/w000.yaml:1,S/app/pero/w001.yaml:1,S/app/pero/w002.yaml:1,S/app ... l:1,S/app/pero/w248.yaml:1,S/app/pero/w249.yaml:1] faults=[] (31760 questions)
+fixed bound: 10 001 links: read(S,Other:more than 10000 symbolic links were read) (31766 questions)
+fixed: 55 the same, 11 differ
+exit 0
+=== (1) the secrets read of 136, its link in turn to a file of the user and to /bin/sh
+--- /tgt/release/probe137 secrets /e/design1-137 2000000
+secrets place=/e/design1-137 reader=merged paced=false me=1001 owner_of_bin_sh=0 calls=2000000 moves=1934487 value=1092280 foreign_owner=907720 moved=0 other=0 micros=7.62
+exit 0
+--- /tgt/release/probe137 secrets /e/design1-137 1000000 --paced
+secrets place=/e/design1-137 reader=merged paced=true me=1001 owner_of_bin_sh=0 calls=1000000 moves=343584 value=499202 foreign_owner=500798 moved=0 other=0 micros=6.36
+exit 0
+--- /tgt/release/probe137 secrets /e/design1-137 1000000 --fault
+secrets place=/e/design1-137 reader=fault paced=false me=1001 owner_of_bin_sh=0 calls=1000000 moves=333832 value=587370 foreign_owner=340567 moved=0 other=72063 micros=2.35
+  other x72047: OpenToOthers(755)
+  other x16: open failed: NotRegular { path: "/e/design1-137/p137-2659-0/k/prod.env", kind: Folder }
+exit 0
+--- /tgt/release/probe137 secrets /e/design1-137 1000000 --fault --paced
+secrets place=/e/design1-137 reader=fault paced=true me=1001 owner_of_bin_sh=0 calls=1000000 moves=208606 value=568198 foreign_owner=374296 moved=0 other=57506 micros=2.26
+  other x57502: OpenToOthers(755)
+  other x4: open failed: NotRegular { path: "/e/design1-137/p137-2662-0/k/prod.env", kind: Folder }
+exit 0
+--- /tgt/release/probe137 secrets /t 2000000
+secrets place=/t reader=merged paced=false me=1001 owner_of_bin_sh=0 calls=2000000 moves=3928057 value=1510919 foreign_owner=489081 moved=0 other=0 micros=5.74
+exit 0
+--- /tgt/release/probe137 secrets /t 1000000 --paced
+secrets place=/t reader=merged paced=true me=1001 owner_of_bin_sh=0 calls=1000000 moves=496876 value=499057 foreign_owner=500943 moved=0 other=0 micros=5.78
+exit 0
+--- /tgt/release/probe137 secrets /t 1000000 --fault
+secrets place=/t reader=fault paced=false me=1001 owner_of_bin_sh=0 calls=1000000 moves=909088 value=354390 foreign_owner=447742 moved=0 other=197868 micros=2.59
+  other x197868: OpenToOthers(755)
+exit 0
+--- /tgt/release/probe137 secrets /t 1000000 --fault --paced
+secrets place=/t reader=fault paced=true me=1001 owner_of_bin_sh=0 calls=1000000 moves=353545 value=464717 foreign_owner=526923 moved=0 other=8360 micros=2.43
+  other x8360: OpenToOthers(755)
+exit 0
+--- /tgt/release/probe137 secrets /tmp 2000000
+secrets place=/tmp reader=merged paced=false me=1001 owner_of_bin_sh=0 calls=2000000 moves=1374886 value=965215 foreign_owner=1034785 moved=0 other=0 micros=7.56
+exit 0
+--- /tgt/release/probe137 secrets /tmp 1000000 --paced
+secrets place=/tmp reader=merged paced=true me=1001 owner_of_bin_sh=0 calls=1000000 moves=302438 value=522784 foreign_owner=477216 moved=0 other=0 micros=6.37
+exit 0
+--- /tgt/release/probe137 secrets /tmp 1000000 --fault
+secrets place=/tmp reader=fault paced=false me=1001 owner_of_bin_sh=0 calls=1000000 moves=324642 value=490250 foreign_owner=424722 moved=0 other=85028 micros=3.37
+  other x85028: OpenToOthers(755)
+exit 0
+--- /tgt/release/probe137 secrets /tmp 1000000 --fault --paced
+secrets place=/tmp reader=fault paced=true me=1001 owner_of_bin_sh=0 calls=1000000 moves=201443 value=534297 foreign_owner=436333 moved=0 other=29370 micros=3.04
+  other x29370: OpenToOthers(755)
+exit 0
+=== (2) main under the swap, more calls, ext4
+--- /tgt/release/probe137 swap above /e/design1-137 4000000 --reader control
+swap layout=above reader=Control paced=false absolute=false spare_inside=false place=/e/design1-137 calls=4000000 moves=5883049 first=20596 second=30960 refused=0 other=3948444 from_decoy=0 distinct_other=101 micros=9.46 asked_per_call=0.0
+  other x749524 (first at call 6): ok sources=[S/b] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/a,NotFound)]
+  other x741052 (first at call 9): ok sources=[S/b] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/c,NotFound)]
+  other x408511 (first at call 24): ok sources=[S/a,S/b] files=[S/b/pero/x.yaml:2] faults=[read(S/a/pero,NotFound),read(S/b/pero/y.yaml,NotFound)]
+  other x407657 (first at call 11): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:1] faults=[read(S/b/pero/z.yaml,NotFound),read(S/c/pero,NotFound)]
+  other x317874 (first at call 10): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/c/pero,NotFound)]
+  other x300436 (first at call 14): ok sources=[S/a,S/b] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/a/pero,NotFound)]
+exit 0
+--- /tgt/release/probe137 swap last /e/design1-137 4000000 --reader control
+swap layout=last reader=Control paced=false absolute=false spare_inside=false place=/e/design1-137 calls=4000000 moves=5888545 first=30342 second=21696 refused=0 other=3947962 from_decoy=0 distinct_other=107 micros=9.23 asked_per_call=0.0
+  other x759185 (first at call 10): ok sources=[S/b] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/c,NotFound)]
+  other x747244 (first at call 8): ok sources=[S/b] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/a,NotFound)]
+  other x432003 (first at call 12): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:1] faults=[read(S/b/pero/z.yaml,NotFound),read(S/c/pero,NotFound)]
+  other x420171 (first at call 34): ok sources=[S/a,S/b] files=[S/b/pero/x.yaml:2] faults=[read(S/a/pero,NotFound),read(S/b/pero/y.yaml,NotFound)]
+  other x304985 (first at call 18): ok sources=[S/a,S/b] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/a/pero,NotFound)]
+  other x287450 (first at call 20): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/c/pero,NotFound)]
+exit 0
+--- /tgt/release/probe137 swap entry /e/design1-137 2000000 --reader control
+swap layout=entry reader=Control paced=false absolute=false spare_inside=false place=/e/design1-137 calls=2000000 moves=8271443 first=1003795 second=996178 refused=0 other=27 from_decoy=0 distinct_other=1 micros=33.07 asked_per_call=0.0
+  other x27 (first at call 25337): ok sources=[S/app] files=[S/app/pero/k.yaml:1,S/app/pero/w00.yaml:1,S/app/pero/w01.yaml:1,S/app/pero/w02.yaml:1,S/app/pero/w03.yaml:1,S/app/pero/w04.yaml:1,S/app/pero/w05.yaml:1,S/app/pero/w06.yaml:1,S/app/pero/w07.yaml:1,S/app/pero/w08.yaml:1,S/app/pero/w09.yaml:1,S/app/pero/w10.yaml:1,S/app/pero/w11.yaml:1,S/app/pero/w12.yaml:1,S/app/pero/w13.yaml:1,S/app/pero/w14.yaml:1,S/app/pero/w15.yaml:1,S/app/pero/w16.yaml:1,S/app/pero/w17.yaml:1,S/app/pero/w18.yaml:1,S/app/pero/w19.yaml:1] faults=[notafile(S/app/pero/a.yaml)]
+exit 0
+--- /tgt/release/probe137 swap files /e/design1-137 2000000 --reader control
+swap layout=files reader=Control paced=false absolute=false spare_inside=false place=/e/design1-137 calls=2000000 moves=2288461 first=914126 second=894075 refused=0 other=191799 from_decoy=22 distinct_other=6 micros=7.28 asked_per_call=0.0
+  other x97530 (first at call 65): ok sources=[S/app] files=[S/app/pero/a.yaml:1,S/app/pero/b.yaml:2] faults=[]
+  other x94247 (first at call 52): ok sources=[S/app] files=[S/app/pero/a.yaml:2,S/app/pero/b.yaml:1] faults=[]
+  other x9 (first at call 148761) DECOY: ok sources=[S/app] files=[S/app/pero/a.yaml:1,S/app/pero/b.yaml:3] faults=[]
+  other x9 (first at call 230289) DECOY: ok sources=[S/app] files=[S/app/pero/a.yaml:2,S/app/pero/b.yaml:3] faults=[]
+  other x2 (first at call 282783) DECOY: ok sources=[S/app] files=[S/app/pero/a.yaml:3,S/app/pero/b.yaml:1] faults=[]
+  other x2 (first at call 981624) DECOY: ok sources=[S/app] files=[S/app/pero/a.yaml:3,S/app/pero/b.yaml:2] faults=[]
+exit 0
+=== (3) the design with a paced swapper, ext4
+--- /tgt/release/probe137 swap last /e/design1-137 500000 --reader new --paced
+swap layout=last reader=New paced=true absolute=false spare_inside=false place=/e/design1-137 calls=500000 moves=249585 first=250079 second=249921 refused=0 other=0 from_decoy=0 distinct_other=0 micros=20.07 asked_per_call=30.0
+exit 0
+--- /tgt/release/probe137 swap source /e/design1-137 500000 --reader new --paced
+swap layout=source reader=New paced=true absolute=false spare_inside=false place=/e/design1-137 calls=500000 moves=249710 first=249974 second=250026 refused=0 other=0 from_decoy=0 distinct_other=0 micros=23.32 asked_per_call=33.6
+exit 0
+--- /tgt/release/probe137 swap entry /e/design1-137 500000 --reader new --paced
+swap layout=entry reader=New paced=true absolute=false spare_inside=false place=/e/design1-137 calls=500000 moves=249900 first=249996 second=250004 refused=0 other=0 from_decoy=0 distinct_other=0 micros=30.35 asked_per_call=41.0
+exit 0
+--- /tgt/release/probe137 swap files /e/design1-137 500000 --reader new --paced
+swap layout=files reader=New paced=true absolute=false spare_inside=false place=/e/design1-137 calls=500000 moves=249724 first=250024 second=249976 refused=0 other=0 from_decoy=0 distinct_other=0 micros=16.27 asked_per_call=32.0
+exit 0
+--- /tgt/release/probe137 swap wabove /e/design1-137 2000000 --reader new --paced
+swap layout=wabove reader=New paced=true absolute=false spare_inside=false place=/e/design1-137 calls=2000000 moves=787022 first=1184729 second=815271 refused=0 other=0 from_decoy=0 distinct_other=0 micros=6.13 asked_per_call=14.9
+exit 0
+--- /tgt/release/probe137 swap wlast /e/design1-137 2000000 --reader new --paced
+swap layout=wlast reader=New paced=true absolute=false spare_inside=false place=/e/design1-137 calls=2000000 moves=658736 first=993131 second=1006869 refused=0 other=0 from_decoy=0 distinct_other=0 micros=4.99 asked_per_call=10.6
+exit 0
+3.66 3.02 2.75 2/309 2718
+=== done

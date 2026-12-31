@@ -1,0 +1,7 @@
+race: 24 readers of 400000 rounds each, 6 swappers, 204116 moves, 64.6 s, 12 processors
+     4832869  cur/f, followed by the system: a file of the size 1
+     4767131  cur/f, followed by the system: a file of the size 2
+     9600000  cur: read_link: one of the two texts
+     9600000  cur: symlink_metadata: a link
+     9600000  p: read_link: one of the two texts
+     9600000  p: symlink_metadata: a link

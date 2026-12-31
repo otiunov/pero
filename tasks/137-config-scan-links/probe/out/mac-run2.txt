@@ -1,0 +1,20 @@
+listing place=<worktree>/target/design1-137/mac-tmp plain=100 spare_inside=false calls=300000 moves=122979 link_once=300000 link_missing=0 link_twice=0 plain_short=0 plain_long=0 failed=0 micros=66.3
+listing place=<worktree>/target/design1-137/mac-tmp plain=100 spare_inside=true calls=300000 moves=116449 link_once=300000 link_missing=0 link_twice=0 plain_short=0 plain_long=0 failed=0 micros=55.5
+listing place=<worktree>/target/design1-137/mac-tmp plain=3000 spare_inside=false calls=30000 moves=223109 link_once=30000 link_missing=0 link_twice=0 plain_short=0 plain_long=0 failed=0 micros=1082.0
+listing place=<worktree>/target/design1-137/mac-tmp plain=3000 spare_inside=true calls=30000 moves=178028 link_once=30000 link_missing=0 link_twice=0 plain_short=0 plain_long=0 failed=0 micros=1112.7
+listing place=<worktree>/target/design1-137/mac-tmp plain=9000 spare_inside=false calls=10000 moves=227314 link_once=10000 link_missing=0 link_twice=0 plain_short=0 plain_long=0 failed=0 micros=3031.8
+swap layout=entry reader=Control paced=false absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=100000 moves=70360 first=49772 second=50228 refused=0 other=0 from_decoy=0 distinct_other=0 micros=81.55 asked_per_call=0.0
+swap layout=entry reader=NoEnd paced=false absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=100000 moves=83997 first=50064 second=49936 refused=0 other=0 from_decoy=0 distinct_other=0 micros=96.82 asked_per_call=48.0
+swap layout=entry reader=New paced=false absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=100000 moves=101396 first=47719 second=47693 refused=4588 other=0 from_decoy=0 distinct_other=0 micros=117.02 asked_per_call=58.0
+swap layout=entry reader=New paced=false absolute=false spare_inside=true place=<worktree>/target/design1-137/mac-tmp calls=100000 moves=101980 first=46949 second=47047 refused=6004 other=0 from_decoy=0 distinct_other=0 micros=118.30 asked_per_call=57.8
+swap layout=source reader=New paced=false absolute=false spare_inside=true place=<worktree>/target/design1-137/mac-tmp calls=100000 moves=186268 first=5380 second=5283 refused=78418 other=10919 from_decoy=0 distinct_other=4 micros=213.63 asked_per_call=71.4
+  other x5460 (first at call 7): ok sources=[S/app,S/fix] files=[S/app/pero/x.yaml:2,S/app/pero/z.yaml:2,S/fix/pero/k.yaml:1] faults=[read(S/app.next,NotFound)]
+  other x5454 (first at call 3): ok sources=[S/app,S/fix] files=[S/app/pero/x.yaml:1,S/app/pero/y.yaml:1,S/fix/pero/k.yaml:1] faults=[read(S/app.next,NotFound)]
+  other x4 (first at call 14123): ok sources=[S/app,S/app.next,S/fix] files=[S/app.next/pero/x.yaml:2,S/app.next/pero/z.yaml:2,S/app/pero/x.yaml:1,S/app/pero/y.yaml:1,S/fix/pero/k.yaml:1] faults=[]
+  other x1 (first at call 37518): ok sources=[S/app,S/app.next,S/fix] files=[S/app.next/pero/x.yaml:1,S/app.next/pero/y.yaml:1,S/app/pero/x.yaml:2,S/app/pero/z.yaml:2,S/fix/pero/k.yaml:1] faults=[]
+swap layout=source reader=Control paced=false absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=100000 moves=69816 first=39749 second=39756 refused=0 other=20495 from_decoy=0 distinct_other=4 micros=83.58 asked_per_call=0.0
+  other x9472 (first at call 9): ok sources=[S/app,S/fix] files=[S/app/pero/x.yaml:2,S/fix/pero/k.yaml:1] faults=[read(S/app/pero/y.yaml,NotFound)]
+  other x9327 (first at call 5): ok sources=[S/app,S/fix] files=[S/app/pero/x.yaml:1,S/fix/pero/k.yaml:1] faults=[read(S/app/pero/z.yaml,NotFound)]
+  other x903 (first at call 84): ok sources=[S/app,S/fix] files=[S/app/pero/x.yaml:2,S/app/pero/y.yaml:1,S/fix/pero/k.yaml:1] faults=[]
+  other x793 (first at call 24): ok sources=[S/app,S/fix] files=[S/app/pero/x.yaml:2,S/fix/pero/k.yaml:1] faults=[read(S/app/pero/z.yaml,NotFound)]
+mac-run2 done

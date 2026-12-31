@@ -1603,6 +1603,7 @@ pub fn context(r: &RunRef) -> RunContext {
         params: BTreeMap::new(),
         overridden: BTreeSet::new(),
         vars: BTreeMap::new(),
+        source_root: None,
     }
 }
 
@@ -1650,6 +1651,7 @@ fn attempted(r: &RunRef) -> StepState {
             reason: None,
             detail: None,
             process: None,
+            log_stop: None,
         }],
         ..waiting(r)
     }

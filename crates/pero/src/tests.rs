@@ -214,6 +214,7 @@ fn at_creation(run_id: &RunId, bytes: &[u8]) -> (RunContext, StepState, RunState
         params: BTreeMap::new(),
         overridden: Default::default(),
         vars: BTreeMap::new(),
+        source_root: None,
     };
     let step = StepState {
         format: StepState::FORMAT,
@@ -720,6 +721,7 @@ async fn a_wrapper_that_cannot_be_started_fails_the_step_and_the_run() {
             reason: Some(FailureReason::StartFailed),
             detail: Some(detail),
             process: None,
+            log_stop: None,
         }
     );
     assert!(!world.root.join("apps/hello.txt").exists());
@@ -764,6 +766,7 @@ async fn a_wrapper_that_leaves_no_result_loses_the_step_and_the_run_needs_attent
             reason: Some(FailureReason::Lost),
             detail: Some(detail),
             process: Some(process),
+            log_stop: None,
         }
     );
     // The wrapper wrote no result, and the daemon never writes one.

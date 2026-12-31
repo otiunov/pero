@@ -100,6 +100,7 @@ fn case_45_the_schema_of_a_struct_inside_a_document_is_a_closed_object() {
             "reason",
             "detail",
             "process",
+            "log_stop",
         ],
     );
 

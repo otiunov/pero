@@ -296,6 +296,7 @@ pub fn context(r: &RunRef) -> RunContext {
         params: BTreeMap::new(),
         overridden: BTreeSet::new(),
         vars: BTreeMap::new(),
+        source_root: None,
     }
 }
 
@@ -336,6 +337,7 @@ pub fn att(n: u32, ended: bool) -> Attempt {
         reason: None,
         detail: None,
         process: None,
+        log_stop: None,
     }
 }
 

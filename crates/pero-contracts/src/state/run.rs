@@ -139,6 +139,13 @@ pub struct RunContext {
     /// The variables of the space as the run started, by key, without the `PERO_VAR_` prefix:
     /// those of the daemon, of the parent space and of the space itself. Never a secret.
     pub vars: BTreeMap<String, String>,
+    /// The source root the run started with, as an absolute path: `source_root` of the
+    /// accepted workflow record that the run was created from, with its text unchanged. A
+    /// working directory that starts with `./` is relative to it, for every step of the run,
+    /// whatever becomes of the record afterwards. Absent when that record had none: the run
+    /// then has no source root, and the record of a later moment is never read in its place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_root: Option<String>,
 }
 
 state_file!(RunContext, "run context");
@@ -185,6 +192,7 @@ mod tests {
             params: BTreeMap::new(),
             overridden: BTreeSet::new(),
             vars: BTreeMap::new(),
+            source_root: None,
         }
     }
 
@@ -295,6 +303,84 @@ mod tests {
         let text = String::from_utf8(context().to_json().unwrap()).unwrap();
         assert!(text.ends_with("  \"params\": {},\n  \"overridden\": [],\n  \"vars\": {}\n}\n"));
         assert!(text.starts_with("{\n  \"format\": 1,\n"));
+    }
+
+    #[test]
+    fn a_context_writes_the_source_root_last_and_reads_it_back() {
+        let mut value = context();
+        value.source_root = Some("/srv/pero/spaces/team/portal".to_string());
+        let bytes = value.to_json().unwrap();
+        let text = String::from_utf8(bytes.clone()).unwrap();
+        assert!(
+            text.ends_with(
+                "  \"vars\": {},\n  \"source_root\": \"/srv/pero/spaces/team/portal\"\n}\n"
+            ),
+            "{text}"
+        );
+        assert_eq!(RunContext::from_json(&bytes).unwrap(), value);
+
+        let without = String::from_utf8(context().to_json().unwrap()).unwrap();
+        assert!(!without.contains("source_root"));
+        assert_eq!(
+            RunContext::from_json(without.as_bytes()).unwrap(),
+            context()
+        );
+    }
+
+    #[test]
+    fn a_context_reads_null_as_no_source_root_and_refuses_other_values_and_names() {
+        let json = serde_json::to_value(context()).unwrap();
+        let read =
+            |value: &serde_json::Value| RunContext::from_json(&serde_json::to_vec(value).unwrap());
+
+        let mut with_null = json.clone();
+        with_null["source_root"] = serde_json::Value::Null;
+        assert_eq!(read(&with_null).unwrap(), context());
+        assert_eq!(read(&with_null).unwrap().source_root, None);
+
+        let mut with_number = json.clone();
+        with_number["source_root"] = serde_json::json!(5);
+        assert!(matches!(
+            read(&with_number),
+            Err(crate::state::ReadError::Invalid {
+                kind: "run context",
+                ..
+            })
+        ));
+
+        let mut near_name = json;
+        near_name["sourceRoot"] = serde_json::json!("/srv/pero/spaces/team/portal");
+        assert!(matches!(
+            read(&near_name),
+            Err(crate::state::ReadError::Invalid {
+                kind: "run context",
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn a_context_keeps_the_letter_case_of_the_source_root() {
+        let root = "/Users/Alice/Src/Portal-EXPORT/\u{c4}\u{df}\u{3a9}";
+        let mut value = context();
+        value.source_root = Some(root.to_string());
+
+        let line = serde_json::to_string(&value).unwrap();
+        assert!(
+            line.ends_with(&format!(r#""vars":{{}},"source_root":"{root}"}}"#)),
+            "{line}"
+        );
+        let text = String::from_utf8(value.to_json().unwrap()).unwrap();
+        assert!(
+            text.ends_with(&format!("  \"source_root\": \"{root}\"\n}}\n")),
+            "{text}"
+        );
+
+        let from_line: RunContext = serde_json::from_str(&line).unwrap();
+        assert_eq!(from_line.source_root.as_deref(), Some(root));
+        let from_text = RunContext::from_json(text.as_bytes()).unwrap();
+        assert_eq!(from_text.source_root.as_deref(), Some(root));
+        assert_eq!(from_text, value);
     }
 
     #[test]

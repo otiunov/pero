@@ -161,10 +161,11 @@ pub enum OpenError {
 /// may be that of either entry, and with `Refuse` a link can then be an `Io`. A file that is
 /// handed out is always the file that the system opened, with the values and the bytes of
 /// that one file. For a symbolic link on the path that is replaced during the call, the
-/// third limit below applies on Linux, to the error and to the file that is opened.
+/// third limit below applies on Linux, to the error and to the file that is opened, and the
+/// fourth on macOS, to the error.
 ///
 /// The call checks no mode, no owner and no folder above the file, reads no byte and may be
-/// called on the thread of the daemon. Three limits:
+/// called on the thread of the daemon. Four limits:
 ///
 /// - It takes the time of the file system: finding the path, the open and one question. On a
 ///   volume that hangs, the call hangs with it.
@@ -185,6 +186,16 @@ pub enum OpenError {
 ///   by a rename. A caller that must read through a link that is replaced reads every link
 ///   itself, with `std::fs::read_link`, and calls with a path that holds none and with
 ///   [`LastLink::Refuse`], as the reads of `pero-config` do.
+/// - On macOS, a symbolic link on the path that is replaced by another during the call can
+///   make the system refuse that one call. Seen, on one release of macOS and not on the next:
+///   when the last part of the path is such a link and is followed, the call can be an `Io`
+///   whose source is an error of the system of the kind `InvalidInput`, although the link
+///   leads to a regular file before and after; nothing is handed out then. Read from the
+///   sources of the system, and not asked of this function by a test: a link that stands for
+///   a folder above the last part can do the same, with either [`LastLink`]. The function
+///   opens once and does not open again, and it cannot tell this error from another of that
+///   kind: a caller that reads through such a link may call again. Not seen for a path
+///   without a symbolic link, nor for a link at the last part that is not followed.
 pub fn open_regular(path: &Path, last_link: LastLink) -> Result<OpenedFile, OpenError> {
     let refuse = matches!(last_link, LastLink::Refuse);
     match OpenOptions::new()
