@@ -238,20 +238,25 @@ impl fmt::Display for ReloadOutcome {
 
 /// One workflow file that a reload found changed, new, broken or gone, or found to name a
 /// workflow that another file of the space names too, or one path that the reload could not
-/// read; and what the reload did.
+/// read, or one workflow that the reload removed and whose record names no file; and what
+/// the reload did.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ReloadedFile {
-    /// The space of the file.
+    /// The space of the file, or of the workflow when the entry has no file.
     pub space: SpaceName,
     /// The file, as an absolute path. With the outcome `removed`: the file that the workflow
-    /// was read from. With `rejected` it can also be a path that the daemon could not read:
+    /// was read from. It is absent when the record of that workflow names no file, as the
+    /// record of a workflow that was applied through the API does, and present in every
+    /// other entry. With `rejected` it can also be a path that the daemon could not read:
     /// a file, a folder below the folder of the space, or the folder of the space itself
     /// when the daemon could read nothing of the space.
-    pub file: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
     /// The workflow that the entry is about: the one that the file names or, when the file
     /// cannot be read that far, the accepted workflow that was read from this file. Absent
     /// when there is neither, and when more than one accepted workflow was read from it.
+    /// With `removed` it is the workflow that was removed, also when the entry has no file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workflow: Option<WorkflowName>,
     /// What the reload did.
@@ -271,18 +276,23 @@ pub struct ReloadedFile {
 pub struct DaemonReloadResponse {
     /// The files that the reload accepted, rejected or found gone, and the paths that it
     /// could not read, in the order of their spaces and, within a space, of their paths. A
-    /// file that is accepted as it is has no entry.
+    /// file that is accepted as it is has no entry. A workflow that was removed and whose
+    /// record names no file has an entry without a file, before the other entries of its
+    /// space.
     pub files: Vec<ReloadedFile>,
 }
 
 impl DaemonReloadResponse {
     /// The answer that holds these files, in the order of their spaces and paths.
     ///
-    /// The paths are compared as texts, byte by byte. Entries with the same space and the
-    /// same file keep the order they were given in: a backend gives the entry of a file
-    /// before the `removed` entries of the workflows that were read from it.
+    /// The paths are compared as texts, byte by byte, so a path stands before every longer
+    /// path that starts with it. An entry without a file stands before every entry of its
+    /// space that has one. Entries with the same space and the same file, or with the same
+    /// space and no file, keep the order they were given in: a backend gives the entry of a
+    /// file before the `removed` entries of the workflows that were read from it.
     pub fn new(mut files: Vec<ReloadedFile>) -> DaemonReloadResponse {
-        // A stable sort: equal keys keep the order of the argument.
+        // A stable sort: equal keys keep the order of the argument. An entry without a file
+        // is before every entry with one, because `None` is less than every `Some`.
         files.sort_by(|a, b| a.space.cmp(&b.space).then_with(|| a.file.cmp(&b.file)));
         DaemonReloadResponse { files }
     }

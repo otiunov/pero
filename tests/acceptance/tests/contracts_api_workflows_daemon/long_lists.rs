@@ -114,17 +114,17 @@ fn case_172_a_long_reload_answer_keeps_the_order_of_equal_files() {
         .into_iter()
         .map(|(name, version)| reloaded("s", &format!("/{name}.yaml"), version))
         .collect();
-    assert_eq!(list[0].file, "/d.yaml");
-    assert_eq!(list[1].file, "/b.yaml");
-    assert_eq!(list[2].file, "/a.yaml");
-    assert_eq!(list[3].file, "/c.yaml");
+    assert_eq!(list[0].file.as_deref(), Some("/d.yaml"));
+    assert_eq!(list[1].file.as_deref(), Some("/b.yaml"));
+    assert_eq!(list[2].file.as_deref(), Some("/a.yaml"));
+    assert_eq!(list[3].file.as_deref(), Some("/c.yaml"));
 
     let answer = DaemonReloadResponse::new(list);
 
     let held: Vec<(&str, Option<u32>)> = answer
         .files
         .iter()
-        .map(|file| (file.file.as_str(), file.version))
+        .map(|file| (file.file.as_deref().unwrap_or(""), file.version))
         .collect();
     let expected: Vec<(String, Option<u32>)> = long_order()
         .into_iter()
@@ -148,12 +148,12 @@ fn case_173_two_entries_of_one_file_keep_the_order_they_were_given_in() {
 
     // The entries, member by member.
     let file = "/srv/pero/spaces/team/portal/pero/portal-export.yaml";
-    assert_eq!(accepted.file, file);
+    assert_eq!(accepted.file.as_deref(), Some(file));
     assert_eq!(accepted.outcome, ReloadOutcome::Accepted);
     assert_eq!(accepted.workflow, Some(wn("portal-export-eu")));
     assert_eq!(accepted.version, Some(1));
     assert!(accepted.findings.is_empty());
-    assert_eq!(removed.file, file);
+    assert_eq!(removed.file.as_deref(), Some(file));
     assert_eq!(removed.outcome, ReloadOutcome::Removed);
     assert_eq!(removed.workflow, Some(wn("portal-export")));
     assert_eq!(removed.version, Some(7));
@@ -161,12 +161,12 @@ fn case_173_two_entries_of_one_file_keep_the_order_they_were_given_in() {
     assert_eq!(accepted.space, removed.space);
 
     assert_eq!(
-        rejected_billing.file,
-        "/srv/pero/spaces/team/billing/pero/nightly.yaml"
+        rejected_billing.file.as_deref(),
+        Some("/srv/pero/spaces/team/billing/pero/nightly.yaml")
     );
     assert_eq!(
-        rejected_portal.file,
-        "/srv/pero/spaces/team/portal/pero/nightly.yaml"
+        rejected_portal.file.as_deref(),
+        Some("/srv/pero/spaces/team/portal/pero/nightly.yaml")
     );
     for (rejected, other) in [
         (&rejected_billing, &rejected_portal),
@@ -181,7 +181,10 @@ fn case_173_two_entries_of_one_file_keep_the_order_they_were_given_in() {
         // Each finding names the other file.
         assert_eq!(
             rejected.findings[0].message,
-            format!("the workflow nightly is also defined in {}", other.file)
+            format!(
+                "the workflow nightly is also defined in {}",
+                other.file.as_deref().unwrap_or("")
+            )
         );
     }
 
