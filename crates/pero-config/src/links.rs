@@ -3491,4 +3491,169 @@ mod tests {
         assert_eq!(staged.asked_about(&cur), 0, "{:?}", staged.log);
         assert_eq!(staged.listed(&format!("{c}/r1/space")), 2);
     }
+
+    // Code review 1 of 139, finding 1: what the walk does at a second question about an
+    // entry, after the first one said "a symbolic link" and the text was asked again, and
+    // with a text that comes late. No number of the test cases; the statements are K1,
+    // points 1 to 3, and K4.
+
+    /// The staged answer "a symbolic link" to a question about an entry.
+    fn a_link() -> io::Result<About> {
+        Ok(About {
+            kind: Kind::Link,
+            mode: 0o777,
+            owner: 0,
+            stamp: Stamp::default(),
+        })
+    }
+
+    // K1, point 1, at the second question about an entry: its error ends the walk.
+    #[test]
+    fn an_error_of_a_later_question_about_an_entry_ends_the_walk_with_that_error() {
+        for kind in [
+            ErrorKind::PermissionDenied,
+            ErrorKind::NotFound,
+            ErrorKind::InvalidInput,
+        ] {
+            let folder = folder();
+            let c = &folder.c;
+            mk_file(&format!("{c}/d/f"), b"x");
+            mk_link(&format!("{c}/l"), "d");
+            let l = format!("{c}/l");
+            let mut staged = Staged::new();
+            // No text two times. The first question about the entry is answered by the
+            // system, "a symbolic link"; the second is the error.
+            staged.text_at = no_text_times(&l, 2);
+            staged.about_at = Box::new(|entry, nth| {
+                (entry == l.as_bytes() && nth == 2).then(|| Err(io::Error::from(kind)))
+            });
+            let (error, links) = io_of(walk(&mut staged, format!("{l}/f").as_bytes()));
+            assert_eq!((error.kind(), links), (kind, 0), "{kind:?}");
+            // The error of the question itself, not the one of 136 X14.
+            assert!(!error.to_string().contains("symbolic link"), "{error}");
+            assert_eq!(
+                (staged.asked_text(&l), staged.asked_about(&l)),
+                (2, 2),
+                "{kind:?}: {:?}",
+                staged.log
+            );
+            // The part was not added, and nothing was asked after the error.
+            assert_eq!(staged.log.last().unwrap(), &format!("about {l}"));
+            assert!(none_names(&staged, &format!("{l}/")), "{:?}", staged.log);
+            assert!(none_names(&staged, &format!("{c}/d")), "{:?}", staged.log);
+        }
+    }
+
+    // K1, point 2, at the second question about an entry: an entry that is no link is
+    // added as a part, and the walk goes on through it.
+    #[test]
+    fn an_entry_that_is_no_link_at_a_later_question_is_added_as_a_part() {
+        let folder = folder();
+        let c = &folder.c;
+        mk_file(&format!("{c}/d/f"), b"x");
+        mk_file(&format!("{c}/p"), b"the file");
+        let d = format!("{c}/d");
+        let p = format!("{c}/p");
+
+        // A folder on the way: the first question about it is answered "a symbolic
+        // link", so its text is asked again; the second is answered by the system.
+        let mut staged = Staged::new();
+        staged.about_at = Box::new(|entry, nth| (entry == d.as_bytes() && nth == 1).then(a_link));
+        let walked = walk(&mut staged, format!("{d}/f").as_bytes()).unwrap();
+        assert_eq!(walked, at(&format!("{d}/f"), 0), "{:?}", staged.log);
+        assert_eq!(
+            (staged.asked_text(&d), staged.asked_about(&d)),
+            (2, 2),
+            "{:?}",
+            staged.log
+        );
+        assert_eq!(
+            staged.log[staged.log.len() - 6..],
+            [
+                format!("text {d}"),
+                format!("about {d}"),
+                format!("text {d}"),
+                format!("about {d}"),
+                format!("text {d}/f"),
+                format!("about {d}/f"),
+            ]
+        );
+        drop(staged);
+
+        // A file at the last part, through a read: the bytes, in one attempt. The walk
+        // asked about the file two times and the look once.
+        let mut staged = Staged::new();
+        staged.about_at = Box::new(|entry, nth| (entry == p.as_bytes() && nth == 1).then(a_link));
+        let opened = open_with(&mut staged, p.as_bytes()).unwrap();
+        assert_eq!(bytes_of(opened), b"the file");
+        assert_eq!(
+            (staged.asked_text(&p), staged.asked_about(&p)),
+            (2, 3),
+            "{:?}",
+            staged.log
+        );
+        assert_eq!(staged.asked_text(c), 1, "{:?}", staged.log);
+    }
+
+    // K1, point 3, with K4, point 1: a text that comes at a later question is kept like
+    // one that came at once, so in an attempt that has kept as many texts as its bound it
+    // is the error of the bound and is not followed.
+    #[test]
+    fn a_text_that_comes_late_into_an_attempt_at_its_bound_is_not_followed() {
+        let folder = folder();
+        let c = &folder.c;
+        mk_dir(&format!("{c}/x"));
+        mk_dir(&format!("{c}/y"));
+        mk_link(&format!("{c}/a"), "x");
+        mk_link(&format!("{c}/b"), "y");
+        let b = format!("{c}/b");
+        let mut staged = Staged::new();
+        staged.text_at = no_text_times(&b, 1);
+        let mut attempt = Attempt::new(&mut staged, 1);
+        let (place, _) = attempt.path(format!("{c}/a").as_bytes()).unwrap();
+        assert_eq!(place.0, at(&format!("{c}/x"), 1));
+        match attempt.path(b.as_bytes()) {
+            Err(Halt::Full) => {}
+            other => panic!("unexpected answer: {other:?}"),
+        }
+        // Nothing was asked after the text that did not fit.
+        assert_eq!(attempt.ask.log.last().unwrap(), &format!("link {b}"));
+        assert_eq!(
+            (staged.asked_text(&b), staged.asked_about(&b)),
+            (2, 1),
+            "{:?}",
+            staged.log
+        );
+        assert!(none_names(&staged, &format!("{c}/y")), "{:?}", staged.log);
+        drop(staged);
+
+        // The same through a lookup: the candidate leads through two links, and the text
+        // of the second comes at the second question for it.
+        mk_dir(&format!("{c}/k/d/app"));
+        mk_link(&format!("{c}/k/a"), "b");
+        mk_link(&format!("{c}/k/b"), "d");
+        let second = format!("{c}/k/b");
+        let roots = [format!("{c}/k/a")];
+        let mut staged = Staged::new();
+        staged.text_at = no_text_times(&second, 1);
+        assert_eq!(
+            lookup_read(resolve_with(&mut staged, 1, Some("app"), &roots, None)),
+            (
+                "app".to_owned(),
+                format!("{c}/k/a/app"),
+                ErrorKind::Other,
+                "more than 1 symbolic links were read".to_owned()
+            )
+        );
+        assert!(none_names(&staged, &format!("{c}/k/d")), "{:?}", staged.log);
+        drop(staged);
+        // With room for both texts the same staging gives the folder.
+        let mut staged = Staged::new();
+        staged.text_at = no_text_times(&second, 1);
+        assert_eq!(
+            resolve_with(&mut staged, 2, Some("app"), &roots, None).unwrap(),
+            format!("{c}/k/a/app")
+        );
+        assert_eq!(staged.asked_text(&second), 3, "{:?}", staged.log);
+    }
 }
