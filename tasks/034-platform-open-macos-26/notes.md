@@ -60,3 +60,15 @@ Nothing of these can be removed without `rm`; the build output was cleared with 
 - The empty folder `design1-034` on the volume `pero-linux-ext4`.
 
 `ls -d ~/.pero` at the start and at the end of the session: no such folder, both times.
+
+## Design review 1
+
+The result is `design-review-1.md`: approved, with eight findings of the level P3. What the review ran and what it did not run is in that file.
+
+### Leftovers
+
+Nothing of these can be removed without `rm`; the build output of the scratch copy was cleared with `cargo clean` (10 826 files, 1.4 GiB):
+
+- `target/dr1-034/` in the worktree: `ws.tar` (the head 74fac49 as `git archive` wrote it), the scratch copy `ws/` (those files with `frozen-change.diff` and the comment of section 6 applied; the seeded faults of the review are removed from it again), `check9.py`, and eleven output files of the runs. It is ignored by git and goes with the worktree when the main session removes it.
+
+No container was started, so nothing was left on a volume. `ls -d ~/.pero` at the start and at the end of the session: no such folder, both times.
