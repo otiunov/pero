@@ -279,3 +279,30 @@ Nothing was deleted with `rm`, and `cargo clean` was not run. The folders of the
 
 - `target/it1-158/` in this worktree, which git ignores, about 1 MB: `out/` (the outputs of the runs on macOS, with the empty test folders of the load rounds under `out/load/`) and `linux/` (the script, the log and the outputs of the container).
 - The folder `/tgt/it1-158` in the Docker volume `pero-linux-target-158`: the build of the Linux run. It can only go with `docker volume rm`, which this session does not run. No container of the session is left.
+
+## Publish
+
+Publish, attempt 1, from the head `001d688`. No code and no test was changed. An earlier publish session was stopped before it had changed anything.
+
+### The merge
+
+`git fetch origin`, then `git merge origin/main --no-edit`: clean, a merge commit `026ace1` by the `ort` strategy, no conflict (`docs/open-questions.md` merged by itself). `origin/main` was `3276e18`, which holds 136-config-open (#45) and 124-wrapper-links (#46).
+
+### What ran, on macOS, at `026ace1`
+
+Output under `target/publish-158/`. The counts are the sum of the numbers of the lines `test result: ok. N passed` and the number of those lines.
+
+- `scripts/check.sh`: exit 0, `==> all checks passed` (`check.txt`). 3 474 tests passed in 71 lines, one line for each of the 71 test targets (55 with at least one test; 14 are doc-test lines), 0 failed, 0 ignored, no `FAILED`. In it: `api_stub_log` 42, `api_stub` 59, `api_stub_apply` 38, `api_stub_runs` 40, `dashboard_ui` 49, `api_server` 48, `skeleton` 43, the unit tests of `pero-api` 91. Two `did not run` lines, both of merged tasks and both because the file system of the Mac refuses a name that is not UTF-8: case 26 of `config_sources` (part a), and a unit test of the scan in `pero-config`. Nothing was rerun.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit 0, no warning (`clippy-linux.txt`).
+- `cargo build --workspace --locked`: exit 0 (`build.txt`).
+
+### The freeze
+
+- `git diff --exit-code 7fefc5a HEAD -- tests/acceptance/tests/api_stub_log/`: exit 0, no output.
+- `git diff --name-status origin/main...HEAD -- tests/acceptance/`: 16 files, all `A`, all in `tests/acceptance/tests/api_stub_log/`. No other file under `tests/acceptance/` changes.
+
+### Leftovers
+
+Nothing was deleted with `rm`, and `cargo clean` was not run. The folders of the other sessions under `target/` were not touched.
+
+- `target/publish-158/` in this worktree, which git ignores: `check.txt`, `clippy-linux.txt`, `build.txt`, `pr-body.txt`, and after the push the log of the Linux check, `ci-log.txt`.
