@@ -356,3 +356,23 @@ Nothing is in the source tree. These cannot be removed without `rm`, which no se
 - `target/it1-124/` in this worktree, about 2 MiB, ignored by git: the outputs of every run (`out/`, `linux/`), the scripts (`looks.sh`, `load.sh`, `load2.sh`, `linux/root.sh`, `linux/tests.sh`) and two extracts of the macOS system log. It holds no link, pipe or socket.
 - `target/debug/` and `target/x86_64-unknown-linux-gnu/` in this worktree: ordinary build output.
 - Docker, volume `pero-linux-target-124`: the folder `/it1`, a build of the committed tree at `ea9c176`. Volume `pero-linux-ext4`: the empty folder `/it1-124`. The containers `pero-linux-124i-targets` and `pero-linux-124i-workspace` ran with `--rm` and are gone.
+
+## Publish
+
+Done by a developer session on 2026-12-31, with the one job to publish. No code and no test was changed.
+
+- **The merge.** `git fetch origin`, then `git merge origin/main` at main `74631c2` (136-config-open, #45) into the branch at `1385e34`: clean, no conflict, the merge commit is `f46cc16`.
+- **`scripts/check.sh`** on macOS (Darwin 27.3.0, arm64), on the merged tree: exit 0, `==> all checks passed`. 3 425 tests passed in 70 lines `test result: ok`, and no line with `FAILED`. Nothing was rerun.
+- **`cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`**: exit 0, clean.
+- **`cargo build --workspace --locked`**: exit 0.
+- **Freeze.** `git diff --exit-code 0fd8ece HEAD -- tests/acceptance/tests/wrapper_links_pure/ tests/acceptance/tests/wrapper_links/`: exit 0, prints nothing. `git diff --name-status origin/main...HEAD -- tests/acceptance/`: only the nine files of those two folders, all `A`.
+- **Processes.** After the check, `pgrep -fl "pero wrapper|pero daemon|pero_wrapper-|wrapper_links"` found nothing. No wrapper was started by hand, and no signal was sent.
+
+The push, the pull request and the result of the check on GitHub are not in this file, because no commit is made after the push: they are in the report to the main session.
+
+### Leftovers
+
+Nothing is in the source tree. These cannot be removed without `rm`, which no session runs:
+
+- `target/publish-124/` in this worktree, under 1 MiB, ignored by git: the outputs of the three commands (`check.txt`, `check.exit`, `clippy-linux.txt`, `build.txt`), and after the push the text of the pull request (`pr-body.txt`) and the log of the Linux run (`ci-log.txt`).
+- `target/debug/` and `target/x86_64-unknown-linux-gnu/` in this worktree: ordinary build output.
