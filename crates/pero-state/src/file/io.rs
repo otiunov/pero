@@ -10,12 +10,19 @@
 //! tree, the weight of a tree, a look that also gives the length, and the owner of the data
 //! root. Each call of one of them is one file operation for the count of a test build and
 //! for its failure switch, also when it walks a tree.
+//!
+//! The places of the commands without a run use the rename and the removal of a tree too,
+//! and have one operation of their own: the creation of one folder with the mode `0o700`.
+//! For them the rename and the removal of a tree have a second form, [`Io::rename_folder`]
+//! and [`Io::remove_folder_tree`], whose failure is the answer of the system alone: the
+//! cleanup goes on calling [`Io::rename`] and [`Io::remove_tree`], which do the same one
+//! operation and name it in a `PruneError` as before.
 
 use std::borrow::Cow;
 use std::ffi::OsStr;
 use std::fs;
 use std::io;
-use std::os::unix::fs::{FileExt, MetadataExt};
+use std::os::unix::fs::{DirBuilderExt, FileExt, MetadataExt};
 use std::path::{Path, PathBuf};
 
 use crate::error::{PruneError, StorageError};
@@ -61,6 +68,10 @@ pub(crate) enum Created {
     /// Something had the name already, a folder or anything else. Nothing was changed.
     Existed,
 }
+
+/// The mode of a folder that nobody but the user of the daemon may enter: `commands` and
+/// the place of a command. The mode mask of the process can only take bits away from it.
+const PRIVATE_FOLDER: u32 = 0o700;
 
 /// A file that was opened for reading, with what its handle says of it.
 #[derive(Debug)]
@@ -302,6 +313,25 @@ impl Io {
         }
     }
 
+    /// Creates one folder, alone, with the mode `0o700`: the folder above it must exist.
+    /// What has the name already is not looked at, not followed and not changed, and is
+    /// reported as [`Created::Existed`]: a folder, a file, or a link to anything or nothing.
+    pub(crate) fn create_private_folder(&self, path: &str) -> Result<Created, StorageError> {
+        let failed = |source| StorageError::CreateFolder {
+            path: path.to_owned(),
+            source,
+        };
+        #[cfg(test)]
+        if let Some(source) = self.fails() {
+            return Err(failed(source));
+        }
+        match fs::DirBuilder::new().mode(PRIVATE_FOLDER).create(path) {
+            Ok(()) => Ok(Created::New),
+            Err(source) if source.kind() == io::ErrorKind::AlreadyExists => Ok(Created::Existed),
+            Err(source) => Err(failed(source)),
+        }
+    }
+
     /// Writes a file through a temporary file and a rename. No folder is created.
     pub(crate) fn write(&self, path: &str, bytes: &[u8]) -> Result<(), StorageError> {
         let failed = |source| StorageError::Write {
@@ -491,19 +521,25 @@ impl Io {
     /// nothing was changed then. The system decides what a rename onto an existing entry
     /// does. A link at `from` is moved as a link.
     pub(crate) fn rename(&self, from: &str, to: &str) -> Result<bool, PruneError> {
-        let failed = |source| PruneError::Park {
-            from: from.to_owned(),
-            to: to.to_owned(),
-            source,
-        };
+        self.rename_folder(from, to)
+            .map_err(|source| PruneError::Park {
+                from: from.to_owned(),
+                to: to.to_owned(),
+                source,
+            })
+    }
+
+    /// The rename of [`Io::rename`], with the answer of the system as its failure: the
+    /// caller names the two paths in its own error.
+    pub(crate) fn rename_folder(&self, from: &str, to: &str) -> Result<bool, io::Error> {
         #[cfg(test)]
         if let Some(source) = self.fails() {
-            return Err(failed(source));
+            return Err(source);
         }
         match fs::rename(from, to) {
             Ok(()) => Ok(true),
             Err(source) if source.kind() == io::ErrorKind::NotFound => Ok(false),
-            Err(source) => Err(failed(source)),
+            Err(source) => Err(source),
         }
     }
 
@@ -511,18 +547,24 @@ impl Io {
     /// the path. No link is followed: a link below the path is removed as a link, and so is
     /// a link at the path itself.
     pub(crate) fn remove_tree(&self, path: &str) -> Result<bool, PruneError> {
-        let failed = |source| PruneError::RemoveFolder {
-            path: path.to_owned(),
-            source,
-        };
+        self.remove_folder_tree(path)
+            .map_err(|source| PruneError::RemoveFolder {
+                path: path.to_owned(),
+                source,
+            })
+    }
+
+    /// The removal of [`Io::remove_tree`], with the answer of the system as its failure:
+    /// the caller names the path in its own error.
+    pub(crate) fn remove_folder_tree(&self, path: &str) -> Result<bool, io::Error> {
         #[cfg(test)]
         if let Some(source) = self.fails() {
-            return Err(failed(source));
+            return Err(source);
         }
         match fs::remove_dir_all(path) {
             Ok(()) => Ok(true),
             Err(source) if source.kind() == io::ErrorKind::NotFound => Ok(false),
-            Err(source) => Err(failed(source)),
+            Err(source) => Err(source),
         }
     }
 

@@ -46,7 +46,7 @@ fn narrow(len: u64, most: usize) -> usize {
 
 /// What a call looks for in the text of a line.
 #[derive(Debug)]
-enum Search {
+pub(super) enum Search {
     /// Nothing: every line is an entry of the answer.
     None,
     /// The lines whose text holds these bytes as one run.
@@ -94,19 +94,19 @@ fn holds(bytes: &[u8], text: &str) -> bool {
 /// What the work on the log file is told of the request and of the chosen attempt. It owns
 /// what it holds, and it holds nothing of the store.
 #[derive(Debug)]
-struct Ask {
+pub(super) struct Ask {
     /// The number of the chosen attempt.
-    attempt: u32,
+    pub(super) attempt: u32,
     /// Whether the chosen attempt has an end time in the step state.
-    ended: bool,
+    pub(super) ended: bool,
     /// `after` of the request.
-    after: Option<LogPosition>,
+    pub(super) after: Option<LogPosition>,
     /// `search` of the request.
-    search: Search,
+    pub(super) search: Search,
     /// `limit` of the request.
-    limit: Option<NonZeroU32>,
+    pub(super) limit: Option<NonZeroU32>,
     /// `max_bytes` of the request.
-    max_bytes: Option<NonZeroU32>,
+    pub(super) max_bytes: Option<NonZeroU32>,
 }
 
 impl Ask {
@@ -523,7 +523,12 @@ fn forward(
 /// Everything that one call does with the log file at `path`: operations 2 and later of the
 /// specification (section 6). `scan_limit` is the most bytes of the file in which it looks
 /// for line feeds; the store passes `LOG_SCAN_LIMIT`.
-fn read(io: &Io, path: &str, ask: &Ask, scan_limit: u64) -> Result<LogRead, ReadLogError> {
+pub(super) fn read(
+    io: &Io,
+    path: &str,
+    ask: &Ask,
+    scan_limit: u64,
+) -> Result<LogRead, ReadLogError> {
     let not_a_file = || ReadLogError::NotAFile {
         path: path.to_owned(),
     };

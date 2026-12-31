@@ -1,5 +1,9 @@
 //! Every path below the data root, and the names of a marker, of an accepted copy and of an
 //! audit record. No other module builds a path.
+//!
+//! The place of a command without a run is `commands/<command id>`, and its parked name is
+//! `commands/.<command id>.removed`: a command id is a `RunId`, so the name functions of a
+//! run folder and of its parked name are the ones of a place too.
 
 use pero_contracts::api::RunRef;
 use pero_contracts::state::StepKey;
@@ -11,6 +15,12 @@ const ACTIVE: &str = "active";
 const RUNS: &str = "runs";
 /// The folder of what the daemon keeps per workflow, directly below the data root.
 const WORKFLOWS: &str = "workflows";
+/// The folder of the places of the commands without a run, directly below the data root.
+const COMMANDS: &str = "commands";
+/// The step result in the place of a command, as the wrapper is told to name it.
+const COMMAND_RESULT: &str = "result.json";
+/// The log in the place of a command, as the wrapper is told to name it.
+const COMMAND_LOG: &str = "output.log";
 /// The folder of the audit records, in the folder of a workflow.
 const AUDIT: &str = "audit";
 /// What ends the name of a marker.
@@ -141,6 +151,32 @@ impl Layout {
     /// The log of one attempt of a command.
     pub(crate) fn log_file(&self, run: &RunRef, step: &StepKey, attempt: u32) -> String {
         format!("{}/attempt-{attempt}.log", self.step_dir(run, step))
+    }
+
+    /// `<root>/commands`: one folder per command without a run.
+    pub(crate) fn commands_dir(&self) -> String {
+        self.below(COMMANDS)
+    }
+
+    /// `<root>/commands/<command id>`: the place of a command without a run.
+    pub(crate) fn command_dir(&self, command: &RunId) -> String {
+        self.below(&format!("{COMMANDS}/{command}"))
+    }
+
+    /// `<root>/commands/<command id>/result.json`: the step result of the command.
+    pub(crate) fn command_result(&self, command: &RunId) -> String {
+        format!("{}/{COMMAND_RESULT}", self.command_dir(command))
+    }
+
+    /// `<root>/commands/<command id>/output.log`: the log of the command.
+    pub(crate) fn command_log(&self, command: &RunId) -> String {
+        format!("{}/{COMMAND_LOG}", self.command_dir(command))
+    }
+
+    /// `<root>/commands/.<command id>.removed`: where the place of a command is moved
+    /// before it is removed.
+    pub(crate) fn command_parked(&self, command: &RunId) -> String {
+        self.below(&format!("{COMMANDS}/{}", parked_name(command)))
     }
 
     /// `<root>/workflows/<space>`: one folder per workflow of the space.
@@ -462,6 +498,41 @@ mod tests {
         assert_eq!(step_of_folder_name("on_failure.0"), Some(hook));
         assert_eq!(step_of_folder_name(".hidden"), None);
         assert_eq!(step_of_folder_name("Not A Key"), None);
+    }
+
+    /// Case 47 of 117-state-probe-files: the paths of a place, and its names.
+    #[test]
+    fn case_47_the_paths_of_a_place_and_the_names_in_commands() {
+        let c0: RunId = "2026-12-10T03-00-00Z_0000".parse().unwrap();
+        for (root, start) in [("/data", "/data/"), ("/data//", "/data/"), ("/", "/")] {
+            let layout = Layout::new(root);
+            let dir = format!("{start}commands/2026-12-10T03-00-00Z_0000");
+            assert_eq!(layout.commands_dir(), format!("{start}commands"));
+            assert_eq!(layout.command_dir(&c0), dir);
+            assert_eq!(layout.command_result(&c0), format!("{dir}/result.json"));
+            assert_eq!(layout.command_log(&c0), format!("{dir}/output.log"));
+            assert_eq!(
+                layout.command_parked(&c0),
+                format!("{start}commands/.2026-12-10T03-00-00Z_0000.removed")
+            );
+        }
+
+        // A place name, a parked name, and three that are neither.
+        let place = "2026-12-10T03-00-00Z_0000";
+        let parked = ".2026-12-10T03-00-00Z_0000.removed";
+        assert_eq!(run_of_folder_name(place), Some(c0.clone()));
+        assert_eq!(run_of_parked_name(place), None);
+        assert_eq!(run_of_parked_name(parked), Some(c0.clone()));
+        assert_eq!(run_of_folder_name(parked), None);
+        assert_eq!(parked_name(&c0), parked);
+        for foreign in [".hidden", "notes.txt", "2026-13-40T25-61-61Z_k7f2"] {
+            assert_eq!(run_of_folder_name(foreign), None, "{foreign}");
+            assert_eq!(run_of_parked_name(foreign), None, "{foreign}");
+        }
+        assert_eq!(
+            run_of_parked_name(".2026-13-40T25-61-61Z_k7f2.removed"),
+            None
+        );
     }
 
     /// Case 35 of 111-state-workflows: the names of LY2 and LY3.

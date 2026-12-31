@@ -28,6 +28,7 @@ fn case_43_a_step_state_replaces_state_json_and_nothing_else() {
         reason: None,
         detail: None,
         process: None,
+        log_stop: None,
     });
     let before = tmp.tree();
 

@@ -397,6 +397,7 @@ pub fn e3_filled(descending: bool) -> StepState {
             reason: Some(FailureReason::ExitCode),
             detail: None,
             process: Some(process(4242, "8412345")),
+            log_stop: None,
         }],
     }
 }
@@ -589,6 +590,7 @@ fn attempt(number: u32, started_at: &str) -> Attempt {
         reason: None,
         detail: None,
         process: None,
+        log_stop: None,
     }
 }
 
