@@ -1,0 +1,20 @@
+# The probe of the design of 137-config-scan-links. It is no part of the workspace of Pero:
+# it has a workspace table of its own, and it is built in a scratch folder.
+[package]
+name = "probe137"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+# The scan, the lookup and the secrets read as main has them: the control of every run.
+pero-config = { path = "../../../crates/pero-config" }
+# The names of a space and of a secret, for the secrets read.
+pero-contracts = { path = "../../../crates/pero-contracts" }
+# The open of 135, for the model of one fault of the secrets read.
+pero-platform = { path = "../../../crates/pero-platform" }
+
+[profile.release]
+debug = false

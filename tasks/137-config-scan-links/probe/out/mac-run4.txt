@@ -1,0 +1,122 @@
+=== fixed
+fixed same   one source: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   one source, a / at the end: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   one source, // at the end: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   one source, /. at the end: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   one source, a .. in the text: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   nothing there: missing
+fixed same   a file as the space folder: notafolder
+fixed same   a file with a / at the end: read(S/,NotADirectory)
+fixed same   a path through a file: read(S,NotADirectory)
+fixed same   several sources: ok sources=[S/a,S/b,S/empty] files=[S/a/pero/x.yaml:1,S/b/pero/y.yml:2] faults=[notafile(S/a/pero/dir.yaml)]
+fixed same   the space folder is a link: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   the space folder is a link to nothing: missing
+fixed same   the space folder is a link to a file: notafolder
+fixed DIFFER the space folder is a link in a circle
+    main: read(S,FilesystemLoop)
+    new:  read(S,Other:more than 40 symbolic links on the path)
+fixed same   the space folder is a link whose text ends with /: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed DIFFER sources that are links, and links that lead nowhere or in a circle
+    main: ok sources=[S/billing,S/crm] files=[S/billing/pero/x.yaml:1,S/crm/pero/y.yaml:2] faults=[read(S/a/pero,FilesystemLoop),read(S/b,FilesystemLoop),read(S/gone,NotFound)]
+    new:  ok sources=[S/billing,S/crm] files=[S/billing/pero/x.yaml:1,S/crm/pero/y.yaml:2] faults=[read(S/a/pero,Other:more than 40 symbolic links on the path),read(S/b,Other:more than 40 symbolic links on the path),read(S/gone,NotFound)]
+fixed same   the own pero is a link to nothing: ok sources=[] files=[] faults=[read(S/pero,NotFound)]
+fixed DIFFER the own pero is a link in a circle
+    main: read(S/pero,FilesystemLoop)
+    new:  read(S/pero,Other:more than 40 symbolic links on the path)
+fixed same   the own pero is a link with a relative text: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed DIFFER workflow files that are links
+    main: ok sources=[S] files=[S/pero/l.yaml:12,S/pero/up.yaml:12] faults=[notafile(S/pero/dir.yaml),read(S/pero/d.yaml,NotFound),read(S/pero/loop.yaml,FilesystemLoop),read(S/pero/slash.yaml,NotADirectory)]
+    new:  ok sources=[S] files=[S/pero/l.yaml:12,S/pero/up.yaml:12] faults=[notafile(S/pero/dir.yaml),read(S/pero/d.yaml,NotFound),read(S/pero/loop.yaml,Other:more than 40 symbolic links on the path),read(S/pero/slash.yaml,NotADirectory)]
+fixed same   the space folder through 32 links: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed DIFFER the space folder through 33 links
+    main: read(S,FilesystemLoop)
+    new:  ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed DIFFER the space folder through 40 links
+    main: read(S,FilesystemLoop)
+    new:  ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed DIFFER the space folder through 41 links
+    main: read(S,FilesystemLoop)
+    new:  read(S,Other:more than 40 symbolic links on the path)
+fixed same   31 links to the space folder, then a workflow file through 1 links: ok sources=[S] files=[S/pero/w.yaml:1] faults=[]
+fixed DIFFER 31 links to the space folder, then a workflow file through 2 links
+    main: ok sources=[S] files=[] faults=[read(S/pero/w.yaml,FilesystemLoop)]
+    new:  ok sources=[S] files=[S/pero/w.yaml:1] faults=[]
+fixed DIFFER 39 links to the space folder, then a workflow file through 1 links
+    main: read(S,FilesystemLoop)
+    new:  ok sources=[S] files=[S/pero/w.yaml:1] faults=[]
+fixed DIFFER 39 links to the space folder, then a workflow file through 2 links
+    main: read(S,FilesystemLoop)
+    new:  ok sources=[S] files=[] faults=[read(S/pero/w.yaml,Other:more than 40 symbolic links on the path)]
+fixed DIFFER 40 links to the space folder, then a workflow file through 1 links
+    main: read(S,FilesystemLoop)
+    new:  ok sources=[S] files=[] faults=[read(S/pero/w.yaml,Other:more than 40 symbolic links on the path)]
+fixed same   a closed space folder: read(S/pero,PermissionDenied)
+fixed DIFFER a closed space folder with a / at the end
+    main: read(S/pero,PermissionDenied)
+    new:  read(S/,PermissionDenied)
+fixed same   a space folder of the mode 0400: read(S/pero,PermissionDenied)
+fixed same   a space folder of the mode 0100: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   several sources, the space folder of the mode 0300: read(S,PermissionDenied)
+fixed same   closed sources and closed workflows folders: ok sources=[S/b,S/c,S/d] files=[S/d/pero/x.yaml:1] faults=[read(S/a/pero,PermissionDenied),read(S/b/pero,PermissionDenied),read(S/c/pero/x.yaml,PermissionDenied),read(S/c/pero/y.yaml,PermissionDenied)]
+fixed same   lookup of "billing": ok(~/c21/own/billing)
+fixed same   lookup of "crm": ok(~/c21/main/crm)
+fixed same   lookup of "billing/etl": ok(~/c21/main/billing/etl)
+fixed same   lookup of "nope": notfound([~/c21/own/nope,~/c21/main/nope])
+fixed same   lookup of "plain": notafolder(~/c21/own/plain)
+fixed same   lookup of "plain/x": read(~/c21/own/plain/x,NotADirectory)
+fixed same   lookup of "lbilling": ok(~/c21/own/lbilling)
+fixed same   lookup of "lbilling/inner": ok(~/c21/own/lbilling/inner)
+fixed same   lookup of "lcrm": ok(~/c21/main/lcrm)
+fixed same   lookup of "doc": notafolder(~/c21/own/doc)
+fixed DIFFER lookup of "loop"
+    main: read(~/c21/own/loop,FilesystemLoop)
+    new:  read(~/c21/own/loop,Other:more than 40 symbolic links on the path)
+fixed same   lookup of "up/elsewhere": ok(~/c21/own/up/elsewhere)
+fixed same   lookup of "slash": ok(~/c21/own/slash)
+fixed same   lookup of "": ok(~/c21/own)
+fixed same   lookup with roots that end with /: ok(~/c21/own/billing)
+fixed same   lookup without a root: notfound([])
+fixed same   lookup below a root through 32 links: ok(~/c22/l1/app)
+fixed DIFFER lookup below a root through 33 links
+    main: read(~/c23/l1/app,FilesystemLoop)
+    new:  ok(~/c23/l1/app)
+fixed DIFFER lookup below a root through 40 links
+    main: read(~/c24/l1/app,FilesystemLoop)
+    new:  ok(~/c24/l1/app)
+fixed DIFFER lookup below a root through 41 links
+    main: read(~/c25/l1/app,FilesystemLoop)
+    new:  read(~/c25/l1/app,Other:more than 40 symbolic links on the path)
+fixed same   lookup of a folder of the mode 0100: ok(~/c26/main/enter-only)
+fixed same   lookup of a folder of the mode 0: cannotenter(~/c26/main/locked,PermissionDenied)
+fixed same   lookup of a folder of the mode 400: cannotenter(~/c26/main/locked,PermissionDenied)
+fixed same   lookup of a folder of the mode 600: cannotenter(~/c26/main/locked,PermissionDenied)
+fixed same   lookup below a closed root: read(~/c26/own/billing,PermissionDenied)
+fixed same   lookup of a closed root itself: cannotenter(~/c26/own,PermissionDenied)
+fixed same   lookup of a link to a closed folder: cannotenter(~/c26/main/tolocked,PermissionDenied)
+fixed DIFFER lookup of a link to a closed folder whose text ends with /
+    main: cannotenter(~/c26/main/tolockedslash,PermissionDenied)
+    new:  read(~/c26/main/tolockedslash,PermissionDenied)
+fixed: 46 the same, 17 differ
+=== cost
+cost reader=Control place=<worktree>/target/design1-137/mac-tmp sources=1 files_each=100 behind_link=false file_links=false parts_of_folder=13 calls=5000 micros_per_scan=164.4 questions_per_scan=0 files_found=100 of 100
+cost reader=Control place=<worktree>/target/design1-137/mac-tmp sources=1 files_each=100 behind_link=true file_links=false parts_of_folder=13 calls=5000 micros_per_scan=210.5 questions_per_scan=0 files_found=100 of 100
+cost reader=Control place=<worktree>/target/design1-137/mac-tmp sources=50 files_each=2 behind_link=false file_links=false parts_of_folder=13 calls=5000 micros_per_scan=1229.8 questions_per_scan=0 files_found=100 of 100
+cost reader=Control place=<worktree>/target/design1-137/mac-tmp sources=50 files_each=2 behind_link=true file_links=false parts_of_folder=13 calls=5000 micros_per_scan=1316.9 questions_per_scan=0 files_found=100 of 100
+cost reader=Control place=<worktree>/target/design1-137/mac-tmp sources=1 files_each=100 behind_link=false file_links=true parts_of_folder=13 calls=2000 micros_per_scan=213.0 questions_per_scan=0 files_found=100 of 100
+cost-lookup reader=Control place=<worktree>/target/design1-137/mac-tmp behind_link=false calls=300000 micros_per_lookup=3.15 questions_per_lookup=0 answer=ok(~/real/main/tasks/portal)
+cost-lookup reader=Control place=<worktree>/target/design1-137/mac-tmp behind_link=true calls=300000 micros_per_lookup=4.39 questions_per_lookup=0 answer=ok(~/cur/main/tasks/portal)
+cost reader=NoEnd place=<worktree>/target/design1-137/mac-tmp sources=1 files_each=100 behind_link=false file_links=false parts_of_folder=13 calls=5000 micros_per_scan=166.2 questions_per_scan=116 files_found=100 of 100
+cost reader=NoEnd place=<worktree>/target/design1-137/mac-tmp sources=1 files_each=100 behind_link=true file_links=false parts_of_folder=13 calls=5000 micros_per_scan=168.0 questions_per_scan=117 files_found=100 of 100
+cost reader=NoEnd place=<worktree>/target/design1-137/mac-tmp sources=50 files_each=2 behind_link=false file_links=false parts_of_folder=13 calls=5000 micros_per_scan=1207.2 questions_per_scan=266 files_found=100 of 100
+cost reader=NoEnd place=<worktree>/target/design1-137/mac-tmp sources=50 files_each=2 behind_link=true file_links=false parts_of_folder=13 calls=5000 micros_per_scan=1259.6 questions_per_scan=267 files_found=100 of 100
+cost reader=NoEnd place=<worktree>/target/design1-137/mac-tmp sources=1 files_each=100 behind_link=false file_links=true parts_of_folder=13 calls=2000 micros_per_scan=951.3 questions_per_scan=1016 files_found=100 of 100
+cost-lookup reader=NoEnd place=<worktree>/target/design1-137/mac-tmp behind_link=false calls=300000 micros_per_lookup=20.28 questions_per_lookup=31 answer=ok(~/real/main/tasks/portal)
+cost-lookup reader=NoEnd place=<worktree>/target/design1-137/mac-tmp behind_link=true calls=300000 micros_per_lookup=21.38 questions_per_lookup=32 answer=ok(~/cur/main/tasks/portal)
+cost reader=New place=<worktree>/target/design1-137/mac-tmp sources=1 files_each=100 behind_link=false file_links=false parts_of_folder=13 calls=5000 micros_per_scan=167.8 questions_per_scan=116 files_found=100 of 100
+cost reader=New place=<worktree>/target/design1-137/mac-tmp sources=1 files_each=100 behind_link=true file_links=false parts_of_folder=13 calls=5000 micros_per_scan=174.2 questions_per_scan=118 files_found=100 of 100
+cost reader=New place=<worktree>/target/design1-137/mac-tmp sources=50 files_each=2 behind_link=false file_links=false parts_of_folder=13 calls=5000 micros_per_scan=1209.5 questions_per_scan=266 files_found=100 of 100
+cost reader=New place=<worktree>/target/design1-137/mac-tmp sources=50 files_each=2 behind_link=true file_links=false parts_of_folder=13 calls=5000 micros_per_scan=1216.4 questions_per_scan=268 files_found=100 of 100
+cost reader=New place=<worktree>/target/design1-137/mac-tmp sources=1 files_each=100 behind_link=false file_links=true parts_of_folder=13 calls=2000 micros_per_scan=969.0 questions_per_scan=1116 files_found=100 of 100
+cost-lookup reader=New place=<worktree>/target/design1-137/mac-tmp behind_link=false calls=300000 micros_per_lookup=19.41 questions_per_lookup=31 answer=ok(~/real/main/tasks/portal)
+cost-lookup reader=New place=<worktree>/target/design1-137/mac-tmp behind_link=true calls=300000 micros_per_lookup=22.48 questions_per_lookup=33 answer=ok(~/cur/main/tasks/portal)
+mac-run4 done
