@@ -116,7 +116,7 @@ impl Drop for Daemon {
         if !self.child.is_held() {
             return;
         }
-        // The group of a held daemon is the daemon and the wrappers it started, never a step.
+        // The group of a held daemon is the daemon alone (120): never a wrapper, never a step.
         self.signal(SignalTarget::Group, Signal::Kill);
         // `Child::kill` for the daemon itself, in case the signal for the group was not taken,
         // then `Child::wait`, which collects it. No result is looked at, so nothing panics.

@@ -10,7 +10,9 @@
 //!
 //! Rules for every task that uses it:
 //!
-//! - Start `pero` only through [`Sandbox`], and wait only through [`wait_for`].
+//! - Start `pero` only through [`Sandbox`], and `pero wrapper` also through [`launcher`]. Wait
+//!   only through [`wait_for`] and [`wait_wrapper`], or, in a test whose product code runs on
+//!   the thread of the test, through [`within`] and [`poll_until`].
 //! - No test sends a signal. The harness sends one only for a child process that it started
 //!   and still holds (H11, H15); the module `child` holds that state and the module `daemon`
 //!   the one function that sends.
@@ -30,6 +32,7 @@ mod served;
 mod state;
 mod ui;
 mod wait;
+mod within;
 mod wrapper;
 
 pub use clock::{TestClock, t0};
@@ -42,4 +45,5 @@ pub use served::Served;
 pub use state::{StateDocs, tree};
 pub use ui::{ServedUi, tcp_connect, tcp_request};
 pub use wait::{POLL_PAUSE, WATCHDOG, wait_for};
+pub use within::{poll_until, within};
 pub use wrapper::{launcher, wait_wrapper};

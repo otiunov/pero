@@ -722,6 +722,7 @@ dependencies = [
  "pero-config",
  "pero-contracts",
  "pero-dashboard",
+ "pero-engine",
  "pero-ops",
  "pero-platform",
  "pero-preflight",
@@ -813,6 +814,18 @@ dependencies = [
 [[package]]
 name = "pero-engine"
 version = "0.1.0"
+dependencies = [
+ "log",
+ "pero-config",
+ "pero-contracts",
+ "pero-state",
+ "pero-workflow",
+ "pero-wrapper",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+]
 
 [[package]]
 name = "pero-ops"
