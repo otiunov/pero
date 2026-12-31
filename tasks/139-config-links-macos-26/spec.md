@@ -1,6 +1,8 @@
 # 139-config-links-macos-26: a link whose text the system does not give is still a link
 
-Design iteration 1. Part “Config and spaces”, crate `crates/pero-config/`. A top-priority fix task: the nightly check on macOS ran on main and failed, which `CLAUDE.md`, “Tests”, calls a red main.
+Design iteration 2. Part “Config and spaces”, crate `crates/pero-config/`. A top-priority fix task: the nightly check on macOS ran on main and failed, which `CLAUDE.md`, “Tests”, calls a red main.
+
+Iteration 2 answers `design-review-1.md`. The rule K1, the bound of 16, the owner crate and the premise target stand as iteration 1 had them. What changed: one of the seven unit tests keeps its expectation by a staged answer and a second one gets a part more (section 9, with a 21st and a 22nd change in section 8); the run on the runner says when a run counts, what follows a run that did not run, and what follows a red run (section 11, written on the decisions that the main session took after the review); and nine smaller corrections. `notes.md`, “Design 2”, lists each finding with its place.
 
 Board line, in short: “TOP PRIORITY FIX, RED MAIN. The nightly macOS run of 2026-12-31 on main 40cd2fb (runner image macos-26-arm64) ran and failed in the frozen swap tests of 137, target `config_links`, 16 passed and 4 failed, each naming an answer. […] The design says for each failure whether it is the product, the test or macOS 26, the smallest fix, its relation to 028, 033 and 138, and how the fix is run on the macOS 26 runner.” Depends on 137, which is merged.
 
@@ -12,7 +14,7 @@ In scope:
 
 - The verdict for each of the four failures (section 3).
 - One change of the walk in `crates/pero-config/src/links.rs`: an error of the kind `InvalidInput` from the question for the text of a link is no longer proof that the entry is no link (K1 to K9). The two reads of 136 and the scan and the lookup of 137 share that walk, so all four get it.
-- The unit tests of the change, and the seven unit tests of 136 and 137 whose counts of questions it changes (section 9).
+- The unit tests of the change, and the seven unit tests of 136 and 137 whose counts of questions it changes, two of them also in what they stage (section 9).
 - One new acceptance target, `config_link_premise`, which asks the system the questions that the change rests on, on every system on which the check runs, and writes what it counted (Q1 to Q7).
 - Marked changes of the specifications of 136 and 137 (section 8).
 - How the fix is run on the runner with macOS 26, and what the main session is asked to do for it (section 11).
@@ -39,7 +41,7 @@ Out of scope:
 - **F4. The rule of the merged walk.** 136 X3, first point: “The answer is an error of the kind `InvalidInput`: the entry is there and is no symbolic link. The part is added to the walked path.” It is `walk_from` in `crates/pero-config/src/links.rs`; every walk of the two reads, of the scan and of the lookup goes through it. A part that was added so is later named in questions of which it is not the last part, and there the system follows it if it is a link after all.
 - **F5. The source of the kernel.** The source of XNU that Apple publishes, files `bsd/vfs/vfs_syscalls.c` and `bsd/vfs/vfs_lookup.c`, as its public repository had them on the day of this design, says this. `readlink(2)` looks the name up without following it and then answers `EINVAL` in two cases only: the entry it found is no symbolic link, or the routine of the file system that reads the text of a link (`VNOP_READLINK`) returned that error. A path lookup that comes to a link calls the same routine for it and returns its error as the error of the whole lookup. `lstat(2)` does not call it. The file system of the runner, APFS, is not published.
 - **F6. The probe on macOS 27.3.1** (`probe/race.rs`, `probe/out/`; a Mac with 12 processors, APFS). Readers ask `read_link` and `symlink_metadata` for a name that swappers replace by a rename, and `symlink_metadata` for a path through such a name. Three runs, up to 24 readers and 6 swappers, 818 000 moves: 35 800 000 times `read_link`, every answer one of the two texts; every `symlink_metadata` of the name said “a symbolic link”; every question through the name answered for one of the two trees. No error of any kind.
-- **F7. The prototype** (section 16 says what it is). The change of K1 to K4, in a scratch copy of main 40cd2fb. On macOS 27.3.1: the unit tests of `pero-config`, 101 passed and 7 failed, and the seven are tests that count questions (section 9); the frozen targets `config_links` (20), `config_open` (31), `config_secrets` (64), `config_sources` (60) and `preflight_layers` (105) passed. On Linux, in a container on ext4, kernel 7.0.12, 12 processors: the same seven unit tests failed and no other, and `config_links` and `config_open` passed, each of their 24 swap cases with 20 of 20 rounds (`notes.md`, “Design 1”).
+- **F7. The prototype** (section 16 says what it is). The change of K1 to K4, in a scratch copy of main 40cd2fb. On macOS 27.3.1: the unit tests of `pero-config`, 101 passed and 7 failed, and the seven are tests that count questions (section 9); the frozen targets `config_links` (20), `config_open` (31), `config_secrets` (64), `config_sources` (60) and `preflight_layers` (105) passed. On Linux, in a container on ext4, kernel 7.0.12, 12 processors: the same seven unit tests failed and no other, and `config_links` and `config_open` passed, each of their 24 swap cases with 20 of 20 rounds (`notes.md`, “Design 1”). The prototype stopped each of the seven at its first failed assertion, which is a count. Design review 1 went on from there, on macOS 27.3.1: with the counts of the seven changed, six passed and one still failed, on a result; section 9 has it.
 
 ### 2.2 What follows from them
 
@@ -61,7 +63,7 @@ One cause explains all four answers; section 3 walks through each.
 
 ### 2.4 What would prove or refute it on a system with macOS 26
 
-- The target `config_link_premise` runs on every system on which the check runs. Its case 1 counts, for a name that is a link at every moment, the questions for the text that gave no text. A count above zero on the runner proves B1 directly. A count of zero in its 800 000 calls, with the frozen cases still failing there, refutes N1 as the trigger and leaves B1 standing as F2 forces it; the design would then go back with that fact.
+- The target `config_link_premise` runs on every system on which the check runs. Its case 1 counts, for a name that is a link at every moment, the questions for the text that gave no text. A count above zero on the runner proves B1 directly. A count of zero in its 800 000 calls, with the frozen cases still failing there, refutes N1 as the trigger and leaves B1 standing as F2 forces it; that is the sixth row of V5.
 - Its case 3 counts the answers of a question through a link that is being replaced. `InvalidInput` among them proves B2.
 - Its case 2 asks the entry itself 800 000 times. One answer that is not “a symbolic link” refutes B3, and with it the change of this task: the case fails and names the answer.
 - `probe/race.rs` is one file without dependencies. On any Mac with macOS 26 and a Rust compiler, `rustc --edition 2024 -O race.rs` and `./race <a folder> 4 2000000 2` give in a minute what F6 gave here.
@@ -72,11 +74,11 @@ One cause explains all four answers; section 3 walks through each.
 | Failure | Verdict | How the answer arose, by the merged code | With K1 to K4 |
 | --- | --- | --- | --- |
 | Case 30 (`config_links`, a secrets read) | A behaviour of the system of the runner that 136 did not foresee (B1), met by a rule of the product that was written for the systems that 136 measured (F4). The frozen case is right: the name is a link at every moment, so no attempt is out of date and a refusal names nothing true | Section 2.2, B1 | The text is asked again until it comes; the link is followed; the read answers for `own.env` or for `/bin/sh` |
-| Case 27 (`config_links`, a lookup) | The same. The frozen case is right: neither tree gives `InvalidInput` | `read_link` for `<t>/cur` gave `InvalidInput`; `cur` became a part of the walked path; nothing was kept; the look asked `symlink_metadata` for `<t>/cur/apps/app`, the system followed `cur` in the moment of a rename and failed (B2); with no kept text the end check held, and the error was returned | `cur` is never a part of a walked path; no question goes through it |
-| Case 20 (`config_links`, a scan) | The same. The frozen case is right: the answer has the sources of the second tree, one file of it, and two errors that neither tree gives | `read_link` for `<t>/cur` gave `InvalidInput`; every later question of the attempt named a path through `cur` and was followed by the system at its own moment: the listing in the second tree, `b/pero/x.yaml` in the moment of a rename (B2), `b/pero/z.yaml` in the first tree, where it is not; nothing kept, so the end check held | The same |
+| Case 27 (`config_links`, a lookup) | The same. The frozen case is right: neither tree gives `InvalidInput` | `read_link` for `<t>/cur` gave `InvalidInput`; `cur` became a part of the walked path, and no text was kept for it; the look asked `symlink_metadata` for `<t>/cur/apps/app`, the system followed `cur` in the moment of a rename and failed (B2); the end check had nothing to ask for `cur`, so it held, and the error was returned. On the runner the temporary folder lies behind the link `/var`, so the attempt had kept that one text, and the end check asked that one question, about a link that nobody changes | `cur` is never a part of a walked path; no question goes through it |
+| Case 20 (`config_links`, a scan) | The same. The frozen case is right: the answer has the sources of the second tree, one file of it, and two errors that neither tree gives | `read_link` for `<t>/cur` gave `InvalidInput`; every later question of the attempt named a path through `cur` and was followed by the system at its own moment: the listing in the second tree, `b/pero/x.yaml` in the moment of a rename (B2), `b/pero/z.yaml` in the first tree, where it is not; no text was kept for `cur`, so the end check, which asked only for the link `/var` above the temporary folder, held | The same |
 | Case 23 (`config_links`, a scan) | The same. The frozen case is right: `a.yaml:2` with `b.yaml:1` is a mix of two trees | The walk of the text of one of the two files got `InvalidInput` for `cur` and let the system follow it, to one tree; the walk of the other got a text for `cur`, kept it, and went to the other tree; at the end the link had the kept text, so the end check held | Both walks have the one kept text of `cur`, and the end check asks for it |
 
-**Each verdict rests on** F2 and F4 and on reading the merged code along the layout of the frozen case. For case 30 that reading leaves no other way. For the other three it leaves no other way that does without a wrong answer of the system for a path without links.
+**Each verdict rests on** F2 and F4 and on reading the merged code along the layout of the frozen case. For case 30 that reading leaves no other way. For the other three it leaves no other way that does without a wrong answer of the system for a path without links. Design review 1 walked the same code and puts case 23 beside case 30: two files that both lead through `cur` come out of one attempt in two trees only when their two walks used two texts of `cur`; a kept text is used again, so one of the two walks kept none, and a walk keeps none only on the arm for `InvalidInput`. So case 23 follows from B1 alone, and only the cases 27 and 20 need B2. All four rest on one premise that the log cannot show: the system answers rightly about entries that nobody changes.
 
 **Case 23 is outside the limits that 137 was published with.** 137 H4 lists eight ways to a result of two states. Its design review named two of them as the limits for a link that is replaced by a rename: two links that each go there and back within one attempt (point 5), and one link under two walked paths that is moved twice (point 7). Case 23 has one link that moves, `cur`, under one walked path; the two files are links that nobody moves, and nothing else changes. 137 H1 promises one tree for that, however often the link goes back and forth, and the case holds it to that. The mix is the fault of F4 and no limit of the design of 137.
 
@@ -110,7 +112,7 @@ Private, in `crates/pero-config/src/links.rs`, named so that the statements and 
 const MAX_TEXT_ASKS: usize = 16;
 ```
 
-The border of 137, section 4.4, stays: the trait `Ask` with `text`, `about`, `user` and `list`. The second question of K1 is `Ask::about`. The doubles of the test module may be widened by the developer, for a test that needs an error from `about`.
+The border of 137, section 4.4, stays: the trait `Ask` with `text`, `about`, `user` and `list`. The second question of K1 is `Ask::about`. The developer may widen the doubles of the test module by what the unit cases of this task and the two changed tests of section 9 need, and by nothing that changes what a double answers in a test of main: an answer of `about` that a test stages for one question by its number, as a value or as an error (the double of main stages a value by the path alone); a double over built values, which case 47 of 137 has, that answers a question for the text by its number; and a count of the questions of a double, with a number above which the double fails the test (case 25).
 
 The new acceptance target is the folder `tests/acceptance/tests/config_link_premise/`, with `main.rs` and whatever modules its author makes. Cargo finds it by its folder; no manifest changes. Its name sorts in front of `config_links`, so a run that stops at the first failing target has its lines. Its three tests are named:
 
@@ -142,10 +144,10 @@ These statements change 136 X3, first point, and what follows from it. Everythin
   5. 136 X4 and 137 P8: the question for a walked path followed by `/.` is asked once; `InvalidInput` means that the folder may be entered, and no question about an entry follows it.
   6. 137 P5 and P6: the look, and the question about an entry of a listing, which asks `symlink_metadata` first and walks the one part only for a link.
   7. 137 E2: the end check asks every kept link once, and any error makes the attempt out of date.
-- K5. A path with a NUL byte: `std` answers both questions of K1 with `InvalidInput` without asking the system, so the walk ends at the first part that holds the byte, with an error of that kind. A read, a scan and a lookup return for such a path what they returned before.
+- K5. A path with a NUL byte: `std` answers both questions of K1 with `InvalidInput` without asking the system, so the walk ends at the first part that holds the byte, with an error of that kind. A read, a scan and a lookup return for such a path an error of the kind `InvalidInput`, carried as before. For one shape of path that answer is new: when `..` follows the part with the byte. The merged walk added the part, took the `InvalidInput` that `std` gives for the part followed by `/.` for a folder that may be searched (136 X4), dropped the part again and read what the rest of the path names: a read of `<c>/d/n<NUL>n/../x` gave the file `<c>/d/x`, and a scan and a lookup of such a path answered for the folder without the two parts. With K1 all three refuse such a path with `InvalidInput`, which is how the system answers for it (136 G2). Design review 1 found it and ran it; the design ran it again (section 16).
 - K6. 136 X5 and 137 P9 hold with one question more in the list of 136 X5: the system is asked with `read_link`, `symlink_metadata` and `read_dir` and in no other way, every question names a walked path and at most one part more, and no part is added to a walked path unless `symlink_metadata` said of the entry itself that it is no symbolic link.
 - K7. The change reads no clock, sleeps nowhere, yields to no thread, starts none, and has no branch by system. `src/links.rs` gains no text `target_os` and no `unsafe`.
-- K8. *A path that nobody changes.* Every read, scan and lookup returns what it returned before this task, with the one difference of 136 G2, point 9, as section 8 adds it. The questions differ: an entry on the way that is no link is asked twice, with `read_link` and then with `symlink_metadata`, where it was asked once. An entry of a listing that is no link is still asked once (137 P6, D7).
+- K8. *A path that nobody changes.* Every read, scan and lookup returns what it returned before this task, with two differences: that of 136 G2, point 9, as section 8 adds it, and the path of K5 in which `..` follows a part with a NUL byte, which was read and is refused now. The questions differ: an entry on the way that is no link is asked twice, with `read_link` and then with `symlink_metadata`, where it was asked once. An entry of a listing that is no link is still asked once (137 P6, D7).
 - K9. *A link that is replaced by a rename, on a system that answers as B1 to B3 say.* When (a) `symlink_metadata` says of an entry that is a symbolic link at every moment that it is one, (b) `read_link` for such an entry gives one of the texts that the link had during the call or fails with `InvalidInput`, and (c) it does not fail so sixteen times in a row, then 136 G3 and 137 H1 and H2 hold as they are written. When (c) fails, the call may return the refusal of K3, also where a name that is a link at every moment never gave one before. When (a) or (b) fails, nothing is promised; Q1 and Q2 fail then and say so.
 
 ### The premise target
@@ -195,15 +197,19 @@ These statements change 136 X3, first point, and what follows from it. Everythin
   | The fault | Caught by |
   | --- | --- |
   | The merged rule: `InvalidInput` from the text makes a part (F4) | The unit cases 20 to 24, for certain, on both systems. The frozen cases 20, 23, 27 and 30 of `config_links`, on a system with B1 only |
-  | The attempt ends at the first question without a text, with no question in place (against D2) | The unit cases 20 and 21, for certain. The frozen case 30 of `config_links` and the cases of `config_open`, on a system with B1, by number |
-  | No bound: a walk that asks for ever | The unit case 25, which returns |
+  | The attempt ends at the first question without a text, with no question in place (against D2) | The unit cases 20, 21 and 32, for certain. The frozen case 30 of `config_links` and the cases of `config_open`, on a system with B1, by number |
+  | No bound: a walk that asks for ever | The unit case 25, whose double fails the test above 1 000 questions, so that the test program does not hang |
   | A question without a text is counted as a link, or something is kept for it | The unit cases 27 and 28 |
   | The question about the entry is asked where it must not be, or its error is lost | The unit cases 26 and 29 |
+  | The end check takes a link that gives no text for a link that did not change (against D6) | The unit case 33 |
+  | The look no longer ends an attempt for a link that came after the walk asked (137 P5, 136 X8) | The two changed tests of section 9, with their staged answer |
   | The system answers otherwise than B1 to B3 | Q1 and Q2, by number: 800 000 calls each in a run |
+
+  Design review 1 wrote the unit cases 20 to 30 and 32 out against the change and seeded 22 wrong rules into the walk, one at a time. Twenty of them failed at least one planned case, and one more failed two unit tests of main. The last, the rule for the end check in the table above, failed nothing; iteration 2 adds case 33 for it. Case 32 as iteration 1 had it passed under all 22; it got the one observation that shows its one attempt.
 
 ## 8. Changed statements of 136 and 137
 
-136 and 137 are closed, and their statements stand in their own files. As 137 did for 134 and 136, the developer of this task writes the new text into those files: a pointer paragraph at the head of each specification, and the new text in the place of the old one, with a mark “(Text of 139: …)” that says what changed. Each change below has its place, its old text and its new text. An old text stands exactly once in its file; that was checked by a program, and `notes.md` says how. A change replaces the old text by the new text and touches nothing else of the line. There are 20 changes in three files, and they hold from the merge of this task. None of the files is a frozen test.
+136 and 137 are closed, and their statements stand in their own files. As 137 did for 134 and 136, the developer of this task writes the new text into those files: a pointer paragraph at the head of each specification, and the new text in the place of the old one, with a mark “(Text of 139: …)” that says what changed. Each change below has its place, its old text and its new text. An old text stands exactly once in its file; that was checked by a program, and `notes.md` says how. A change replaces the old text by the new text and touches nothing else of the line. There are 22 changes in three files: 8 in 8.1, 11 in 8.2 and 3 in 8.3; iteration 2 added 8.1 (h) and 8.3 (c) and widened the new texts of 8.1 (a) and 8.1 (c). They hold from the merge of this task. None of the files is a frozen test. In five of the changes the old text is the start of the new one and therefore still stands after the change, once: 8.1 (b), 8.1 (h), 8.2 (i), 8.2 (k) and 8.3 (c).
 
 ### 8.1 `tasks/136-config-open/spec.md`
 
@@ -216,7 +222,7 @@ Task 137-config-scan-links changed four places of this specification
 The new paragraph:
 
 ```text
-Task 139-config-links-macos-26 changed six places of this specification, and one of them changes what the walk does: X3 no longer takes an error of the kind `InvalidInput` from `read_link` as proof that an entry is no symbolic link; it asks the entry itself and, for a link, asks for the text again. The others follow from it: the fourth finding of section 2, X5, X8, a ninth point of G2, and the first sentence of G3. The reason is a run of the check on a runner with macOS 26.7.3, on which `read_link` answered with that error for a link that was being replaced. The old and the new text of each stand in section 8 of `tasks/139-config-links-macos-26/spec.md`. This file holds the new text, and it holds from the merge of 139.
+Task 139-config-links-macos-26 changed seven places of this specification, and one of them changes what the walk does: X3 no longer takes an error of the kind `InvalidInput` from `read_link` as proof that an entry is no symbolic link; it asks the entry itself and, for a link, asks for the text again. The others follow from it: the fourth finding of section 2, X5, X8, a ninth point of G2, the first sentence of G3, and the point “Time” of section 10. The reason is a run of the check on a runner with macOS 26.7.3, on which `read_link` answered with that error for a link that was being replaced. The old and the new text of each stand in section 8 of `tasks/139-config-links-macos-26/spec.md`. This file holds the new text, and it holds from the merge of 139.
 ```
 
 **(b) Section 2, the fourth finding.** The end of the line. Old:
@@ -240,7 +246,7 @@ what goes astray is the lockless walk through a link, which a path without a lin
 New:
 
 ```text
-  - The answer is an error of the kind `InvalidInput`: the system gave no text. That alone does not say that the entry is no symbolic link, so the entry is asked with `std::fs::symlink_metadata`. An error ends the walk with that error. An entry that is no symbolic link: the part is added to the walked path. A symbolic link: nothing is kept or counted, and the text is asked again, by this statement from its start; when the sixteenth question for the text of this part is answered so too, the attempt ends as out of date (X8). `std` gives the kind `InvalidInput` for a path with a NUL byte, to both questions and without asking the system; the walk of such a path ends at the first part that holds the byte, with that kind, as the one question of 132 and 134 did. (Text of 139: the whole point. The old one read “the entry is there and is no symbolic link. The part is added to the walked path”, and walked a path with a NUL byte to its end, where the look of X6 failed with the same kind. On a runner with macOS 26.7.3 `read_link` gave this error for a link that was being replaced by a rename; the walk then took the link for a part, and the system followed it.)
+  - The answer is an error of the kind `InvalidInput`: the system gave no text. That alone does not say that the entry is no symbolic link, so the entry is asked with `std::fs::symlink_metadata`. An error ends the walk with that error. An entry that is no symbolic link: the part is added to the walked path. A symbolic link: nothing is kept or counted, and the text is asked again, by this statement from its start; when the sixteenth question for the text of this part is answered so too, the attempt ends as out of date (X8). `std` gives the kind `InvalidInput` for a path with a NUL byte, to both questions and without asking the system; the walk of such a path ends at the first part that holds the byte, with that kind, as the one question of 132 and 134 did. (Text of 139: the whole point. The old one read “the entry is there and is no symbolic link. The part is added to the walked path”, and walked a path with a NUL byte to its end, where the look of X6 failed with the same kind. One answer changed with that: a path in which `..` follows the part with the byte was read as if the two parts were not there, because X4 took the `InvalidInput` that `std` gives for the part followed by `/.` for a folder that may be searched; it is refused now with that kind, as the system refuses it. On a runner with macOS 26.7.3 `read_link` gave this error for a link that was being replaced by a rename; the walk then took the link for a part, and the system followed it.)
 ```
 
 **(d) X5.** One clause. Old:
@@ -289,6 +295,18 @@ New:
 
 ```text
 A link is read at one moment, whole: a text that the system gives is the one before or the one after the rename, never a part of either and never empty (M11). The system may give none while the link is replaced; the walk then asks again (X3). (Text of 139: “a text that the system gives” for “its text”, and the second sentence.)
+```
+
+**(h) Section 10, “Time”.** One clause; the note is added behind it, inside the point. Old:
+
+```text
+the walk asks one question for every part of the path and of every link text, and the look asks one more.
+```
+
+New:
+
+```text
+the walk asks one question for every part of the path and of every link text, and the look asks one more. (Text of 139: by X3 as 139 changed it, the walk asks a second question, `symlink_metadata`, for every part that is no link. The times of this point were measured before that and were not measured again; section 9 of the specification of 139 says what the added questions cost.)
 ```
 
 ### 8.2 `tasks/137-config-scan-links/spec.md`
@@ -451,21 +469,49 @@ New:
 one for every part of the second, one `symlink_metadata` after the `read_link` of every part of a candidate that is there (text of 139), one `symlink_metadata` for the look, and one `read_link` for the folder followed by `/.`.
 ```
 
+**(c) Case 42, the starting state.** The last sentence of the cell. Old:
+
+```text
+A hook that replaces the file `g` by a link directly after the `read_link` for it
+```
+
+New:
+
+```text
+A hook that replaces the file `g` by a link directly after the `read_link` for it, and a double that answers the first question about `g` with “a regular file” (text of 139: the staged answer. By 136 X3 as 139 changed it, the walk asks about an entry whose text did not come; without the staged answer the walk itself would find the link and follow it, and `path` would return the place of the file behind it. With it the walk takes `g` for a file, as it did when the hook alone was enough, and the look is the first to meet the link: the case of P5 and E3)
+```
+
+The expected result of the case does not change: “`g`: the walk found a file and the look finds a link: “out of date”, and no error”. Its words for `l`, “one `symlink_metadata`, then the walk of the one part, then one look”, hold too; the walk of the one part has one question more in it, the one of 136 X3 about the file that the text names.
+
 ## 9. The frozen tests, the unit tests that change, and the cost
 
-**No frozen line changes** (D9, W2). The freeze of this task is the new folder `tests/acceptance/tests/config_link_premise/` and nothing else. The frozen targets that call the walk, `config_links`, `config_open`, `config_sources`, `config_secrets` and `preflight_layers`, look at results and never at the questions, and K8 leaves every result on a path that nobody changes as it was. The swap cases of `config_open` in which a regular file and a link take turns under one name (its cases 22 and 23) get a link followed in the first attempt where the merged walk needed the second; both are among their allowed answers. F7: the five targets passed against the prototype on macOS 27, and the two with swap cases on Linux on ext4.
+**No frozen line changes** (D9, W2). The freeze of this task is the new folder `tests/acceptance/tests/config_link_premise/` and nothing else. The frozen targets that call the walk, `config_links`, `config_open`, `config_sources`, `config_secrets` and `preflight_layers`, look at results and never at the questions, and K8 leaves every result on a path that nobody changes as it was, but for its two differences, which no frozen case has. The swap cases of `config_open` in which a regular file and a link take turns under one name (its cases 22 and 23) get a link followed in the first attempt where the merged walk needed the second; both are among their allowed answers. F7: the five targets passed against the prototype on macOS 27, and the two with swap cases on Linux on ext4.
 
-**Seven unit tests of `src/links.rs` change, in the numbers of their questions and in nothing that a call returns** (F7). They are the tests of 136 and 137 that list every question about an entry, or count them:
+**Seven unit tests of `src/links.rs` change, and none of them in what it expects a call to return** (F7). They are the tests of 136 and 137 that list every question about an entry, or count them. Five change in numbers and lists of questions alone. Two also change in what they stage, so that what they expect stays; the two paragraphs under the table say why.
 
 | Unit test | What changes |
 | --- | --- |
-| `a_scan_and_a_lookup_without_links_ask_what_is_counted_and_nothing_at_their_end` (137, case 41) | The numbers of section 8.3 |
-| `the_question_about_an_entry_asks_once_for_what_is_no_link_and_walks_a_link` (137, case 42) | The list of the questions for a link to a file has one `symlink_metadata` more, for the part of the text that is no link, in front of the look |
+| `a_scan_and_a_lookup_without_links_ask_what_is_counted_and_nothing_at_their_end` (137, case 41) | The numbers of section 8.3: `p` + 7 and `p` + 14 questions about an entry for the two scans, and 2`p` + 2 for the lookup, of which the last is the look. A question about an entry may now name a part of the text of the folder, where every one named a path below the folder |
+| `the_question_about_an_entry_asks_once_for_what_is_no_link_and_walks_a_link` (137, case 42) | Its two lists of the questions for the link `l` gain one `symlink_metadata` each, for the file that the text names, in front of the look. Its last part gets one staged answer, 8.3 (c), and keeps its expectation, `Err(Halt::OutOfDate)` |
 | `a_lookup_whose_link_changed_is_made_a_second_time_and_then_refused` (137, case 46) | The folder that is found is asked about twice in an attempt: by K1 and by the look |
-| `a_link_that_takes_the_place_of_the_file_after_the_walk_is_walked_again` (136) | Its second part stages what B1 is, `InvalidInput` for the text of an entry that is a link, at every question: the error is the one it expects, after 32 questions for the text where it expected 2. Its first part, a file that is replaced by a link right after the first question, now ends in one attempt; its two expectations hold |
+| `a_link_that_takes_the_place_of_the_file_after_the_walk_is_walked_again` (136) | Its second part stages what B1 is, `InvalidInput` for the text of an entry that is a link, at every question: the error is the one it expects, after 32 questions for the text where it expected 2. Its first part, a file that is replaced by a link right after the first question, now ends in one attempt; its two expectations hold, and case 32 adds the observation of the one attempt to it. It gets a third part, below |
 | `a_link_of_another_user_at_the_last_part_of_a_shared_folder_is_refused`, `an_own_link_in_a_shared_folder_is_followed`, `a_link_that_may_not_be_read_is_named_and_a_closed_folder_is_not` (136) | The list of the entries that were asked about gains the parts of the path that are no link |
 
-The developer changes these numbers and lists each change in `notes.md` with the statement K that asks for it. A unit test whose result changes, and not only its count of questions, is a finding against this specification and is not changed.
+**The test of case 42 of 137 keeps its expectation by one staged answer** (design review 1, finding 1). Its last part replaces the file `g` by a link directly after the question for the text of `g` and expects `Attempt::path` to end as out of date: the walk found a file, and the look finds the link. With K1 the walk asks about `g` after that question, finds the link, asks for the text again and follows it, and the call returns the place of `<c>/d/f`. That is K1, point 3, and it is right. What no longer holds is that the hook alone puts the link between the walk and the look. The review ran it: with the seven tests changed in their counts alone, 122 unit tests passed and this one failed, at that assertion. So the test gets the staging that its case now needs, and nothing of what it expects changes:
+
+- The double answers the first question about `g` with “a regular file”: an answer of the kind of a regular file, with whatever the test likes in its other fields. Every later question about `g` is answered by the system.
+- The walk therefore takes `g` for a file, as it did on main, and the look, which is the second question about `g`, meets the link: `Err(Halt::OutOfDate)`.
+
+The staged answer stands for a link that comes under the name after the walk asked about the entry and before the look, which a hook after a question for the text can no longer place. So 137 P5 and E3, a link at the look of an attempt, keep the unit case that names them, case 42 of 137, with one clause more in its starting state (8.3 (c)). The function that decides on the second attempt has its own case, 43 of 137, which this task does not touch. Ran, by the review and again by this design: with that staging every unit test passes.
+
+**The test of 136 gets a third part.** Its first part was the one unit test that drove a read through “the walk found a file, the look found a link, the second attempt follows it” (136 X8, case (a)) from end to end, and with K1 that part ends in one attempt. The third part drives it again, with the staging of case 42:
+
+- In `c`: the files `one` and `two`, and `p`, a hard link to `one`. A hook replaces `p` by a link with the text `two`, by a rename, directly after the first question for the text of `p`. The double answers the first question about `p` with “a regular file”, and every later one by the system.
+- `open_file` of `<c>/p` returns the bytes of `two`, after two attempts: the text of `p` was asked 2 times, once in each attempt; `p` was asked about 2 times, by the walk and by the look of the first attempt; and the entry `c`, the last part of the text of `c`, was asked for its text 2 times.
+
+Ran by this design (section 16): the part passes with the change. On the rule of main it fails at the questions about `p`, of which main asks one.
+
+The developer makes these changes and lists each in `notes.md` with the statement that asks for it. No expectation of a result changes in any of the seven: a number or a list of questions changes as 8.3 and the table say, and a starting state changes in the two tests named above and nowhere else. A unit test of main whose expected result would have to change, in these seven or in any other, is a finding against this specification and is not changed.
 
 **Cost.** No dependency, no memory that outlives a step of a walk, no descriptor.
 
@@ -488,36 +534,67 @@ The developer changes:
 
 The acceptance test author adds `tests/acceptance/tests/config_link_premise/` and a list of its tests in `notes.md`.
 
-The design leaves in the task folder, beside its two files: `notes.md` with the section “Design 1”, and the folder `probe/` with the one program of F6 and its output. The program is one file without a manifest, no part of the workspace, and nobody changes it after the design. The design also adds the section `## 139-config-links-macos-26` to `docs/open-questions.md`.
+The design leaves in the task folder, beside its two files: `notes.md` with the sections “Design 1” and “Design 2”, and the folder `probe/` with the one program of F6 and its output. The program is one file without a manifest, no part of the workspace, and nobody changes it after the design. The design also adds the section `## 139-config-links-macos-26` to `docs/open-questions.md`.
 
 Nothing else is touched. In particular: `crates/pero-config/src/sources.rs`, `workdir.rs`, `secrets.rs` and `error.rs`; everything below `crates/pero-platform/`; every other target under `tests/acceptance/tests/` and `tests/acceptance/src/`; every `Cargo.toml` and `Cargo.lock`; `scripts/`, the workflow files, `clippy.toml` and `CLAUDE.md`.
 
 ## 11. The run on macOS 26
 
-The loop has no macOS 26. The first run of the fix against the fault is on the runner of GitHub, and the task is pushed once (`CLAUDE.md`, “Push once per task”). These statements say how one run decides.
+The loop has no macOS 26. The first run of the fix against the fault is on the runner of GitHub, and the task is pushed once (`CLAUDE.md`, “Push once per task”). These statements say when a run counts, what the publish session does on each outcome, and how a run decides. They stand on two decisions that the main session took after design review 1:
 
-- V1. *Before the push,* everything that can be known locally is known: `scripts/check.sh` is green in the worktree, on macOS 27; the integration tester has run `config_link_premise`, `config_links` and `config_open` and the unit tests of `pero-config` on Linux on ext4 in a container (case 52), because the swap cases of Linux catch only by number and only there (137 T7); and the lines of the premise target of both systems are in `integration-N.md`.
-- V2. *The publish session* does what `CLAUDE.md` gives it: it updates the branch, runs the check, pushes once, opens the pull request and waits for the check on Linux. For this task the main session gives it one job more, in words, when it starts it: after the push it starts the workflow `check-macos` once for the task branch, `gh workflow run check-macos.yml --ref task/139-config-links-macos-26`, waits for that run as it waits for the Linux check, and reports both. It does not start the run within the half hour before or after 03:17 UTC, when the nightly run starts: the workflow cancels a run of its group that is in progress. It starts it once and never starts it again; a run that failed is read, not repeated. When the main session does not give that job, it starts the run itself; no other role session starts a workflow run.
-- V3. *What is reported from the macOS run:* the conclusion of the run; the four lines of `config_link_premise` (Q5, Q6), word for word; the `test result` lines of `config_link_premise`, `config_links` and `config_open`; and every target that failed, with its lines that name an answer. The main session copies the four lines to the board, for 028.
-- V4. *The task is merged when* the Linux check is green and the macOS run shows `config_link_premise` passed, `config_links` passed with 20 of 20, and `config_open` passed. When GitHub gives no macOS runner until the next nightly run is due, the task is merged on the Linux check, and the first nightly run on main that gets a runner is the run of this statement; the task is closed on the board only when such a run has shown the three targets green.
-- V5. *What a red macOS run means,* by what the log shows. Nothing is run again to make it pass.
+- *The flag.* The main session changes `scripts/check.sh` itself, through its own pull request, as the setup task `005-check-no-fail-fast`: the test step becomes `cargo test --workspace --locked --no-fail-fast`, for both systems. It is merged before this task is published. With it a run goes through every target and every package whatever fails, ends red when anything failed, and Cargo names the targets that failed in one list at the end of the step. Without it a premise case that fails would hide `config_links` and `config_open`, which sort behind it.
+- *The start.* `gh workflow run` is not among the commands that `.claude/settings.json` allows, and nobody changes the settings for it. The publish session issues the command, and the person approves it at the prompt, as with the push.
 
-  | The log shows | It means | What follows |
+**What is on record.** Read with `gh run list --workflow check-macos.yml` and `gh run view` on 2026-12-31, by design review 1 and again by this design. The workflow has three runs, all scheduled:
+
+| Created, UTC | What happened |
+| --- | --- |
+| 2026-12-29 11:18 | It waited 10 minutes for a runner, ran, and passed |
+| 2026-12-30 10:55 | It got no runner: its one job has no step and was cancelled after 15 minutes, and the run reads `failure` |
+| 2026-12-31 11:15 | It ran and failed: the run of F1 |
+
+The workflow file names 03:17 UTC for the nightly run; GitHub created the three between 10:55 and 11:18. All runs of the workflow are in one group with `cancel-in-progress`, so a new run ends one that is in progress, whichever branch either is for. The job has a limit of 30 minutes.
+
+- V1. *Before the push,* everything that can be known locally is known: `scripts/check.sh` is green in the worktree, on macOS 27; the integration tester has run `config_link_premise`, `config_links` and `config_open` and the unit tests of `pero-config` on Linux on ext4 in a container (case 52), because the swap cases of Linux catch only by number and only there (137 T7); and the lines of the premise target of both systems are in `integration-N.md`. The flag is there: after the publish session has updated the branch with main, the test step of `scripts/check.sh` has `--no-fail-fast`. When it has not, 005 is not merged yet; the session stops before the push and reports that.
+- V2. *The publish session and the run.* The session does what `CLAUDE.md` gives it: it updates the branch, runs the check, pushes once, opens the pull request and waits for the check on Linux. For this task the main session gives it one job more, in words, when it starts it: the run of `check-macos` for the pushed branch, by the five points below. It reports the Linux check and that run together. No other role session starts a workflow run.
+  1. *When a run counts.* The step that runs `scripts/check.sh` is the step `Build, formatting, linter and tests` of the job `check (macos-latest)`. A run **ran** when that step started and ended by itself: `gh run view <id> --json status,conclusion,jobs` shows it with the conclusion `success` or `failure`. A run **did not run** when that step never started: the job has no step, as on 30 December; a step in front of it failed, so that it is `skipped`; or the run was cancelled before it. A run was **cut off** when the step started and did not end by itself: its conclusion is neither `success` nor `failure`, as when a newer run of the group ended it or the limit of the job did. Where the record leaves open whether a cancelled step had started, its log decides: the script writes `==> dashboard: install` first, and a step without that line never started. The conclusion of the run as a whole decides nothing here: the run without a runner reads `failure`.
+  2. *Before a start,* two things hold. The time, read with `date -u`, is not between 10:30 and 12:00 UTC, the hour and a half around the times at which the nightly runs were created. And `gh run list --workflow check-macos.yml --limit 10 --json databaseId,status,event,headBranch,createdAt` shows no run whose status is other than `completed`; when it shows one, the session waits until that run is completed and looks again. It cancels no run.
+  3. *The start* is `gh workflow run check-macos.yml --ref task/139-config-links-macos-26`. The command waits for the person. The session issues it once for a start; it does not rephrase it, wrap it or issue it again while it waits. A start that the person refuses is reported, and the outcome is “no run ran” (V5).
+  4. *The wait.* The session finds the run with `gh run list --workflow check-macos.yml --branch task/139-config-links-macos-26 --event workflow_dispatch --limit 1 --json databaseId,status,createdAt` and looks at it with `gh run view` until its status is `completed`. When it is not completed 45 minutes after it was created, which is the 15 minutes after which the run without a runner ended and the 30 minutes of the job, the session stops waiting, cancels nothing, and reports the id as a run that is still waiting. It makes no further start then, because a start would end that run; the outcome is “no run ran”, and the main session looks at that run later.
+  5. *A second and a third start.* A run that did not run is no result. The session starts the workflow again, by the points 2 and 3, at most two times more: three starts in all, each approved by the person, and none at or after the first 10:30 UTC that follows the push. A run that was cut off is read first: when its log shows a failure, it is reported as a run that ran; when its log holds the three `test result` lines of V4 without a failure in front of them, it is reported as a run that ran and was cut off behind them; otherwise it showed nothing and is started again like a run that did not run, within the same three starts. A run that ran is never started again, whatever it shows: a failure that names an answer is never run again to make it pass (137 T3). The session uses neither `gh run rerun` nor `gh run cancel`.
+- V3. *What is reported,* for every start: the id of the run, the commit, and which of the three kinds of V2 it was. From a run that ran:
+  1. The conclusion of the step `Build, formatting, linter and tests`, and whether the steps of the script in front of its tests passed: the dashboard, the formatting, the linter and the build.
+  2. The four lines of `config_link_premise` (Q5, Q6), word for word.
+  3. The `test result` lines of `config_link_premise`, `config_links` and `config_open`.
+  4. The list of the targets that failed, as Cargo prints it at the end of the test step, under its line `error: … failed`; or that there is none. With the flag this list is whole: the run went through every target and every package.
+  5. For every target that failed: its `test result` line and every line of it that names an answer.
+
+  The main session copies the four lines of the premise target to the board, for 028.
+- V4. *The condition of merge.* The task is merged when the Linux check is green and one run of `check-macos` on the pushed branch ran with `config_link_premise`, `config_links` and `config_open` passed: each of their three `test result` lines says `ok`, with no test failed and, for `config_links`, 20 passed. What other targets did in that run is no part of the condition (V5). When no run showed the three targets either way, the task is merged on the Linux check alone. It then stays open on the board, and the first nightly run on main that ran decides: when it shows the three targets passed, the task is closed. No run showed them when three starts did not run, a start was refused, a run is still waiting, the first 10:30 UTC after the push has come, or the run that ran failed in front of its tests (V5).
+- V5. *What follows each outcome.* A run that ran is read by what its log shows, and nothing is run again to make it pass. This design sends nothing back to design by itself: `CLAUDE.md`, “Findings and limits” and “Push once per task”, says what follows a finding, and the last column names the finding and what development can do about it.
+
+  | Outcome | It means | What follows |
   | --- | --- | --- |
-  | `config_link_premise` case 2 fails: `symlink_metadata` gave something else than a link | B3 does not hold there. The change of this task rests on it | The task goes back to design with that line. The other order of D5 falls with it too; what is left is not to trust a question by a path at all, which is 028 |
-  | `config_link_premise` case 1 fails with a call of sixteen questions without a text | B1 can last (N3) | Back to design: the bound, or what a walk does while it waits |
-  | `config_link_premise` case 1 fails with another text or another error | A fourth behaviour of that system (N4) | Back to design with the answer |
-  | The premise target passes, and a case of `config_links` or `config_open` names an answer | The change does not cover that answer | Back to design with the answer and the lines of the premise target. `<unanswered>` of case 1 says whether B1 was met in that run at all |
-  | Those three targets pass and another target fails | A fault of other merged code on that system, which this task leaves as it is on main | This task is merged. Each such target gets a top-priority fix task of its own (`CLAUDE.md`, “Tests”); section 13 has the one that is foreseen |
+  | A run ran, the three targets passed, and no target failed | The fix held on that system in that run | V4 is met; the task is merged. V6 |
+  | A run ran, the three targets passed, and another target or package failed | A fault of other merged code on that system, which this task leaves as it is on main; or, for a target that reads through the walk, an effect of this change | V4 is met; the task is merged. Each such target gets a top-priority fix task of its own (`CLAUDE.md`, “Tests”); section 13 has the one that is foreseen. Such a task starts by comparing with a run of `check-macos` on main from before this merge that had the flag: a target that failed there too is a fault of main as it was, and one that passed there points at this change |
+  | `config_link_premise` case 2 failed: `symlink_metadata` gave something else than a link | B3 does not hold there, and the change rests on it (A3) | No merge. A finding, P1, against K9 and A3, which development cannot close: no code within this specification answers it. The main session decides between the one return to design and a block. For a designer then: the other order of D5 falls with B3 too, and what is left is not to trust a question by a path at all, which is 028 |
+  | `config_link_premise` case 1 failed with a call of sixteen questions without a text | B1 can last (N3) | No merge. A finding, P1, against K2 and A2, the bound: development cannot close it, as above. The line of case 1 has the longest run of such questions |
+  | `config_link_premise` case 1 failed with another text or another error | A fourth behaviour of that system (N4) | No merge. A finding, P1, against K9, with the answer: as above |
+  | The premise target passed, and a case of `config_links` or `config_open` names an answer | The change as it was built does not cover that answer | No merge. A finding, P0 or P1, with the answer and the lines of the premise target; `<unanswered>` of case 1 says whether B1 was met in that run at all. It goes to development, which says whether the code does what K1 to K4 say. When it does, the specification does not cover the answer, development cannot close the finding, and the main session decides as above |
+  | A run ran, and the step failed in front of its tests: in the dashboard, the formatting, the linter or the build | Nothing about the fix. The local check and the Linux check passed that part, so it is a matter of the runner | No further start. The lines of the failed part are reported. For the merge it is the next row: no run showed the three targets. When a run on main fails in that part too, that is a red main with a task of its own |
+  | No run ran | Nothing is known of that system | V4: the merge on the Linux check, the task open on the board, and the first nightly run on main that ran decides |
+  | After the merge: a nightly run on main that ran shows the three targets passed | The fix held there | The task is closed on the board, if it was open. V6 for the rest of that run |
+  | After the merge: a nightly run on main that ran is red in one of the three targets | A red main (`CLAUDE.md`, “Tests”) | A new top-priority fix task, with the four lines of the premise target and the lines that name an answer as its facts; this task is closed with a pointer to it. A merged task has no design step to go back to. The third to the sixth row say what such a task starts from |
 
-- V6. *Main is green on macOS again* when a run of `check-macos` on main passes as a whole. This task alone may not get there: see section 13 and the first request below.
+- V6. *Main is green on macOS again* when a run of `check-macos` on main passes as a whole. This task alone may not get there: see section 13.
 
-**Asked of the main session.** Each is its own work, through its own pull request where a file changes; none is made by this task.
+**The main session and this task.** Each point is the main session’s own work, through its own pull request where a file changes; none is made by this task.
 
-1. *One flag in `scripts/check.sh`, so that one red run names every target that fails.* Line 35, `cargo test --workspace --locked`, becomes `cargo test --workspace --locked --no-fail-fast`. A green run is the same run. A red run goes on through the targets and the packages that follow, and ends red as before. Without the flag the run of F1 said nothing about 39 targets and about the unit tests of every crate after the acceptance crate, and every further fault on that system would cost one nightly run and one fix task to find. With it, one run of `check-macos` on main, started by hand as soon as the flag is merged, shows now what else is red on macOS 26, while this task is still in work.
-2. *Optional: one step in `.github/workflows/check-macos.yml`, in front of the step that runs the check,* which prints the system: `sw_vers`, `sysctl -n hw.ncpu`, `mount` and `df -h "$TMPDIR"`. The premise target prints the version and the processors itself (Q6); the step adds the file system of the temporary folder.
-3. *A thing to decide with the person:* the workflow asks for `macos-latest`, and the run of F1 got macOS 26. When GitHub moves that label to macOS 27, nothing in the loop runs macOS 26 any more, and nobody will notice. If macOS 26 is a system that Pero supports, the workflow should name it.
-4. *The rows of section 13.*
+1. *Decided: the flag,* as the setup task `005-check-no-fail-fast` (above). Without it the run of F1 said nothing about 39 targets and about the unit tests of every crate after the acceptance crate, and every further fault on that system would cost one nightly run and one fix task to find. One run of `check-macos` on main, started as soon as the flag is merged, shows what else is red on macOS 26 while this task is in work. It is also the run that the second and the seventh row of V5 compare with.
+2. *Decided: who starts the run* (above). The job is given to the publish session in words, with V2 to V4.
+3. *Asked, optional: one step in `.github/workflows/check-macos.yml`, in front of the step that runs the check,* which prints the system: `sw_vers`, `sysctl -n hw.ncpu`, `mount` and `df -h "$TMPDIR"`. The premise target prints the version and the processors itself (Q6); the step adds the file system of the temporary folder.
+4. *A thing to decide with the person:* the workflow asks for `macos-latest`, and the run of F1 got macOS 26. When GitHub moves that label to macOS 27, nothing in the loop runs macOS 26 any more, and nobody will notice. If macOS 26 is a system that Pero supports, the workflow should name it.
+5. *The rows of section 13.*
 
 ## 12. What 028, 033 and 138 take from this task
 
@@ -529,7 +606,7 @@ Nothing is built twice. This task changes one arm of one function in a file that
 2. *The rule.* **A failed read of a link’s text never proves that an entry is no link.** Whether an entry is a link is asked of the entry itself: here with `symlink_metadata`, in 028 with what the open handle is. Where the two disagree, the walk asks again in place, and after a bound the attempt is out of date; no error variant is needed for it (D1 to D3). Statement W3 of 028 has the rule of F4 today.
 3. *A consequence for a walk that holds links open.* By F5, `freadlink` on macOS calls the same routine of the file system as `readlink` does. If N1 is right, a handle on a link that a rename has replaced since may refuse its text for as long as it is held: asking the same handle again would not help, and “in place” must mean a new open by the name. This is a reading, not a measurement; 028 has to test it where it can be tested, which is the runner.
 4. *The instrument.* The form of `config_link_premise`: a target that calls the primitives alone, judges each answer, writes one line for each case and one for the system, directly to standard error, and sorts by its name in front of the targets that use the primitives. 028 needs its own, for its own primitives: the open of a link without following it, the text by the handle, the question about the handle.
-5. *The run.* V1 to V5: the macOS run of the pushed branch as a condition of the merge, started once, read and not repeated.
+5. *The run.* V1 to V5: a run of `check-macos` on the pushed branch as a condition of the merge. A run that ran is read and never repeated; a run that did not run is no result and is started again, with three starts at most.
 
 **033** builds the attempt of many walks on the walk of 028 and inherits the rule through it.
 
@@ -541,14 +618,15 @@ Nothing is built twice. This task changes one arm of one function in a file that
 
 The task fits one pull request: one arm of one function, about 25 lines by the prototype, its unit tests, the numbers of seven unit tests, one small acceptance target, and marked changes of three documents. It is not split.
 
-Tasks elsewhere, in the form of the board. The first is opened only when a run shows the failure; the id is a suggestion.
+Tasks elsewhere, in the form of the board. The first is opened only when a run shows the failure, and its id is a suggestion; the second is the main session’s own and has its id from there.
 
 | Id | Part | Scope | Depends on | When |
 | --- | --- | --- | --- | --- |
 | `031-platform-open-follow-macos-26` | Platform | `pero_platform::open_regular` with `LastLink::Follow` lets the system follow the last link. By B2 that open can fail with `InvalidInput` on a system like the runner while the link is replaced, and the frozen cases 24 and 25 of `platform_open` allow, for a link that is replaced by a rename, the first file, the second file, and on Linux a folder. They did not run on the runner (F1). No product code calls `open_regular` with `Follow` since 136: the two reads walk the path themselves and open with `Refuse`. So the task is a question of what the function promises: it widens the frozen expectation by the answer that was seen, as 026 did for Linux, or it takes `Follow` out of the function, if 028 leaves it no caller. A prediction by reading; nothing ran | 139 for the facts | Only when a run on macOS 26 shows the failure |
-| (no id) | The main session | The requests of section 11: the flag in `scripts/check.sh`, the optional step in the workflow, and the question of the runner label | Nothing | Now; the flag first |
+| `005-check-no-fail-fast` | The main session, setup | The flag `--no-fail-fast` in the test step of `scripts/check.sh` (section 11). Decided by the main session after design review 1, and its own work | Nothing | Merged before this task is published (V1) |
+| (no id) | The main session | The optional step in the macOS workflow that prints the system, and the question of the runner label (section 11, points 3 and 4) | Nothing | When convenient |
 
-Other targets that did not run on the runner (`wrapper_links`, `platform_mode` and the rest) call no walk of `pero-config`. Nothing is predicted for them; the run of request 1 says what they do.
+Other targets that did not run on the runner (`wrapper_links`, `platform_mode` and the rest) call no walk of `pero-config`. Nothing is predicted for them; a run with the flag says what they do.
 
 ## 14. Known limits
 
@@ -556,7 +634,16 @@ Other targets that did not run on the runner (`wrapper_links`, `platform_mode` a
 - **A refusal is possible where none was before,** on a system on which B1 lasts for sixteen questions in a row, in both attempts of one call (K9). The frozen cases that allow no refusal fail then, and say so.
 - **An entry that is always called a link and never gives its text** is refused after two attempts with the error of 136 X8 or of 137 E4, whose words speak of a link that changed (136 G2, point 9). No such file system is known.
 - **The end check is not asked twice** (D6). On a system with B1 a scan or a lookup under a swapper that never rests ends with the refusal of 137 E4 somewhat more often than elsewhere.
-- **`open_regular` with `Follow`, and every other place in the workspace that lets the system follow a link which may be replaced,** is as it was: the questions of layer 2 below a working directory (137, section 11, task 224), and the wrapper until 125. By B2 such a question can fail with `InvalidInput` on a system like the runner, where 136 M9 knew only the fault of Linux on ext4.
+- **Every place in the workspace that lets the system follow a link which may be replaced is as it was.** By B2 such a question can fail with `InvalidInput` on a system like the runner while a link on its path is replaced, where 136 M9 knew only the fault of Linux on ext4. None of these places is on the way of a scan, of a lookup or of the two reads, and none gets a row on the board before a run shows a failure. The list, as design review 1 completed it, for 028 and for the reader of a later log:
+  - `pero_platform::open_regular` with `LastLink::Follow`, which no code of the product calls since 136 (section 13).
+  - The questions of layer 2 below a working directory (137, section 11, task 224), and the wrapper until 125.
+  - `crates/pero-config/src/file.rs` and `spaces.rs`: `std::fs::metadata` of the settings files and of the entries of the settings folder, which 136 left as they are.
+  - `crates/pero-platform/src/mode.rs`: `set_socket_mode` of task 018 refuses a link at the last part and lets the system follow the links of the folders above the socket.
+  - `crates/pero-ops/src/prune/root.rs`: `std::fs::metadata` and `std::fs::canonicalize`, in the checks of the data root before a cleanup.
+  - `crates/pero-state/src/file/io.rs`: `std::fs::metadata`.
+  - `crates/pero/src/backend.rs`: `Path::is_dir` of a space folder.
+
+  The reading “`InvalidInput` means no link” is a second matter, and it lived in `walk_from` alone: `std::fs::read_link` is called in one other place of the product, for `/proc` on Linux in `pero-platform`, which is no link that anybody replaces. This task changes all of it.
 - **What 136, section 14, and 137 H4 list** holds unchanged.
 
 ## 15. Assumptions, and what is for the person
@@ -569,21 +656,24 @@ The concept says “Linux and macOS only” and names no version of either. `doc
 - **A4.** The second question is asked on every system, at the price of section 9 (D4, D5).
 - **A5.** The refusal after the bound uses the errors that exist (D3).
 - **A6.** A target that tests the system and not the product belongs to the acceptance tests of the task whose change rests on it (D8), and one of its cases judges no answer (Q3).
+- **A7.** The numbers of V2 and V4: a run counts when the step of the check started and ended by itself; three starts in all; a wait of 45 minutes for a run; no start between 10:30 and 12:00 UTC or while another run of the workflow is queued or in progress; and the merge on the Linux check when no run ran by the first 10:30 UTC after the push. `CLAUDE.md` has no rule for a run of that workflow as a condition of a merge; the main session decided that this task has one, and the numbers are read from the three runs on record and from the entry of 2026-12-28 in `docs/open-questions.md`, by which a macOS job without a runner was cancelled after 15 minutes.
 
 **For the person:**
 
 1. *The first real test of this fix is a run on GitHub.* The design reasons from one log; the Mac of the loop does not show the fault in 35 800 000 questions.
 2. *Why the runner and not this Mac is not known* (N2). If a Mac with macOS 26 is at hand, `probe/race.rs` answers it in a minute (section 2.4).
-3. *Main may stay red on macOS after this task,* because the run that failed stopped at its first failing target and 39 targets after it never ran there. Request 1 of section 11 shows them all in one run.
-4. *Is macOS 26 supported, and for how long?* Request 3 of section 11: the label `macos-latest` will move.
+3. *Main may stay red on macOS after this task,* because the run that failed stopped at its first failing target and 39 targets after it never ran there. A run with the flag of `005-check-no-fail-fast` shows them all at once.
+4. *Is macOS 26 supported, and for how long?* Point 4 of the list at the end of section 11: the label `macos-latest` will move.
 5. *The cost* is one question more for every part of a path, on every system (section 9).
 6. *`open_regular` with `Follow` has no caller in the product since 136.* If the run shows its frozen cases red on macOS 26, the choice is to widen their expectation or to take `Follow` away (section 13).
+7. *The start of the run on GitHub waits for an approval,* like the push: the publish session issues `gh workflow run check-macos.yml --ref task/139-config-links-macos-26`, and may issue it up to three times when a run got no runner (V2). When no start is approved, the task is merged on the Linux check and the next nightly run that ran decides (V4).
 
 ## 16. Not verified
 
 - **Nothing ran on macOS 26.** Every statement about that system is read from one log and from the published part of its kernel.
 - **The prototype is not the product code.** It is the change of K1 to K4 as about 25 lines in a scratch copy of main 40cd2fb, without the unit tests of this task and without the comments. It showed which unit tests change and that the frozen targets named in F7 pass on macOS 27 and on Linux on ext4. The other targets were not run against it.
-- **The unit cases and the premise cases were not written out as tests.** Step 2a and the developer are the first to meet a compiler with them. The reader of the probe of F6 asks what Q1 to Q3 ask, in one loop.
+- **The premise cases were not written out as tests.** Step 2a is the first to meet a compiler with them. The reader of the probe of F6 asks what Q1 to Q3 ask, in one loop.
+- **The unit cases were written out by design review 1, not by the design,** in a scratch copy with the change: the cases 20 to 30 and 32, a case for the end check which is now case 33, and the staging of the test of case 42 of 137. Iteration 2 took that file into a scratch copy of its own, added the third part of the test of 136 (section 9), case 32 with its new observation and the paths of K5, and ran the unit tests of `pero-config` on macOS 27.3.1: every one passed with the change. With the rule of main seeded, the third part failed at its count of the questions about `p`, case 32 failed at its one attempt, and the three paths of K5 gave the file, the scan and the folder. With the rule “no text at the end check is no change” seeded, case 33 failed and no other. Not run by anybody: the unit cases on Linux, and case 25 with the count that fails above 1 000 questions.
 - **The times of section 9 are estimates.**
 - **The source of XNU was read on its `main` branch,** which need not be the source of build 25G342. APFS was not read: it is not published.
 - **Nothing ran as the user 0,** and nothing on a network file system or on a volume that ignores case.

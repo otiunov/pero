@@ -124,3 +124,64 @@ The review is `design-review-1.md`. It ran on the Mac of the loop only: no conta
   - `out/`: the output of the unit test runs, one file for each seeded rule;
   - `head.tar`: the archive from which `ws/` was unpacked;
   - `check_amendments.py`, `check_amendments2.py`, `summarise.py`: the programs that check section 8 and that list the tests which fail in a run.
+
+## Design 2
+
+Iteration 2 answers `design-review-1.md` (changes requested: two P2, twelve P3, numbered 1 to 14). It changed `spec.md`, `test-cases.md`, this file and the section of `docs/open-questions.md`. The rule K1, the bound of 16, the owner crate and the premise target stand as they were, and so do all statements K, Q, W and T but K5 and K8. Every path below is relative to the root of the repository.
+
+After the review the main session decided two things, and section 11 of the specification stands on them: the flag `--no-fail-fast` goes into `scripts/check.sh` as its own setup task `005-check-no-fail-fast`, merged before this task is published; and the publish session issues `gh workflow run` for the pushed branch, which the person approves at the prompt.
+
+### How each finding was resolved
+
+| Finding | Level | Resolved in |
+| --- | --- | --- |
+| 1. One of the seven unit tests changes a result | P2 | Taken as the review proposes, all four parts. Section 9 of the specification: the test of case 42 of 137 gets one staged answer, the first question about `g` is answered “a regular file”, and keeps `Err(Halt::OutOfDate)`; the test of 136 gets a third part that drives 136 X8, case (a), from end to end with the same staging. Section 8.3 (c): the 21st change, the starting state of case 42 of 137. Section 5: the doubles may stage an answer of `about` by the number of the question. 137 P5 and E3 keep the unit case that names them. `test-cases.md`: the cases 31 and 45 rewritten, case 34 new |
+| 2. No outcome for a run that did not run; the time of day | P2 | Section 11, rewritten. V2: when a run ran, did not run or was cut off, by the step `Build, formatting, linter and tests`; no start while a run of the workflow is queued or in progress, and none between 10:30 and 12:00 UTC; a wait of 45 minutes; three starts in all; “never started again” only for a run that ran. V4: the condition of merge as the review words it, and the merge on the Linux check with the task open on the board when no run ran. V5: one row for every outcome, with what follows by `CLAUDE.md`; a red nightly run after the merge is a new top-priority task, and nothing goes back to design by itself. Case 53 rewritten. A7 in section 15 and in `docs/open-questions.md` |
+| 3. Case 32 does not show the one attempt | P3 | Case 32: the entry `c` is asked for its text exactly once in the call. Ran: it fails under the rule of main and under “the attempt ends at the first question without a text” |
+| 4. No unit case for the end check | P3 | Case 33, new, and a row in T6. Ran: under the rule “no text at the end check is no change” it fails, and no other case does |
+| 5. K5 and K8: “returns what it returned before” | P3 | K5 and K8 name the path in which `..` follows a part with a NUL byte; the new text of 136 X3 in 8.1 (c) names it too; case 30 has a part (b) for it. Ran, with the change and with the rule of main |
+| 6. Reading 43 cannot hold | P3 | Case 43 and the head of section 8: five old texts are the start of their new text and stay, the other 17 go |
+| 7. A stale sentence in 136, section 10, “Time” | P3 | Section 8.1 (h), the 22nd change; the pointer paragraph of 8.1 (a) says seven places |
+| 8. Section 14 does not name every place that follows a link | P3 | Section 14: the list of the review, and the second matter, the reading of `InvalidInput`, which lived in `walk_from` alone |
+| 9. “Nothing was kept” in section 3 | P3 | The rows of the cases 27 and 20: no text was kept for `cur`; the one kept text was that of the link `/var` above the temporary folder |
+| 10. The flag is more than a convenience | P3 | Decided by the main session as `005-check-no-fail-fast`. Section 11 stands on it; V1 and case 55 check that it is there before the push; V3 says what a run with it reports |
+| 11. The start of the run needs the person | P3 | Decided by the main session. V2, point 3; a seventh entry for the person in section 15 and in `docs/open-questions.md` |
+| 12. What follows a red run after the merge | P3 | V5, the last two rows, and its first paragraph |
+| 13. Section 5 is too narrow for the doubles | P3 | Section 5: one sentence for the three doubles and the count of case 25 |
+| 14. Case 25 hangs under a rule without a bound | P3 | Case 25: the double fails the test at the 1 001st question. T6 says so |
+
+No finding is left for the backlog.
+
+Two things changed that no finding asks for by number, both from the rulings of the review. Section 3 says that case 23 follows from B1 alone, as the review deduced it, and names the one premise under all four verdicts. And T6 has the count of the 22 seeded rules of the review, with the two that no planned case held.
+
+### What was read and run
+
+- Read from GitHub, with `gh run list --workflow check-macos.yml` and `gh run view`: the three runs of the workflow, which are those of the review. No workflow was started and no run was started again.
+- A scratch copy of the tree at 60c4d7d under `target/design2-139/ws/`, with the file `crates/pero-config/src/links.rs` of the scratch copy of the review, which holds the change, its seeded rules, the planned unit cases and the seven tests with their new counts. The design added three tests there: the third part of the test of 136, case 32 with its new observation, and one that shows what a read, a scan and a lookup answer for a part with a NUL byte that has `..` behind it. On macOS 27.3.1, `cargo test -p pero-config --lib --locked`:
+
+  | The rule of the walk | Result |
+  | --- | --- |
+  | The change, with the staged answer of case 42 of 137 | 125 passed; the one test that fails is the one that only shows the three answers: `InvalidInput` from the read, the scan and the lookup |
+  | The rule of main, the three tests of the design alone | The third part fails at the questions about `p`, 1 for 2; case 32 fails at the questions for the text of `c`, 2 for 1; the three answers are the bytes of `<c>/d/x`, a scan with the one file, and `Ok` with the candidate |
+  | The attempt ends at the first question without a text | Case 32 fails; the third part passes, as it should: its first attempt is out of date by the look |
+  | No text at the end check is no change | Case 33 fails, and no other case |
+
+- Not run: anything on Linux, since the design changes no product code; anything on macOS 26; the premise target, which does not exist yet; `scripts/check.sh`.
+
+### The checks at the end
+
+- A program of the design, `target/design2-139/check_section8.py`, read section 8 of the specification and the three files it changes: each of the 22 old texts and anchors stands exactly once in its file, an anchor at the start of a line; no new text stands there yet; after the change, made in memory, each new text stands once, and the old text is left in 8.1 (b), 8.1 (h), 8.2 (i), 8.2 (k) and 8.3 (c), where it is the start of the new one.
+- 31 cases, no number twice: A 3, U 15, R 7, C 4, I 2.
+- No committed file names a path of this machine or an account.
+- One slip, without effect: a search command of this session had a pattern with backticks inside double quotes, so the shell took the quoted words for a command, found none, and the search ran on the rest. Nothing was started or changed by it.
+- `ls -d ~/.pero` at the start and at the end of the session: “No such file or directory”, both times.
+
+### Leftovers
+
+No container ran in this iteration, no image, no volume, and no process was ended with a signal. Nothing was deleted but build output with `cargo clean`.
+
+- `target/design2-139/` in the task worktree, ignored by git; it can only be removed with `rm`, or goes with the worktree:
+  - `ws/`: the scratch copy of the tree with the file of the review and the three tests of the design. Its build output, 343 MiB, was removed with `cargo clean`;
+  - `out/`: the output of the four unit test runs, and the difference between the file of main and the file of the review;
+  - `check_section8.py`.
+- The leftovers of “Design 1” above are as they were.
