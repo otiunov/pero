@@ -650,3 +650,15 @@ No container ran. Nothing was deleted but build output with `cargo clean`.
 
 - `target/dev3-139/` in the task worktree, ignored by git; it can only be removed with `rm`, or goes with the worktree: `ws/`, the scratch copy with the sixteen seeded rules (its build output, 342 MiB, was removed with `cargo clean`); `head.tar`; `out/` with `rule-0.log` to `rule-16.log` and the logs of the runs on the Mac.
 - The leftovers of “Development 1” and “Development 2” are as they were.
+
+## Code review 3
+
+The review is `code-review-3.md`: changes requested, with one P2 finding on the unit tests. It also rules on the eight answers of run 53008539593 of `check-macos`, which ran the walk of main.
+
+It ran `scripts/check.sh` once on the Mac of the loop, and the unit tests of `pero-config` once on Linux, in one container that was started with `--rm` and ended by itself. No image was built or pulled and no volume was made. No workflow was started, started again or cancelled. Nothing was deleted but build output with `cargo clean`, and no process was ended with a signal. `ls -d ~/.pero` at the start and at the end of the session: “No such file or directory”, both times.
+
+### Leftovers
+
+- `target/cr3-139/` in the task worktree, ignored by git; it can only be removed with `rm`, or goes with the worktree: `ws/`, the scratch copy of the head with the seeded rules and the tests of the review (its build output, 383 MiB, was removed with `cargo clean`); `head.tar`; `out/` with the logs; `summarise.py`; `linux-outer.sh` and `linux-inner.sh`, the two scripts of the container run.
+- `target/cr1-139/` and `target/cr2-139/`, the scratch folders of the code reviews 1 and 2, are as those reviews list them; they were read and not written.
+- The folder `/e/cr3-139` on the Docker volume `pero-linux-ext4`: three small files, the logs of the container run.
