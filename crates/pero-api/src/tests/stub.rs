@@ -1,7 +1,8 @@
 //! Unit tests of the stub engine: the cases 60 to 63 of 154-api-stub, the first three of them
 //! as case 40 of 151-api-runs rewrites them, the statements of the specification of 154
 //! that the frozen acceptance tests leave open, and the cases 39 to 49 of 156-api-stub-apply,
-//! which hold what the stub only shows. Of 151-api-runs they hold the cases 40, 41, 42 and 59;
+//! which hold what the stub only shows. Of 155-api-stub-reload they hold the cases 92, 93 and
+//! 94; its other unit cases are in `stub_reload.rs`. Of 151-api-runs they hold the cases 40, 41, 42 and 59;
 //! its other unit cases are in `stub_runs.rs`. Of 158-api-stub-run-log they hold the cases 43,
 //! 44 and 45; its other unit cases are in `stub_log.rs`.
 //!
@@ -65,9 +66,9 @@ const FILE: &str = r#"{"space":"sandbox","yaml":"format: 1\nname: adhoc-report\n
 /// A request of `run_log` that reads: the tail of the log of the step `fetch` of the run of `RUN`.
 const LOG: &str = r#"{"space":"team","workflow":"portal-export","run_id":"2026-12-25T03-00-00Z_k7f2","step":"fetch"}"#;
 
-/// The five commands that the stub does not serve (154, N1; 158, LG1), each with a request
-/// that reads.
-const NOT_SERVED: [(&str, &str); 5] = [
+/// The four commands that the stub does not serve (154, N1; 158, LG1; 155, RL1), each with a
+/// request that reads.
+const NOT_SERVED: [(&str, &str); 4] = [
     ("run_start", R),
     (
         "run_rerun",
@@ -75,15 +76,16 @@ const NOT_SERVED: [(&str, &str); 5] = [
     ),
     ("run_resume", RUN),
     ("run_cancel", RUN),
-    ("daemon_reload", "{}"),
 ];
 
-/// The fourteen commands that the stub serves, each with a request that reads and is answered
-/// 200 for an administrator of `with_a_run(full())`. The delete names a workflow that no later
+/// The fifteen commands that the stub serves, each with a request that reads and is answered
+/// 200 for an administrator of `with_a_run(full())`. The reload is answered 200 with one
+/// rejected entry for every folder-managed space of that seed, which states no folder
+/// (155, UT1 and RL4). The delete names a workflow that no later
 /// request of the list names, the request of `run_show` names the run of that seed, and the
 /// request of `run_log` the one step of it that has an attempt. The order is the one of the
 /// table of the commands.
-const SERVED: [(&str, &str); 14] = [
+const SERVED: [(&str, &str); 15] = [
     ("run_list", "{}"),
     ("run_show", RUN),
     ("run_log", LOG),
@@ -99,6 +101,7 @@ const SERVED: [(&str, &str); 14] = [
     ("workflow_pause", R),
     ("workflow_resume", R),
     ("daemon_status", "{}"),
+    ("daemon_reload", "{}"),
     ("secret_names", r#"{"space":"team"}"#),
     ("space_vars", r#"{"space":"team"}"#),
 ];
@@ -198,8 +201,8 @@ fn call(stub: &Stub, uid: u32, name: &str, body: &str) -> (u16, Vec<u8>) {
     }
 }
 
-/// 154, case 60 (N1, N2, G3, G5), as 151, case 40 and 158, case 43 rewrite it: five commands,
-/// at the first poll.
+/// 154, case 60 (N1, N2, G3, G5), as 151, case 40, 158, case 43 and 155, case 92 rewrite it:
+/// four commands, at the first poll.
 #[test]
 fn a_command_that_is_not_served_is_unavailable_for_every_caller() {
     let stub = start(with_a_run(full()));
@@ -215,7 +218,7 @@ fn a_command_that_is_not_served_is_unavailable_for_every_caller() {
     assert_eq!(stub.snapshot(), with_a_run(full()));
 }
 
-/// 154, case 61 (N2, G2), as 151, case 40 and 158, case 43 rewrite it.
+/// 154, case 61 (N2, G2), as 151, case 40, 158, case 43 and 155, case 92 rewrite it.
 #[test]
 fn a_command_that_is_not_served_still_reads_its_request_first() {
     let stub = start(with_a_run(full()));
@@ -229,8 +232,8 @@ fn a_command_that_is_not_served_still_reads_its_request_first() {
     assert_eq!(stub.snapshot(), with_a_run(full()));
 }
 
-/// 154, case 62 (G1, N1), as 151, case 40 (RG1) and 158, case 43 (LG1) rewrite it: a walk over
-/// the table as an administrator, with no answer of the status 500. A task that serves one
+/// 154, case 62 (G1, N1), as 151, case 40 (RG1), 158, case 43 (LG1) and 155, case 92 (UT1)
+/// rewrite it: a walk over the table as an administrator, with no answer of the status 500. A task that serves one
 /// more command changes the two lists.
 #[test]
 fn the_table_of_commands_is_the_served_and_the_unserved_commands() {
@@ -252,12 +255,14 @@ fn the_table_of_commands_is_the_served_and_the_unserved_commands() {
     }
     assert_eq!(served, SERVED.map(|(name, _)| name));
     assert_eq!(unserved, NOT_SERVED.map(|(name, _)| name));
-    assert_eq!((served.len(), unserved.len()), (14, 5));
+    assert_eq!((served.len(), unserved.len()), (15, 4));
     assert!(served.contains(&"run_log"));
+    assert!(served.contains(&"daemon_reload"));
 }
 
-/// Case 63 (5.3) with the two variants of 151 (its case 42; RU4, 5.4) and the one of 158 (its
-/// case 45; LU4): the message of every variant, and which of them have a source.
+/// Case 63 (5.3) with the two variants of 151 (its case 42; RU4, 5.4), the one of 158 (its
+/// case 45; LU4) and the seven of 155 (its case 94; UT4): the message of every variant, and
+/// which of them have a source.
 #[test]
 fn the_messages_of_a_refused_seed() {
     let team = space("team");
@@ -267,7 +272,7 @@ fn the_messages_of_a_refused_seed() {
     let run_id: pero_contracts::RunId = "2026-12-09T02-00-01Z_aaaa".parse().unwrap();
     let recorded = ContentHash::of(b"a");
     let found = ContentHash::of(b"b");
-    let cases: [(SeedError, String, Option<String>); 10] = [
+    let cases: [(SeedError, String, Option<String>); 17] = [
         (
             SeedError::NoSpace {
                 space: team.clone(),
@@ -359,12 +364,75 @@ fn the_messages_of_a_refused_seed() {
         ),
         (
             SeedError::RunName {
-                space: team,
+                space: team.clone(),
                 workflow: workflow("portal-export"),
                 run_id,
                 found: workflow("adhoc-report"),
             },
             "the copy seeded for the run 2026-12-09T02-00-01Z_aaaa of the workflow portal-export of the space team names the workflow adhoc-report"
+                .to_owned(),
+            None,
+        ),
+        (
+            SeedError::NotFolderManaged {
+                space: space("sandbox"),
+            },
+            "the seed states a folder for the space sandbox, which is not managed through its folder"
+                .to_owned(),
+            None,
+        ),
+        (
+            SeedError::FolderPath {
+                space: team.clone(),
+                folder: "/srv/pero/spaces/team/".to_owned(),
+            },
+            "the folder /srv/pero/spaces/team/ seeded for the space team is not an absolute path of names without a / at its end"
+                .to_owned(),
+            None,
+        ),
+        (
+            SeedError::FolderEntry {
+                space: team.clone(),
+                path: "/elsewhere/pero/a.yaml".to_owned(),
+            },
+            "the path /elsewhere/pero/a.yaml seeded in the folder of the space team is not that folder followed by names"
+                .to_owned(),
+            None,
+        ),
+        (
+            SeedError::NoWorkflowFile {
+                space: team.clone(),
+                path: "/srv/pero/spaces/team/portal/nightly.yaml".to_owned(),
+            },
+            "the file /srv/pero/spaces/team/portal/nightly.yaml seeded for the space team is not in the pero folder of a source"
+                .to_owned(),
+            None,
+        ),
+        (
+            SeedError::NoFinding {
+                space: team.clone(),
+                path: "/srv/pero/spaces/team/portal/pero".to_owned(),
+            },
+            "the seed marks /srv/pero/spaces/team/portal/pero as unreadable in the space team and gives no finding for it"
+                .to_owned(),
+            None,
+        ),
+        (
+            SeedError::BelowUnreadable {
+                space: team.clone(),
+                path: "/srv/pero/spaces/team/portal/pero/nightly.yaml".to_owned(),
+                unreadable: "/srv/pero/spaces/team/portal".to_owned(),
+            },
+            "the path /srv/pero/spaces/team/portal/pero/nightly.yaml seeded for the space team lies below /srv/pero/spaces/team/portal, which the seed marks as unreadable"
+                .to_owned(),
+            None,
+        ),
+        (
+            SeedError::NoSourceFile {
+                space: team,
+                workflow: workflow("nightly"),
+            },
+            "the record of the workflow nightly of the space team has no absolute source_file, and the seed states the folder of the space"
                 .to_owned(),
             None,
         ),
@@ -1297,17 +1365,20 @@ fn the_search_of_the_source_leaves_out_comment_lines_and_nothing_else() {
 /// GE6 of 156 and RG7 of 151, as far as a test can hold them (the reading of the reviewer is
 /// the check): the code of the module of the stub, without its comment lines, names nothing
 /// that reads a file, an environment variable or the time, starts nothing and opens nothing;
-/// it reads the clock in two places, the pause of 154 and the apply that records a new
-/// version; it calls `check_bytes` in one place; and every `await` is the one on `admit`.
-/// The list of files is the folder `stub/` (151, case 52 and 158, case 56 compare it with `ls`).
+/// it reads the clock in three places, the pause of 154, the apply that records a new version
+/// and the reload of 155; it calls `check_bytes` in one place; and every `await` is the one on `admit`.
+/// The list of files is the folder `stub/` (151, case 52, 158, case 56 and 155, case 99 compare
+/// it with `ls`).
 #[test]
 fn the_source_of_the_stub_names_nothing_that_reads_beyond_its_state_and_its_clock() {
     let sources = [
         ("mod.rs", code_of(include_str!("../stub/mod.rs"))),
         ("check.rs", code_of(include_str!("../stub/check.rs"))),
         ("change.rs", code_of(include_str!("../stub/change.rs"))),
+        ("folder.rs", code_of(include_str!("../stub/folder.rs"))),
         ("list.rs", code_of(include_str!("../stub/list.rs"))),
         ("log.rs", code_of(include_str!("../stub/log.rs"))),
+        ("reload.rs", code_of(include_str!("../stub/reload.rs"))),
         ("runs.rs", code_of(include_str!("../stub/runs.rs"))),
     ];
     let count = |text: &str| -> usize {
@@ -1346,10 +1417,11 @@ fn the_source_of_the_stub_names_nothing_that_reads_beyond_its_state_and_its_cloc
             assert!(!source.contains(forbidden), "{file} names {forbidden}");
         }
     }
-    // The clock: the pause of 154 in `mod.rs` and the apply of 156 in `change.rs`. The runs
-    // of 151 add no read of it (RG5, RV5).
-    assert_eq!(count(".now()"), 2);
-    assert_eq!(count("clock.now()"), 2);
+    // The clock: the pause of 154 in `mod.rs`, the apply of 156 in `change.rs` and the reload
+    // of 155 in `reload.rs`, which reads it in one place (RL12). The runs of 151 add no read
+    // of it (RG5, RV5).
+    assert_eq!(count(".now()"), 3);
+    assert_eq!(count("clock.now()"), 3);
     assert_eq!(count_in("list.rs", "clock"), 0);
     assert_eq!(count_in("runs.rs", "clock"), 0);
     // The log of 158 names neither the clock nor the `log` facade (LG5, D9).

@@ -1,6 +1,6 @@
-//! The stub engine of the tasks 154-api-stub, 156-api-stub-apply, 151-api-runs and
-//! 158-api-stub-run-log: a [`Backend`](pero_contracts::api::Backend) in memory, for the tests
-//! of the clients.
+//! The stub engine of the tasks 154-api-stub, 156-api-stub-apply, 151-api-runs,
+//! 158-api-stub-run-log and 155-api-stub-reload: a [`Backend`](pero_contracts::api::Backend) in
+//! memory, for the tests of the clients.
 //!
 //! A test builds a [`Seed`] through its functions, gives it to [`Stub::new`], serves the stub
 //! with `Commands::new(stub)` and reads back with [`Stub::snapshot`] what a command changed.
@@ -14,13 +14,14 @@
 //! reads the time zone database of the system. A caller passes `pero_access::admit`, with the
 //! users, the administrators and the grants of the seed.
 //!
-//! Fourteen commands are served: `workflow_list`, `workflow_show`, `workflow_schema`,
+//! Fifteen commands are served: `workflow_list`, `workflow_show`, `workflow_schema`,
 //! `workflow_check`, `workflow_apply`, `workflow_delete`, `workflow_pause`, `workflow_resume`,
-//! `daemon_status`, `secret_names`, `space_vars`, `run_list`, `run_show` and `run_log`. The
-//! check is in the module `check`, the apply and the delete in the module `change`, the list
-//! and the view of runs in the module `list`, the log of an attempt in the module `log`. The
-//! other five, `run_start`, `run_rerun`, `run_resume`, `run_cancel` and `daemon_reload`, are
-//! answered `unavailable` until the tasks 159 and 155 serve them.
+//! `daemon_status`, `daemon_reload`, `secret_names`, `space_vars`, `run_list`, `run_show` and
+//! `run_log`. The check is in the module `check`, the apply and the delete in the module
+//! `change`, the reload in the module `reload`, the list and the view of runs in the module
+//! `list`, the log of an attempt in the module `log`. The other four, `run_start`,
+//! `run_rerun`, `run_resume` and `run_cancel`, are answered `unavailable` until the task 159
+//! serves them.
 //!
 //! Runs do not execute. A run is a set of documents that a test stated through the builders of
 //! the module `runs` ([`RunSeed`], [`StepSeed`], [`AttemptSeed`]), with the text of the workflow
@@ -34,6 +35,14 @@
 //! names of the variables, the secrets and the pools of the space, the working directory as a
 //! text under one apps root, and probes that end as the seed says. For the stub every folder
 //! exists, and programs and schema files are not looked at.
+//!
+//! A reload is the four steps of the contract over the folder of a space, which a test states
+//! with a [`FolderSeed`] (the module `folder`) and replaces with [`Stub::set_folder`]. Layer 1
+//! of a file is again the code of the daemon, through the same one call. The rest is a model
+//! over the seed: the files and the unreadable paths are those that the folder states, the
+//! rest of layer 2 is the check above without probes, and a folder-managed space whose folder
+//! the seed does not state is answered as a space that the reload cannot read. The stub reads
+//! no folder and has no periodic check: a folder changes only when a test replaces it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -44,12 +53,12 @@ use pero_access::{
     Subject, admit,
 };
 use pero_contracts::api::{
-    AccessLevel, ApiError, Caller, Command, DaemonReloadRequest, DaemonStatus, DaemonStatusRequest,
-    ErrorCode, Handle, ManagedBy, RunCancelRequest, RunRef, RunRerunRequest, RunResumeRequest,
-    RunStartRequest, SecretNamesRequest, SecretNamesResponse, SpaceStatus, SpaceVarsRequest,
-    SpaceVarsResponse, StepLoad, WorkflowDetail, WorkflowListRequest, WorkflowListResponse,
-    WorkflowPauseRequest, WorkflowResumeRequest, WorkflowSchemaRequest, WorkflowSchemaResponse,
-    WorkflowShowRequest, WorkflowSummary,
+    AccessLevel, ApiError, Caller, Command, DaemonStatus, DaemonStatusRequest, ErrorCode, Handle,
+    ManagedBy, RunCancelRequest, RunRef, RunRerunRequest, RunResumeRequest, RunStartRequest,
+    SecretNamesRequest, SecretNamesResponse, SpaceStatus, SpaceVarsRequest, SpaceVarsResponse,
+    StepLoad, WorkflowDetail, WorkflowListRequest, WorkflowListResponse, WorkflowPauseRequest,
+    WorkflowResumeRequest, WorkflowSchemaRequest, WorkflowSchemaResponse, WorkflowShowRequest,
+    WorkflowSummary,
 };
 use pero_contracts::state::{AcceptedWorkflow, PausedState};
 use pero_contracts::workflow::{PoolName, SecretName, VarName, Workflow};
@@ -61,10 +70,13 @@ use crate::server::workflow_schema_response;
 
 mod change;
 mod check;
+mod folder;
 mod list;
 mod log;
+mod reload;
 mod runs;
 
+pub use folder::FolderSeed;
 pub use log::SeedLogError;
 pub use runs::{AttemptSeed, RunSeed, StepSeed};
 
@@ -93,6 +105,9 @@ pub const RUN_LOG_SLACK: u32 = 2;
 /// The apps root of the stub: the folder under which a working directory is looked for
 /// that is not relative to the source of its workflow.
 pub(crate) const APPS_ROOT: &str = "/srv/pero/apps";
+
+/// The folder under which the stub puts the folder of a space that a seed does not state.
+pub(crate) const SPACES_ROOT: &str = "/srv/pero/spaces";
 
 /// The key of a workflow: its space, then its name, which is the order of a list.
 type WorkflowKey = (SpaceName, WorkflowName);
@@ -132,6 +147,8 @@ struct SpaceSeed {
     /// Names only: a seed has no value of a secret.
     secrets: BTreeSet<SecretName>,
     pools: BTreeMap<PoolName, StepLoad>,
+    /// The folder of the space, when the seed states it.
+    folder: Option<FolderSeed>,
 }
 
 impl Default for SpaceSeed {
@@ -145,6 +162,7 @@ impl Default for SpaceSeed {
             vars: BTreeMap::new(),
             secrets: BTreeSet::new(),
             pools: BTreeMap::new(),
+            folder: None,
         }
     }
 }
@@ -316,6 +334,13 @@ impl Seed {
         self
     }
 
+    /// The folder of a space.
+    #[must_use]
+    pub fn folder(mut self, space: &SpaceName, folder: FolderSeed) -> Seed {
+        self.in_space(space).folder = Some(folder);
+        self
+    }
+
     /// The record of an accepted workflow and the text of its accepted copy.
     #[must_use]
     pub fn workflow(mut self, record: AcceptedWorkflow, yaml: impl Into<String>) -> Seed {
@@ -398,6 +423,11 @@ impl Seed {
     /// The paused state of this workflow of this space, also when it has no record.
     pub fn paused_state(&self, space: &SpaceName, workflow: &WorkflowName) -> Option<&PausedState> {
         self.paused.get(&(space.clone(), workflow.clone()))
+    }
+
+    /// The folder that `folder` set for this space.
+    pub fn folder_seed(&self, space: &SpaceName) -> Option<&FolderSeed> {
+        self.spaces.get(space)?.folder.as_ref()
     }
 
     /// The run of this address, when the seed has one that can be used.
@@ -540,6 +570,32 @@ impl Seed {
             }
         }
         Ok(copies)
+    }
+
+    /// The checks of the folders, which come after every other check: the seven checks of
+    /// the folder of every space that has one, in the order of the spaces.
+    fn check_folders(&self) -> Result<(), SeedError> {
+        for (space, seeded) in &self.spaces {
+            if let Some(folder) = &seeded.folder {
+                self.check_folder(space, folder)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The seven checks of one folder as the folder of this space, with the records that the
+    /// seed holds for the space.
+    fn check_folder(&self, space: &SpaceName, folder: &FolderSeed) -> Result<(), SeedError> {
+        let folder_managed = self
+            .spaces
+            .get(space)
+            .is_some_and(|seeded| seeded.managed_by == Some(ManagedBy::Folder));
+        let records = self
+            .workflows
+            .iter()
+            .filter(|((owner, _), _)| owner == space)
+            .map(|(_, seeded)| &seeded.record);
+        folder.check(space, folder_managed, records)
     }
 }
 
@@ -693,6 +749,80 @@ pub enum SeedError {
         /// The name in the copy.
         found: WorkflowName,
     },
+
+    /// The seed states a folder for a space that is not managed through its folder.
+    #[error(
+        "the seed states a folder for the space {space}, which is not managed through its folder"
+    )]
+    NotFolderManaged {
+        /// The least such space.
+        space: SpaceName,
+    },
+
+    /// The path of a folder is not an absolute path of names without a `/` at its end.
+    #[error(
+        "the folder {folder} seeded for the space {space} is not an absolute path of names without a / at its end"
+    )]
+    FolderPath {
+        /// The space of the folder.
+        space: SpaceName,
+        /// The path of the folder.
+        folder: String,
+    },
+
+    /// A path of a folder is not the folder followed by names.
+    #[error(
+        "the path {path} seeded in the folder of the space {space} is not that folder followed by names"
+    )]
+    FolderEntry {
+        /// The space of the folder.
+        space: SpaceName,
+        /// The least such path.
+        path: String,
+    },
+
+    /// A file of a folder does not lie in the `pero` folder of a source.
+    #[error("the file {path} seeded for the space {space} is not in the pero folder of a source")]
+    NoWorkflowFile {
+        /// The space of the folder.
+        space: SpaceName,
+        /// The least such path.
+        path: String,
+    },
+
+    /// An unreadable path, or a folder that cannot be read, has no finding.
+    #[error("the seed marks {path} as unreadable in the space {space} and gives no finding for it")]
+    NoFinding {
+        /// The space of the folder.
+        space: SpaceName,
+        /// The path of the folder when the folder as a whole has no message, and else the
+        /// least unreadable path that has none.
+        path: String,
+    },
+
+    /// A path of a folder lies below a path that the folder marks as unreadable.
+    #[error(
+        "the path {path} seeded for the space {space} lies below {unreadable}, which the seed marks as unreadable"
+    )]
+    BelowUnreadable {
+        /// The space of the folder.
+        space: SpaceName,
+        /// The least path that lies below an unreadable one.
+        path: String,
+        /// The unreadable path that it lies below.
+        unreadable: String,
+    },
+
+    /// A record of a space whose folder is stated has no absolute `source_file`.
+    #[error(
+        "the record of the workflow {workflow} of the space {space} has no absolute source_file, and the seed states the folder of the space"
+    )]
+    NoSourceFile {
+        /// The space of the folder.
+        space: SpaceName,
+        /// The least such workflow.
+        workflow: WorkflowName,
+    },
 }
 
 /// Who may call, fixed when the stub is created: the users of the seed and the mapping of
@@ -831,6 +961,7 @@ impl Stub {
     pub fn new(seed: Seed, clock: SharedClock) -> Result<Stub, SeedError> {
         let (map, definitions) = seed.check()?;
         let copies = seed.check_runs()?;
+        seed.check_folders()?;
         let access = Access {
             users: seed.users.clone(),
             map,
@@ -849,7 +980,7 @@ impl Stub {
     }
 
     /// The state now, as a seed: what was given to `new`, with what the commands and the calls
-    /// of [`Stub::set_run`] have changed since.
+    /// of [`Stub::set_run`] and of [`Stub::set_folder`] have changed since.
     ///
     /// The snapshot follows a call of `set_run` as it follows a command. So it equals the seed
     /// as long as no command and no call of `set_run` has changed the state: `set_run` is no
@@ -877,6 +1008,26 @@ impl Stub {
         log::check_logs(&run)?;
         state.copies.insert(key.clone(), definition);
         state.seed.runs.insert(key, RunSlot::Run(Box::new(run)));
+        Ok(())
+    }
+
+    /// Puts the folder in the place of what the state holds as the folder of the space, a
+    /// folder or nothing.
+    ///
+    /// It is how a test does what people do to the files of a space between two commands. The
+    /// call is checked first: the state has the space, and the folder passes the seven checks
+    /// of a folder of a seed, with the records that the state holds for the space now. A
+    /// refused call changes nothing. No caller is admitted, nothing is waited for, no reload
+    /// is run, and the state changes as one step.
+    pub fn set_folder(&self, space: &SpaceName, folder: FolderSeed) -> Result<(), SeedError> {
+        let mut state = self.state();
+        if !state.seed.defines(space) {
+            return Err(SeedError::NoSpace {
+                space: space.clone(),
+            });
+        }
+        state.seed.check_folder(space, &folder)?;
+        state.seed.in_space(space).folder = Some(folder);
         Ok(())
     }
 
@@ -965,7 +1116,6 @@ not_served!(
     RunRerunRequest,
     RunResumeRequest,
     RunCancelRequest,
-    DaemonReloadRequest,
 );
 
 impl Handle<WorkflowListRequest> for Stub {
