@@ -285,7 +285,7 @@ In this order, in the worktree:
 - `cargo test -p pero-acceptance --locked --test ops_wire_prune case_67`, alone and first: 1 passed.
 - The premise target five times, above.
 - `cargo fmt --all -- --check` and `cargo clippy -p pero-acceptance --all-targets --locked -- -D warnings`: clean.
-- `scripts/check.sh`, once, whole: “all checks passed”. Its test step wrote 106 `test result` lines: 3 932 passed, 0 failed, 0 ignored. `config_link_premise` ran in front of `config_links`. Its four lines there:
+- `scripts/check.sh`, once, whole: “all checks passed”. Its test step wrote 94 lines that start with `test result:` (corrected in development 2; the 106 that stood here counted 12 names of tests too): 3 932 passed, 0 failed, 0 ignored. `config_link_premise` ran in front of `config_links`. Its four lines there:
 
   ```text
   config_link_premise: system macos, version 27.3.1, build 26C91, 12 processors
@@ -433,7 +433,7 @@ In a scratch copy of the branch, `target/dev1-139/ws/`, the walk got eight wrong
 
 ### The command cases
 
-- **Case 50.** `scripts/check.sh` in the worktree, at 4162036: exit 0, “all checks passed”. 106 `test result` lines: 3 944 passed, 0 failed, 0 ignored, which is the 3 932 of the freeze and the 12 new unit tests. The four lines:
+- **Case 50.** `scripts/check.sh` in the worktree, at 4162036: exit 0, “all checks passed”. 94 lines that start with `test result:` (corrected in development 2; the 106 that stood here counted 12 names of tests too): 3 944 passed, 0 failed, 0 ignored, which is the 3 932 of the freeze and the 12 new unit tests. The four lines:
 
   ```text
   config_link_premise: system macos, version 27.3.1, build 26C91, 12 processors
@@ -480,3 +480,73 @@ The one container ran with `--rm` and ended by itself. No image was built, no vo
   - `check_section8_applied.py`, `run-linux.sh`, and `docker-run.log`, which is empty.
 - The folder `/e/dev1-139` on the Docker volume `pero-linux-ext4`: 18 small files, the logs and the output of the container run. It is the person’s to remove.
 - The folder `/tgt/139` on the Docker volume `pero-linux-target-137`: it holds `pero-config` built from the branch at 4162036. A later step that builds there runs `cargo clean -p pero-config` first.
+
+## Development 2
+
+Development, iteration 2, on the branch at 1dd2794, for `code-review-1.md` (changes requested: one P2, three P3). Tests only: no line of product code changed. Every path below is relative to the root of the repository.
+
+### How each finding was closed
+
+- **Finding 1 (P2), closed by three unit tests** at the end of the test module of `crates/pero-config/src/links.rs`, with the staging that section 5 allows (`about_at`, an answer of `about` by the number of the question, as a value or as an error). They have no number in `test-cases.md`; their statements are K1, points 1 to 3, and K4.
+
+  | Test | What it stages | What it holds |
+  | --- | --- | --- |
+  | `an_error_of_a_later_question_about_an_entry_ends_the_walk_with_that_error` | A link `l` to a folder; the text of `l` gives no text 2 times; the first question about `l` is answered by the system, “a symbolic link”, the second with an error. Once each with `PermissionDenied`, `NotFound` and `InvalidInput` | The walk of `<c>/l/f` ends with that error, of the same kind and not the one of 136 X14, with the count 0; the text was asked 2 times and the entry 2 times; the last question is the one about `l`; no question names a path through `l`, nor the folder behind it |
+  | `an_entry_that_is_no_link_at_a_later_question_is_added_as_a_part` | A folder `d` on the way, and a file `p` through `open_file`: the first question about the entry is answered “a symbolic link”, every later one by the system | The walk of `<c>/d/f` returns that path with the count 0, after 2 questions for the text of `d` and 2 about it, and goes on to `f`. The read returns the bytes of `p` in one attempt: 2 questions for its text, 3 about it (two of the walk, one of the look), and the text of `c` asked once |
+  | `a_text_that_comes_late_into_an_attempt_at_its_bound_is_not_followed` | An attempt with the bound 1 that has kept the text of one link; a second link whose text gives no text 1 time. Then a lookup with the bound 1 whose candidate leads through two links, the text of the second coming at its second question | `Halt::Full`, nothing asked after the text that did not fit, nothing asked behind the link. The lookup: `WorkdirError::Read` with the candidate and `more than 1 symbolic links were read`. With the bound 2 the same staging gives the folder |
+
+- **Finding 2 (P3), left as it is and named here:** the test of case 26 (b) walks `<c>/g/h` with a folder `g`, and its row has a regular file `g` and the walk of `<c>/g`. The test is the stronger of the two: it shows that nothing is asked below the part. `test-cases.md` is the designer’s.
+- **Finding 3 (P3), corrected** in the two places of this file, in “Acceptance tests” and in “Development 1”. Counted with a search for lines that start with `test result:`: 94 in the log of the check of step 2a (`target/acc-139/check.log`), 94 in the log of development 1 and 94 in the log of this iteration. The 106 counted every line that starts with `test result`, and 12 of those are names of tests of a module `result`. The review counts 79; the three logs here have 94. The sums were right.
+- **Finding 4 (P3)** is for the designer.
+
+### The five rules of the review
+
+In a scratch copy of the branch at b61edfe, `target/dev2-139/ws/`, each rule seeded into the walk, from the second question for the text of one entry on, and chosen by an environment variable; nothing in the worktree’s own files was changed for it. `cargo test -p pero-config --lib --locked`, 123 tests, each run under a time limit of 170 seconds, macOS 27.3.1. Without a rule, and in the worktree with the product code unchanged: 123 passed.
+
+| The seeded rule | Failed | The test that fails, and its message |
+| --- | --- | --- |
+| 1. An error of a later question about the entry is taken for “no link”, and the part is added | 1 | `an_error_of_a_later_question_about_an_entry_ends_the_walk_with_that_error`: `unexpected end of the walk: Ok(Walked { path: […], links: 0 })` |
+| 2. That error is dropped and the text is asked again | 1 | The same test: `unexpected end of the walk: Ok(Walked { … })`, the third question having given the text |
+| 3. That error ends the attempt as out of date | 1 | The same test: `unexpected end of the walk: Err(Stopped { why: OutOfDate, links: 0 })` |
+| 4. An entry that is no link at a later question ends the attempt as out of date | 1 | `an_entry_that_is_no_link_at_a_later_question_is_added_as_a_part`: ``called `Result::unwrap()` on an `Err` value: Stopped { why: OutOfDate, links: 0 }`` |
+| 5. A late text that does not fit into the kept texts is followed all the same | 1 | `a_text_that_comes_late_into_an_attempt_at_its_bound_is_not_followed`: `unexpected answer: Ok((Place(Walked { … }), …))` |
+
+Each of the five fails exactly one test, and no other test of the 123.
+
+### That no product line changed
+
+`git diff --stat 1dd2794 HEAD` before the notes: one file, `crates/pero-config/src/links.rs`, 165 insertions and no deletion. `git diff -U0 1dd2794 HEAD -- crates/pero-config/src/links.rs` has one hunk, `@@ -3493,0 +3494,165 @@`, and `mod tests` starts at line 762 of the file: the 165 lines are added at the end of the test module, and no line above line 3494 changed. No manifest and no lock file changed. `git diff --exit-code 14d3aa0 HEAD -- tests/acceptance/`: exit 0.
+
+### What was run
+
+On the Mac (macOS 27.3.1), in the worktree:
+
+- `ls -d ~/.pero` at the start and at the end: “No such file or directory”. `df -h /System/Volumes/Data`: 83 GiB free.
+- `cargo test -p pero-config --lib --locked`: 123 passed.
+- `cargo test -p pero-acceptance --locked --test ops_wire_prune case_67`, alone and first of the acceptance runs: 1 passed.
+- `scripts/check.sh`, once, whole, at b61edfe: exit 0, “all checks passed”. 94 lines that start with `test result:`: 3 947 passed, 0 failed, 0 ignored, which is the 3 944 of development 1 and the 3 new unit tests. No swap case failed. The four lines:
+
+  ```text
+  config_link_premise: system macos, version 27.3.1, build 26C91, 12 processors
+  config_link_premise: case 1: 4 of 4 rounds passed; 800000 calls, 8420 moves, 402304 times the text one, 397696 times the text two, 0 questions without a text, at most 0 of them in one call
+  config_link_premise: case 2: 4 of 4 rounds passed; 800000 calls, 17300 moves, 800000 times a symbolic link; the text after it: 400437 times one, 399563 times two, 0 times none, 0 times anything else
+  config_link_premise: case 3: 4 of 4 rounds passed; 800000 calls, 10167 moves, 400396 times the file of 1 byte, 399604 times the file of 2 bytes, 0 times InvalidInput, 0 times NotFound, 0 times anything else
+  ```
+
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: clean.
+
+### Not run
+
+- Nothing on Linux but the lint: the change is three unit tests over doubles, with no branch by system. The new tests have not run on Linux; the check on GitHub and case 52 run them there.
+- Nothing on macOS 26. No workflow on GitHub was started, started again or cancelled. Nothing was pushed.
+
+### Departures
+
+None. No process was stopped, and no file was edited with a script or a heredoc.
+
+### Leftovers
+
+No container ran. Nothing was deleted but build output with `cargo clean`.
+
+- `target/dev2-139/` in the task worktree, ignored by git; it can only be removed with `rm`, or goes with the worktree: `ws/`, the scratch copy with the five seeded rules (its build output, 342 MiB, was removed with `cargo clean`); `head.tar`; `out/` with `rule-0.log` to `rule-5.log`, `links.diff` and the logs of the runs on the Mac.
+- The leftovers of “Development 1” are as they were.
