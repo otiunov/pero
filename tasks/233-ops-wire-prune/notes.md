@@ -530,3 +530,19 @@ Nothing was removed with `rm`. In the worktree, ignored by git, below `target/cr
 - `home/` and `mutants/`: two empty folders.
 
 They go with the removal of the worktree. Nothing was written outside the worktree but the temporary folders of the tests, which their `TempDir` removed, and `~/.pero` does not exist.
+
+## Publish
+
+Step publish, attempt 1, on `86a77a8`. No code and no test was changed, and the `pero` binary was never started by hand.
+
+- `ls -d ~/.pero` at the start: no such file or directory.
+- `git status --porcelain`: empty. `git fetch origin`, then `git merge origin/main --no-edit`: already up to date.
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone and first: 1 passed.
+- `scripts/check.sh`, on macOS: exit code 0, “all checks passed”. 72 lines `test result: ok.`, 3539 tests passed, 0 failed, 0 ignored. `ops_wire_prune`: 47 passed; case 34 compared the report of macOS, with the trimmed log.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: clean.
+- `cargo build --workspace --locked`: clean.
+- Freeze: `git diff --exit-code 02a58df HEAD -- tests/acceptance/` exits 0, and `git diff --name-status origin/main...HEAD -- tests/acceptance/` lists exactly the 13 files of the task.
+
+### Leftovers of the publish
+
+Nothing was removed with `rm`. In the worktree, ignored by git, below `target/publish-233/`: the logs `case67.log`, `check.log`, `clippy-linux.log` and `build.log`, the body of the pull request, and whatever is saved from the GitHub run. They go with the removal of the worktree.
