@@ -1,14 +1,20 @@
 //! What is different on macOS: the start of a process comes from `proc_pidinfo`, the group
 //! list holds signed integers, and the members of a process group come from the list that the
-//! system keeps of the group.
+//! system keeps of the group. The mode of a socket file is changed by the number of the entry,
+//! because this system has no handle on a socket file.
 
+use std::ffi::CString;
 use std::io;
 use std::mem::MaybeUninit;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::{FileTypeExt, MetadataExt};
+use std::path::Path;
 
 use crate::group::{Membership, ProcessGroupError};
 use crate::os::Platform;
 use crate::process::{Pid, ProcessError, ProcessStart};
 
+use super::SocketModeFailure;
 use super::group_list::{self, ListBuffer, ListCall};
 
 pub(super) const PLATFORM: Platform = Platform::Macos;
@@ -172,4 +178,257 @@ pub(super) fn examine_group_process(pid: Pid, group: Pid) -> Result<Membership, 
         group.get(),
     )
     .map_err(os_error)
+}
+
+/// The folder through which the system finds an entry by the number of its volume and its own
+/// number, whatever name the entry has.
+const VOL_ROOT: &str = "/.vol";
+
+/// Sets the mode of the socket file at `path`. One look at the path, which follows no link,
+/// gives the kind and the two numbers of an entry; the change then goes to the entry with
+/// these numbers and not to the path, so that an entry which takes the name after the look
+/// does not get the mode by taking the name. The path is not used again after the look.
+pub(super) fn set_socket_mode(path: &Path, mode: u32) -> Result<(), SocketModeFailure> {
+    let seen = std::fs::symlink_metadata(path).map_err(SocketModeFailure::Io)?;
+    let file_type = seen.file_type();
+    if !file_type.is_socket() {
+        return Err(SocketModeFailure::NotASocket(file_type));
+    }
+    change_by_number(Path::new(VOL_ROOT), seen.dev(), seen.ino(), mode)
+}
+
+/// Sets the mode of the entry with the number `number` on the volume `device`, found
+/// through `vol_root`, which is `/.vol` on a real system.
+///
+/// The call follows no symbolic link: for the number of a link, the link itself gets the
+/// mode. When the system finds nothing under the number, the root of the volume is asked for
+/// by number once: found, the entry is gone and the answer is `Io`; not found, the system
+/// does not answer by number for this volume and the answer is `NoVol`. Both carry the error
+/// of the change, and nothing was changed.
+fn change_by_number(
+    vol_root: &Path,
+    device: u64,
+    number: u64,
+    mode: u32,
+) -> Result<(), SocketModeFailure> {
+    let volume = vol_root.join(device.to_string());
+    let entry =
+        CString::new(volume.join(number.to_string()).as_os_str().as_bytes()).map_err(|error| {
+            SocketModeFailure::Io(io::Error::new(io::ErrorKind::InvalidInput, error))
+        })?;
+    let mode = libc::mode_t::try_from(mode).map_err(|error| {
+        SocketModeFailure::Io(io::Error::new(io::ErrorKind::InvalidInput, error))
+    })?;
+    let error = loop {
+        // SAFETY: the second argument points to the zero-terminated string of `entry`, a
+        // local `CString` made from the path by number, which lives until the call has
+        // returned. The other three arguments are integers: `AT_FDCWD`, the mode and
+        // `AT_SYMLINK_NOFOLLOW`. The call writes into no memory of the caller, and only its
+        // return value is read.
+        #[allow(unsafe_code)]
+        let result = unsafe {
+            libc::fchmodat(
+                libc::AT_FDCWD,
+                entry.as_ptr(),
+                mode,
+                libc::AT_SYMLINK_NOFOLLOW,
+            )
+        };
+        if result == 0 {
+            return Ok(());
+        }
+        // The error is in `errno` and is taken directly after the call.
+        let error = io::Error::last_os_error();
+        if error.kind() != io::ErrorKind::Interrupted {
+            break error;
+        }
+    };
+    if error.kind() != io::ErrorKind::NotFound {
+        return Err(SocketModeFailure::Io(error));
+    }
+    match std::fs::symlink_metadata(volume.join("@")) {
+        Ok(_) => Err(SocketModeFailure::Io(error)),
+        Err(_) => Err(SocketModeFailure::NoVol(error)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs::{self, Permissions};
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    use std::os::unix::net::UnixListener;
+
+    use super::*;
+
+    /// A temporary folder with a short path, for the path of a socket.
+    fn short_dir() -> tempfile::TempDir {
+        tempfile::tempdir_in("/tmp").unwrap()
+    }
+
+    fn mode_of(path: &Path) -> u32 {
+        fs::symlink_metadata(path).unwrap().mode() & 0o7777
+    }
+
+    fn set(path: &Path, mode: u32) {
+        fs::set_permissions(path, Permissions::from_mode(mode)).unwrap();
+        assert_eq!(mode_of(path), mode);
+    }
+
+    /// The device number and the number of the entry itself, also of a link.
+    fn numbers_of(path: &Path) -> (u64, u64) {
+        let seen = fs::symlink_metadata(path).unwrap();
+        (seen.dev(), seen.ino())
+    }
+
+    fn vol() -> &'static Path {
+        Path::new(VOL_ROOT)
+    }
+
+    // Case 31 (R5, S3): the change reaches the socket under its new name, and the file that
+    // took the old name is untouched.
+    #[test]
+    fn the_change_by_number_reaches_the_socket_that_was_moved_and_not_the_file_under_its_name() {
+        let dir = short_dir();
+        let (s, q, v) = (
+            dir.path().join("s"),
+            dir.path().join("q"),
+            dir.path().join("v"),
+        );
+        let _listener = UnixListener::bind(&s).unwrap();
+        set(&s, 0o755);
+        fs::write(&v, b"victim").unwrap();
+        set(&v, 0o644);
+        let (device, number) = numbers_of(&s);
+
+        fs::rename(&s, &q).unwrap();
+        fs::hard_link(&v, &s).unwrap();
+
+        match change_by_number(vol(), device, number, 0o600) {
+            Ok(()) => {}
+            Err(failure) => panic!("the change failed: {failure:?}"),
+        }
+        assert_eq!(mode_of(&q), 0o600);
+        assert_eq!(mode_of(&v), 0o644);
+        assert_eq!(mode_of(&s), 0o644);
+    }
+
+    // Case 32 (R5, E6, M4): a socket that lost its only name is not found, and nothing is
+    // changed.
+    #[test]
+    fn a_socket_without_a_name_is_io_not_found_and_the_file_under_its_name_is_untouched() {
+        let dir = short_dir();
+        let (s, v) = (dir.path().join("s"), dir.path().join("v"));
+        let _listener = UnixListener::bind(&s).unwrap();
+        fs::write(&v, b"victim").unwrap();
+        set(&v, 0o644);
+        let (device, number) = numbers_of(&s);
+
+        fs::rename(&v, &s).unwrap();
+
+        match change_by_number(vol(), device, number, 0o666) {
+            Err(SocketModeFailure::Io(error)) => {
+                assert_eq!(error.kind(), io::ErrorKind::NotFound);
+            }
+            other => panic!("a socket without a name gave {other:?}"),
+        }
+        assert_eq!(mode_of(&s), 0o644);
+    }
+
+    // Case 33 (R5, E5, M4): a folder that answers for no volume, and a device number that no
+    // volume has, are `NoVol`.
+    #[test]
+    fn a_volume_that_is_not_found_by_number_is_no_vol() {
+        let dir = short_dir();
+        let (s, e) = (dir.path().join("s"), dir.path().join("e"));
+        let _listener = UnixListener::bind(&s).unwrap();
+        set(&s, 0o755);
+        fs::create_dir(&e).unwrap();
+        let (device, number) = numbers_of(&s);
+
+        match change_by_number(&e, device, number, 0o600) {
+            Err(SocketModeFailure::NoVol(error)) => {
+                assert_eq!(error.kind(), io::ErrorKind::NotFound);
+            }
+            other => panic!("an empty folder in the place of the root gave {other:?}"),
+        }
+        match change_by_number(vol(), 0, number, 0o600) {
+            Err(SocketModeFailure::NoVol(error)) => {
+                assert_eq!(error.kind(), io::ErrorKind::NotFound);
+            }
+            other => panic!("the device number 0 gave {other:?}"),
+        }
+        assert_eq!(mode_of(&s), 0o755);
+    }
+
+    // Case 51 (R5, S1): the call by number follows no link. Given the number of a link, it
+    // changes the link itself and not what the link leads to. This is the only test that
+    // fails when `AT_SYMLINK_NOFOLLOW` is left out of the call.
+    #[test]
+    fn the_change_by_the_number_of_a_link_changes_the_link_itself_and_not_its_target() {
+        let dir = short_dir();
+        let (v, l) = (dir.path().join("v"), dir.path().join("l"));
+        fs::write(&v, b"victim").unwrap();
+        set(&v, 0o644);
+        symlink(&v, &l).unwrap();
+        // The mode that a new link has comes from the mode mask of the process and cannot be
+        // set with `std`. So the mode that is asked for is chosen to differ from it, and from
+        // the mode of `v`, under every mask.
+        let asked = if mode_of(&l) == 0o600 { 0o640 } else { 0o600 };
+        let (device, number) = numbers_of(&l);
+        assert_ne!(number, numbers_of(&v).1);
+
+        match change_by_number(vol(), device, number, asked) {
+            Ok(()) => {}
+            Err(failure) => panic!("the change failed: {failure:?}"),
+        }
+        assert_eq!(mode_of(&v), 0o644, "the target of the link got the mode");
+        assert_eq!(mode_of(&l), asked, "the link itself did not get the mode");
+    }
+
+    // R5, step 5: an error of the change that is not `NotFound` is `Io`, without the look at
+    // the root of the volume. With a regular file in the place of the volume that look would
+    // fail too, and the answer would be `NoVol`.
+    #[test]
+    fn an_error_of_the_change_that_is_not_not_found_is_io() {
+        let dir = short_dir();
+        fs::write(dir.path().join("7"), b"x").unwrap();
+        match change_by_number(dir.path(), 7, 1, 0o600) {
+            Err(SocketModeFailure::Io(error)) => {
+                assert_eq!(error.kind(), io::ErrorKind::NotADirectory);
+            }
+            other => panic!("a file in the place of the volume gave {other:?}"),
+        }
+    }
+
+    // R5, step 3: neither conversion is unwrapped. A root with a NUL byte, and a mode that
+    // does not fit the type of the system, are `Io` with `InvalidInput` and no number of the
+    // system: the system was not asked.
+    #[test]
+    fn a_root_with_a_nul_byte_and_a_mode_that_does_not_fit_are_invalid_input() {
+        use std::ffi::OsStr;
+
+        let dir = short_dir();
+        let s = dir.path().join("s");
+        let _listener = UnixListener::bind(&s).unwrap();
+        set(&s, 0o755);
+        let (device, number) = numbers_of(&s);
+
+        let root = Path::new(OsStr::from_bytes(b"/root\0x"));
+        match change_by_number(root, device, number, 0o600) {
+            Err(SocketModeFailure::Io(error)) => {
+                assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+                assert_eq!(error.raw_os_error(), None);
+            }
+            other => panic!("a root with a NUL byte gave {other:?}"),
+        }
+        let too_wide = u32::from(libc::mode_t::MAX) + 1;
+        match change_by_number(vol(), device, number, too_wide) {
+            Err(SocketModeFailure::Io(error)) => {
+                assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+                assert_eq!(error.raw_os_error(), None);
+            }
+            other => panic!("a mode that does not fit gave {other:?}"),
+        }
+        assert_eq!(mode_of(&s), 0o755);
+    }
 }
