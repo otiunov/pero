@@ -515,3 +515,18 @@ The third error of case 49 is made with `pero_config::Config::load(None, &Enviro
 ### Leftovers
 
 Nothing was removed with `rm`. In the worktree, ignored by git, gone with `cargo clean` there or with the removal of the worktree: `target/dev1-233/` with the logs `case67-1.log`, `pero-1.log`, `fmt.log`, `owp-1.log`, `owp-2.log`, `owp-3.log`, `clippy-1.log`, `clippy-linux.log` and `check-1.log`, and the build output under `target/debug/` and `target/x86_64-unknown-linux-gnu/`. Nothing was written outside the worktree but the temporary folders of the tests, which their `TempDir` removed.
+
+## Code review 1
+
+Step 4, iteration 1, on `d1977bd`. The review is `code-review-1.md`: approved, three P3 findings. No file of the source tree was changed, and the `pero` binary was never started by hand.
+
+### Leftovers of code review 1
+
+Nothing was removed with `rm`. In the worktree, ignored by git, below `target/cr1-233/`:
+
+- `logs/`: the logs of the check, of the Linux linter and of the runs with seeded faults.
+- `ws/` (8.6 MB): a scratch copy of the workspace, equal to the worktree again.
+- `build/` (1.5 GB): the build output of that copy. `cargo clean --manifest-path target/cr1-233/ws/Cargo.toml --target-dir …/target/cr1-233/build` was refused with `missing or invalid CACHEDIR.TAG file`, and nothing else was tried. The `pero` binary in it is built from the unchanged source.
+- `home/` and `mutants/`: two empty folders.
+
+They go with the removal of the worktree. Nothing was written outside the worktree but the temporary folders of the tests, which their `TempDir` removed, and `~/.pero` does not exist.
