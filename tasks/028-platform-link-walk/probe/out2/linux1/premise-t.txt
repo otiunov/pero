@@ -1,0 +1,5 @@
+premise entry: calls=2000000 moves=276988 a_link=2000000 not_a_link=0 failed={}
+premise readlink: calls=2000000 moves=278005 a_text=2000000 invalid_input=0 failed={}
+premise hold: calls=2000000 moves=1858096 text_a=994955 text_b=1005045 strange=0 not_a_link=0 no_text=0 longest_run_no_text=0 failed={}
+premise hold by path: calls=2000000 moves=1932438 text_a=396169 text_b=477214 strange=0 not_a_link=0 no_text=1126617 longest_run_no_text=110 failed={}
+premise number: replacements=200000 new_link_with_the_held_number=0 held_link_changed=0

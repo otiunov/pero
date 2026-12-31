@@ -1,0 +1,29 @@
+rustc 1.101.0 (4fe83d837 2026-12-22)
+1001
+12
+=== build the probe
+=== fixed, and premise 4
+fixed e exit 0
+fixed: old and new agree on 25 of 25 paths
+premise-file e exit 0
+premise file: calls=2000000 moves=220113 asked: a_file=2000000 not_a_file=0 failed={}; opened: x=1048936 yy=951064 other=0 open_failed={} handle_failed={}
+fixed t exit 0
+fixed: old and new agree on 25 of 25 paths
+premise-file t exit 0
+premise file: calls=2000000 moves=1131284 asked: a_file=2000000 not_a_file=0 failed={}; opened: x=982614 yy=1017386 other=0 open_failed={} handle_failed={}
+fixed tmp exit 0
+fixed: old and new agree on 25 of 25 paths
+premise-file tmp exit 0
+premise file: calls=2000000 moves=154521 asked: a_file=2000000 not_a_file=0 failed={}; opened: x=1021465 yy=978535 other=0 open_failed={} handle_failed={}
+=== outside the premise: a hard link, with the link count of the handle
+swap e hard-case new2-open 2000000 paced=0 exit 0
+swap t hard-case new2-open 2000000 paced=0 exit 0
+swap tmp hard-case new2-open 2000000 paced=0 exit 0
+=== the same without the link count of the handle, as the first run had it
+swap e hard-case new2-open 2000000 paced=0 exit 0
+=== inside the premise, once more with the probe as it is now
+swap e twice new2-open 1000000 paced=0 exit 0
+swap e twice-alt new2-open 1000000 paced=0 exit 0
+swap e pair new2-open 1000000 paced=0 exit 0
+swap e alt-pair new2-open 1000000 paced=0 exit 0
+=== done

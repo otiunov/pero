@@ -1,0 +1,46 @@
+
+running 20 tests
+config_links: the system: kernel 7.0.12-linuxkit; processors 12; the folder of a round /t/linux1/tmp-copy/.tmpT4pEoN; its mount /t, type tmpfs, source tmpfs, options rw,nosuid,nodev,relatime
+test on_the_way::case_04_a_link_that_was_moved_or_removed_is_read_anew_by_the_next_call ... ok
+test on_the_way::case_01_links_on_the_way_of_a_scan_are_read_and_the_result_names_the_paths_as_given ... ok
+test permissions::case_05_a_link_of_the_user_in_a_sticky_folder_that_everybody_may_write_is_followed ... ok
+test bounds::case_03_a_link_in_a_circle_ends_at_the_bound_of_the_crate_in_every_question ... ok
+test permissions::case_08_a_working_directory_that_may_not_be_entered_is_found_and_refused ... ok
+test permissions::case_07_a_space_folder_that_may_not_be_searched_is_a_read_error_of_the_question_that_met_it ... ok
+test permissions::case_06_a_link_that_may_not_be_read_is_refused_with_an_error_that_names_it ... ok
+test bounds::case_02_forty_links_on_one_way_are_read_and_forty_one_are_refused_with_the_text_of_the_crate ... ok
+test bounds::case_09_an_attempt_reads_ten_thousand_links_and_refuses_one_more ... ok
+config_links: case 27: 20 of 20 rounds passed; the numbers of the reader: 1000000 calls returned, 12127834 moves, 5082 times Ok with the candidate of the first root, which the first tree has, 639 times Ok with the candidate of the main root, for the second tree, 994279 times the refusal
+test swapped_lookup::case_27_a_link_above_a_working_directory_that_is_replaced_gives_the_folder_of_one_tree ... ok
+config_links: case 28: 20 of 20 rounds passed; the numbers of the reader: 1000000 calls returned, 9718312 moves, 8176 times NotAFolder for the candidate, a link to a file, 6667 times NotFound with the one candidate, a link to nothing, 985157 times the refusal
+test swapped_lookup::case_28_a_candidate_that_is_a_link_to_a_file_or_to_nothing_is_never_a_folder ... ok
+test swapped_lookup::case_29_a_lookup_never_falls_back_when_the_tree_behind_the_first_root_is_moved_away has been running for over 60 seconds
+test swapped_scan::case_20_a_link_above_the_space_folder_that_is_replaced_gives_one_tree_or_the_refusal has been running for over 60 seconds
+test swapped_scan::case_21_a_space_folder_that_is_a_link_which_is_replaced_gives_one_tree_or_the_refusal has been running for over 60 seconds
+test swapped_scan::case_22_a_source_that_is_a_link_which_is_replaced_has_the_files_of_one_tree has been running for over 60 seconds
+test swapped_scan::case_23_two_workflow_files_through_one_link_that_is_replaced_are_of_one_tree has been running for over 60 seconds
+test swapped_scan::case_24_a_workflow_file_that_is_a_link_which_is_replaced_is_listed_once_and_is_one_file has been running for over 60 seconds
+test swapped_scan::case_25_a_tree_that_is_moved_away_right_after_the_link_left_it_is_never_read_in_part has been running for over 60 seconds
+test swapped_scan::case_26_a_tree_that_is_emptied_right_after_the_link_left_it_is_never_read_in_part has been running for over 60 seconds
+test swapped_secrets::case_30_a_secrets_link_to_a_file_of_the_user_and_to_one_of_another_user_in_turn has been running for over 60 seconds
+config_links: case 29: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 199529 moves, 400000 times Ok with the candidate of the first root, which both trees have
+test swapped_lookup::case_29_a_lookup_never_falls_back_when_the_tree_behind_the_first_root_is_moved_away ... ok
+config_links: case 20: 20 of 20 rounds passed; the numbers of the reader: 188393 calls returned, 3874751 moves, 48 times ONE(S), the sources a and b of the first tree with its three files, 49 times TWO(S), the sources b and c of the second tree with its three files, 188296 times the refusal
+test swapped_scan::case_20_a_link_above_the_space_folder_that_is_replaced_gives_one_tree_or_the_refusal ... ok
+config_links: case 21: 20 of 20 rounds passed; the numbers of the reader: 396231 calls returned, 8492667 moves, 33 times ONE(S), the sources a and b of the first tree with its three files, 124 times TWO(S), the sources b and c of the second tree with its three files, 396074 times the refusal
+test swapped_scan::case_21_a_space_folder_that_is_a_link_which_is_replaced_gives_one_tree_or_the_refusal ... ok
+config_links: case 22: 20 of 20 rounds passed; the numbers of the reader: 230204 calls returned, 5185030 moves, 26 times the source app with x.yaml and y.yaml of the size 1, beside the source fix, 73 times the source app with x.yaml and z.yaml of the size 2, beside the source fix, 230105 times the refusal
+test swapped_scan::case_22_a_source_that_is_a_link_which_is_replaced_has_the_files_of_one_tree ... ok
+config_links: case 23: 20 of 20 rounds passed; the numbers of the reader: 278944 calls returned, 9368984 moves, 191 times a.yaml and b.yaml, both of the size 1, 155 times a.yaml and b.yaml, both of the size 2, 278598 times the refusal
+test swapped_scan::case_23_two_workflow_files_through_one_link_that_is_replaced_are_of_one_tree ... ok
+config_links: case 24: 20 of 20 rounds passed; the numbers of the reader: 798906 calls returned, 32866093 moves, 1063 times a.yaml of the size 1, beside k.yaml and the twenty files w00.yaml to w19.yaml, 1285 times a.yaml of the size 2, beside k.yaml and the twenty files w00.yaml to w19.yaml, 796558 times the refusal
+test swapped_scan::case_24_a_workflow_file_that_is_a_link_which_is_replaced_is_listed_once_and_is_one_file ... ok
+config_links: case 25: 20 of 20 rounds passed; the numbers of the reader: 60000 calls returned, 30016 moves, 29997 times ONE(S), the sources a and b of the first tree with its three files, 30003 times TWO(S), the sources b and c of the second tree with its three files
+test swapped_scan::case_25_a_tree_that_is_moved_away_right_after_the_link_left_it_is_never_read_in_part ... ok
+config_links: case 26: 20 of 20 rounds passed; the numbers of the reader: 60000 calls returned, 29996 moves, 29985 times ONE(S), the sources a and b of the first tree with its three files, 30015 times TWO(S), the sources b and c of the second tree with its three files
+test swapped_scan::case_26_a_tree_that_is_emptied_right_after_the_link_left_it_is_never_read_in_part ... ok
+config_links: case 30: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 3009440 moves, 215951 times the value made-up-one of own.env, 184049 times ForeignOwner with the owner of /bin/sh
+test swapped_secrets::case_30_a_secrets_link_to_a_file_of_the_user_and_to_one_of_another_user_in_turn ... ok
+
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 243.70s
+

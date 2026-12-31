@@ -1,0 +1,309 @@
+--- a/crates/pero-config/src/links.rs
++++ b/crates/pero-config/src/links.rs
+@@ -91,6 +91,22 @@
+     fn user(&mut self) -> u32;
+     /// Lists the folder at `folder`, a walked path.
+     fn list(&mut self, folder: &[u8]) -> io::Result<Self::Names>;
++    /// PROTOTYPE 028: the link at `entry`, opened. `None` when the entry is no link.
++    fn link(&mut self, entry: &[u8]) -> io::Result<Option<Seen>>;
++    /// PROTOTYPE 028: the device and the file number of `entry`, not followed.
++    fn id(&mut self, entry: &[u8]) -> io::Result<(u64, u64)> {
++        let about = self.about(entry)?;
++        Ok((about.stamp.device, about.stamp.file_number))
++    }
++}
++
++/// PROTOTYPE 028: what the handle on a link said, and the handle.
++pub(crate) struct Seen {
++    id: (u64, u64),
++    owner: u32,
++    text: Vec<u8>,
++    no_follow: bool,
++    held: Option<fs::File>,
+ }
+ 
+ /// What the system says of an entry: its kind, its mode, its owner, and what a stamp is
+@@ -186,6 +202,18 @@
+     fn list(&mut self, folder: &[u8]) -> io::Result<Listed> {
+         fs::read_dir(as_path(folder)).map(Listed)
+     }
++
++    fn link(&mut self, entry: &[u8]) -> io::Result<Option<Seen>> {
++        Ok(
++            pero_platform::held::hold_link(as_path(entry))?.map(|held| Seen {
++                id: (held.device, held.number),
++                owner: held.owner,
++                text: held.text,
++                no_follow: held.no_follow_mount,
++                held: Some(held.file),
++            }),
++        )
++    }
+ }
+ 
+ fn as_path(bytes: &[u8]) -> &Path {
+@@ -325,27 +353,146 @@
+ /// The texts of the links that were read, each under the walked path of its link, and the
+ /// most of them that may be kept.
+ struct Kept {
+-    texts: BTreeMap<Vec<u8>, Vec<u8>>,
++    by_path: BTreeMap<Vec<u8>, usize>,
++    by_id: BTreeMap<(u64, u64), usize>,
++    recs: Vec<Rec>,
+     bound: usize,
++    /// The read of one path compares a new link with the held links of its folder.
++    strict: bool,
+ }
+ 
++/// PROTOTYPE 028: one link that an attempt read.
++struct Rec {
++    path: Vec<u8>,
++    id: (u64, u64),
++    owner: u32,
++    text: Vec<u8>,
++    held: Option<fs::File>,
++    folder_path: Vec<u8>,
++    name: Vec<u8>,
++    folder: Option<(u64, u64)>,
++}
++
++/// PROTOTYPE 028: how many links of an attempt are held open.
++const HELD: usize = 40;
++
+ impl Kept {
+     fn new(bound: usize) -> Kept {
+         Kept {
+-            texts: BTreeMap::new(),
++            by_path: BTreeMap::new(),
++            by_id: BTreeMap::new(),
++            recs: Vec::new(),
+             bound,
++            strict: false,
+         }
+     }
++}
+ 
+-    /// Keeps the text that the system gave for a link. False when as many texts are kept
+-    /// as may be: the text is not kept then.
+-    fn keep(&mut self, link: Vec<u8>, text: Vec<u8>) -> bool {
+-        if self.texts.len() >= self.bound {
+-            return false;
++/// PROTOTYPE 028: the record of the link at `entry`, which the system has just called a
++/// link. `walked` is the folder that holds it and `name` its name there.
++fn record(
++    ask: &mut impl Ask,
++    kept: &mut Kept,
++    walked: &[u8],
++    name: &[u8],
++    entry: &[u8],
++) -> Result<usize, Halt> {
++    // DESIGN 2: a hold whose text does not come is made again, by the name, at most 16 times;
++    // after every other failure the entry is asked.
++    let mut seen = None;
++    for _ in 0..16 {
++        match ask.link(entry) {
++            Ok(Some(held)) => {
++                seen = Some(held);
++                break;
++            }
++            Ok(None) => return Err(Halt::OutOfDate),
++            Err(error) if error.kind() == io::ErrorKind::InvalidInput => {}
++            Err(error) => {
++                let denied = error.kind() == io::ErrorKind::PermissionDenied;
++                return Err(match ask.about(entry) {
++                    Ok(about) if about.kind == Kind::Link && denied => {
++                        Halt::Io(unreadable_link(entry))
++                    }
++                    Ok(about) if about.kind == Kind::Link => Halt::Io(error),
++                    Ok(_) => Halt::OutOfDate,
++                    Err(_) => Halt::Io(error),
++                });
++            }
+         }
+-        self.texts.insert(link, text);
+-        true
+     }
++    let Some(seen) = seen else {
++        return Err(Halt::OutOfDate);
++    };
++    if seen.no_follow {
++        return Err(Halt::Io(io::Error::other(format!(
++            "the symbolic link {} lies on a mount with the option nosymfollow",
++            shown(entry)
++        ))));
++    }
++    if let Some(index) = kept.by_id.get(&seen.id).copied() {
++        kept.by_path.insert(entry.to_vec(), index);
++        return Ok(index);
++    }
++    let mut here = None;
++    if kept.strict && !kept.recs.is_empty() {
++        let folder = ask.id(walked).map_err(Halt::Io)?;
++        here = Some(folder);
++        for index in 0..kept.recs.len() {
++            if kept.recs[index].held.is_none() {
++                continue;
++            }
++            if kept.recs[index].folder.is_none() {
++                let id = ask.id(&kept.recs[index].folder_path).map_err(Halt::Io)?;
++                kept.recs[index].folder = Some(id);
++            }
++            if kept.recs[index].folder != Some(folder) {
++                continue;
++            }
++            if kept.recs[index].name == name {
++                kept.by_path.insert(entry.to_vec(), index);
++                return Ok(index);
++            }
++            match ask.id(&kept.recs[index].path) {
++                Ok(now) if now == seen.id => {
++                    // DESIGN 2: the entry is asked once more. (The link count of step 2 is
++                    // not in this prototype: `Ask::about` does not give it.)
++                    return match ask.id(entry) {
++                        Ok(still) if still == seen.id => {
++                            kept.by_path.insert(entry.to_vec(), index);
++                            Ok(index)
++                        }
++                        _ => Err(Halt::OutOfDate),
++                    };
++                }
++                Ok(now) if now == kept.recs[index].id => {}
++                _ => match ask.id(entry) {
++                    Ok(now) if now == seen.id => {}
++                    _ => return Err(Halt::OutOfDate),
++                },
++            }
++        }
++    }
++    if kept.recs.len() >= kept.bound {
++        return Err(Halt::Full);
++    }
++    let hold = kept.recs.len() < HELD;
++    let index = kept.recs.len();
++    kept.recs.push(Rec {
++        path: entry.to_vec(),
++        id: seen.id,
++        owner: seen.owner,
++        text: seen.text,
++        held: if hold { seen.held } else { None },
++        folder_path: walked.to_vec(),
++        name: name.to_vec(),
++        folder: here,
++    });
++    if hold {
++        kept.by_id.insert(seen.id, index);
++    }
++    kept.by_path.insert(entry.to_vec(), index);
++    Ok(index)
+ }
+ 
+ /// The walked path with one name added.
+@@ -373,6 +520,7 @@
+     };
+     // A walk ends by its count before it reads a 42nd text.
+     let mut kept = Kept::new(MAX_LINKS + 1);
++    kept.strict = true;
+     walk_from(ask, root, parts(path).into(), &mut kept)
+ }
+ 
+@@ -402,11 +550,9 @@
+             Part::Up | Part::Mark => {
+                 if walked != b"/" {
+                     // The walked path must name a folder that may be searched.
+-                    match ask.text(&with_name(&walked, b".")) {
+-                        Err(error) if error.kind() != io::ErrorKind::InvalidInput => {
+-                            return Err(stopped(Halt::Io(error)));
+-                        }
+-                        _ => {}
++                    // DESIGN 2: the question about the entry, not the question for a text.
++                    if let Err(error) = ask.about(&with_name(&walked, b".")) {
++                        return Err(stopped(Halt::Io(error)));
+                     }
+                     if part == Part::Up {
+                         without_last_name(&mut walked);
+@@ -416,47 +562,29 @@
+             }
+         };
+         let entry = with_name(&walked, &name);
+-        let known = kept.texts.get(&entry).cloned();
+-        let text = match known {
+-            Some(text) => text,
+-            None => match ask.text(&entry) {
+-                Ok(text) => {
+-                    if !kept.keep(entry.clone(), text.clone()) {
+-                        return Err(stopped(Halt::Full));
+-                    }
+-                    text
+-                }
+-                Err(error) if error.kind() == io::ErrorKind::InvalidInput => {
++        let known = kept.by_path.get(&entry).copied();
++        let index = match known {
++            Some(index) => index,
++            // DESIGN 2: the gate is the question about the entry itself; no failed question
++            // for a text is read as "no link".
++            None => match ask.about(&entry) {
++                Err(error) => return Err(stopped(Halt::Io(error))),
++                Ok(about) if about.kind != Kind::Link => {
+                     walked = entry;
+                     continue;
+                 }
+-                Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+-                    // Either a folder of the walked path may not be searched, or the entry
+-                    // is a link whose text may not be read.
+-                    let why = match ask.about(&entry) {
+-                        Ok(about) if about.kind == Kind::Link => unreadable_link(&entry),
+-                        _ => error,
+-                    };
+-                    return Err(stopped(Halt::Io(why)));
+-                }
+-                Err(error) => return Err(stopped(Halt::Io(error))),
++                Ok(_) => record(ask, kept, &walked, &name, &entry).map_err(stopped)?,
+             },
+         };
++        let text = kept.recs[index].text.clone();
++        let link_owner = kept.recs[index].owner;
+ 
+         if at_last_part(&rest) {
+             let folder = ask
+                 .about(&walked)
+                 .map_err(|error| stopped(Halt::Io(error)))?;
+-            if shared(folder.mode) {
+-                let link = ask
+-                    .about(&entry)
+-                    .map_err(|error| stopped(Halt::Io(error)))?;
+-                if link.kind != Kind::Link {
+-                    return Err(stopped(Halt::OutOfDate));
+-                }
+-                if !followed(folder.mode, folder.owner, link.owner, ask.user()) {
+-                    return Err(stopped(Halt::Io(foreign_link(&entry, link.owner))));
+-                }
++            if !followed(folder.mode, folder.owner, link_owner, ask.user()) {
++                return Err(stopped(Halt::Io(foreign_link(&entry, link_owner))));
+             }
+         }
+         links += 1;
+@@ -618,7 +746,7 @@
+     /// of that place, and it is at the last part of its question.
+     pub(crate) fn entry(&mut self, place: &Place, name: &[u8]) -> Result<(Place, Named), Halt> {
+         let entry = with_name(&place.0.path, name);
+-        if !self.kept.texts.contains_key(&entry) {
++        if !self.kept.by_path.contains_key(&entry) {
+             let about = self.ask.about(&entry).map_err(Halt::Io)?;
+             if about.kind != Kind::Link {
+                 let at = Walked {
+@@ -667,9 +795,12 @@
+     /// change. An attempt that kept nothing holds without a question.
+     pub(crate) fn holds(&mut self) -> bool {
+         let Attempt { ask, kept } = self;
+-        kept.texts
+-            .iter()
+-            .all(|(link, text)| matches!(ask.text(link), Ok(now) if now == *text))
++        kept.recs.iter().all(|rec| match ask.id(&rec.path) {
++            Ok(now) if now == rec.id => {
++                rec.held.is_some() || matches!(ask.text(&rec.path), Ok(now) if now == rec.text)
++            }
++            _ => false,
++        })
+     }
+ 
+     /// The error of an attempt that would keep more texts than its bound.

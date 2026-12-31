@@ -1,0 +1,172 @@
+rustc 1.101.0 (4fe83d837 2026-12-22)
+1001
+12
+=== build the probe
+=== fixed, and the premises
+fixed e exit 0
+fixed: old and new agree on 25 of 25 paths
+premise-entry e exit 0
+premise-readlink e exit 0
+premise-hold e exit 0
+premise-hold-path e exit 0
+premise-number e exit 0
+premise entry: calls=2000000 moves=121680 a_link=2000000 not_a_link=0 failed={}
+premise readlink: calls=2000000 moves=126801 a_text=2000000 invalid_input=0 failed={}
+premise hold: calls=2000000 moves=1006497 text_a=976944 text_b=1023056 strange=0 not_a_link=0 no_text=0 longest_run_no_text=0 failed={}
+premise hold by path: calls=2000000 moves=1242362 text_a=787271 text_b=774801 strange=0 not_a_link=0 no_text=437928 longest_run_no_text=17 failed={}
+premise number: replacements=200000 new_link_with_the_held_number=0 held_link_changed=0
+fixed t exit 0
+fixed: old and new agree on 25 of 25 paths
+premise-entry t exit 0
+premise-readlink t exit 0
+premise-hold t exit 0
+premise-hold-path t exit 0
+premise-number t exit 0
+premise entry: calls=2000000 moves=276988 a_link=2000000 not_a_link=0 failed={}
+premise readlink: calls=2000000 moves=278005 a_text=2000000 invalid_input=0 failed={}
+premise hold: calls=2000000 moves=1858096 text_a=994955 text_b=1005045 strange=0 not_a_link=0 no_text=0 longest_run_no_text=0 failed={}
+premise hold by path: calls=2000000 moves=1932438 text_a=396169 text_b=477214 strange=0 not_a_link=0 no_text=1126617 longest_run_no_text=110 failed={}
+premise number: replacements=200000 new_link_with_the_held_number=0 held_link_changed=0
+fixed tmp exit 0
+fixed: old and new agree on 25 of 25 paths
+premise-entry tmp exit 0
+premise-readlink tmp exit 0
+premise-hold tmp exit 0
+premise-hold-path tmp exit 0
+premise-number tmp exit 0
+premise entry: calls=2000000 moves=83687 a_link=2000000 not_a_link=0 failed={}
+premise readlink: calls=2000000 moves=87557 a_text=2000000 invalid_input=0 failed={}
+premise hold: calls=2000000 moves=736621 text_a=1034331 text_b=965669 strange=0 not_a_link=0 no_text=0 longest_run_no_text=0 failed={}
+premise hold by path: calls=2000000 moves=875472 text_a=631432 text_b=712684 strange=0 not_a_link=0 no_text=655884 longest_run_no_text=4 failed={}
+premise number: replacements=200000 new_link_with_the_held_number=0 held_link_changed=0
+=== the read of one path, inside the premise
+swap e above new2-open 2000000 paced=0 exit 0
+swap e last new2-open 2000000 paced=0 exit 0
+swap e twice new2-open 2000000 paced=0 exit 0
+swap e pair new2-open 1000000 paced=0 exit 0
+swap t above new2-open 2000000 paced=0 exit 0
+swap t last new2-open 2000000 paced=0 exit 0
+swap t twice new2-open 2000000 paced=0 exit 0
+swap t pair new2-open 1000000 paced=0 exit 0
+swap tmp above new2-open 2000000 paced=0 exit 0
+swap tmp last new2-open 2000000 paced=0 exit 0
+swap tmp twice new2-open 2000000 paced=0 exit 0
+swap tmp pair new2-open 1000000 paced=0 exit 0
+swap e twice-alt new2-open 2000000 paced=0 exit 0
+swap e twice-alt new2-open 1000000 paced=1 exit 0
+swap e alt-pair new2-open 2000000 paced=0 exit 0
+swap e alt-pair new2-open 1000000 paced=1 exit 0
+=== the limit that stays: two different links of one path
+swap e two-links new2-open 2000000 paced=0 exit 0
+swap e two-links new2-open 1000000 paced=1 exit 0
+swap t two-links new2-open 2000000 paced=0 exit 0
+swap t two-links new2-open 1000000 paced=1 exit 0
+swap tmp two-links new2-open 2000000 paced=0 exit 0
+swap tmp two-links new2-open 1000000 paced=1 exit 0
+=== outside the premise: a hard link, an exchange, a folder that gives way
+swap e hard-case new2-open 2000000 paced=0 exit 0
+swap t hard-case new2-open 2000000 paced=0 exit 0
+swap e exchange-alt new2-open 2000000 paced=0 exit 0
+swap e dir-link new2-open 1000000 paced=0 exit 0
+=== the way without a floor: the text by the path
+swap e above path2-open 2000000 paced=0 exit 0
+swap e twice path2-open 2000000 paced=0 exit 0
+swap e pair path2-open 1000000 paced=0 exit 0
+swap t above path2-open 2000000 paced=0 exit 0
+swap t twice path2-open 2000000 paced=0 exit 0
+swap t pair path2-open 1000000 paced=0 exit 0
+swap e twice-alt path2-open 2000000 paced=0 exit 0
+=== the attempt of many walks, one run
+swap e scan-two new2-scan 1000000 paced=0 exit 0
+=== the cost, nothing moved
+cost e above sys-open exit 0
+cost e above old-open exit 0
+cost e above new2-open exit 0
+cost e above path2-open exit 0
+cost e twice sys-open exit 0
+cost e twice old-open exit 0
+cost e twice new2-open exit 0
+cost e twice path2-open exit 0
+cost e pair sys-open exit 0
+cost e pair old-open exit 0
+cost e pair new2-open exit 0
+cost e pair path2-open exit 0
+cost t above sys-open exit 0
+cost t above old-open exit 0
+cost t above new2-open exit 0
+cost t above path2-open exit 0
+cost t twice sys-open exit 0
+cost t twice old-open exit 0
+cost t twice new2-open exit 0
+cost t twice path2-open exit 0
+cost t pair sys-open exit 0
+cost t pair old-open exit 0
+cost t pair new2-open exit 0
+cost t pair path2-open exit 0
+=== the frozen targets against the prototype walk of design 2 (copy)
+target config_open on e exit 0
+test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 111.78s
+config_open: the system: kernel 7.0.12-linuxkit; processors 12; the folder of a round /e/design2-028/linux1/tmp-copy/.tmpbrTPYW; its mount /e, type ext4, source /dev/vda1, options rw,relatime
+config_open: case 20: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 2242806 moves, 202092 times the value made-up-one of r1/a.env, 197908 times the value made-up-two of r2/b.env
+config_open: case 21: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 2132376 moves, 202250 times the bytes one of r1/files/a, 197750 times the bytes two of r2/files/b
+config_open: case 22: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 199509 moves, 208541 times the value made-up-good of the file good.env itself, 191459 times OpenToOthers with the mode 0644 of wide.env behind the link
+config_open: case 23: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 197755 moves, 204709 times the bytes one of the file itself, 195291 times the bytes two of the file behind the link
+config_open: case 30: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 1118493 moves, 228017 times the value made-up-good of good.env, 171983 times OpenToOthers with the mode 0644 of wide.env
+config_open: case 31: 20 of 20 rounds passed; the numbers of the reader: 1000000 calls returned, 3476863 moves, 520004 times the value made-up-one of r1/prod.env, 479996 times the value made-up-two of r2/prod.env
+config_open: case 32: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 182220 moves, 198614 times the value made-up-one of r1/prod.env, 201386 times the value made-up-two of r2/prod.env
+config_open: case 33: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 899420 moves, 66906 times the value made-up-good of good.env, 333094 times OpenToOthers with the mode 0644 of wide.env
+config_open: case 34: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 821176 moves, 94554 times the value made-up-good of good.env, 305446 times NotAFile for the named pipe
+config_open: case 35: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 1404013 moves, 201108 times the bytes one of files/one, 198892 times the bytes two of files/two
+config_open: case 36: 20 of 20 rounds passed; the numbers of the reader: 1000000 calls returned, 3090963 moves, 501958 times the bytes one of r1/space/src/pero/a.yaml, 498042 times the bytes two of r2/space/src/pero/a.yaml
+config_open: case 37: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 166993 moves, 199862 times the bytes one of r1/space/src/pero/a.yaml, 200138 times the bytes two of r2/space/src/pero/a.yaml
+config_open: case 38: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 808658 moves, 71687 times the bytes one of files/one, 328313 times NotAFile for the named pipe
+target config_links on e exit 0
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 135.05s
+test permissions::case_08_a_working_directory_that_may_not_be_entered_is_found_and_refused ... okconfig_links: the system: kernel 7.0.12-linuxkit; processors 12; the folder of a round /e/design2-028/linux1/tmp-copy/.tmpbSp47F; its mount /e, type ext4, source /dev/vda1, options rw,relatime
+config_links: case 28: 20 of 20 rounds passed; the numbers of the reader: 1000000 calls returned, 5066444 moves, 57485 times NotAFolder for the candidate, a link to a file, 116557 times NotFound with the one candidate, a link to nothing, 825958 times the refusal
+config_links: case 27: 20 of 20 rounds passed; the numbers of the reader: 1000000 calls returned, 6242294 moves, 61310 times Ok with the candidate of the first root, which the first tree has, 29158 times Ok with the candidate of the main root, for the second tree, 909532 times the refusal
+config_links: case 29: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 191393 moves, 400000 times Ok with the candidate of the first root, which both trees have
+config_links: case 20: 20 of 20 rounds passed; the numbers of the reader: 105155 calls returned, 1065725 moves, 74 times ONE(S), the sources a and b of the first tree with its three files, 79 times TWO(S), the sources b and c of the second tree with its three files, 105002 times the refusal
+config_links: case 21: 20 of 20 rounds passed; the numbers of the reader: 106339 calls returned, 1085687 moves, 47 times ONE(S), the sources a and b of the first tree with its three files, 50 times TWO(S), the sources b and c of the second tree with its three files, 106242 times the refusal
+config_links: case 22: 20 of 20 rounds passed; the numbers of the reader: 109546 calls returned, 1298114 moves, 133 times the source app with x.yaml and y.yaml of the size 1, beside the source fix, 141 times the source app with x.yaml and z.yaml of the size 2, beside the source fix, 109272 times the refusal
+config_links: case 23: 20 of 20 rounds passed; the numbers of the reader: 116292 calls returned, 1840930 moves, 45 times a.yaml and b.yaml, both of the size 1, 37 times a.yaml and b.yaml, both of the size 2, 116210 times the refusal
+config_links: case 24: 20 of 20 rounds passed; the numbers of the reader: 66794 calls returned, 1097314 moves, 7097 times a.yaml of the size 1, beside k.yaml and the twenty files w00.yaml to w19.yaml, 8045 times a.yaml of the size 2, beside k.yaml and the twenty files w00.yaml to w19.yaml, 51652 times the refusal
+config_links: case 25: 20 of 20 rounds passed; the numbers of the reader: 60000 calls returned, 29999 moves, 29995 times ONE(S), the sources a and b of the first tree with its three files, 30005 times TWO(S), the sources b and c of the second tree with its three files
+config_links: case 26: 20 of 20 rounds passed; the numbers of the reader: 60000 calls returned, 29462 moves, 30075 times ONE(S), the sources a and b of the first tree with its three files, 29925 times TWO(S), the sources b and c of the second tree with its three files
+config_links: case 30: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 1458128 moves, 238830 times the value made-up-one of own.env, 161170 times ForeignOwner with the owner of /bin/sh
+target config_open on t exit 0
+test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 100.89s
+test owner::case_02_a_file_of_another_owner_is_refused_although_the_user_can_read_it ... okconfig_open: the system: kernel 7.0.12-linuxkit; processors 12; the folder of a round /t/linux1/tmp-copy/.tmpGSyODS; its mount /t, type tmpfs, source tmpfs, options rw,nosuid,nodev,relatime
+config_open: case 20: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 4528668 moves, 199025 times the value made-up-one of r1/a.env, 200975 times the value made-up-two of r2/b.env
+config_open: case 21: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 4365427 moves, 199817 times the bytes one of r1/files/a, 200183 times the bytes two of r2/files/b
+config_open: case 22: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 199814 moves, 196118 times the value made-up-good of the file good.env itself, 203882 times OpenToOthers with the mode 0644 of wide.env behind the link
+config_open: case 23: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 199051 moves, 202114 times the bytes one of the file itself, 197886 times the bytes two of the file behind the link
+config_open: case 30: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 2277215 moves, 254125 times the value made-up-good of good.env, 145875 times OpenToOthers with the mode 0644 of wide.env
+config_open: case 31: 20 of 20 rounds passed; the numbers of the reader: 1000000 calls returned, 6955711 moves, 504807 times the value made-up-one of r1/prod.env, 495193 times the value made-up-two of r2/prod.env
+config_open: case 32: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 199808 moves, 200055 times the value made-up-one of r1/prod.env, 199945 times the value made-up-two of r2/prod.env
+config_open: case 33: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 1616736 moves, 162361 times the value made-up-good of good.env, 237639 times OpenToOthers with the mode 0644 of wide.env
+config_open: case 34: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 1492680 moves, 173163 times the value made-up-good of good.env, 226837 times NotAFile for the named pipe
+config_open: case 35: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 2615428 moves, 198130 times the bytes one of files/one, 201870 times the bytes two of files/two
+config_open: case 36: 20 of 20 rounds passed; the numbers of the reader: 1000000 calls returned, 5825718 moves, 500819 times the bytes one of r1/space/src/pero/a.yaml, 499181 times the bytes two of r2/space/src/pero/a.yaml
+config_open: case 37: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 199330 moves, 200018 times the bytes one of r1/space/src/pero/a.yaml, 199982 times the bytes two of r2/space/src/pero/a.yaml
+config_open: case 38: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 1346120 moves, 253214 times the bytes one of files/one, 146786 times NotAFile for the named pipe
+target config_links on t exit 0
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 243.70s
+config_links: the system: kernel 7.0.12-linuxkit; processors 12; the folder of a round /t/linux1/tmp-copy/.tmpT4pEoN; its mount /t, type tmpfs, source tmpfs, options rw,nosuid,nodev,relatime
+config_links: case 27: 20 of 20 rounds passed; the numbers of the reader: 1000000 calls returned, 12127834 moves, 5082 times Ok with the candidate of the first root, which the first tree has, 639 times Ok with the candidate of the main root, for the second tree, 994279 times the refusal
+config_links: case 28: 20 of 20 rounds passed; the numbers of the reader: 1000000 calls returned, 9718312 moves, 8176 times NotAFolder for the candidate, a link to a file, 6667 times NotFound with the one candidate, a link to nothing, 985157 times the refusal
+config_links: case 29: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 199529 moves, 400000 times Ok with the candidate of the first root, which both trees have
+config_links: case 20: 20 of 20 rounds passed; the numbers of the reader: 188393 calls returned, 3874751 moves, 48 times ONE(S), the sources a and b of the first tree with its three files, 49 times TWO(S), the sources b and c of the second tree with its three files, 188296 times the refusal
+config_links: case 21: 20 of 20 rounds passed; the numbers of the reader: 396231 calls returned, 8492667 moves, 33 times ONE(S), the sources a and b of the first tree with its three files, 124 times TWO(S), the sources b and c of the second tree with its three files, 396074 times the refusal
+config_links: case 22: 20 of 20 rounds passed; the numbers of the reader: 230204 calls returned, 5185030 moves, 26 times the source app with x.yaml and y.yaml of the size 1, beside the source fix, 73 times the source app with x.yaml and z.yaml of the size 2, beside the source fix, 230105 times the refusal
+config_links: case 23: 20 of 20 rounds passed; the numbers of the reader: 278944 calls returned, 9368984 moves, 191 times a.yaml and b.yaml, both of the size 1, 155 times a.yaml and b.yaml, both of the size 2, 278598 times the refusal
+config_links: case 24: 20 of 20 rounds passed; the numbers of the reader: 798906 calls returned, 32866093 moves, 1063 times a.yaml of the size 1, beside k.yaml and the twenty files w00.yaml to w19.yaml, 1285 times a.yaml of the size 2, beside k.yaml and the twenty files w00.yaml to w19.yaml, 796558 times the refusal
+config_links: case 25: 20 of 20 rounds passed; the numbers of the reader: 60000 calls returned, 30016 moves, 29997 times ONE(S), the sources a and b of the first tree with its three files, 30003 times TWO(S), the sources b and c of the second tree with its three files
+config_links: case 26: 20 of 20 rounds passed; the numbers of the reader: 60000 calls returned, 29996 moves, 29985 times ONE(S), the sources a and b of the first tree with its three files, 30015 times TWO(S), the sources b and c of the second tree with its three files
+config_links: case 30: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 3009440 moves, 215951 times the value made-up-one of own.env, 184049 times ForeignOwner with the owner of /bin/sh
+target config_sources on e exit 0
+test result::case_31_hides_is_true_at_and_below_the_path_of_a_fault ... ok
+test result::case_32_same_as_compares_sources_files_stamps_and_faults ... ok
+test result::case_33_nothing_on_the_disk_is_created_removed_or_changed ... ok
+test result: ok. 60 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+=== done

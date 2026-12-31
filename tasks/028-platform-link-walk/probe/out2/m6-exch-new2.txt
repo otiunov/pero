@@ -1,0 +1,6 @@
+swap exchange-case new2-open paced=0 calls=600000 moves=1065691 wrong=50605 refused=173 no_text=0 seconds=181.2
+          173  "REFUSED"
+       274684  "r1a"
+        25345  "r1b" <-- NOT ALLOWED
+        25260  "r2a" <-- NOT ALLOWED
+       274538  "r2b"

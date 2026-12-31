@@ -162,6 +162,15 @@ struct Opts {
     /// When that comparison cannot tell, because the kept link is no longer under its name,
     /// the attempt is out of date. Without it the link counts as another entry.
     strict: bool,
+    /// REVIEW 1: the text is read by the path and the name is then asked whether it still
+    /// holds the link of the handle (the way without `freadlink`).
+    by_path: bool,
+    /// DESIGN 2: the walk asks the entry itself (`symlink_metadata`) whether it is a link and
+    /// never reads that from a failed question for a text; a hold whose text does not come is
+    /// made again, by the name, at most 16 times in one step; the flags of the mount are
+    /// judged for every hold; step 2 of the folder rule looks at the link count and asks the
+    /// entry once more.
+    gate2: bool,
 }
 
 const OLD: Opts = Opts {
@@ -169,7 +178,227 @@ const OLD: Opts = Opts {
     held: 0,
     spelling: false,
     strict: false,
+    by_path: false,
+    gate2: false,
 };
+
+/// DESIGN 2: the most holds of one entry in one step of a walk.
+const MAX_HOLDS: usize = 16;
+
+/// DESIGN 2: the holds whose text did not come, over the whole run.
+static NO_TEXT: AtomicU64 = AtomicU64::new(0);
+
+/// DESIGN 2: what one hold of an entry gave.
+enum Hold2 {
+    /// A symbolic link, with what its one handle said.
+    Link {
+        handle: File,
+        id: (u64, u64),
+        text: Vec<u8>,
+        flags: u64,
+        /// The link count that the handle gave of itself.
+        nlink: u64,
+    },
+    /// The handle is no symbolic link.
+    NotALink,
+    /// The handle is a symbolic link and gave no text.
+    NoText,
+}
+
+/// DESIGN 2: one hold. The entry is opened itself, and the handle is asked what it is, for its
+/// text, and on Linux for the flags of its mount.
+fn hold_once(entry: &[u8], by_path: bool) -> io::Result<Hold2> {
+    q();
+    let handle = open_link(entry)?;
+    q();
+    let about = handle.metadata()?;
+    if !about.file_type().is_symlink() {
+        return Ok(Hold2::NotALink);
+    }
+    let id = id_of(&about);
+    let text = if by_path {
+        // The way without `freadlink`: the text by the path, taken only when the name still
+        // holds the link of the handle.
+        q();
+        match fs::read_link(p(entry)) {
+            Ok(text) => {
+                q();
+                match fs::symlink_metadata(p(entry)) {
+                    Ok(now) if id_of(&now) == id => Some(text.into_os_string().into_vec()),
+                    _ => None,
+                }
+            }
+            Err(error) if error.kind() == io::ErrorKind::InvalidInput => None,
+            Err(error) => return Err(error),
+        }
+    } else {
+        q();
+        match text_of(&handle) {
+            Ok(text) => Some(text),
+            Err(error) if error.kind() == io::ErrorKind::InvalidInput => None,
+            Err(error) => return Err(error),
+        }
+    };
+    let Some(text) = text else {
+        return Ok(Hold2::NoText);
+    };
+    let flags = if cfg!(target_os = "linux") {
+        q();
+        mount_flags(&handle)?
+    } else {
+        0
+    };
+    Ok(Hold2::Link {
+        handle,
+        id,
+        text,
+        flags,
+        nlink: about.nlink(),
+    })
+}
+
+/// DESIGN 2: the record of the link at `entry`, of which the system has just said that it is
+/// a symbolic link.
+fn record2(kept: &mut Kept, walked: &[u8], name: &[u8], entry: &[u8]) -> Result<usize, Halt> {
+    let mut held = None;
+    for _ in 0..MAX_HOLDS {
+        match hold_once(entry, kept.opts.by_path) {
+            Ok(Hold2::Link {
+                handle,
+                id,
+                text,
+                flags,
+                nlink,
+            }) => {
+                held = Some((handle, id, text, flags, nlink));
+                break;
+            }
+            Ok(Hold2::NotALink) => return Err(Halt::OutOfDate),
+            Ok(Hold2::NoText) => {
+                NO_TEXT.fetch_add(1, Ordering::Relaxed);
+            }
+            Err(error) => {
+                // After every failure the entry is asked: a link stays the error of the hold,
+                // anything else took the name since the first question.
+                q();
+                return Err(match fs::symlink_metadata(p(entry)) {
+                    Ok(about) if about.file_type().is_symlink() => Halt::Io(error),
+                    Ok(_) => Halt::OutOfDate,
+                    Err(_) => Halt::Io(error),
+                });
+            }
+        }
+    }
+    let Some((handle, id, text, flags, held_nlink)) = held else {
+        return Err(Halt::OutOfDate);
+    };
+    if flags & ST_NOSYMFOLLOW != 0 {
+        return Err(Halt::Io(io::Error::other("nosymfollow")));
+    }
+    if let Some(index) = kept.by_id.get(&id).copied() {
+        kept.by_path.insert(entry.to_vec(), index);
+        return Ok(index);
+    }
+    let mut here = None;
+    if kept.opts.spelling && !kept.recs.is_empty() {
+        q();
+        let folder = id_of(&fs::symlink_metadata(p(walked)).map_err(Halt::Io)?);
+        here = Some(folder);
+        for index in 0..kept.recs.len() {
+            if kept.recs[index].handle.is_none() {
+                continue;
+            }
+            if kept.recs[index].folder.is_none() {
+                q();
+                let about =
+                    fs::symlink_metadata(p(&kept.recs[index].folder_path)).map_err(Halt::Io)?;
+                kept.recs[index].folder = Some(id_of(&about));
+            }
+            if kept.recs[index].folder != Some(folder) {
+                continue;
+            }
+            if kept.recs[index].name == name {
+                kept.by_path.insert(entry.to_vec(), index);
+                return Ok(index);
+            }
+            q();
+            match fs::symlink_metadata(p(&kept.recs[index].path)) {
+                Ok(now) if id_of(&now) == id => {
+                    // The name of the kept link holds the new link. One entry under two
+                    // names, unless the link has a second name, or left this name since.
+                    if now.nlink() > 1 || (held_nlink > 1 && std::env::var_os("PROBE_NO_HELD_NLINK").is_none()) {
+                        return Err(Halt::OutOfDate);
+                    }
+                    q();
+                    match fs::symlink_metadata(p(entry)) {
+                        Ok(still) if id_of(&still) == id => {
+                            kept.by_path.insert(entry.to_vec(), index);
+                            return Ok(index);
+                        }
+                        _ => return Err(Halt::OutOfDate),
+                    }
+                }
+                Ok(now) if id_of(&now) == kept.recs[index].id => {}
+                _ => {
+                    q();
+                    match fs::symlink_metadata(p(entry)) {
+                        Ok(now) if id_of(&now) == id => {}
+                        _ => return Err(Halt::OutOfDate),
+                    }
+                }
+            }
+        }
+    }
+    if kept.recs.len() >= kept.bound {
+        return Err(Halt::Full);
+    }
+    let hold = kept.recs.len() < kept.opts.held;
+    let index = kept.recs.len();
+    kept.recs.push(Rec {
+        path: entry.to_vec(),
+        id,
+        text,
+        handle: if hold { Some(handle) } else { None },
+        folder_path: walked.to_vec(),
+        name: name.to_vec(),
+        folder: here,
+    });
+    if hold {
+        kept.by_id.insert(id, index);
+    }
+    kept.by_path.insert(entry.to_vec(), index);
+    Ok(index)
+}
+
+/// REVIEW 1: exchanges two names in one step.
+#[cfg(target_os = "macos")]
+fn exchange(a: &str, b: &str) {
+    let (ca, cb) = (
+        std::ffi::CString::new(a).unwrap(),
+        std::ffi::CString::new(b).unwrap(),
+    );
+    let r = unsafe { libc::renamex_np(ca.as_ptr(), cb.as_ptr(), libc::RENAME_SWAP) };
+    assert_eq!(r, 0, "exchange: {}", io::Error::last_os_error());
+}
+
+/// REVIEW 1: exchanges two names in one step.
+#[cfg(target_os = "linux")]
+fn exchange(a: &str, b: &str) {
+    let (ca, cb) = (
+        std::ffi::CString::new(a).unwrap(),
+        std::ffi::CString::new(b).unwrap(),
+    );
+    let r = unsafe {
+        libc::renameat2(
+            libc::AT_FDCWD,
+            ca.as_ptr(),
+            libc::AT_FDCWD,
+            cb.as_ptr(),
+            libc::RENAME_EXCHANGE,
+        )
+    };
+    assert_eq!(r, 0, "exchange: {}", io::Error::last_os_error());
+}
 
 struct Rec {
     path: Vec<u8>,
@@ -303,8 +532,24 @@ fn record(
     if kept.recs.len() >= kept.bound {
         return Err(Halt::Full);
     }
-    q();
-    let text = text_of(&handle).map_err(Halt::Io)?;
+    let text = if kept.opts.by_path {
+        q();
+        let text = match fs::read_link(p(entry)) {
+            Ok(text) => text.into_os_string().into_vec(),
+            Err(error) if error.kind() == io::ErrorKind::InvalidInput => {
+                return Err(Halt::OutOfDate);
+            }
+            Err(error) => return Err(Halt::Io(error)),
+        };
+        q();
+        match fs::symlink_metadata(p(entry)) {
+            Ok(now) if id_of(&now) == id => text,
+            _ => return Err(Halt::OutOfDate),
+        }
+    } else {
+        q();
+        text_of(&handle).map_err(Halt::Io)?
+    };
     if cfg!(target_os = "linux") {
         q();
         let flags = mount_flags(&handle).map_err(Halt::Io)?;
@@ -344,11 +589,17 @@ fn walk_from(
             Part::Up | Part::Mark => {
                 if walked != b"/" {
                     q();
-                    match fs::read_link(p(&with_name(&walked, b"."))) {
-                        Err(error) if error.kind() != io::ErrorKind::InvalidInput => {
+                    if kept.opts.gate2 {
+                        if let Err(error) = fs::symlink_metadata(p(&with_name(&walked, b"."))) {
                             return Err((Halt::Io(error), links));
                         }
-                        _ => {}
+                    } else {
+                        match fs::read_link(p(&with_name(&walked, b"."))) {
+                            Err(error) if error.kind() != io::ErrorKind::InvalidInput => {
+                                return Err((Halt::Io(error), links));
+                            }
+                            _ => {}
+                        }
                     }
                     if part == Part::Up {
                         without_last_name(&mut walked);
@@ -360,6 +611,17 @@ fn walk_from(
         let entry = with_name(&walked, &name);
         let index = match kept.by_path.get(&entry).copied() {
             Some(index) => index,
+            None if kept.opts.gate2 => {
+                q();
+                match fs::symlink_metadata(p(&entry)) {
+                    Err(error) => return Err((Halt::Io(error), links)),
+                    Ok(about) if !about.file_type().is_symlink() => {
+                        walked = entry;
+                        continue;
+                    }
+                    Ok(_) => record2(kept, &walked, &name, &entry).map_err(|halt| (halt, links))?,
+                }
+            }
             None => {
                 q();
                 match fs::read_link(p(&entry)) {
@@ -749,6 +1011,147 @@ fn layout(base: &str, name: &str) -> Layout {
                 allowed: vec!["sa".into(), "sb".into()],
             }
         }
+        "two-links" => {
+            // REVIEW 1: the second limit of 136. Two different links of one path, both
+            // replaced, the outer one first. The state (oa, ib) never exists.
+            for inner in ["ia", "ib"] {
+                put(&b(&format!("{inner}/wa")), format!("{inner}-a").as_bytes());
+                put(&b(&format!("{inner}/wb")), format!("{inner}-b").as_bytes());
+            }
+            link(&b("oa/x"), "../inner/wa");
+            link(&b("ob/x"), "../inner/wb");
+            link(&b("outer"), "oa");
+            link(&b("inner"), "ia");
+            Layout {
+                call: b("outer/x"),
+                moves: vec![
+                    (b("outer"), "ob".into()),
+                    (b("inner"), "ib".into()),
+                    (b("inner"), "ia".into()),
+                    (b("outer"), "oa".into()),
+                ],
+                allowed: vec!["ia-a".into(), "ia-b".into(), "ib-b".into()],
+            }
+        }
+        "case-pair" => {
+            // REVIEW 1: one link under two spellings, and a second link of the same folder
+            // that is replaced too (by links of the same text), crossed between the two.
+            if !ignores_case(base) {
+                eprintln!("did not run: the volume of {base} tells case apart");
+                std::process::exit(7);
+            }
+            for (tree, tag) in [("r1", "r1"), ("r2", "r2")] {
+                put(&b(&format!("{tree}/a")), format!("{tag}a").as_bytes());
+                put(&b(&format!("{tree}/b")), format!("{tag}b").as_bytes());
+            }
+            link(&b("r1/s"), "../other/CUR/a");
+            link(&b("r2/s"), "../other/CUR/b");
+            link(&b("other"), ".");
+            link(&b("cur"), "r1");
+            Layout {
+                call: b("cur/s"),
+                moves: vec![
+                    (b("cur"), "r2".into()),
+                    (b("other"), ".".into()),
+                    (b("cur"), "r1".into()),
+                    (b("other"), ".".into()),
+                ],
+                allowed: vec!["r1a".into(), "r2b".into()],
+            }
+        }
+        "alt-pair" => {
+            // REVIEW 1: one link under two paths of its folder (a second mount), with two
+            // more links of the same folder crossed between: `other`, which is replaced too,
+            // and `hop_a` or `hop_b`, which are not.
+            let alt = alt_base(base);
+            for (tree, tag) in [("r1", "r1"), ("r2", "r2")] {
+                put(&b(&format!("{tree}/a")), format!("{tag}a").as_bytes());
+                put(&b(&format!("{tree}/b")), format!("{tag}b").as_bytes());
+            }
+            link(&b("r1/s"), "../other/hop_a");
+            link(&b("r2/s"), "../other/hop_b");
+            link(&b("hop_a"), &format!("{alt}/cur/a"));
+            link(&b("hop_b"), &format!("{alt}/cur/b"));
+            link(&b("other"), ".");
+            link(&b("cur"), "r1");
+            Layout {
+                call: b("cur/s"),
+                moves: vec![
+                    (b("cur"), "r2".into()),
+                    (b("other"), ".".into()),
+                    (b("cur"), "r1".into()),
+                    (b("other"), ".".into()),
+                ],
+                allowed: vec!["r1a".into(), "r2b".into()],
+            }
+        }
+        "exchange-case" | "exchange-alt" => {
+            // REVIEW 1: outside the premise. The link is not replaced by a new one: two
+            // links, `cur` and `park`, are exchanged, so a link that left comes back.
+            let second = if name == "exchange-case" {
+                if !ignores_case(base) {
+                    eprintln!("did not run: the volume of {base} tells case apart");
+                    std::process::exit(7);
+                }
+                "../CUR".to_owned()
+            } else {
+                format!("{}/cur", alt_base(base))
+            };
+            for (tree, tag) in [("r1", "r1"), ("r2", "r2")] {
+                put(&b(&format!("{tree}/a")), format!("{tag}a").as_bytes());
+                put(&b(&format!("{tree}/b")), format!("{tag}b").as_bytes());
+            }
+            link(&b("r1/s"), &format!("{second}/a"));
+            link(&b("r2/s"), &format!("{second}/b"));
+            link(&b("cur"), "r1");
+            link(&b("park"), "r2");
+            Layout {
+                call: b("cur/s"),
+                moves: vec![(format!("EXCHANGE:{}", b("cur")), b("park"))],
+                allowed: vec!["r1a".into(), "r2b".into()],
+            }
+        }
+        "dir-link" => {
+            // REVIEW 1: outside the premise, the first limit of 136. The name `d` is a
+            // folder, then a link, by an exchange; the path crosses it twice.
+            put(&b("d/a"), b"Fa");
+            put(&b("d/b"), b"Fb");
+            link(&b("d/s"), "../d/a");
+            put(&b("r1/a"), b"r1a");
+            put(&b("r1/b"), b"r1b");
+            link(&b("r1/s"), "../d/b");
+            link(&b("dpark"), "r1");
+            Layout {
+                call: b("d/s"),
+                moves: vec![(format!("EXCHANGE:{}", b("d")), b("dpark"))],
+                allowed: vec!["Fa".into(), "r1b".into()],
+            }
+        }
+        "hard-case" => {
+            // REVIEW 1: outside the premise. Two names of one folder, `cur` and `twin`; the
+            // path crosses `cur` and then `twin`. `twin` always leads to `r1`... the swapper
+            // puts a hard link of the link of `twin` under `cur`, then a new link to `r2`.
+            put(&b("r1/a"), b"r1a");
+            put(&b("r1/b"), b"r1b");
+            put(&b("r2/a"), b"r2a");
+            put(&b("r2/b"), b"r2b");
+            put(&b("k1/a"), b"k1a");
+            put(&b("k1/b"), b"k1b");
+            link(&b("r1/s"), "../twin/a");
+            link(&b("r2/s"), "../twin/b");
+            link(&b("k1/s"), "../twin/a");
+            link(&b("twin"), "k1");
+            link(&b("cur"), "r1");
+            Layout {
+                call: b("cur/s"),
+                moves: vec![
+                    (format!("HARDLINK:{}", b("cur")), b("twin")),
+                    (b("cur"), "r2".into()),
+                    (b("cur"), "r1".into()),
+                ],
+                allowed: vec!["k1a".into(), "k1b".into()],
+            }
+        }
         "scan-plain" => {
             for (tree, size) in [("r1", 1), ("r2", 2)] {
                 put(&b(&format!("{tree}/space/pero/a.yaml")), &vec![b'#'; size]);
@@ -831,6 +1234,21 @@ fn reader(name: &str) -> Box<dyn Fn(&[u8]) -> String> {
         held: 40,
         spelling: true,
         strict: true,
+        by_path: false,
+        gate2: false,
+    };
+    let by_path = Opts {
+        by_path: true,
+        ..new
+    };
+    let new2 = Opts { gate2: true, ..new };
+    let path2 = Opts {
+        by_path: true,
+        ..new2
+    };
+    let scan2 = Opts {
+        spelling: false,
+        ..new2
     };
     let loose = Opts {
         strict: false,
@@ -852,10 +1270,14 @@ fn reader(name: &str) -> Box<dyn Fn(&[u8]) -> String> {
         "old-open" => Box::new(|path| open_file(path, OLD)),
         "id-open" => Box::new(move |path| open_file(path, no_spelling)),
         "new-open" => Box::new(move |path| open_file(path, new)),
+        "path-open" => Box::new(move |path| open_file(path, by_path)),
         "loose-open" => Box::new(move |path| open_file(path, loose)),
         "old-scan" => Box::new(|path| scan(path, OLD, 10_000)),
         "number-scan" => Box::new(move |path| scan(path, not_held, 10_000)),
         "new-scan" => Box::new(move |path| scan(path, no_spelling, 10_000)),
+        "new2-open" => Box::new(move |path| open_file(path, new2)),
+        "path2-open" => Box::new(move |path| open_file(path, path2)),
+        "new2-scan" => Box::new(move |path| scan(path, scan2, 10_000)),
         other => panic!("no reader {other}"),
     }
 }
@@ -877,8 +1299,15 @@ fn swap(base: &str, layout_name: &str, reader_name: &str, calls: u64, paced: boo
             while !stop.load(Ordering::Relaxed) {
                 let (link_path, text) = &moves[next % moves.len()];
                 next += 1;
-                std::os::unix::fs::symlink(text, &spare).unwrap();
-                fs::rename(&spare, link_path).unwrap();
+                if let Some(one) = link_path.strip_prefix("EXCHANGE:") {
+                    exchange(one, text);
+                } else if let Some(over) = link_path.strip_prefix("HARDLINK:") {
+                    fs::hard_link(text, &spare).unwrap();
+                    fs::rename(&spare, over).unwrap();
+                } else {
+                    std::os::unix::fs::symlink(text, &spare).unwrap();
+                    fs::rename(&spare, link_path).unwrap();
+                }
                 moved.fetch_add(1, Ordering::Relaxed);
                 if paced {
                     let seen = done.load(Ordering::Relaxed);
@@ -916,10 +1345,211 @@ fn swap(base: &str, layout_name: &str, reader_name: &str, calls: u64, paced: boo
         line.push_str(&format!("\n    {count:>9}  {answer:?}{mark}"));
     }
     println!(
-        "swap {layout_name} {reader_name} paced={} calls={calls} moves={} wrong={wrong} refused={refused} seconds={:.1}{line}",
+        "swap {layout_name} {reader_name} paced={} calls={calls} moves={} wrong={wrong} refused={refused} no_text={} seconds={:.1}{line}",
         paced as u8,
         moved.load(Ordering::Relaxed),
+        NO_TEXT.load(Ordering::Relaxed),
         elapsed.as_secs_f64()
+    );
+}
+
+// ---------------------------------------------------------------- DESIGN 2: the premises
+
+/// The layout of the premise runs: two files and one link that a swapper replaces, by a rename
+/// over it, with a link to the one file and to the other in turn, as fast as it can.
+fn premise_swap(base: &str, body: &mut dyn FnMut(&str)) -> u64 {
+    let b = |rest: &str| format!("{base}/{rest}");
+    put(&b("a"), b"a");
+    put(&b("b"), b"b");
+    link(&b("l"), "a");
+    let stop = Arc::new(AtomicBool::new(false));
+    let moved = Arc::new(AtomicU64::new(0));
+    let swapper = {
+        let (stop, moved) = (stop.clone(), moved.clone());
+        let (l, spare) = (b("l"), b(".spare"));
+        std::thread::spawn(move || {
+            let mut next = 0u64;
+            while !stop.load(Ordering::Relaxed) {
+                next += 1;
+                replace(&l, &spare, if next % 2 == 0 { "a" } else { "b" });
+                moved.fetch_add(1, Ordering::Relaxed);
+            }
+        })
+    };
+    body(&b("l"));
+    stop.store(true, Ordering::Relaxed);
+    swapper.join().unwrap();
+    moved.load(Ordering::Relaxed)
+}
+
+/// Premise 1: the question about the entry itself always says "a symbolic link" for a link
+/// that is being replaced.
+fn premise_entry(base: &str, calls: u64) {
+    let (mut link_seen, mut other, mut failed) = (0u64, 0u64, BTreeMap::<String, u64>::new());
+    let moves = premise_swap(base, &mut |l| {
+        for _ in 0..calls {
+            match fs::symlink_metadata(l) {
+                Ok(about) if about.file_type().is_symlink() => link_seen += 1,
+                Ok(_) => other += 1,
+                Err(error) => *failed.entry(format!("{:?}", error.kind())).or_default() += 1,
+            }
+        }
+    });
+    println!(
+        "premise entry: calls={calls} moves={moves} a_link={link_seen} not_a_link={other} failed={failed:?}"
+    );
+}
+
+/// What 139 measured, on this machine: the text of the link by its path.
+fn premise_readlink(base: &str, calls: u64) {
+    let (mut text, mut invalid, mut failed) = (0u64, 0u64, BTreeMap::<String, u64>::new());
+    let moves = premise_swap(base, &mut |l| {
+        for _ in 0..calls {
+            match fs::read_link(l) {
+                Ok(_) => text += 1,
+                Err(error) if error.kind() == io::ErrorKind::InvalidInput => invalid += 1,
+                Err(error) => *failed.entry(format!("{:?}", error.kind())).or_default() += 1,
+            }
+        }
+    });
+    println!(
+        "premise readlink: calls={calls} moves={moves} a_text={text} invalid_input={invalid} failed={failed:?}"
+    );
+}
+
+/// Premise 2: one hold of a link that is being replaced gives a handle that is a symbolic
+/// link, with one of the two texts. Holds without a text are counted, with the longest run.
+fn premise_hold(base: &str, calls: u64, by_path: bool) {
+    let (mut a, mut b, mut strange, mut not_a_link, mut no_text) = (0u64, 0u64, 0u64, 0u64, 0u64);
+    let (mut run, mut longest) = (0u64, 0u64);
+    let mut failed = BTreeMap::<String, u64>::new();
+    let moves = premise_swap(base, &mut |l| {
+        for _ in 0..calls {
+            match hold_once(l.as_bytes(), by_path) {
+                Ok(Hold2::Link { handle, id, text, .. }) => {
+                    run = 0;
+                    // The handle still says the same about itself after the text was taken.
+                    let again = id_of(&handle.metadata().unwrap());
+                    if again != id {
+                        strange += 1;
+                    } else if text == b"a" {
+                        a += 1;
+                    } else if text == b"b" {
+                        b += 1;
+                    } else {
+                        strange += 1;
+                    }
+                }
+                Ok(Hold2::NotALink) => {
+                    run = 0;
+                    not_a_link += 1;
+                }
+                Ok(Hold2::NoText) => {
+                    no_text += 1;
+                    run += 1;
+                    longest = longest.max(run);
+                }
+                Err(error) => {
+                    run = 0;
+                    *failed.entry(format!("{:?}", error.kind())).or_default() += 1;
+                }
+            }
+        }
+    });
+    println!(
+        "premise hold{}: calls={calls} moves={moves} text_a={a} text_b={b} strange={strange} not_a_link={not_a_link} no_text={no_text} longest_run_no_text={longest} failed={failed:?}",
+        if by_path { " by path" } else { "" }
+    );
+}
+
+/// Premise 3: a link that is held keeps its device and file number and its text while its
+/// name gets other links, and no link made meanwhile has its number.
+fn premise_number(base: &str, replacements: u64) {
+    let b = |rest: &str| format!("{base}/{rest}");
+    put(&b("a"), b"a");
+    link(&b("l"), "first");
+    let Ok(Hold2::Link { handle, id, text, .. }) = hold_once(b("l").as_bytes(), false) else {
+        panic!("no hold");
+    };
+    let (mut same_number, mut changed) = (0u64, 0u64);
+    for i in 0..replacements {
+        replace(&b("l"), &b(".spare"), &format!("t{i}"));
+        if id_of(&fs::symlink_metadata(b("l")).unwrap()) == id {
+            same_number += 1;
+        }
+        if id_of(&handle.metadata().unwrap()) != id || text_of(&handle).unwrap() != text {
+            changed += 1;
+        }
+    }
+    println!(
+        "premise number: replacements={replacements} new_link_with_the_held_number={same_number} held_link_changed={changed}"
+    );
+}
+
+/// Premise 4: a regular file whose name gets another regular file by a rename, again and
+/// again, as in case 24 of `platform_open`. A call asks the entry itself, and then opens it
+/// as `open_regular` does with `LastLink::Refuse`: for reading, without waiting, no link
+/// followed at the last part; the handle is asked what it is, and its bytes are read.
+fn premise_file(base: &str, calls: u64) {
+    let b = |rest: &str| format!("{base}/{rest}");
+    put(&b("p"), b"x");
+    let stop = Arc::new(AtomicBool::new(false));
+    let moved = Arc::new(AtomicU64::new(0));
+    let swapper = {
+        let (stop, moved) = (stop.clone(), moved.clone());
+        let (name, spare) = (b("p"), b(".spare"));
+        std::thread::spawn(move || {
+            let mut next = 0u64;
+            while !stop.load(Ordering::Relaxed) {
+                next += 1;
+                fs::write(&spare, if next % 2 == 0 { &b"x"[..] } else { &b"yy"[..] }).unwrap();
+                fs::rename(&spare, &name).unwrap();
+                moved.fetch_add(1, Ordering::Relaxed);
+            }
+        })
+    };
+    let name = b("p");
+    let (mut asked_file, mut asked_other) = (0u64, 0u64);
+    let mut asked_failed = BTreeMap::<String, u64>::new();
+    let (mut opened_x, mut opened_y, mut opened_other) = (0u64, 0u64, 0u64);
+    let mut open_failed = BTreeMap::<String, u64>::new();
+    let mut handle_failed = BTreeMap::<String, u64>::new();
+    for _ in 0..calls {
+        match fs::symlink_metadata(&name) {
+            Ok(about) if about.file_type().is_file() => asked_file += 1,
+            Ok(_) => asked_other += 1,
+            Err(error) => *asked_failed.entry(format!("{:?}", error.kind())).or_default() += 1,
+        }
+        match OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY)
+            .open(&name)
+        {
+            Ok(mut file) => match file.metadata() {
+                Ok(about) if about.file_type().is_file() => {
+                    let mut bytes = Vec::new();
+                    match file.read_to_end(&mut bytes) {
+                        Ok(_) if bytes == b"x" => opened_x += 1,
+                        Ok(_) if bytes == b"yy" => opened_y += 1,
+                        Ok(_) => opened_other += 1,
+                        Err(error) => {
+                            *handle_failed.entry(format!("read {:?}", error.kind())).or_default() += 1
+                        }
+                    }
+                }
+                Ok(_) => opened_other += 1,
+                Err(error) => {
+                    *handle_failed.entry(format!("fstat {:?}", error.kind())).or_default() += 1
+                }
+            },
+            Err(error) => *open_failed.entry(format!("{:?}", error.kind())).or_default() += 1,
+        }
+    }
+    stop.store(true, Ordering::Relaxed);
+    swapper.join().unwrap();
+    let moves = moved.load(Ordering::Relaxed);
+    println!(
+        "premise file: calls={calls} moves={moves} asked: a_file={asked_file} not_a_file={asked_other} failed={asked_failed:?}; opened: x={opened_x} yy={opened_y} other={opened_other} open_failed={open_failed:?} handle_failed={handle_failed:?}"
     );
 }
 
@@ -964,6 +1594,47 @@ fn sys(base: &str) {
         String::from_utf8_lossy(&text_of(&handle).unwrap()),
         mount_flags(&handle).unwrap()
     );
+    // REVIEW 1: is there a way to the text of a held link on macOS that is older than
+    // `freadlink`?
+    #[cfg(target_os = "macos")]
+    {
+        let mut buffer = vec![0_u8; 1025];
+        let n = unsafe {
+            libc::readlinkat(
+                handle.as_raw_fd(),
+                c"".as_ptr(),
+                buffer.as_mut_ptr().cast(),
+                buffer.len(),
+            )
+        };
+        if n < 0 {
+            println!(
+                "sys review: readlinkat(handle, \"\") fails: {}",
+                io::Error::last_os_error()
+            );
+        } else {
+            println!(
+                "sys review: readlinkat(handle, \"\") = {:?}",
+                String::from_utf8_lossy(&buffer[..n as usize])
+            );
+        }
+        let mut second = handle.try_clone().unwrap();
+        let mut bytes = [0_u8; 64];
+        println!(
+            "sys review: read(handle) = {:?}",
+            second
+                .read(&mut bytes)
+                .map(|n| String::from_utf8_lossy(&bytes[..n]).into_owned())
+                .map_err(|e| e.to_string())
+        );
+        let mut path = vec![0_u8; 1025];
+        let r = unsafe { libc::fcntl(handle.as_raw_fd(), libc::F_GETPATH, path.as_mut_ptr()) };
+        let end = path.iter().position(|b| *b == 0).unwrap_or(0);
+        println!(
+            "sys review: fcntl(handle, F_GETPATH) = {r} {:?}",
+            String::from_utf8_lossy(&path[..end])
+        );
+    }
     for other in ["/proc/self", "/sys/class/net/lo", "/etc/mtab", "/tmp", "/var"] {
         match open_link(other.as_bytes()) {
             Ok(handle) => {
@@ -1136,7 +1807,11 @@ fn fixed(base: &str) {
     ];
     let system = reader("sys-open");
     let old = reader("old-open");
-    let new = reader("new-open");
+    let new = reader(if std::env::var_os("PROBE_FIXED_NEW").is_some() {
+        "new-open"
+    } else {
+        "new2-open"
+    });
     let mut same = 0;
     for path in paths {
         let full = b(path);
@@ -1178,6 +1853,12 @@ fn main() {
         "nsf" => nsf(&arg(2)),
         "swap" => swap(&arg(2), &arg(3), &arg(4), arg(5).parse().unwrap(), arg(6) == "1"),
         "cost" => cost(&arg(2), &arg(3), &arg(4), arg(5).parse().unwrap()),
+        "premise-entry" => premise_entry(&arg(2), arg(3).parse().unwrap()),
+        "premise-readlink" => premise_readlink(&arg(2), arg(3).parse().unwrap()),
+        "premise-hold" => premise_hold(&arg(2), arg(3).parse().unwrap(), false),
+        "premise-hold-path" => premise_hold(&arg(2), arg(3).parse().unwrap(), true),
+        "premise-number" => premise_number(&arg(2), arg(3).parse().unwrap()),
+        "premise-file" => premise_file(&arg(2), arg(3).parse().unwrap()),
         other => panic!("no command {other}"),
     }
 }
