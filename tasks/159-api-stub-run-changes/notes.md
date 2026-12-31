@@ -196,3 +196,125 @@ Seven faults survive:
 
 - `target/acc-159/` in the task worktree: `ws/` with the scratch workspace (three manifests, a copy of `Cargo.lock` and the one source file of the stand-in) and `out/` with the outputs of the builds and of the test runs. The build output of the scratch workspace was removed with `cargo clean`. The folder is under `target/`, which git ignores, and nothing of it is committed. `cargo clean` in the worktree removes it with the rest of `target/`; this session ran no `rm`.
 - `cargo check` of the new target left its build output in `target/debug/` of the worktree, where the developer builds anyway.
+
+## Development 1
+
+Written by the developer, step 3, iteration 1. The four commands are built as `spec.md` says. No file under `tests/acceptance/` is changed, no other crate, no manifest and no lock file; no dependency is added.
+
+### What was built, file by file
+
+Product code, all in `crates/pero-api/src/`:
+
+| File | What |
+| --- | --- |
+| `stub/start.rs` (new) | `run_start` and `run_rerun`. The checks of ST1 and RR1 in their order; `check_params` (ST3, ST4); `State::at_the_limit` (LM1); `Stub::create`, which both commands share: the limit, the one read of the clock, the search of ID1 to ID3, the run through `RunSeed::new` and the builders, the copy, and the entropy of ID2. The messages M3 to M9 and M12 |
+| `stub/request.rs` (new) | `run_resume` and `run_cancel`. `Stub::record`, which both share and which holds the one read of the clock of a command that records. The messages M10 and M11 |
+| `stub/mod.rs` | `RUN_ID_TRIES`; the member `entropy` of `Seed` and `Seed::entropy`; the two `mod` lines; the macro `not_served!`, the function behind it and the four request types in the `use` list are gone; the doc comment of the module says that every command is served |
+| `stub/runs.rs` | Two functions that are not public: `RunSeed::record(&mut self, kind, by: Actor, at)`, which is now the one place that builds a `RunRequest` (the public `request` calls it), and `RunSeed::begun(trigger, by: Actor, run_attempt)`, for the trigger and the caller of a created run. No public function is added or changed |
+| `stub/list.rs` | `no_run`, which writes M2, is `pub(super)`, so that the three commands that name a run share it. `log.rs` is not touched |
+| `lib.rs` | The doc comment of the crate, where it speaks of the stub |
+
+Tests, all in `crates/pero-api/src/tests/`:
+
+| File | What |
+| --- | --- |
+| `stub.rs` | UT1: the list `SERVED` holds the nineteen commands in the order of `COMMANDS`, the second list and its two tests are gone, the walk is `the_stub_serves_every_command_of_the_table`, and the seed of the walk is `with_the_runs(full())`. UT3: the list of files has `request.rs` and `start.rs`, the clock is read in five places that a comment names, and the test also holds that the macro and its text stand in no file of the stub. The constant `NOBODY` went with the two tests that used it |
+| `stub_runs.rs` | UT5: two more runs and the literals in `a_run_that_no_daemon_would_write_is_accepted_and_shown`; nothing else |
+| `stub_run_changes.rs` (new) | The cases 43 to 50, and one test more (below) |
+| `tests.rs` | One line, `mod stub_run_changes;` |
+
+How a created run is built: `RunSeed::new(address, version of the record, the accepted text, Queued, interval)`, then `started_at(now)`, `begun(…)`, `given_param` or `default_param` for every declared parameter, and `var` for every variable of `State::vars`. So `RunState` and `RunContext` are still built in `RunSeed::new` only, `source_root` is the `None` that it sets, and a created run equals the value that a test builds through the public builders. The copy of a created run is a clone of the definition that the state holds for the accepted text: no text is parsed.
+
+The limit keeps no mark of who made a run: `State::at_the_limit` counts the runs of the workflow by their status alone (binding 1 of design review 1).
+
+### Departures from the specification
+
+None in behaviour. Three points that a reviewer should know:
+
+- `Interval::new(now, now)` returns a `Result`, and the code may not unwrap it. Its error, which cannot happen for two equal moments, is mapped to an answer `internal` with the text of the `IntervalError`. So the code has a second place that builds an `internal` answer beside M12; no input reaches it.
+- `stub.rs` gets one assertion that UT3 does not ask for: the texts of the removed macro stand in no file of the stub. They are put together with `concat!` there, so that check 55 finds them nowhere in `crates/pero-api/src`.
+- One unit test has no case: `the_later_name_of_a_user_id_is_the_caller_that_a_command_records`, for what the cases 38 and 39 rest on (a later `Seed::user` for a user id replaces the name, as 154 defines). The stub does so: `Seed::user` inserts into a map by the user id.
+
+### The unit tests and their cases
+
+| Case | Test | File |
+| --- | --- | --- |
+| 40 (UT1, CG1) | `the_stub_serves_every_command_of_the_table` | `stub.rs` |
+| 41 (UT3) | `the_source_of_the_stub_names_nothing_that_reads_beyond_its_state_and_its_clock` | `stub.rs` |
+| 42 (UT5) | `a_run_that_no_daemon_would_write_is_accepted_and_shown` | `stub_runs.rs` |
+| 43 (CG2, CG4) | `a_body_that_is_no_request_is_refused_and_a_typed_request_is_answered_at_the_first_poll` | `stub_run_changes.rs` |
+| 44 (CG5) | `a_command_reads_the_clock_once_when_it_records_and_never_when_it_is_refused` | `stub_run_changes.rs` |
+| 45 (LM1) | `the_limit_counts_every_unfinished_run_of_the_workflow_by_its_status` | `stub_run_changes.rs` |
+| 46 (5.5) | `the_messages_of_the_four_commands_are_those_of_the_stub` | `stub_run_changes.rs` |
+| 47 (ST3, ST4) | `the_faults_of_the_parameters_of_one_request_are_named_in_their_order` | `stub_run_changes.rs` |
+| 48 (RR5, RR8, RR4, RR1, ST8, ST10) | `a_rerun_takes_a_finished_base_and_the_defaults_of_the_accepted_version` | `stub_run_changes.rs` |
+| 49 (ID1 to ID4) | `the_entropy_wraps_and_counts_past_the_addresses_that_are_taken` | `stub_run_changes.rs` |
+| 50 (RE4, CA1, CA5) | `a_second_resume_is_recorded_and_a_second_cancel_is_not` | `stub_run_changes.rs` |
+| 51 (UT4) | `a_refused_seed_stays_below_the_size_that_the_linter_reports`, unchanged | `stub.rs` |
+
+Case 44 does not repeat every refused call of the acceptance cases that it lists; it makes one call of every kind of refusal of each command (the caller, the workflow, the run, the unusable address, the parameter, the step, the status, the limit), 31 refused calls in all, before the calls that record.
+
+### Faults that were put into the code for a moment
+
+Each was put in, the test was run, and the fault was taken out again; the product files were compared with `git diff` afterwards.
+
+Case 42, the three faults of UT5, one at a time in `stub/runs.rs`, each with `cargo test -p pero-api --lib a_run_that_no_daemon_would_write`:
+
+| Fault | Where | The assertion that failed |
+| --- | --- | --- |
+| `b-rerun-attempt-min-2` | `RunSeed::rerun` sets `run_attempt.max(2)` | `run_attempt` is `2`, expected `1` |
+| `b-ended-sets-status` | `RunSeed::ended_at` makes an unfinished run `success` | `run.status` is `"success"`, expected `"running"` |
+| `b-step-status-derived` | `StepSeed::state` gives `failed` for a last attempt with an exit code that is not 0 | the status of the step is `"failed"`, expected `"success"` |
+
+The faults that survived the acceptance tests (`notes.md`, “Acceptance tests”), five together in one run of `cargo test -p pero-api --lib stub_run_changes` and the sixth in a run of its own:
+
+| Fault | The test that failed |
+| --- | --- |
+| A run that needs attention does not count toward the limit | Case 45, at the row (1, skip, `[needs_attention]`); case 44 too |
+| A text value with a NUL character is accepted | Cases 46 and 47 |
+| A rerun of a base that is `queued` is accepted | Case 48, at the base `Queued` of `wide` |
+| A second resume is answered `conflict` | Case 50 |
+| The entropy stops at `u32::MAX` | Case 49 |
+| A rerun takes the parameters of its base | Case 48: `region` is `"us"`, expected `"eu"` |
+
+The seventh survivor, a resume that answers with the summary from before, cannot be observed and has no test, as the acceptance test author says.
+
+### The findings of design review 1
+
+All nine are P3. F4 is the one that touches code: the limit is a count by status (binding 1). The check orders of ST1 and CA1 are as written (binding 2; the cases 13 and 33 pass). F1, F2, F3, F7 and F8 ask for text in specifications, which the developer does not edit; F5, F6 and F9 were for the acceptance test author. No merged specification is changed, and `stub/reload.rs` is not touched.
+
+### Frozen tests
+
+No frozen test is believed wrong: all 40 tests of `api_stub_run_changes` passed at the first run against the code, with no change of the code for a test.
+
+### What was run
+
+On macOS, in the task worktree; build output in `target/` of the worktree.
+
+- `ls -d ~/.pero` at the start: no such directory. `df -h /System/Volumes/Data` before the whole check: 87 GiB free.
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone and first: 1 passed.
+- `cargo test -p pero-api`: 112 passed, 0 failed (105 on main: three tests of the second list went, ten came).
+- `cargo test -p pero-acceptance --test api_stub_run_changes`: 40 passed, three times after the code was final, one of them with `--test-threads=1`, with the same list of tests; and once before the unit tests were written.
+- `cargo test -p pero-acceptance --test api_stub --test api_stub_apply --test api_stub_runs --test api_stub_log --test api_stub_reload --test contracts_run_source_root --test contracts_attempt_log_stop --test dashboard_ui`: 59, 38, 40, 42, 83, 33, 39 and 49 passed, 0 failed.
+- The greps of the checks 54 and 55: no message of 5.5 in the acceptance target, 15 lines with one in `stub/`; no `not_served` and no `does not serve` in `crates/pero-api/src`; no message of the access crate in `stub/`; `ls` of `stub/` names the ten files that the search of case 41 reads.
+- `cargo clippy -p pero-api --all-targets --locked -- -D warnings`: clean.
+- `scripts/check.sh`, whole, once: it ended with “all checks passed”, exit code 0. 83 test programs, each `ok`, none with a failed test; the unit tests of `pero-api` in it: 112 passed; the target `api_stub_run_changes` in it: 40 passed.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: clean.
+- `ls -d ~/.pero` at the end: no such directory.
+
+### What was not run
+
+- Nothing on Linux: the tests ran on macOS only. The linter was run for the Linux target (above); the tests of the Linux build run in GitHub Actions after the push.
+- `nm target/debug/pero` of check 55 was not run by this session.
+
+### One command that broke a rule of the loop
+
+The first `cargo check` of this session was run as `cd <worktree> && cargo check -p pero-api`, a chain. Every later `cargo` command was one plain command with `--manifest-path` of the worktree, started from the folder of the session; its build output went to `target/` of the worktree, as the paths in the outputs show. Nothing was built or written in the main checkout.
+
+### Proposed tasks for other crates
+
+None.
+
+### Leftovers
+
+- `target/dev1-159/` in the task worktree: the outputs of the test runs and of the check. It is under `target/`, which git ignores; `cargo clean` in the worktree removes it with the rest of `target/`. This session ran no `rm`.
