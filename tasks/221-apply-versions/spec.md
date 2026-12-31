@@ -1,6 +1,6 @@
 # 221-apply-versions: specification
 
-Design iteration 1.
+Design iteration 2. It answers design review 1; `notes.md`, “Answers to design review 1”, says for each finding what changed and where. The design itself is as it was. New are `DeleteError::removed` (ER7), the wording of ST4 and DL2, statement DM5, the text of `ApplyError::DamagedRecord`, decision D22 with assumption A17, one sentence in A1, and the notes that follow from them. The bound on checks in flight is no longer a proposed task (section 12).
 
 ## 1. Scope
 
@@ -37,23 +37,25 @@ Each decision names what it follows from. “Concept” is `docs/concept.md`; a 
 - **D8. The audit record.** Three questions that 016 passed on are answered as 111 built them, and this design confirms them: an apply that records a new version writes `workflow_accepted` with the version, the hash, `through` equal to `apply`, the caller and the time; an apply with the outcome `unchanged` writes an audit record exactly when it changes the record, which is when the source root differs, with the caller and the time of this call (016, section 11, advice for 221; 111 D14, AU5); an apply that changes nothing writes none, because the audit records who changed a workflow (concept, “Access”) and a deploy that applies every file at every run would otherwise fill a trail that has no retention (111 A10); a delete writes `workflow_deleted` with the last version, the caller and the time. The version count goes on after a delete (111 D8). Assumption A6.
 - **D9. `workflow_delete` forgets the paused state and the last interval; it is three store calls with nothing between them.** `remove_workflow`, then `remove_paused_state`, then `remove_last_interval` (111 A5, closed by the person on 2026-12-30 as designed). The two removals are made only after the removal of the workflow has succeeded, never before it and never for a workflow that did not exist: a delete that is answered `not_found` changes nothing (013 B6; 111, design review 2, finding 11, against the advice of the 111 note). Nothing is awaited between the three calls, so no other command of the same name can run in the middle and lose its pause.
 - **D10. An apply that creates a workflow starts the name afresh.** When an apply without a base version finds no workflow of the name, it removes a paused state and a last interval that are left under the name, and then accepts. An apply that replaces a version, or that finds the accepted text, never touches the two: a workflow that is replaced while it is paused is still paused (016 B31; concept, “The paused state is stored in the data root, not in the YAML”). Reasons: D9 makes “a deleted name starts afresh” the rule of an API-managed space, and without this decision the rule holds only when the delete ran to its end. A delete in which the daemon died, or whose second or third call failed, leaves the two documents, and no command can remove them afterwards: the delete answers `not_found` and must change nothing. A new workflow of that name would then adopt them: a `paused` of `false` starts its schedule in a personal space whose schedules are off by default, and a `paused` of `true` holds it silently. The removal comes before the accept, so the death of the daemon between the two leaves a name without a workflow and without leftovers, and never a new workflow with an old pause. This is the other half of A5 of 111 that 156, design review 1, asked about; the stub models the opposite (section 9). Assumption A1, for the person.
-- **D11. One step.** The store calls of one command are made one after the other, and between the first and the last the function awaits nothing else. With the `FileStore`, whose futures are ready at their first poll (111 GN3), the calls of a command then run from the first to the last before any other code of the one thread runs: this is the “one step” of 016 B30, extended to the removals of D9 and D10. Assumption A14 says what a store with futures that yield would need.
+- **D11. One step.** The store calls of one command are made one after the other, and between the first and the last the function awaits nothing else; `delete_workflow` awaits nothing but its store calls at all. With the `FileStore`, whose futures are ready at their first poll (111 GN3), the calls of a command then run from the first to the last before any other code of the one thread runs: this is the “one step” of 016 B30, extended to the removals of D9 and D10. The rule is stated so that a test can hold it without a second task and without a guess about what the system schedules when: all the store calls of a command fall into one poll of its future, and the future of a delete is complete at its first poll (ST4, DL2). Assumption A14 says what a store with futures that yield would need.
 - **D12. No next version is `internal`.** `ChangeWorkflowError::VersionOverflow` and `AuditFull` are answered with the code `internal`. 016 names exactly two conflicts of an apply, the folder-managed space and the base version (section 7, the row of the command; the note for 153 tells an agent to read the workflow again and repeat after a conflict, which would never end here). And after D10 this keeps 013 B6 to the letter: every error of an apply that can follow a removal of leftovers is `internal`. The number is out of reach in practice: one apply a second for 136 years. The stub answers `conflict` (section 9). Assumption A4.
 - **D13. A record that is damaged.** A machine crash can leave an `accepted.json` that is empty or cut short (111 CR8). An apply without a base version replaces it, as the store allows (111 DM3): the answer reads `created` with a version greater than 1 and without a `previous`, `Applied::damaged` names the file, and the daemon log gets one line. An apply with a base version is refused with `internal` and a message that says how to get past it. A delete removes the workflow, as the store allows (111 DM5), forgets the paused state and the last interval, and answers `internal` with a message that says that the workflow was deleted: `WorkflowDeleteResponse` needs the record that was deleted, and there is none. This departs from the advice of the 111 note, which was to read the record first and to refuse without removing. Reasons: the removal is the way back that the store was given for this case (111 CR8: “a removal removes it”); a refusal leaves the caller with one way out, to apply the workflow again, which needs its text, and for the built-in workflow of the system space nobody has the text; 013 B6 allows an effect after `internal`, and the message says exactly what the state is. Assumptions A3 (for the person) and A9.
-- **D14. A record that is not damaged and cannot be used** (a newer format, a document of another place, a file that the system refuses to read) can be neither accepted over nor removed (111 DM6). The functions answer `internal` with the message of the store, which names the file, and change nothing. The daemon does nothing else about it: 300 logs the chain of an `internal` error (140, section 14), and the way out is by hand. Assumption A12.
+- **D14. A record that is not damaged and cannot be used** (a newer format, a document of another place, a file that the system refuses to read) can be neither accepted over nor removed (111 DM6). The functions answer `internal` with the message of the store, which names the file, and change nothing. The daemon does nothing else about it: 300 logs the chain of an `internal` error (140, section 14), and the way out is by hand. The one case in which something is changed is a tombstone of that kind under a name without a workflow: an apply without a base version has removed the leftovers of the name before the store refuses the tombstone (D10; DM5), which 013 B6 allows for `internal`. Assumption A12.
 - **D15. Typed errors with the error kind of the API.** `ApplyError` and `DeleteError`, with `code()` and a conversion to `ApiError`, as `AccessError` of 140 has them. The message of a refused file is `report.refusal()` of 016, unchanged (016 B29). The messages of the two conflicts and of `not_found` are the texts that the stub of 156 shows today, so the clients keep their wording (section 9). `CLAUDE.md`, “Errors”.
 - **D16. What reaches the daemon log.** One line, at the level `warn`, when an apply got past a damaged file (D13); it holds the names of the space and of the workflow, a version and a path of the store, which hold no control character (010, `check_name`; 130 V2). The functions log nothing else and never a text of a workflow, a source root or the name of a user (101, design review 1, finding 9). An error is not logged here: its caller logs it once.
-- **D17. No bound on checks in flight and no time limit of a check, in this task.** A check that asks a volume that hangs does not return (220 T3). Each such apply holds one connection of the server and one thread of the blocking pool, and at 64 the API answers nobody (220, design review 2, finding 3). This task sets no bound, for three reasons. The same kind of limit, the wait for the lookup of a user in 140, was closed by the person as designed, without a bound in the first version (A6 of 140; its proposed task 141 is not built). A bound in `apply_workflow` alone is no bound: `workflow_check` (223) starts the same calls, so the count belongs to one value that both share and that 300 owns. And a command that is refused because too many checks are in flight needs an error kind: 013 gives `unavailable` to a daemon that “is starting or stopping” (its table of the codes) and names no code for load, so the refusal is a clause of a contract, which this task cannot write. What this task guarantees instead is that a check that hangs leaves nothing half done and keeps the thread of the runtime free (D5). The bound is written up as a proposed task (section 12). Assumption A5, for the person.
+- **D17. No bound on checks in flight and no time limit of a check, in this task.** A check that asks a volume that hangs does not return (220 T3). Each such apply holds one connection of the server and one thread of the blocking pool, and at 64 the API answers nobody (220, design review 2, finding 3). This task sets no bound, for three reasons. The same kind of limit, the wait for the lookup of a user in 140, was closed by the person as designed, without a bound in the first version (A6 of 140; its proposed task 141 is not built). A bound in `apply_workflow` alone is no bound: `workflow_check` (223) starts the same calls, so the count belongs to one value that both share and that 300 owns. And a command that is refused because too many checks are in flight needs an error kind: 013 gives `unavailable` to a daemon that “is starting or stopping” (its table of the codes) and names no code for load, so the refusal is a clause of a contract, which this task cannot write. What this task guarantees instead is that a check that hangs leaves nothing half done and keeps the thread of the runtime free (D5). The bound is written up as a proposal for the person (section 12); it is no task of the board. Assumption A5, for the person.
 - **D18. The functions read no file.** The text of an apply comes in the request, and its hash is the hash of exactly those bytes. Nothing below a source root or a spaces root is opened: the `source_root` of a request is recorded as it is written and is used only by the questions of layer 2 about working directories and programs (220 D3: the kind and the mode of a path, nothing opened). So this design needs no reader of a workflow file, neither the one of 136 nor a second one, and the decision of the person on replaced links (2026-12-30) asks nothing of it: a source root behind a `current` link stays a link in the record, and every run resolves it at the start of a step (134; 125 and 137 for the walk). Where an accepted copy is read later (200, 210, the workflow queries), it is read through `accepted_workflow`, which compares the copy with the hash of the record at every read (111 RD2): this is the answer to 014, design review 2, finding 13, for the files of this task.
 - **D19. What a machine crash can cost, and what the design assumes.** No flush before the rename is the standing decision (014 B8, closed by the person). The store removes the earlier copy in the call that accepts the new one (111 AC7), so a crash of the machine shortly after an apply can leave an API-managed workflow without a usable copy in the data root. This design assumes that the text of such a workflow still exists where it was applied from, a clone or an agent, and that applying it again is the repair; section 7 says what each damage answers. It keeps no second copy and adds no flush. Assumption A10, for the person.
 - **D20. The request is checked again.** `apply_workflow` calls `request.validate()` and answers its error unchanged. The server has done so before (013), but the members of a request are public, and a source root that is no absolute path must never reach a record (016 Q13; 134, section 10). Assumption A15.
 - **D21. Not built.** A lock; a second copy of the accepted text; a cache of anything; a retry; a log line for every accepted version (the audit trail is the record); a way to give a deleted workflow its pause back.
+- **D22. A source root is recorded as it is written, whatever characters it holds.** The contract checks one thing of it, that it starts with `/` (016 Q13), and this task adds no rule of its own: what a request may hold is a clause of the contract, and a function that refused more than `validate()` does would be a second rule beside it (D20). So a source root with control characters, with characters that reorder a text, or with `..` is accepted and recorded, and it comes back in `accepted.source_root` and, to the next caller of an apply, who can be another user, in `previous.source_root`. In the record file it is a JSON string, so no state file holds a raw control character. The functions never log it and put it into no message of their own (D16, ER4); what a finding of layer 2 quotes of it is cut and cleaned by 220 (its `B`: control characters and the characters that reorder a text become U+FFFD). Whether a source root should follow the rule of a configured root, which holds no control character and no `..` (130 V2), is a question for the contract (section 12) and for the person. Until it is answered a source root is data that a user chose: whoever prints it, logs it or writes it into a step state as part of a resolved path escapes it (section 13). Assumption A17, for the person.
 
 ## 3. What this task adds and what it changes
 
 - `crates/pero-preflight`: the public items of section 5.2 with their unit tests, and the module documentation of the crate, which gets one paragraph on the two commands.
 - `crates/pero-preflight/Cargo.toml`: five dependencies and one for tests (section 10).
 - Nothing else. The items of 220 (`check_environment`, `check_file`, `CheckEnvironment`, `EnvironmentCheck`, `FileReport`, `MAX_FINDINGS`, `MESSAGE_CHARS`) keep their signatures and every answer, and the frozen tests of 220 pass unchanged. No contract, no other crate, no file of the binary and no frozen test changes.
+- Two statements of 220 spoke of the crate as a whole, and both end with this task. X1 of 220, by which the manifest names three dependencies “and nothing else”, is replaced by WS1 and section 10. G4 of 220, “the crate writes no log and prints nothing”, holds from now on for `check_environment` and `check_file`; the crate writes the one line of LG1 and still prints nothing. G2 and G3 of 220 are statements about those two functions and keep holding for them. No frozen test holds X1 or G4 for the crate. X1 is case 105 of 220, a command that its integration tester ran, and under `tests/acceptance/` nothing reads this manifest. G4 is part of case 101 of 220, a reading case that read the whole crate for `async`, `log` and a `static`: from this task on it is read for the code that the two functions of 220 run, and the reading cases 100 and 101 of this task hold the rest of the crate.
 
 ## 4. Layout and ownership
 
@@ -177,9 +179,10 @@ pub enum ApplyError {
         source: Box<StorageError>,
     },
 
-    /// The record of the workflow is damaged, and the request has a base version.
+    /// The record of the workflow is damaged, and the request has a base version. The way
+    /// out stands before the path, so that a cut of the message removes the path first.
     #[error(
-        "the record {path} of the workflow {workflow} is damaged, and a base version cannot be compared with it: an apply without a base version replaces it"
+        "the record of the workflow {workflow} is damaged, and a base version cannot be compared with it: an apply without a base version replaces the file {path}"
     )]
     DamagedRecord {
         workflow: WorkflowName,
@@ -246,6 +249,9 @@ pub enum DeleteError {
 impl DeleteError {
     /// The error kind of the API for this failure.
     pub fn code(&self) -> ErrorCode;
+
+    /// Whether the call removed the workflow although it failed.
+    pub fn removed(&self) -> bool;
 }
 
 /// `ApiError::new(error.code(), error.to_string())`.
@@ -293,7 +299,7 @@ Every member of a variant is public, as the members of an enum variant are; the 
 | `Worker` | apply | `internal` | `the check of the workflow file did not finish` |
 | `Refused` | apply | `invalid` | the message of `report.refusal()`: `the workflow file fails the preflight check, finding 1 of <n>: <the first finding>` |
 | `Leftover` | apply | `internal` | `the workflow <workflow> of the space <space> was not created: the paused state or the last interval that an earlier workflow of that name left could not be removed` |
-| `DamagedRecord` | apply | `internal` | `the record <path> of the workflow <workflow> is damaged, and a base version cannot be compared with it: an apply without a base version replaces it` |
+| `DamagedRecord` | apply | `internal` | `the record of the workflow <workflow> is damaged, and a base version cannot be compared with it: an apply without a base version replaces the file <path>` |
 | `Store(ChangeWorkflowError::Conflict { .. })` | apply | `conflict` | the message of 111: `the workflow <workflow> of the space <space> is not at the version <n>: its accepted version is <version>`, or `…: it does not exist` |
 | `Store(e)`, every other `e` | apply | `internal` | the message of `e` (111, section 5.3) |
 | `NotFound` | delete | `not_found` | `the workflow <workflow> has no accepted version in the space <space>` |
@@ -302,6 +308,8 @@ Every member of a variant is public, as the members of an enum variant are; the 
 | `Store(e)`, every `e` | delete | `internal` | the message of `e` |
 
 `<command>` is `Command::NAME` of the request: `workflow_apply` or `workflow_delete`.
+
+In the two messages of this task that hold a `<path>`, `DamagedRecord` and `Damaged`, what the caller has to know stands before it: how to get past the damage, and that the workflow was deleted. A data root can be long, and `ApiError::new` cuts a message at `MAX_MESSAGE_CHARS` characters (ER2), so the cut removes the end of the path first.
 
 ## 6. Behaviour
 
@@ -362,7 +370,7 @@ Both functions make these checks first, in this order, and the first that fails 
   3. unless a call of 2 answered `Err`: `accept_workflow(&new, request.base_version)`.
 
   An answer of call 1 other than `Ok(None)`, an error included, has one effect: the calls of 2 are not made. The error itself is not returned; call 3 reads the record again and gives the answer.
-- ST4. One step. Between the start of the first store call and the answer of the last, the function awaits nothing but these calls. With a `FileStore` no other code of the thread runs between them (111 GN3): another task sees the state before the first call or after the last and nothing in between.
+- ST4. One step. Between the start of the first store call and the answer of the last, the function awaits nothing but these calls. So with a store whose calls are complete at their first poll, as those of the `FileStore` are (111 GN3), all the store calls of one apply are made during one and the same poll of its future. No other code of the thread runs between them: another task sees the state before the first call or after the last and nothing in between.
 - ST5. When a call of ST3, 2 answers `Err(e)`, the call fails with `Leftover { space, workflow, source: Box::new(e) }`. The workflow was not created. When it was `remove_last_interval` that failed, the paused state is gone.
 - ST6. The answer of `accept_workflow`:
 
@@ -400,7 +408,7 @@ Both functions make these checks first, in this order, and the first that fails 
   1. `remove_workflow(&request.space, &request.workflow, at, &admitted.identity.actor())`;
   2. when call 1 answered `Ok(Removal::Removed(_))` or `Ok(Removal::RemovedDamaged { .. })`: `remove_paused_state(&request.space, &request.workflow)` and then `remove_last_interval(&request.space, &request.workflow)`, both, also when the first of them fails.
 
-  Between the start of the first call and the answer of the last, the function awaits nothing but these calls (ST4).
+  The function awaits nothing but these calls: not between them (ST4), not before the first and not after the last. So with a store whose calls are complete at their first poll, as those of the `FileStore` are, the future of a delete is complete at its first poll, whatever it answers, and its store calls are made during that poll.
 - DL3. When call 1 answers `Err(e)`, the call fails with `Store(e)`; the workflow is as it was (111 RM3), and the leftovers are not touched. When it answers `Ok(Removal::Absent)`, the call fails with `NotFound { space, workflow }`, and nothing is changed: a paused state and a last interval that are left under the name stay (013 B6).
 - DL4. When a call of DL2, 2 answers `Err`, the call fails with `Leftover { space, workflow, source }`, where `source` is the error of the first of the two that failed. The workflow is removed.
 - DL5. Otherwise: for `Removal::Removed(record)` the answer is `Ok(WorkflowDeleteResponse { space, workflow, deleted: AcceptedVersion::new(&record) })` (016 B32); for `Removal::RemovedDamaged { path, version }` the call fails with `Damaged { space, workflow, path, version }` (DM3).
@@ -412,15 +420,17 @@ Both functions make these checks first, in this order, and the first that fails 
 - DM2. An apply with a base version, for a workflow whose record is damaged, fails with `DamagedRecord` (ST6), and nothing is changed.
 - DM3. A delete of a workflow whose record is damaged removes it (111 DM5), forgets its paused state and its last interval, and fails with `Damaged { path, version }`, where `path` is the path of the record and `version` the surviving count. Afterwards the workflow does not exist.
 - DM4. A record of a newer format, a record of another place and a record that the system refuses to read: an apply, with and without a base version, and a delete fail with `Store(e)`, where `e` is the error of the store (111 DM6), and nothing is changed.
+- DM5. A tombstone that cannot be used in one of the ways of DM4, under a name without a workflow. An apply with a base version answers the conflict of ST7 (4), and a delete answers `NotFound`; neither changes anything. An apply without a base version fails with `Store(e)`, where `e` is the error of the store for the tombstone; no workflow is created, and the leftovers of the name are gone, because call 1 of ST3 answered `Ok(None)` and the calls of 2 were made before the store read the tombstone (ER3). The tombstone is as it was.
 
 ### Errors
 
 - ER1. `code()` of every variant is that of the table of 5.3.
 - ER2. `ApiError::from(error)` equals `ApiError::new(error.code(), error.to_string())`, so its message has at most `MAX_MESSAGE_CHARS` characters. For `Refused { report }` it equals `report.refusal()`, and for `Request(e)` it equals `e`.
-- ER3. A call that fails with an error whose `code()` is not `internal` has changed nothing (013 B6): `Request`, `FolderManaged`, `Refused`, `Store(Conflict)` and `NotFound`. Of the errors with the code `internal`, `NotAdmitted`, `OtherSpace`, `Worker` and `DamagedRecord` have changed nothing either. `Leftover` of an apply has removed at most the paused state of a name without a workflow. `Store(e)` of an apply with another `e` than `Conflict` has changed what 111 AC8 says for `e`, and in a call without a base version for a workflow that did not exist the leftovers of the name are gone. `Store(e)` of a delete has left the workflow and its leftovers as they were (DL3). `Damaged` and `Leftover` of a delete have removed the workflow.
+- ER3. A call that fails with an error whose `code()` is not `internal` has changed nothing (013 B6): `Request`, `FolderManaged`, `Refused`, `Store(Conflict)` and `NotFound`. Of the errors with the code `internal`, `NotAdmitted`, `OtherSpace`, `Worker` and `DamagedRecord` have changed nothing either. `Leftover` of an apply has removed at most the paused state of a name without a workflow. `Store(e)` of an apply with another `e` than `Conflict` has changed what 111 AC8 says for `e`, and in a call without a base version for a workflow that did not exist the leftovers of the name are gone. `Store(e)` of a delete has left the workflow and its leftovers as they were (DL3). `Damaged` and `Leftover` of a delete have removed the workflow (ER7).
 - ER4. Every message starts in lower case and has no full stop at its end. No message holds the value of a secret or the name of a user, and none holds the text of the request as a whole. What a message holds of the request: the names of the space and of the workflow; and in `Refused`, what the first finding quotes of the text and of the source root, which 101 and 220 bound and clean (220 F4, R5).
 - ER5. The sources. `Worker`, `Leftover` and `DamagedRecord` have the source that their member holds; `Store(e)` and `Request(e)` have the source of `e`; every other variant has none. No message repeats the text of its source.
 - ER6. `ApplyError` and `DeleteError` are smaller than 128 bytes, so no function that returns them needs an `allow` of the lint `clippy::result_large_err`.
+- ER7. `DeleteError::removed()` is `true` for `Damaged` and for `Leftover` and `false` for every other variant. It is `true` exactly for a call that removed the workflow although it failed: after such a call the workflow does not exist, and after a failed call for which it is `false` the workflow is as it was before the call. A caller that has to act on a removal asks this method and names no variant.
 
 ### The log
 
@@ -429,7 +439,7 @@ Both functions make these checks first, in this order, and the first that fails 
 
 ### Workspace
 
-- WS1. `crates/pero-preflight/Cargo.toml` gets exactly the dependencies of section 10. `Cargo.lock` gets the edges of `pero-preflight` and no new package.
+- WS1. `crates/pero-preflight/Cargo.toml` gets exactly the dependencies of section 10. `Cargo.lock` gets the edges of `pero-preflight` and no new package. This statement takes the place of X1 of 220 (section 3).
 - WS2. No function of the crate gets a lint attribute (`allow` or `expect`).
 - WS3. `scripts/check.sh` passes, the frozen acceptance tests of the earlier tasks pass unchanged, and nothing outside the files of section 11 changes.
 
@@ -499,13 +509,13 @@ The stub models what this task decides in its statements tagged `[shown]`. The c
 | GE4, last sentence | Only an apply that records a new version reads the clock | Every apply that reaches its store calls reads it once (GN4); no answer shows the difference |
 | AP10, last sentence | No audit trail | The audit records of D8; no command shows them in the first version |
 | DL6 | A delete removes the paused state | The same, and the last interval, which the stub does not have |
-| (none) | A record is never damaged | DM1 to DM4: one more `internal` of an apply and two of a delete |
+| (none) | A record is never damaged | DM1 to DM5: one more `internal` of an apply and two of a delete |
 
 The same in both, so no client text changes: the five messages of 5.4 of 156 for the folder-managed space, the two conflicts of a base version, the missing next version and the delete of a workflow that does not exist; the version after a delete (AP5, DL5); `source_file` on an unchanged apply (AP6).
 
 ## 10. Dependencies
 
-All are in `[workspace.dependencies]` and already part of the binary; none is new to it.
+All are in `[workspace.dependencies]` and already part of the binary; none is new to it. They come on top of the three that X1 of 220 named, and that statement ends here (section 3).
 
 | Dependency | Why |
 | --- | --- |
@@ -534,19 +544,23 @@ Nothing else: no contract, no other crate, no file of `crates/pero`, no frozen t
 
 This task is one pull request: about 350 lines of product code in one crate (the prototype of the design has 430 lines with its comments), its unit tests, and one acceptance target of function calls on temporary folders. It is not split.
 
-Two tasks follow from it. Neither blocks it, and the board changes only on the word of the design review.
+One task follows from it. It does not block this task, and design review 1 gave it to the board.
 
-| Id suggestion | Scope | Depends on |
+| Id | Scope | Depends on |
 | --- | --- | --- |
-| `163-api-stub-apply-align` | `pero-api`: bring the stub of 156 in line with section 9: an apply without a base version that creates a workflow forgets a paused state left under the name (AP8); no next version is `internal` (AP5). Unit cases of the stub and its `[shown]` statements only; no acceptance case of 156 changes, because none rests on a `[shown]` statement (156 F2). Before 152 freezes texts against the stub | 221 |
-| `224-preflight-check-bound` | `pero-preflight`: one value that counts the calls of `check_file` in flight for `workflow_apply` and `workflow_check` together, which 300 creates once; beyond a fixed number a command is answered at once with an error instead of taking a connection and a thread; and, with it, whether a check gets a time limit. It needs a decision on the error kind (013 has `unavailable` for “starting or stopping” only, so one clause of a contract) and the same rule for 223; a test can hold checks in flight as the cases 43 to 45 of this task hold one, with a blocking pool of one thread. Proposed, and not built unless the person asks: the same kind of limit as 141 of 140 (D17, A5) | 221, 223 |
+| `163-api-stub-apply-align` | `pero-api`: bring the stub of 156 in line with section 9: an apply without a base version that creates a workflow forgets a paused state left under the name (AP8, second sentence); no next version is `internal` (AP5, last sentence, with the fourth text of 5.4). Unit cases of the stub and its `[shown]` statements only; no acceptance case of 156 changes, because none rests on a `[shown]` statement (156 F2) | 221, merged. 152 and 153 do not wait for it: 156 F2 already forbids their acceptance cases to rest on a shown statement. If it is free before the design of 152 starts, it runs first; otherwise the designers of 152 and 153 read section 13 of this specification |
+
+### A proposal for the person, not a task
+
+A bound on checks in flight (D17, A5) is not on the board and is not built unless the person asks for it, as with the proposed task 141 of 140. If the person does: the id suggestion is `224-preflight-check-bound`, in `pero-preflight`, after 221 and 223. Its scope would be one value that counts the calls of `check_file` in flight for `workflow_apply` and `workflow_check` together, which 300 creates once; beyond a fixed number a command is answered at once with an error instead of taking a connection and a thread; and, with it, whether a check gets a time limit. It needs a clause of a contract first: 013 has `unavailable` for “starting or stopping” only, and no error kind for load. A test can hold checks in flight as the cases 43 to 45 of this task hold one, with a blocking pool of one thread.
 
 ### Needed in a contract
 
-Nothing blocks this task, and it changes no contract. Two wordings for a contracts task that passes by, with 025:
+Nothing blocks this task, and it changes no contract. Two wordings and one question for a contracts task that passes by, 025 or the next:
 
 - 016 B31 says that `previous` is absent “when the workflow did not exist”. It is also absent when the record of the workflow was damaged and the apply replaced it (DM1); the outcome then reads `created` with a version greater than 1. 111, section 12, “Contracts”, has the same remark for the doc comments of `AcceptedWorkflow::version` and `ApplyOutcome::Created`.
 - 016, section 7, the row of `workflow_delete`: a delete of a workflow whose record is damaged is answered with `internal` although the workflow is removed (DM3). 013 B6 covers it; one sentence in B32 would say it where a client looks.
+- The question, for 016 Q13: should `source_root` of `WorkflowApplyRequest` follow the rule of a configured root (130 V2: no control character and no `..`), and should it refuse the characters that reorder a text? Today `validate()` checks that it starts with `/` and nothing else, so a member can put such a text into a record, and through `accepted.source_root` and `previous.source_root` into what other callers are shown (D22, A17). If the contract gets the rule, `apply_workflow` follows it without a change: FR3 answers what `validate()` answers.
 
 ## 13. Notes for other tasks
 
@@ -556,12 +570,12 @@ What 221 hands over is two functions, one value type and two error types. The ru
 
 1. **The space.** Build one `TargetSpace` for every space at the start, `TargetSpace::of(&config, space)` for each of `Spaces::all()`, and keep them for the life of the process: the configuration is read once, and the management mode of a space changes only with a restart (131 D21, D22). The one of the system space comes from 231. A request whose space has no `TargetSpace` although the guard admitted the caller is a fault of the assembly: answer `internal`.
 2. **The handler of `workflow_apply`.** `admit` of 140 first; then `apply_workflow(&store, &secrets, &clock, &admitted, target, request).await`. On `Ok(applied)`: hand `applied` to the scheduler (the note for 210) before anything else is awaited, then answer `applied.response`. On `Err(error)`: when `error.code()` is `ErrorCode::Internal`, log the error with its chain of sources, as for an `AccessError` (140, section 14); then answer `ApiError::from(error)`. A refusal of another kind is an everyday answer and no log line.
-3. **The handler of `workflow_delete`.** The same with `delete_workflow(&store, &admitted, target, request, clock.now()).await`; on `Ok`, tell the scheduler that the workflow is gone. After `DeleteError::Damaged` and `DeleteError::Leftover` the workflow is gone too, although the answer is an error: tell the scheduler in these two cases as well.
+3. **The handler of `workflow_delete`.** The same with `delete_workflow(&store, &admitted, target, request, clock.now()).await`; on `Ok`, tell the scheduler that the workflow is gone. A delete can fail and still have removed the workflow: on `Err(error)`, tell the scheduler as well when `error.removed()` is `true` (ER7), before anything else is awaited, and then answer the error. Ask the method and do not match the variants, so that a variant that is added later cannot be forgotten here. With the `FileStore` the call is complete at its first poll (DL2), so the delete and the word to the scheduler are one step of the thread.
 4. **The thread.** Call both on the thread of the runtime, in the task of the command. `apply_workflow` puts its check on the blocking pool itself: do not wrap the call in `spawn_blocking`, do not lower the stack of the pool (220 T1), and end the runtime with `shutdown_background()` (220 T3; 140, section 14). `secrets.names` is awaited on the thread of the runtime, as 132 built it.
 5. **The store.** Pass the one `FileStore` of the daemon, as it is. “One step” (ST4, DL2) rests on its futures being ready at their first poll (111 GN3): do not put a store in between that yields. No lock is needed around a call, and several may be in flight (GN6).
 6. **A command that is dropped** at the stop of the server (150 Z4) is safe at every point: before the check has returned nothing is written, and after it nothing is awaited that can be interrupted (CK3, ST4). A check that hangs on a volume holds its thread; nothing of it has to finish.
-7. **The log.** The functions write one line themselves (LG1), which holds no text that a caller chose but the names of a space and of a workflow. An error chain that you log can end with a text of the system or of a JSON reader, and the message of `Refused`, which you do not log, quotes the file; what the logger of the binary does with a control character in a line is yours to decide (101, design review 1, finding 9). Log nothing of a request.
-8. **Not bounded:** how many checks are in flight (D17). Until 224 exists, a volume that hangs can take the 64 connections; 157 limits what one user can take.
+7. **The log.** The functions write one line themselves (LG1), which holds no text that a caller chose but the names of a space and of a workflow. An error chain that you log can end with a text of the system or of a JSON reader, and the message of `Refused`, which you do not log, quotes the file; what the logger of the binary does with a control character in a line is yours to decide (101, design review 1, finding 9). Log nothing of a request, and in particular no source root: it is a text that a user chose, and it can hold a line break followed by what looks like a line of the log (D22).
+8. **Not bounded:** how many checks are in flight (D17). Unless the person asks for the bound of section 12, a volume that hangs can take the 64 connections; 157 limits what one user can take.
 
 ### 210 (the scheduler)
 
@@ -579,13 +593,13 @@ What 221 hands over is two functions, one value type and two error types. The ru
 ### 223 (the probes)
 
 - `TargetSpace::environment` gives the environment of a check for a space that has no `pero_config::Space`. The first two layers of `workflow_check` are the call of CK2.
-- The bound on checks in flight is one value for both commands (section 12, 224).
+- A bound on checks in flight, if the person asks for one, is one value for both commands (section 12, the proposal).
 
 ### 231 (the system space)
 
 - Build the `TargetSpace` of the system space by hand, with `managed_by` equal to `ManagedBy::Api`; its other members are yours to decide. An administrator’s apply and delete then work as in every API-managed space, and `previous.through` of the first apply is `built_in`.
 - `apply_workflow` asks the secret provider for the names of the space of the request (CK1). The provider of 132 answers `UnknownSpace` for `system`, which is a finding only for a file that names a secret (220): a workflow of the system space that names none passes. Whether the system space has secrets is yours to decide.
-- The built-in definition is accepted with a store call of your own, with `Actor::Daemon` and `AcceptedThrough::BuiltIn`; make your store calls one step too. After a delete the workflow is missing, also after a delete that answered `DeleteError::Damaged`, and when you write the definition again is yours to decide. No paused state is left then (DL2).
+- The built-in definition is accepted with a store call of your own, with `Actor::Daemon` and `AcceptedThrough::BuiltIn`; make your store calls one step too. After a delete the workflow is missing, also after a delete that failed with an error whose `removed()` is `true` (ER7), and when you write the definition again is yours to decide. No paused state is left then (DL2).
 
 ### 152 and 153 (the CLI and MCP)
 
@@ -595,6 +609,15 @@ What 221 hands over is two functions, one value type and two error types. The ru
 - A delete forgets the pause: say so in the help of `pero delete`. A workflow that is deleted and applied again follows the default of its space.
 - `internal` after a delete can mean that the workflow is gone (DM3): print the message, which says so.
 - An agent that gets `conflict` with a base version reads the workflow again and repeats (016, section 11). No other error of an apply goes away by repeating.
+- A source root in an answer, `accepted.source_root` and `previous.source_root`, is a text that a user chose, possibly another user than the caller, and the contract checks only its first character (D22). It can hold control characters, an escape sequence of a terminal and characters that reorder a text. 152: make them visible before you print the value to a terminal, as 220 does in its findings (its `B`), and never print it raw. 153: give it to the agent as a JSON string in the structured answer, and do not put it into a sentence of your own.
+
+### 161 (the pages of the dashboard)
+
+- A source root that a page shows is data of a user (D22): render it as text, never as markup, and make control characters and the characters that reorder a text visible.
+
+### 200 (the run engine)
+
+- For a step whose working directory starts with `./`, the resolved path is built from `record.source_root`, which is recorded as it was sent: it can hold `..`, a link, control characters and a trailing `/` (D22; case 42). Nothing in 221 normalises it, and how it is resolved is the rule of 134. Write the resolved path into the step state as a JSON string, as it is, and into a log line only escaped.
 
 ### The run commands (303, 304) and whoever builds the workflow queries
 
@@ -605,24 +628,26 @@ What 221 hands over is two functions, one value type and two error types. The ru
 ### 302 and 232 (the README and installation)
 
 - `pero delete` forgets the pause and starts the schedule of the name afresh; the run history and the version count stay.
+- One pause is forgotten without a delete (A1): a space that is changed from `folder` to `api` while the file of a paused workflow is missing from its folder. The reload had removed that workflow and kept its pause, and the first `pero apply` of the name creates it without the pause. Say it where the README describes the change of the mode: change the mode while the workflow is still accepted, so that the first apply replaces it and keeps the pause, or pause it again after the first apply.
 - After a crash of the machine: section 7, in the words of a user.
 - A record of a newer format means that a newer Pero wrote it; an older binary answers `internal` for that workflow and changes nothing.
 
 ### The main session
 
-- Section 12 proposes two tasks. 163 should be merged before 152 freezes texts against the stub. 224 is for the person to ask for.
-- For the person: A1, A3, A5 and A10 of section 14.
+- Section 12 holds one task, 163, which design review 1 gave to the board, and one proposal for the person, the bound on checks in flight, which is no task.
+- For the person: A1, A3, A5, A10 and A17 of section 14.
+- For the contracts task that passes by: the two wordings and the question of section 12.
 - The acceptance test author adds no manifest line (section 11).
 
 ## 14. Assumptions
 
 Each is recorded in `docs/open-questions.md` under `## 221-apply-versions`. Those marked “for the person” change what a user sees.
 
-- A1, for the person. An apply without a base version that creates a workflow removes a paused state and a last interval that are left under the name (D10). The stub models the opposite.
+- A1, for the person. An apply without a base version that creates a workflow removes a paused state and a last interval that are left under the name (D10). The stub models the opposite. In one place this forgets a pause that no delete touched. In a folder-managed space the reload removes a workflow whose file is gone and keeps its paused state on purpose (111 D9). When such a space is changed to `api`, which takes a restart (131 D22) and converts nothing (131, section 10), while the file is still missing, the first apply of the name finds no workflow and forgets that pause: the workflow then follows the default of its space, and where schedules are on it runs on its schedule although an operator had paused it. It is rare, it follows from the rule, and the README says it (the note for 302); it is for the person to decide with the rule.
 - A2. An apply that replaces a version or finds the accepted text keeps the paused state and the last interval (PS2).
 - A3, for the person. A delete of a workflow whose record is damaged removes it and answers `internal` with a message that says so; it does not refuse (D13). This departs from the advice of 111.
 - A4. A version or an audit number without a next one is `internal`, not `conflict` (D12).
-- A5, for the person. No bound on checks in flight and no time limit of a check in this task; 224 is the proposal (D17).
+- A5, for the person. No bound on checks in flight and no time limit of a check in this task; section 12 holds the proposal, which is no task (D17).
 - A6. An apply with the outcome `unchanged` writes an audit record exactly when the source root changes; an apply that changes nothing writes none (D8).
 - A7. `accepted_at` is the time at which the check has returned, not the time at which the request arrived (D7).
 - A8. The functions refuse a call whose admission does not hold the space of the request at the level of the command, and a call with the values of another space, with `internal` (D2, FR1, FR2).
@@ -634,6 +659,7 @@ Each is recorded in `docs/open-questions.md` under `## 221-apply-versions`. Thos
 - A14. “One step” needs a store whose calls complete without yielding, as the `FileStore` does. A store whose calls wait, such as one over a database in a later wave, needs one method that removes leftovers and accepts, and one that removes a workflow with them, so that the step is the store’s (D11).
 - A15. `apply_workflow` checks the rule of the request again (D20).
 - A16. The client commands `pero apply` and `pero delete` belong to 152 (section 1).
+- A17, for the person. A source root is recorded as it is written: this task refuses none that `validate()` of the contract accepts, also not one with control characters, with characters that reorder a text or with `..` (D22). So a member can put such a text into what other callers of the space are shown. Whether the contract should refuse it, as the configuration refuses such a root (130 V2), is the question of section 12; until then the clients, the dashboard and the run engine treat a source root as data (section 13).
 
 ## 15. Cost
 

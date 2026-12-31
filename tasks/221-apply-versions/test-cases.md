@@ -1,6 +1,6 @@
 # 221-apply-versions: test cases
 
-Design iteration 1. The statements (`GN1`, `ST3`, …) are those of section 6 of `spec.md`; `E1` to `E6` are its examples.
+Design iteration 2. The statements (`GN1`, `ST3`, …) are those of section 6 of `spec.md`; `E1` to `E6` are its examples. Changed since iteration 1: the paragraph on what the cases rest on; the conventions of `REC`, with the poll number; the text `POOLED`; the cases 4, 5, 15, 27, 49, 65, 73, 74, 76, 89 and 95 to 97; `removed()` in the cases 20 to 25, 85, 94, 95, 97 and 98; and the new case 110. Every other case is as it was.
 
 ## Kinds
 
@@ -8,7 +8,12 @@ Design iteration 1. The statements (`GN1`, `ST3`, …) are those of section 6 of
 - **U**: a unit test of the developer, inside `crates/pero-preflight`.
 - **R**: checked by reading in code review; no test can hold it.
 
-Every case of kind A runs on Linux and on macOS, as any user, root included: no case rests on a permission, on a mode or on a program of the machine, and none has a condition under which it does not run. No case sleeps, reads the system time or uses the network.
+Every case of kind A runs on Linux and on macOS, and none has a condition under which it does not run. What the cases rest on, and what they do not:
+
+- **Not on the user.** No case needs the system to refuse something to its user. A removal that fails is made by the store of the case (`REC` with a failing method) and not by the file system, so no expected value is what a system call answers to one user and not to another. The cases were run as an ordinary user; nobody ran them as the user id 0.
+- **Not on a program of the machine.** `echo` is a word of the shell, which layer 2 never looks up (220 D15). The cases name two programs: `only-here-221`, a file that case 49 creates, and `not-here-221`, which no folder of `/usr/bin:/bin` holds.
+- **On one mode.** Case 49 (c) gives a file of its own the mode `0o755`. Layer 2 reads the mode of a file and never asks whether the user may run it (220 D13), so the answer is the same for every user.
+- **Not on time or on scheduling.** No case sleeps, reads the system time or uses the network, and no expected value depends on when the system runs which thread. Where a case speaks of polls, it makes or counts them itself (“The poll number” below).
 
 ## Conventions
 
@@ -16,7 +21,11 @@ Every case of kind A runs on Linux and on macOS, as any user, root included: no 
 
 **The store.** `FileStore::new(DATA)`. *The files of `DIR`* are the files below it, by their paths relative to `DIR`. A call *changes nothing* when `pero_acceptance::tree(DATA)` is equal before and after it; for a `DATA` that does not exist, when it still does not exist.
 
-**`REC`**, the recording store: a type of the test target that implements `WorkflowStore`, notes the name of the method of every call and passes the call on to the `FileStore`. *The calls* of an action are the names noted during it, in order. **`REC` with a failing method** answers the calls of one named method with an error of its own, after noting the name, and passes every other call on: `accepted_record` with `Err(ReadWorkflowError::Storage(X))`, `accept_workflow` and `remove_workflow` with `Err(ChangeWorkflowError::Storage(X))`, where `X` is `StorageError::Read { path: "/x", source: std::io::Error::other("no") }`.
+**`REC`**, the recording store: a type of the test target that implements `WorkflowStore`, notes the name of the method of every call and passes the call on to the `FileStore`. *The calls* of an action are the names noted during it, in order.
+
+**`REC` with failing methods** answers the calls of the methods that the case names with an error of its own, after noting the call and without passing it on, and passes every other call on. The errors: `accepted_record` answers `Err(ReadWorkflowError::Storage(X))`, and `accept_workflow` and `remove_workflow` answer `Err(ChangeWorkflowError::Storage(X))`, where `X` is `StorageError::Read { path: "/x", source: std::io::Error::other("no") }`; `remove_paused_state` answers `Err(StorageError::Remove { path: "/x/remove_paused_state", source: std::io::Error::other("no") })`, and `remove_last_interval` the same with the path `/x/remove_last_interval`.
+
+**The poll number.** `REC` holds a counter of polls. `counted(action)` sets the counter to 0 and returns a future of the test target around the future of the action: every time it is polled, it adds 1 to the counter and then polls the action once. With every call `REC` notes, beside the name, the value that the counter has when the call starts to run, which is where it notes the name: *the poll number* of the call, which says during which poll of the action the call was made. *One poll number* means that every call of the action has the same. *Polled once by hand* means that the case polls the future itself, once, with a `Context` made of `std::task::Waker::noop()`. A case that names no poll number does not use `counted`.
 
 **`NAMES(answer)`**, the secret provider: a type of the test target that implements `SecretProvider`; `names` counts its calls and returns a clone of the fixed answer, and `fetch` fails the test. `NONE` is `NAMES(Ok(the empty set))`. Where a case names no provider, it is `NONE`.
 
@@ -51,6 +60,7 @@ TargetSpace {
 | `DOT` | `Y1` with the line `    workdir: ./app\n` before the line `    run: echo one\n` | |
 | `NOTYAML` | `format: 1\nname: export\nsteps: [\n` | |
 | `NUL` | `format: 1\nname: export\u{0}\nsteps: []\n` | |
+| `POOLED` | `format: 1\nname: export\nsteps:\n  - id: a\n    timeout: 1m\n    pool: gpu\n    run: only-here-221 one\n` | |
 
 `FRAME` is `the workflow file fails the preflight check, finding 1 of 1: `.
 
@@ -69,22 +79,59 @@ TargetSpace {
 
 **The log.** The test target installs one listener of the `log` facade, once, with the level `Trace`, as `tests/acceptance/tests/config_secrets/leaks.rs` does. It keeps the level, the text and the thread of every record. *The records of a case* are those that were written on the thread of the case or whose text holds `TMP`.
 
-**A runtime of its own.** The cases 43 to 45 build `tokio::runtime::Builder::new_current_thread().max_blocking_threads(1).build_local(Default::default())` and end it with `shutdown_background()`. *The pool is held* when a closure given to `spawn_blocking` has told the case that it runs and then waits on a `std::sync::mpsc` channel of the case; *the gate opens* when the case sends on that channel and awaits the closure. *Polled n times* means: the future of the action is polled once and the case then yields with `tokio::task::yield_now().await`, n times. Every other async case is `#[tokio::test(flavor = "local")]`.
+**A runtime of its own.** The cases 43 to 45 and 65 (a) build `tokio::runtime::Builder::new_current_thread().max_blocking_threads(1).build_local(Default::default())` and end it with `shutdown_background()`. *The pool is held* when a closure given to `spawn_blocking` has told the case that it runs and then waits on a `std::sync::mpsc` channel of the case; *the gate opens* when the case sends on that channel and awaits the closure. *Polled n times* means: the future of the action is polled once and the case then yields with `tokio::task::yield_now().await`, n times. Every other async case is `#[tokio::test(flavor = "local")]`.
 
 ## 1. The surface
+
+**`LAB`, the configuration of the cases 4 and 5.** The case writes it itself. Below `TMP` it makes the empty folder `spaces`, the folder `spaces.d`, the main file `pero.toml` with the one line `path = "/opt/x:/bin"`, and the space file `spaces.d/lab.toml` with this text, in which `TMP` stands for the path of `TMP`:
+
+```toml
+managed_by = "api"
+apps_root = "TMP/apps-lab"
+
+[vars]
+REGION = "eu"
+
+[pools]
+db = 2
+
+[[notify.failed]]
+workdir = "hooks"
+run = "./page.sh"
+timeout = "2m"
+
+[[notify.recovered]]
+run = "echo recovered"
+timeout = "30s"
+```
+
+`config` is `Config::load` of `TMP/pero.toml` with an `Environment` of exactly four variables: `PERO_DAEMON_SPACES_ROOT` = `TMP/spaces`, `PERO_DAEMON_APPS_ROOT` = `TMP/apps-main`, `PERO_DAEMON_DATA_ROOT` = `/x/data` and `PERO_DAEMON_SOCKET` = `/x/pero.sock`. `space` is the space `lab` of `Spaces::load(&config)`. The folders `TMP/apps-lab`, `TMP/apps-main` and `/x` are not made; the load asks for none of them. `LAB_VALUE` is
+
+```rust
+TargetSpace {
+    name: lab, managed_by: ManagedBy::Api,
+    vars: {REGION: "eu"},
+    pools: {db: Pool { owner: PoolOwner::Space(lab), limit: 2 }},
+    apps_roots: vec![TMP/apps-lab, TMP/apps-main], path: "/opt/x:/bin",
+    notify_failed: vec![Hook { workdir: Some("hooks"), run: "./page.sh", timeout: Some(2 minutes), secrets: vec![] }],
+    notify_recovered: vec![Hook { workdir: None, run: "echo recovered", timeout: Some(30 seconds), secrets: vec![] }],
+}
+```
+
+Each of its eight members differs from the empty value of its type and from the default of the configuration (`managed_by` is `Api`, where the default is `Folder`), and the two lists of commands differ from each other, as the two apps roots do: an `of` that leaves a member out, or that takes one member for another, fails case 4.
 
 | # | Start | Action | Expected | Checks | Kind |
 | --- | --- | --- | --- | --- | --- |
 | 1 | | `use pero_preflight::{Applied, ApplyError, DeleteError, TargetSpace, apply_workflow, delete_workflow};` and, beside them, `CheckEnvironment`, `EnvironmentCheck`, `FileReport`, `check_environment`, `check_file`, `MAX_FINDINGS`, `MESSAGE_CHARS` | Compiles | GN1 | A |
 | 2 | `S0` | A generic function `async fn through<S: WorkflowStore, P: SecretProvider>(store: &S, secrets: &P, …)` calls `apply_workflow` and `delete_workflow`; the case calls it with `REC`, which borrows the `FileStore` and holds a `RefCell`, and with `NONE`, which holds a `Cell` or a `RefCell` | Compiles; the apply of `Y1` answers `created`, the delete answers `Ok` | GN2 | A |
 | 3 | `S0` | In a task started with `tokio::task::spawn_local`, which owns an `Rc<FileStore>`, clones of the clock, of `alice` and of `DEV`, and a `NONE` of its own: `apply_workflow(&*store, …)` of `Y1` | The task returns `Ok` with the outcome `created` | GN2 | A |
-| 4 | The configuration of the cases 3 and 117 of 220 (`tests/acceptance/tests/preflight_layers/surface.rs`, the function `loaded`), written again in the support of this target and loaded with `Config::load` and `Spaces::load` | `TargetSpace::of(&config, space)` for its space | `name == *space.name()`, `managed_by == space.managed_by()`, `vars == *space.vars()`, `pools == *space.pools()`, `apps_roots == space.apps_roots()`, `path == config.path()`, `notify_failed == space.notify_failed()`, `notify_recovered == space.notify_recovered()`; a clone of the value equals it, and it differs from a clone with another `path` | TS1 | A |
-| 5 | As 4; `names` is a set with `TOKEN`, `error` is `SecretsError::UnknownSpace { space }` | `target.environment(Ok(&names), Some("/src"))` and `target.environment(Err(&error), None)` | Each equals, member by member (`space`, `vars`, `pools`, `apps_roots`, `path`, `notify_failed`, `notify_recovered`, `source_root`, and `secrets` by `is_ok` and by the set), `CheckEnvironment::of(&config, space, …)` with the same two arguments | TS2 | A |
+| 4 | `LAB` | `TargetSpace::of(&config, space)` | The value equals `LAB_VALUE`. And member by member it is what TS1 names: `name == *space.name()`, `managed_by == space.managed_by()`, `vars == *space.vars()`, `pools == *space.pools()`, `apps_roots == space.apps_roots()`, `path == config.path()`, `notify_failed == space.notify_failed()`, `notify_recovered == space.notify_recovered()`. A clone of the value equals it, and it differs from a clone with another `path` | TS1 | A |
+| 5 | `LAB`; `target` is the value of case 4; `names` is a set with `TOKEN`, `error` is `SecretsError::UnknownSpace { space: lab }` | `target.environment(Ok(&names), Some("/src"))` and `target.environment(Err(&error), None)` | Each equals, member by member (`space`, `vars`, `pools`, `apps_roots`, `path`, `notify_failed`, `notify_recovered`, `source_root`, and `secrets` by `is_ok` and by the set), `CheckEnvironment::of(&config, space, …)` with the same two arguments | TS2 | A |
 | 6 | `S0`. `SYS` is `DEV` with the name `system`; the caller `root` has `{system: Administrator}`; the provider is `NAMES(Err(SecretsError::UnknownSpace { space: system }))`. The case first calls `store.accept_workflow` with `NewVersion { space: system, workflow: export, yaml: Y1, accepted_at: 2026-12-25T02:00:00.000Z, accepted_by: Actor::Daemon, through: AcceptedThrough::BuiltIn, source_root: None, source_file: None }` and no base version | At `T0`, `apply_workflow` with `SYS`, `root` and a request for the space `system` with `Y2`; then `delete_workflow` for `system` and `export` at `T+4` | The apply: `replaced`, `accepted` has the version 2, `H2`, `T0`, `Actor::User { name: "root" }`, `apply`; `previous` has the version 1, `Actor::Daemon` and `built_in`. The delete: `Ok` with `deleted.version == 2`. Afterwards `accepted_record(&system, &export)` is `None` | TS3, ST7 (5), DL5 | A |
 
 ## 2. The errors as values
 
-Each row builds the value by hand and checks `to_string()`, `code()`, whether `std::error::Error::source` is `Some`, and `ApiError::from`, which equals `ApiError::new(code, text)`.
+Each row builds the value by hand and checks `to_string()`, `code()`, whether `std::error::Error::source` is `Some`, and `ApiError::from`, which equals `ApiError::new(code, text)`. Each row of a `DeleteError`, the cases 20 to 25, also checks `removed()`: it is `true` for the values of the cases 23 and 24 and `false` for every other value, the four of case 25 included (ER7).
 
 | # | Value | Text | Code | Source | Checks | Kind |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -96,19 +143,19 @@ Each row builds the value by hand and checks `to_string()`, `code()`, whether `s
 | 12 | `ApplyError::Refused { report }`, where `report` is `check_file(NOVAR.as_bytes(), &DEV.environment(Ok(&empty), None)).report` | `FRAME` + `the space dev has no variable MISSING` | `invalid` | none | ER1, ER2: `Some(ApiError::from(value)) == report.refusal()` | A |
 | 13 | `ApplyError::Refused { report }`, where `report` is that of `check_file` for `Y1`, which has no finding | `the workflow file fails the preflight check` | `invalid` | none | 5.2, the last paragraph | A |
 | 14 | `ApplyError::Leftover { space: dev, workflow: export, source: Box::new(StorageError::Remove { path: "/d/paused.json", source: io::Error::other("no") }) }` | `the workflow export of the space dev was not created: the paused state or the last interval that an earlier workflow of that name left could not be removed` | `internal` | `Some`, with the text `cannot remove the file /d/paused.json` | ER1, ER5 | A |
-| 15 | `ApplyError::DamagedRecord { workflow: export, path: "/d/accepted.json", source }`, where `source` is the error of `AcceptedWorkflow::from_json(b"")` | `the record /d/accepted.json of the workflow export is damaged, and a base version cannot be compared with it: an apply without a base version replaces it` | `internal` | `Some` | ER1, ER5 | A |
+| 15 | `ApplyError::DamagedRecord { workflow: export, path: "/d/accepted.json", source }`, where `source` is the error of `AcceptedWorkflow::from_json(b"")` | `the record of the workflow export is damaged, and a base version cannot be compared with it: an apply without a base version replaces the file /d/accepted.json` | `internal` | `Some` | ER1, ER5 | A |
 | 16 | `ApplyError::Store(ChangeWorkflowError::Conflict { space: dev, workflow: export, base: 1, found: Some(2) })`, and the same with `found: None` | `the workflow export of the space dev is not at the version 1: its accepted version is 2`, and `the workflow export of the space dev is not at the version 1: it does not exist` | `conflict` | none | ER1 | A |
 | 17 | `ApplyError::Store(ChangeWorkflowError::VersionOverflow { space: dev, workflow: export })` | `the workflow export of the space dev has the version 4294967295, and there is no next one` | `internal` | none | ER1; D12 | A |
 | 18 | `ApplyError::Store(ChangeWorkflowError::AuditFull { space: dev, workflow: export })` | `the audit trail of the workflow export of the space dev has the number 4294967295, and there is no next one` | `internal` | none | ER1; D12 | A |
 | 19 | `ApplyError::Store(ChangeWorkflowError::Storage(StorageError::Read { path: "/d/x", source: io::Error::other("no") }))` | `cannot read the file /d/x` | `internal` | `Some` | ER1, ER5 | A |
-| 20 | `DeleteError::NotAdmitted { command: "workflow_delete", space: dev }` and `DeleteError::OtherSpace { command: "workflow_delete", space: dev, given: team }` | `workflow_delete was called for the space dev without an admission of the caller to it`, and `workflow_delete was called for the space dev with the values of the space team` | `internal` | none | ER1 | A |
-| 21 | `DeleteError::FolderManaged { space: team }` | The text of case 10 | `conflict` | none | ER1 | A |
-| 22 | `DeleteError::NotFound { space: dev, workflow: export }` | `the workflow export has no accepted version in the space dev` | `not_found` | none | ER1 | A |
-| 23 | `DeleteError::Damaged { space: dev, workflow: export, path: "/d/accepted.json", version: 3 }` | `the workflow export of the space dev was deleted, and its record /d/accepted.json was damaged: the version that was deleted cannot be shown` | `internal` | none | ER1 | A |
-| 24 | `DeleteError::Leftover { space: dev, workflow: export, source }` with the source of case 14 | `the workflow export of the space dev was deleted, and its paused state or its last interval could not be removed` | `internal` | `Some` | ER1, ER5 | A |
-| 25 | `DeleteError::Store(e)` for `e` of the cases 16 (with `found: Some(2)`), 17, 18 and 19 | The text of `e` | `internal` for each, also for the `Conflict` | as `e` | ER1: every `e` of a delete is `internal` | A |
+| 20 | `DeleteError::NotAdmitted { command: "workflow_delete", space: dev }` and `DeleteError::OtherSpace { command: "workflow_delete", space: dev, given: team }` | `workflow_delete was called for the space dev without an admission of the caller to it`, and `workflow_delete was called for the space dev with the values of the space team` | `internal` | none | ER1, ER7 | A |
+| 21 | `DeleteError::FolderManaged { space: team }` | The text of case 10 | `conflict` | none | ER1, ER7 | A |
+| 22 | `DeleteError::NotFound { space: dev, workflow: export }` | `the workflow export has no accepted version in the space dev` | `not_found` | none | ER1, ER7 | A |
+| 23 | `DeleteError::Damaged { space: dev, workflow: export, path: "/d/accepted.json", version: 3 }` | `the workflow export of the space dev was deleted, and its record /d/accepted.json was damaged: the version that was deleted cannot be shown` | `internal` | none | ER1, ER7 | A |
+| 24 | `DeleteError::Leftover { space: dev, workflow: export, source }` with the source of case 14 | `the workflow export of the space dev was deleted, and its paused state or its last interval could not be removed` | `internal` | `Some` | ER1, ER5, ER7 | A |
+| 25 | `DeleteError::Store(e)` for `e` of the cases 16 (with `found: Some(2)`), 17, 18 and 19 | The text of `e` | `internal` for each, also for the `Conflict` | as `e` | ER1: every `e` of a delete is `internal`; ER7 | A |
 | 26 | Every value of the cases 7 to 25 | The text starts with a lower-case letter and does not end with a full stop | | | ER4 | A |
-| 27 | `DeleteError::Damaged` with a `path` of 5,000 letters `a` | `ApiError::from(value).message` has exactly `MAX_MESSAGE_CHARS` characters, the first of `to_string()` | | | ER2 | A |
+| 27 | `DeleteError::Damaged` with a `path` of 5,000 letters `a`; and `ApplyError::DamagedRecord { workflow: export, path, source }` with a `path` of `/` and 5,000 letters `a` and the source of case 15 | Of each, `ApiError::from(value).message` has exactly `MAX_MESSAGE_CHARS` characters, the first of `to_string()`. The message of the first holds `was deleted`, and that of the second holds `an apply without a base version replaces the file /aaa`: the cut takes the end of the path and leaves what the caller has to know | | | ER2; 5.3, the last paragraph | A |
 | 28 | | `std::mem::size_of::<ApplyError>()` and `std::mem::size_of::<DeleteError>()` | Each is less than 128 | | ER6 | A |
 
 ## 3. Apply: what is accepted
@@ -140,7 +187,7 @@ Each row builds the value by hand and checks `to_string()`, `code()`, whether `s
 | 46 | `S0`; the store is `REC`, the clock `COUNT` | `apply(alice, NOTYAML, -, -)` | `Err(Refused { report })`; `report` equals `check_file(NOTYAML.as_bytes(), &DEV.environment(Ok(&empty), None)).report`; `report.layers` is `[CheckLayer::File]`; `api` equals `report.refusal()`, its code is `invalid`, and its message starts with `FRAME`. The calls are `[]`, `names` was called once, `now` was not called, and `DATA` does not exist | CK5, GN4, ER2; 016 B29 | A |
 | 47 | `S0`, and again from `S2` | `apply(alice, NOVAR, -, base)` for `base` = `-`, `Some(0)`, `Some(1)` and `Some(2)` | Each: `Err(Refused { report })` with `report.layers` = `[CheckLayer::File, CheckLayer::Environment]`, equal to the report of `check_file` in place; `api` = `invalid / ` + `FRAME` + `the space dev has no variable MISSING`. Each changes nothing | CK5, ER3, E6; 016 B30: `invalid` comes before the base version | A |
 | 48 | `S0` for each | (a) `SECRET` with `NAMES(Ok({TOKEN}))`; (b) `SECRET` with `NONE`; (c) `SECRET` with `NAMES(Err(SecretsError::UnknownSpace { space: dev }))`; (d) `Y1` with the provider of (c) | (a) `created`. (b) `invalid / ` + `FRAME` + `a: the secret TOKEN is not defined in the space dev`. (c) `invalid / ` + `FRAME` + `there is no space dev`. (d) `created`. In each, `names` was called exactly once | CK1, CK2 | A |
-| 49 | `S0` for each | (a) `NOVAR` with a space that is `DEV` with `vars` = `{MISSING: "x"}`; (b) `Y1` with a space that is `DEV` with `apps_roots` = `[TMP/nowhere]`, which does not exist | (a) `created`. (b) `Err(Refused { report })`, where `report` equals that of `check_file` in place with the environment of the same space and has one finding; `api` = `invalid / ` + `FRAME` + `a: the working directory of a command that names none is not found: nothing is at TMP/nowhere` | CK2, TS3 | A |
+| 49 | `S0` for each | (a) `NOVAR` with a space that is `DEV` with `vars` = `{MISSING: "x"}`. (b) `Y1` with a space that is `DEV` with `apps_roots` = `[TMP/nowhere]`, which does not exist. (c) The case makes the folder `TMP/bin` and in it the file `only-here-221` with the bytes `#!/bin/sh\n` and the mode `0o755`. `GPU` is `DEV` with `pools` = `{gpu: Pool { owner: PoolOwner::Daemon, limit: 1 }}` and `path` = `TMP/bin`. `POOLED` is applied with `GPU`, and from `S0` again with `DEV`. (d) `Y1` with a space that is `DEV` with `notify_failed` = `[Hook { workdir: None, run: "not-here-221 now", timeout: Some(30 seconds), secrets: vec![] }]`. (e) `Y1` with a space that is `DEV` with that list as `notify_recovered` | (a) `created`. (b) `Err(Refused { report })`, where `report` equals that of `check_file` in place with the environment of the same space and has one finding; `api` = `invalid / ` + `FRAME` + `a: the working directory of a command that names none is not found: nothing is at TMP/nowhere`. (c) With `GPU`: `created`. With `DEV`: `Err(Refused { report })` with the report of `check_file` in place, which has two findings; `api` = `invalid / the workflow file fails the preflight check, finding 1 of 2: a: the space dev has no pool gpu`. (d) `Err(Refused { report })` with the report of `check_file` in place, which has one finding; `api` = `invalid / ` + `FRAME` + `notify_failed.0: run starts with the program "not-here-221", which is in no folder of the PATH that the configuration gives to steps`. (e) The same with `notify_recovered.0` in the place of `notify_failed.0`. No refused call changes anything | CK2, TS3: the check uses the variables, the apps roots, the pools, the `path` and both lists of default commands of the space it is given | A |
 | 50 | `S0` | `apply(alice, "", -, -)`; `apply(alice, NUL, -, -)` | The first: `invalid / ` + `FRAME` + `the workflow file is empty: it has no fields`. The second: `Err(Refused { report })` with the report of `check_file` in place. Neither panics, neither changes anything, and the case has no log record | CK5, GN5, LG2 | A |
 | 51 | | Reading: `check_file` is called at one place of the code of this task, inside the closure given to `tokio::task::spawn_blocking`; the closure captures owned values only; nothing lowers the stack of the thread | | CK2; 220 T1, T2 | R |
 | 52 | | Reading: a `JoinError` of that task is returned as `Worker { source }` before any store call | | CK4 | R |
@@ -168,7 +215,7 @@ In each case the store is `REC`, the provider counts and the clock is `COUNT`. *
 | 62 | `S0`; then again from `SD` | From `S0`: `apply(alice, Y1, -, Some(1))` and `apply(alice, Y1, -, Some(0))`. From `SD`: `apply(alice, Y1, -, Some(2))` | `conflict / the workflow export of the space dev is not at the version 1: it does not exist`; the same with `0`; and `… is not at the version 2: it does not exist`. Each changes nothing; from `S0`, `DATA` still does not exist | ST7 (4), ER3 | A |
 | 63 | `S1` | `apply(alice, Y1, -, Some(1))` | `unchanged`; the call changes nothing | ST7 (3), ST7 (4) | A |
 | 64 | `S1` | `tokio::join!(apply(alice, Y2, -, Some(1)), apply(bob, Y3, -, Some(1)))` | Exactly one is `Ok`, with `replaced` and the version 2; the other is `Err(Store(Conflict { base: 1, found: Some(2), .. }))`. The record names the hash and the caller of the one that is `Ok` | ST4, GN6; 016 B30 | A |
-| 65 | `S0`, then `PL(false)`. A *watcher* is a future that 50 times reads `(store.accepted_record(…) is Some, store.paused_state(…) is Some)`, notes the pair when it differs from the last one it noted, and yields | `tokio::join!(apply(alice, Y1, -, -), watcher)` | The apply is `Ok`. The pairs that the watcher noted are exactly `[(false, true), (true, false)]` | ST4, PS1 | A |
+| 65 | (a) `S0`, `PL(false)` and `LL`; a runtime of its own; the pool is held; the store is `REC`. (b) On the runtime of every other case: `S0`, `PL(false)` and `LL`; the store is `REC` | (a) `counted(apply(alice, Y1, -, -))` is polled 50 times; then the gate opens and it is awaited. (b) In this order, each through `counted` and awaited: `apply(alice, Y1, -, -)`; `apply(alice, Y2, -, -)`; `apply(alice, Y2, Some("/x"), -)`; `apply(alice, Y1, -, Some(2))` | (a) Each of the 50 polls is pending, and after them `REC` has noted no call. The apply is `Ok` with `created`. The calls are `[accepted_record, remove_paused_state, remove_last_interval, accept_workflow]`; they have one poll number, and it is greater than 50. Afterwards `store.paused_state` and `store.last_interval` are `None`. (b) `created` with four calls, `replaced` with two, `unchanged` with two, `replaced` with one; the calls of each action have one poll number | ST4, PS1; D11 | A |
 | 66 | `S0`, `PL(true)` and `LL`; the store is `REC` with the failing method `accept_workflow` | `apply(alice, Y1, -, -)` | `Err(Store(ChangeWorkflowError::Storage(StorageError::Read { .. })))`; `api` = `internal / cannot read the file /x`; `source()` is `Some`. The calls are `[accepted_record, remove_paused_state, remove_last_interval, accept_workflow]`. `DIR/paused.json` and `DIR/last-interval.json` are gone, and no workflow exists | ST6, ER3, ER5 | A |
 | 67 | `S0` and `PL(true)`; the store is `REC` with the failing method `accepted_record` | `apply(alice, Y1, -, -)` | `Ok` with `created`. The calls are `[accepted_record, accept_workflow]`. `store.paused_state` of the `FileStore` is `Some` with `paused` true | ST3, the last paragraph | A |
 | 68 | | Reading: in `apply_workflow` and in `delete_workflow`, nothing is awaited between the first and the last store call but the store calls | | ST4, DL2 | R |
@@ -181,21 +228,22 @@ In each case the store is `REC`, the provider counts and the clock is `COUNT`. *
 | 70 | `SD`, then `PL(true)` | At `T+6`, `apply(alice, Y2, -, -)` | `created`, the version 3, no `previous`; `store.paused_state` is `None` | PS1, DL6 | A |
 | 71 | `S1`, then `PW(true)` and `LW` | In this order: `apply(alice, Y2, -, -)` (replaced); `apply(alice, Y2, Some("/x"), -)` (unchanged, the root changes); the same again (nothing changes); `apply(alice, Y1, -, Some(2))` (replaced) | After each, `store.paused_state` is `Some` of the document that was written, and `store.last_interval` too | PS2; 016 B31 | A |
 | 72 | `S0`, `PL(false)` and `LL` | `apply(alice, Y1, -, Some(1))`; `apply(alice, NOVAR, -, -)` | The first is `conflict` (`… is not at the version 1: it does not exist`), the second `invalid`. Each changes nothing | PS3, ER3 | A |
-| 73 | `S0`; a folder `DIR/paused.json/x`, and `LL`; the store is `REC` | `apply(alice, Y1, -, -)` | `Err(Leftover { space: dev, workflow: export, source })`, where `*source` is `StorageError::Remove { path, .. }` with `path` = `DIR/paused.json`; `api` = `internal / ` + the text of case 14; `source()` is `Some`. The calls are `[accepted_record, remove_paused_state]`. The call changes nothing; no workflow exists | ST5, ER3 | A |
-| 74 | `S0`; `PL(true)`, and a folder `DIR/last-interval.json/x`; the store is `REC` | `apply(alice, Y1, -, -)` | `Err(Leftover { .. })` with `StorageError::Remove { path, .. }`, `path` = `DIR/last-interval.json`. The calls are `[accepted_record, remove_paused_state, remove_last_interval]`. `DIR/paused.json` is gone; no workflow exists | ST5, ER3 | A |
+| 73 | `S0`, `PL(true)` and `LL`; the store is `REC` with the failing method `remove_paused_state` | `apply(alice, Y1, -, -)` | `Err(Leftover { space: dev, workflow: export, source })`, where `*source` is `StorageError::Remove { path, .. }` with `path` = `/x/remove_paused_state`; `api` = `internal / ` + the text of case 14; `source()` is `Some`. The calls are `[accepted_record, remove_paused_state]`. The call changes nothing; no workflow exists | ST5, ER3 | A |
+| 74 | `S0`, `PL(true)` and `LL`; the store is `REC` with the failing method `remove_last_interval` | `apply(alice, Y1, -, -)` | `Err(Leftover { .. })` with `StorageError::Remove { path, .. }`, `path` = `/x/remove_last_interval`. The calls are `[accepted_record, remove_paused_state, remove_last_interval]`. `DIR/paused.json` is gone, and `DIR/last-interval.json` is as it was; no workflow exists | ST5, ER3 | A |
 
 ## 8. A record that is damaged or cannot be used
 
 | # | Start | Action | Expected | Checks | Kind |
 | --- | --- | --- | --- | --- | --- |
 | 75 | `S2`, then `PW(true)`; then `DIR/accepted.json` is replaced by an empty file. The store is `REC` | At `T+7`, `apply(alice, Y1, -, -)` | `Ok`: `created`, no `previous`, `accepted` is `ver(3, H1, T+7, alice, apply, -, -)`; `damaged` is `Some(DIR/accepted.json)`. The calls are `[accepted_record, accept_workflow]`. `store.paused_state` is still `Some` with `paused` true. The records of the case are exactly one: level `Warn`, text `the workflow export of the space dev was accepted as the version 3 over a damaged file: DIR/accepted.json` | DM1, PS2, LG1, LG2 | A |
-| 76 | The start of 75 | `apply(alice, Y1, -, Some(2))` | `Err(DamagedRecord { workflow: export, path, source })` with `path` = `DIR/accepted.json` and `source` a `ReadError::Invalid`; `api` = `internal / the record DIR/accepted.json of the workflow export is damaged, and a base version cannot be compared with it: an apply without a base version replaces it`; `source()` is `Some`. The call changes nothing, and the case has no log record | DM2, ST6, ER3, LG2 | A |
+| 76 | The start of 75 | `apply(alice, Y1, -, Some(2))` | `Err(DamagedRecord { workflow: export, path, source })` with `path` = `DIR/accepted.json` and `source` a `ReadError::Invalid`; `api` = `internal / the record of the workflow export is damaged, and a base version cannot be compared with it: an apply without a base version replaces the file DIR/accepted.json`; `source()` is `Some`. The call changes nothing, and the case has no log record | DM2, ST6, ER3, LG2 | A |
 | 77 | `S1`, then `delete(alice, T+4)`; then `DIR/removed.json` is replaced by an empty file; then `PL(true)` and `LL`. The store is `REC` | At `T+5`, `apply(alice, Y1, -, -)` | `Ok`: `created`, no `previous`, the version 2; `damaged` is `Some(DIR/removed.json)`. The calls are `[accepted_record, remove_paused_state, remove_last_interval, accept_workflow]`; `DIR/paused.json` and `DIR/last-interval.json` are gone. One record of the case: `Warn`, `the workflow export of the space dev was accepted as the version 2 over a damaged file: DIR/removed.json` | DM1, PS1, LG1 | A |
 | 78 | `S1`, then `PW(true)`; then in `DIR/accepted.json` the text `"format": 1` is replaced by `"format": 2` | `apply(alice, Y2, -, -)`; `apply(alice, Y2, -, Some(1))`; `delete(alice, T+4)` | The applies: `Err(Store(ChangeWorkflowError::Document { path, source }))` with `path` = `DIR/accepted.json` and a `source` that is not `ReadError::Invalid`. The delete: `Err(DeleteError::Store(ChangeWorkflowError::Document { .. }))` with the same path. `api` of each: `internal / the file DIR/accepted.json cannot be used`. Each changes nothing; the case has no log record | DM4, DL3, ER3 | A |
 | 79 | `S1`; then `DIR/accepted.json` is replaced by `to_json` of its record with `version` = 4294967295, and `DIR/v1.yaml` is renamed to `DIR/v4294967295.yaml` | `apply(alice, Y2, -, -)`; `apply(alice, Y2, -, Some(4294967295))`; `apply(alice, Y1, -, Some(4294967295))` | The first and the second: `Err(Store(ChangeWorkflowError::VersionOverflow { .. }))`; `api` = `internal / the workflow export of the space dev has the version 4294967295, and there is no next one`. The third: `unchanged` | ER1; D12 | A |
 | 80 | The start of 79, then `delete(alice, T+4)`, which answers `Ok` with `deleted.version` = 4294967295; then `PL(true)` and `LL`. The store is `REC` | `apply(alice, Y1, -, -)`; then `apply(alice, Y1, -, Some(4294967295))` | The first: `Err(Store(VersionOverflow { .. }))`, `internal`, with the text of case 79; the calls are `[accepted_record, remove_paused_state, remove_last_interval, accept_workflow]`; `DIR/paused.json` and `DIR/last-interval.json` are gone, and no workflow exists. The second: `conflict / the workflow export of the space dev is not at the version 4294967295: it does not exist` | ER3; D12: the error that follows a removal of leftovers is `internal` | A |
 | 81 | The start of 79, then an empty file `DIR/audit/4294967295.json` | `apply(alice, Y1, Some("/elsewhere"), -)`; `delete(alice, T+4)` | The apply: `Err(Store(ChangeWorkflowError::AuditFull { .. }))`; the delete: `Err(DeleteError::Store(ChangeWorkflowError::AuditFull { .. }))`. `api` of each: `internal / the audit trail of the workflow export of the space dev has the number 4294967295, and there is no next one`. Afterwards the workflow exists, with the record of the start | ER1, DL3 | A |
 | 82 | `S1`; then `DIR/v1.yaml` is replaced by the bytes of `Y1` without its last line `    run: echo one\n` | `store.accepted_workflow(&dev, &export)`; then `apply(alice, Y1, -, -)`; then `store.accepted_workflow` again. Then the case removes `DIR/v1.yaml` and calls `apply(alice, Y1, -, Some(1))` | The first read: `Err(ReadWorkflowError::CopyHash { .. })`. The apply: `unchanged`; the trail still has one record; `DIR/v1.yaml` has the bytes of `Y1`. The second read: `Some` with `yaml` = `Y1`. The last apply: `unchanged`, and `DIR/v1.yaml` has the bytes of `Y1` again | ST7 (3); section 7, the first row; D18 | A |
+| 110 | `S1`, then `delete(alice, T+4)`; then in `DIR/removed.json` the text `"format": 1` is replaced by `"format": 2`; then `PL(true)` and `LL`. The store is `REC` | In this order: `apply(alice, Y1, -, Some(1))`; `delete(alice, T+5)`; `apply(alice, Y1, -, -)` | The first: `conflict / the workflow export of the space dev is not at the version 1: it does not exist`; the calls are `[accept_workflow]`; it changes nothing. The delete: `Err(NotFound { .. })`; the calls are `[remove_workflow]`; it changes nothing. The last: `Err(Store(ChangeWorkflowError::Document { path, source }))` with `path` = `DIR/removed.json` and a `source` that is not `ReadError::Invalid`; `api` = `internal / the file DIR/removed.json cannot be used`; the calls are `[accepted_record, remove_paused_state, remove_last_interval, accept_workflow]`. Afterwards the files of `DIR` are exactly `removed.json`, with the bytes it had, `audit/0000000001.json` and `audit/0000000002.json`: both leftovers are gone, and no workflow exists | DM5, ER3; 013 B6 | A |
 
 ## 9. Delete
 
@@ -203,20 +251,20 @@ In each case the store is `REC`, the provider counts and the clock is `COUNT`. *
 | --- | --- | --- | --- | --- | --- |
 | 83 | After 34 (the version 2 by `bob` at `T+3`), then `PW(true)` and `LW`. The store is `REC` | `delete(alice, T+4)` | `Ok(WorkflowDeleteResponse { space: dev, workflow: export, deleted: ver(2, H2, T+3, bob, apply, -, -) })`. The calls are `[remove_workflow, remove_paused_state, remove_last_interval]`. The files of `DIR` are exactly `removed.json`, which is the record of the version 2, and `audit/0000000001.json` to `audit/0000000004.json`; the fourth record of the trail is `del(2, T+4, alice)`. `store.accepted_record`, `store.paused_state` and `store.last_interval` are `None` | DL2, DL5, DL6, E5 | A |
 | 84 | `S1`, then `PW(true)` and `LW`; `apply(alice, OTHER, -, -)`; a workflow `export` in the space `team`, applied with `TEAM` and a caller with `{team: Member}`; and two files by hand, `DATA/runs/dev/export/x/run.json` and `DATA/active/dev/export/x` | `delete(alice, T+4)` | `Ok`. Between the trees before and after: the files `workflows/dev/export/accepted.json`, `v1.yaml`, `paused.json` and `last-interval.json` are gone; `workflows/dev/export/removed.json` and `workflows/dev/export/audit/0000000002.json` are new; every other file has the bytes it had | DL6, GN3; 016 B32 | A |
-| 85 | `S0`; the store is `REC` | `delete(alice, T0)` | `Err(NotFound { space: dev, workflow: export })`; `api` = `not_found / the workflow export has no accepted version in the space dev`. The calls are `[remove_workflow]`. `DATA` does not exist | DL3, ER3 | A |
+| 85 | `S0`; the store is `REC` | `delete(alice, T0)` | `Err(NotFound { space: dev, workflow: export })`; `removed()` is `false`; `api` = `not_found / the workflow export has no accepted version in the space dev`. The calls are `[remove_workflow]`. `DATA` does not exist | DL3, ER3, ER7 | A |
 | 86 | `S0`, `PL(false)` and `LL`; the store is `REC` | `delete(alice, T0)` | `Err(NotFound { .. })`. The calls are `[remove_workflow]`. The call changes nothing: both files are there with their bytes | DL3, PS3, ER3; 013 B6 | A |
 | 87 | `SD` | `delete(alice, T+5)`; then at `T+6`, `apply(alice, Y2, -, -)`, the text that was deleted | The delete: `Err(NotFound { .. })`, and it changes nothing. The apply: `created`, `accepted` is `ver(3, H2, T+6, alice, apply, -, -)`, no `previous`, `damaged` is `None` | DL3, DL6, ST7 (1), E5 | A |
 | 88 | `S1`; the store is `REC` | `delete(alice, T+4)`, for a workflow without a paused state and without a last interval | `Ok`. The calls are `[remove_workflow, remove_paused_state, remove_last_interval]` | DL2 | A |
-| 89 | `S1`, then `PW(true)`; the watcher of case 65 | `tokio::join!(watcher, delete(alice, T+4))` | The delete is `Ok`. The pairs that the watcher noted are exactly `[(true, true), (false, false)]` | DL2, ST4 | A |
+| 89 | (a) `S1`, then `PW(true)` and `LW`; the store is `REC`. (b) `S0`; the store is `REC` | `counted(delete(alice, T+4))` is polled once by hand | (a) The poll answers `Poll::Ready(Ok(response))` with `response.deleted.version` = 1. The calls are `[remove_workflow, remove_paused_state, remove_last_interval]`, each with the poll number 1. Afterwards `store.accepted_record`, `store.paused_state` and `store.last_interval` are `None`. (b) The poll answers `Poll::Ready(Err(NotFound { .. }))`; the calls are `[remove_workflow]`, with the poll number 1; `DATA` does not exist | DL2, ST4; D11 | A |
 | 90 | `S1` | `tokio::join!(delete(alice, T+4), delete(alice, T+4))` | One is `Ok` with `deleted.version` = 1, the other `Err(NotFound { .. })` | GN6 | A |
 | 91 | `S0`, and again from `S1`; the store is `REC` | `delete_workflow` with `DEV_FOLDER` and `alice` | `Err(DeleteError::FolderManaged { space: dev })`; `api` = `conflict / the space dev is managed through its folder: its workflows are changed there`. The calls are `[]`; the call changes nothing, and from `S1` the workflow exists afterwards | DL1, FR4, ER3; 016 B24 | A |
 | 92 | `S1`; the store is `REC` | `delete(rita, T+4)`; then `delete_workflow` with `TEAM`, `alice` and the request for `dev` | The first: `Err(DeleteError::NotAdmitted { command: "workflow_delete", space: dev })`, with the first text of case 20. The second: `Err(DeleteError::OtherSpace { command: "workflow_delete", space: dev, given: team })`, with its second text. Both `internal`; the calls are `[]`; the workflow exists afterwards | DL1, FR1, FR2 | A |
 | 93 | `S0` | `delete_workflow` for `dev` and `export` with (1) `rita` and `TEAM_FOLDER`; (2) `alice` and `TEAM_FOLDER`; (3) `alice` and `DEV_FOLDER` | (1) `NotAdmitted`; (2) `OtherSpace`; (3) `FolderManaged`, not `NotFound` | DL1: the order | A |
-| 94 | After 75 (the version 3 over a damaged record, paused); then `DIR/accepted.json` is replaced by the one byte `{`. The store is `REC` | `delete(alice, T+8)`; then at `T+9`, `apply(alice, Y1, -, -)` | The delete: `Err(Damaged { space: dev, workflow: export, path, version: 3 })` with `path` = `DIR/accepted.json`; `api` = `internal / the workflow export of the space dev was deleted, and its record DIR/accepted.json was damaged: the version that was deleted cannot be shown`. The calls are `[remove_workflow, remove_paused_state, remove_last_interval]`. Afterwards `store.accepted_record` and `store.paused_state` are `None`, and the last record of the trail is `del(3, T+8, alice)`. The apply: `created`, the version 4, `damaged` is `Some(DIR/removed.json)` | DM3, DM1, DL5, ER3 | A |
-| 95 | `S1`; then a folder `DIR/paused.json/x`, and `LL`. The store is `REC` | `delete(alice, T+4)` | `Err(DeleteError::Leftover { space: dev, workflow: export, source })`, where `*source` is `StorageError::Remove { path, .. }` with `path` = `DIR/paused.json`; `api` = `internal / ` + the text of case 24. The calls are `[remove_workflow, remove_paused_state, remove_last_interval]`. Afterwards no workflow exists, `DIR/removed.json` is there, and `DIR/last-interval.json` is gone | DL2, DL4, ER3 | A |
-| 96 | `S1`, then `PW(true)`; then a folder `DIR/last-interval.json/x`. And again from `S1` with both folders, `DIR/paused.json/x` and `DIR/last-interval.json/x` | `delete(alice, T+4)` | The first: `Leftover` with the path `DIR/last-interval.json`; `DIR/paused.json` is gone and no workflow exists. The second: `Leftover` with the path `DIR/paused.json`, the first of the two that failed | DL4 | A |
-| 97 | `S1`; then `DIR/accepted.json` is replaced by an empty file, and a folder `DIR/paused.json/x` is made | `delete(alice, T+4)` | `Err(DeleteError::Leftover { .. })`, not `Damaged`; no workflow exists afterwards | DL4, DL5: `Leftover` is reported first | A |
-| 98 | `S1`, then `PW(true)`; the store is `REC` with the failing method `remove_workflow` | `delete(alice, T+4)` | `Err(DeleteError::Store(ChangeWorkflowError::Storage(_)))`; `api` = `internal / cannot read the file /x`. The calls are `[remove_workflow]`. The call changes nothing: the workflow and its paused state are there | DL3 | A |
+| 94 | After 75 (the version 3 over a damaged record, paused); then `DIR/accepted.json` is replaced by the one byte `{`. The store is `REC` | `delete(alice, T+8)`; then at `T+9`, `apply(alice, Y1, -, -)` | The delete: `Err(Damaged { space: dev, workflow: export, path, version: 3 })` with `path` = `DIR/accepted.json`; `removed()` is `true`; `api` = `internal / the workflow export of the space dev was deleted, and its record DIR/accepted.json was damaged: the version that was deleted cannot be shown`. The calls are `[remove_workflow, remove_paused_state, remove_last_interval]`. Afterwards `store.accepted_record` and `store.paused_state` are `None`, and the last record of the trail is `del(3, T+8, alice)`. The apply: `created`, the version 4, `damaged` is `Some(DIR/removed.json)` | DM3, DM1, DL5, ER3, ER7 | A |
+| 95 | `S1`, then `PW(true)` and `LW`. The store is `REC` with the failing method `remove_paused_state` | `delete(alice, T+4)` | `Err(DeleteError::Leftover { space: dev, workflow: export, source })`, where `*source` is `StorageError::Remove { path, .. }` with `path` = `/x/remove_paused_state`; `removed()` is `true`; `api` = `internal / ` + the text of case 24. The calls are `[remove_workflow, remove_paused_state, remove_last_interval]`. Afterwards no workflow exists, `DIR/removed.json` is there, `DIR/last-interval.json` is gone, and `DIR/paused.json` is as it was | DL2, DL4, ER3, ER7 | A |
+| 96 | The start of 95, with (a) the failing method `remove_last_interval`; (b) the two failing methods `remove_paused_state` and `remove_last_interval` | `delete(alice, T+4)` | (a) `Leftover` with the path `/x/remove_last_interval`; `DIR/paused.json` is gone, and no workflow exists. (b) `Leftover` with the path `/x/remove_paused_state`, the first of the two that failed; the calls are `[remove_workflow, remove_paused_state, remove_last_interval]`; no workflow exists | DL2, DL4 | A |
+| 97 | `S1`; then `DIR/accepted.json` is replaced by an empty file. The store is `REC` with the failing method `remove_paused_state` | `delete(alice, T+4)` | `Err(DeleteError::Leftover { .. })`, not `Damaged`; `removed()` is `true`; no workflow exists afterwards | DL4, DL5: `Leftover` is reported first; ER7 | A |
+| 98 | `S1`, then `PW(true)`; the store is `REC` with the failing method `remove_workflow` | `delete(alice, T+4)` | `Err(DeleteError::Store(ChangeWorkflowError::Storage(_)))`; `removed()` is `false`; `api` = `internal / cannot read the file /x`. The calls are `[remove_workflow]`. The call changes nothing: the workflow and its paused state are there | DL3, ER7 | A |
 
 ## 10. The log, and what stays for reading and for unit tests
 
@@ -258,7 +306,7 @@ In each case the store is `REC`, the provider counts and the clock is `COUNT`. *
 | ST1 | 29, 44, 59 |
 | ST2 | 29, 39, 40, 42, 58 |
 | ST3 | 60, 67, 69 |
-| ST4 | 64, 65, 68, 89 |
+| ST4 | 65, 68, 89 |
 | ST5 | 73, 74 |
 | ST6 | 66, 76, 109 |
 | ST7 | 6, 29, 31 to 36, 38, 39, 61 to 63, 82, 87 |
@@ -268,8 +316,8 @@ In each case the store is `REC`, the provider counts and the clock is `COUNT`. *
 | PS3 | 72, 86 |
 | PS4 | 83 |
 | DL1 | 91, 92, 93 |
-| DL2 | 83, 88, 89, 95 |
-| DL3 | 78, 81, 85, 86, 87, 98, 108 |
+| DL2 | 83, 88, 89, 95, 96 |
+| DL3 | 78, 81, 85, 86, 87, 98, 108, 110 |
 | DL4 | 95, 96, 97 |
 | DL5 | 6, 83, 94, 97 |
 | DL6 | 70, 83, 84, 87 |
@@ -277,14 +325,18 @@ In each case the store is `REC`, the provider counts and the clock is `COUNT`. *
 | DM2 | 76 |
 | DM3 | 94 |
 | DM4 | 78 |
+| DM5 | 110 |
 | ER1 | 7 to 25, 79, 81, 105 |
 | ER2 | 7, 9, 12, 27, 46 |
-| ER3 | 47, 53, 61, 62, 66, 72 to 74, 76, 78, 80, 85, 86, 91, 94, 95 |
+| ER3 | 47, 53, 61, 62, 66, 72 to 74, 76, 78, 80, 85, 86, 91, 94, 95, 110 |
 | ER4 | 26 |
 | ER5 | 7, 8, 11, 14, 15, 19, 24, 66 |
 | ER6 | 28 |
+| ER7 | 20 to 25, 85, 94, 95, 97, 98 |
 | LG1 | 75, 77, 100, 107 |
 | LG2 | 50, 75, 76, 99, 100 |
 | WS1, WS2, WS3 | 102; 102; 103 |
 
-Kind A: the cases 1 to 50, 53 to 67, 69 to 99. Kind R: 51, 52, 68, 100 to 103. Kind U: 104 to 109.
+Kind A: the cases 1 to 50, 53 to 67, 69 to 99 and 110, which are 97. Kind R: 51, 52, 68, 100 to 103. Kind U: 104 to 109.
+
+“One step” (ST4, DL2) is held by the cases 65 and 89, which count polls, and by the reading case 68. The cases 64 and 90 run two commands in one `join!` and hold GN6; they pass with any interleaving, because `accept_workflow` and `remove_workflow` are each one step of the store by themselves.
