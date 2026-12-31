@@ -246,3 +246,19 @@ Nothing of these can be removed without `rm`. All of it is ignored by git and go
 - The build output of the worktree in `target/` (the check, the lint for the Linux target and `target/doc/`) was left for the steps that follow; `cargo clean` clears it.
 
 No container, image or volume was touched. `ls -d ~/.pero` at the start and at the end of the session: no such folder, both times.
+
+## Code review 1
+
+The result is `code-review-1.md`: approved, with nine findings of the level P3. What the review ran, the faults it seeded and what it did not run are in that file.
+
+### Leftovers
+
+Nothing of these can be removed without `rm`; the build output of the scratch copy was cleared with `cargo clean` (5 966 files, 1.1 GiB). All of it in the worktree is ignored by git and goes with the worktree:
+
+- `target/cr1-034/` in the worktree, 47 MiB: `ws.tar` (the head 01b24f2 as `git archive` wrote it), the scratch copy `ws/` (those files, with the seeded faults in `crates/pero-platform/src/open.rs`, `crates/pero-platform/src/os.rs` and `tests/acceptance/tests/platform_open/swapped.rs`, and the two scripts of the container run in `cr1/`), the programs `nocode.py`, `nocode_selftest.py` and `texts.py`, and the output files of the runs.
+- On the volume `pero-linux-target-137`: the build folder `u034/t` (1.1 GiB), kept for the integration step. The review built the seeded scratch copy into it and ran `cargo clean -p pero-platform -p pero-acceptance` before and after, so those two packages are not in it. The crates that depend on `pero-platform` were compiled against the seeded build; Cargo builds them again when `pero-platform` is built again. `cargo clean` with `CARGO_TARGET_DIR=/tgt/u034/t` clears the whole folder.
+- On the volume `pero-linux-ext4`: the empty folder `cr1-034`.
+
+No container is left: the one that ran was started with `--rm` and ended by itself. No image, volume or other container was touched.
+
+`ls -d ~/.pero` at the start and at the end of the session: no such folder, both times.
