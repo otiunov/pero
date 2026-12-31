@@ -318,3 +318,17 @@ None.
 ### Leftovers
 
 - `target/dev1-159/` in the task worktree: the outputs of the test runs and of the check. It is under `target/`, which git ignores; `cargo clean` in the worktree removes it with the rest of `target/`. This session ran no `rm`.
+
+## Publish
+
+Attempt 1. This session changed no code and no test.
+
+- `ls -d ~/.pero` at the start: no such directory. Free space on the data volume: 47 GB.
+- `git fetch origin`: `origin/main` is still `630e6e6`, which is already an ancestor of the branch (merged as `37251db`). So nothing was merged and the whole check was not run again: integration 1 ran it on this tree.
+- Freeze: `git diff --name-status origin/main...HEAD -- tests/acceptance/` lists exactly the fifteen files of `tests/acceptance/tests/api_stub_run_changes/`, each as added; `git diff --exit-code 228982f1f1322a4497fb55b518dd8ec66ee2b4a0 HEAD -- tests/acceptance/tests/api_stub_run_changes/` exits with 0.
+- The added lines of `git diff origin/main...HEAD` were searched for an absolute path of the machine, a user or account name and an email address: none. No added line holds an at sign. The only home paths are those of the invented user `bob` in two test fixtures (`/home/bob/reports`), which name no real machine. Nothing in the task folder had to be changed.
+- The head that is pushed is the commit that adds this section, on top of `46e1e1e`. It is pushed once, without force, and the pull request is opened against main. Nothing is committed after the push; the result of the check on GitHub is in the report to the main session.
+
+### Leftovers
+
+- `target/publish-159/` in the task worktree: the diff that was searched and the body of the pull request. It is under `target/`, which git ignores; `cargo clean` removes it. This session ran no `rm`.
