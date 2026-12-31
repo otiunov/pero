@@ -187,3 +187,62 @@ Nothing of these can be removed without `rm`. The build output of the scratch co
 No container is left: the one that ran was started with `--rm` and ended by itself. No image, volume or other container was touched.
 
 `ls -d ~/.pero` at the start and at the end of the session: no such folder, both times.
+
+## Development 1
+
+Development, iteration 1, on the freeze ebbf824 of the acceptance tests, on main 76c2cb5. Remedy (a) of the specification: no line of code changed.
+
+### What was done
+
+- **The comment of `open_regular`** in `crates/pero-platform/src/open.rs`, in the three places of section 6: the sentence of the second paragraph now ends “and the fourth on macOS, to the error.”, “Three limits:” reads “Four limits:”, and the fourth limit, ten lines, stands below the third and above `pub fn open_regular(`. The thirteen lines of the third limit are unchanged. 13 lines added and 2 removed.
+- **The 24 amendments of section 9**, each with the file tools, one old text by one new text: 8 in `tasks/135-config-secrets-open/spec.md` (9 lines added, 6 removed), 9 in `tasks/135-config-secrets-open/test-cases.md` (10 and 8), 4 in `tasks/026-platform-open-swap-answer/spec.md` (5 and 3) and 3 in `tasks/026-platform-open-swap-answer/test-cases.md` (4 and 2). Each of the four pointer paragraphs is a paragraph of its own, with one empty line before it, directly after the paragraph of 136 that its anchor ends. The new point of 9.1 (g) is a list item on a line of its own, directly behind the point on Linux with its two marks and before the point on `Other`. In 9.1 (b) the old sentence stays behind the new ones, as the new text gives it.
+- Nothing under `tests/acceptance/`, no manifest, no lock file, no other file of the crate and no other document was changed. No unit test is new (D6 of the specification).
+
+### How it was checked
+
+`target/dev1-034/check.py`, a program that only reads, run as `python3 -I target/dev1-034/check.py . ebbf824683b17f84b34a6201ed980b07858d7e69`:
+
+- **The amendments, byte for byte.** For each of the four documents it takes the file of the freeze from git, takes every old text or anchor and every new text from the quotes of section 9 of `spec.md`, applies them in memory (an old text must stand exactly once and is replaced; a pointer paragraph goes behind the line that ends with its anchor, after an empty line; the point of 9.1 (g) goes on the line behind the line that holds its anchor), and compares the result with the bytes of the file in the worktree. All four are equal: 8, 9, 4 and 3 amendments, 24 in all, and every new text stands exactly once. So each document holds exactly the new texts and no other line of it differs from the freeze (M1 to M4).
+- **The comment, byte for byte.** The same for `open.rs` with the five code blocks of section 6: the file of the worktree equals the file of the freeze with the three places applied. The file holds none of `unsafe`, `target_os`, `libc::`, `Not seen, and`, `replacing or removing no link on its path`; the longest new line has 94 characters.
+- **No line of code changed.** The crate has the same 19 tracked files as at the freeze; one of them, `src/open.rs`, differs, and with every line whose first characters after the indentation are `//` taken out, the file of the freeze and the file of the worktree are equal. The diff of the file is 13 added and 2 removed lines, each of which starts with `///`.
+- `git diff --exit-code ebbf824 -- tests/acceptance/ Cargo.toml Cargo.lock crates/*/Cargo.toml tests/acceptance/Cargo.toml`: exit 0.
+
+### What was run
+
+macOS 27.3.1 (Darwin 27.3.0, arm64), an ordinary user, in the worktree, in this order:
+
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone and first: 1 passed.
+- `cargo test -p pero-acceptance --test platform_open -- --nocapture`, once: `test result: ok. 31 passed; 0 failed`. Four lines of the swap cases with `2 of 2 rounds passed`.
+  - case 24: `40000 calls returned, 7138 moves, 19848 times (a) …, 20152 times (b) …, 0 times (c) on Linux only: NotRegular(Folder) with the path t/p, 0 times (d) on macOS only: Io with the path t/p whose source is an error of the system of the kind InvalidInput`
+  - case 25: `40000 calls returned, 7191 moves, 19743 times (a) …, 20257 times (b) NotRegular(NamedPipe) with the path t/p, 0 times (c) …, 0 times (d) …`
+  - case 43: 381 987 calls, 4 026 moves; case 44: 40 000 calls, 2 548 moves.
+- `RUSTDOCFLAGS="-D warnings" cargo doc -p pero-platform --no-deps`: exit 0, no warning; the link to `LastLink` in the fourth limit resolves.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit 0.
+- `scripts/check.sh`, once, whole, on the final state of every file but this one: exit 0, `==> all checks passed`. 93 `test result` lines, 3 930 tests passed, 0 failed, 0 ignored. In it `platform_open` case 24: 40 000 calls, 7 083 moves, (a) 19 913, (b) 20 087, (c) 0, (d) 0; case 25: 40 000 calls, 7 174 moves, (a) 19 926, (b) 20 074, (c) 0, (d) 0. `platform_mode` passed with its case 25, and `platform_open` with its case 26.
+
+On macOS 27 the answer (d) came 0 times in the two runs of this step.
+
+### Departures from the specification
+
+None. The comment and the 24 texts are those of the sections 6 and 9, character for character, as the program above shows.
+
+### For the reviewer
+
+- The findings 4, 5 and 6 of design review 1 (P3) are about the wording of amended texts: “and never on macOS 27” in 9.1 (b) and (g), “not on macOS 27” in 9.2 (g), “a correct function cannot fail these cases, on any machine and under any load” in 9.1 (d), and the row of case 44 in the test cases of 135, which is not amended. The texts were applied as the approved specification gives them; a change of wording is the designer’s.
+- The cases of kind R (62 to 65) are the reviewer’s, and the cases 66 and 70 (the target 20 times on macOS, and on Linux in a container) are the integration tester’s. Neither was done here.
+
+### Not run
+
+- Nothing on macOS 26. No machine of the loop has it, so the answer (d) never came, and whether the widened cases pass on the runner is first known from the run of section 11.
+- Nothing on Linux: no container was started. The change of this step is a comment and texts; the acceptance step ran the target there on ext4 and on tmpfs.
+- The target 20 times in a row (case 66). It ran once alone and once in the check.
+- No GitHub workflow was started, run again or cancelled; nothing was pushed.
+
+### Leftovers
+
+Nothing of these can be removed without `rm`. All of it is ignored by git and goes with the worktree:
+
+- `target/dev1-034/` in the worktree: `check.py` and the five output files `case67.txt`, `platform_open.txt`, `doc.txt`, `clippy-linux.txt` and `check.txt`.
+- The build output of the worktree in `target/` (the check, the lint for the Linux target and `target/doc/`) was left for the steps that follow; `cargo clean` clears it.
+
+No container, image or volume was touched. `ls -d ~/.pero` at the start and at the end of the session: no such folder, both times.
