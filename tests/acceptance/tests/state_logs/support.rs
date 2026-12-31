@@ -336,6 +336,7 @@ pub fn att(n: u32, ended: bool) -> Attempt {
         reason: None,
         detail: None,
         process: None,
+        log_stop: None,
     }
 }
 

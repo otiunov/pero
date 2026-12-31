@@ -1,0 +1,1 @@
+swap layout=source reader=New paced=false absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=200000 moves=245443 first=71444 second=71495 refused=57061 other=0 from_decoy=0 distinct_other=0 micros=189.25 asked_per_call=43.9

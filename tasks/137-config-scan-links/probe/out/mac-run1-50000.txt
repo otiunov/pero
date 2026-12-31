@@ -1,0 +1,136 @@
+ProductName:		macOS
+ProductVersion:		27.3.1
+BuildVersion:		26C91
+12
+swap layout=above reader=Control paced=false absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=50000 moves=35423 first=10031 second=8858 refused=0 other=31111 from_decoy=0 distinct_other=15 micros=87.94 asked_per_call=0.0
+  other x6442 (first at call 8): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:1,S/c/pero/x.yaml:2] faults=[read(S/b/pero/z.yaml,NotFound)]
+  other x5698 (first at call 4): ok sources=[S/b] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/a,NotFound)]
+  other x5471 (first at call 14): ok sources=[S/a,S/b] files=[S/a/pero/x.yaml:1,S/b/pero/x.yaml:2] faults=[read(S/b/pero/y.yaml,NotFound)]
+  other x4814 (first at call 24): ok sources=[S/b] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/c,NotFound)]
+  other x1491 (first at call 1): ok sources=[S/a,S/b] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/a/pero,NotFound)]
+  other x1332 (first at call 45): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/c/pero,NotFound)]
+swap layout=above reader=Fresh paced=false absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=50000 moves=101824 first=17 second=43 refused=0 other=49940 from_decoy=0 distinct_other=54 micros=244.40 asked_per_call=217.3
+  other x14514 (first at call 40): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/c/pero/x.yaml,NotFound)]
+  other x11306 (first at call 1): ok sources=[S/a,S/b] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/a/pero/x.yaml,NotFound)]
+  other x9629 (first at call 33): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/c/pero,NotFound)]
+  other x7332 (first at call 0): ok sources=[S/a,S/b] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/a/pero,NotFound)]
+  other x516 (first at call 548): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:2,S/b/pero/y.yaml:1] faults=[read(S/c/pero/x.yaml,NotFound)]
+  other x493 (first at call 23): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:2] faults=[read(S/b/pero/y.yaml,NotFound),read(S/c/pero,NotFound)]
+swap layout=above reader=NoEnd paced=false absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=50000 moves=39854 first=25100 second=24900 refused=0 other=0 from_decoy=0 distinct_other=0 micros=101.03 asked_per_call=26.0
+swap layout=above reader=New paced=false absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=50000 moves=69384 first=12563 second=12347 refused=25090 other=0 from_decoy=0 distinct_other=0 micros=186.00 asked_per_call=46.6
+swap layout=last reader=Control paced=false absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=50000 moves=39934 first=9183 second=8666 refused=0 other=32151 from_decoy=0 distinct_other=47 micros=153.05 asked_per_call=0.0
+  other x5641 (first at call 8): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:1,S/c/pero/x.yaml:2] faults=[read(S/b/pero/z.yaml,NotFound)]
+  other x5606 (first at call 12): ok sources=[S/a,S/b] files=[S/a/pero/x.yaml:1,S/b/pero/x.yaml:2] faults=[read(S/b/pero/y.yaml,NotFound)]
+  other x4979 (first at call 4): ok sources=[S/b] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/a,NotFound)]
+  other x4887 (first at call 30): ok sources=[S/b] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/c,NotFound)]
+  other x2301 (first at call 11): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/c/pero/x.yaml,NotFound)]
+  other x2256 (first at call 16): ok sources=[S/a,S/b] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/a/pero/x.yaml,NotFound)]
+swap layout=last reader=Fresh paced=false absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=50000 moves=108131 first=910 second=909 refused=0 other=48181 from_decoy=0 distinct_other=68 micros=442.46 asked_per_call=210.0
+  other x6974 (first at call 45): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/c/pero,NotFound)]
+  other x6015 (first at call 15): ok sources=[S/a,S/b] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/a/pero,NotFound)]
+  other x5031 (first at call 36): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/c/pero/x.yaml,NotFound)]
+  other x4590 (first at call 5): ok sources=[S/a,S/b] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/a/pero/x.yaml,NotFound)]
+  other x2914 (first at call 12): ok sources=[S/b] files=[S/b/pero/x.yaml:1] faults=[read(S/a,NotFound),read(S/b/pero/z.yaml,NotFound)]
+  other x2613 (first at call 9): ok sources=[S/b] files=[S/b/pero/x.yaml:2] faults=[read(S/b/pero/y.yaml,NotFound),read(S/c,NotFound)]
+swap layout=last reader=NoEnd paced=false absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=50000 moves=43951 first=24900 second=25100 refused=0 other=0 from_decoy=0 distinct_other=0 micros=133.65 asked_per_call=27.0
+swap layout=last reader=New paced=false absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=50000 moves=79067 first=9473 second=9531 refused=30996 other=0 from_decoy=0 distinct_other=0 micros=243.73 asked_per_call=48.9
+swap layout=source reader=Control paced=false absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=50000 moves=40676 first=19371 second=19443 refused=0 other=11186 from_decoy=0 distinct_other=5 micros=128.94 asked_per_call=0.0
+  other x5192 (first at call 1): ok sources=[S/app,S/fix] files=[S/app/pero/x.yaml:2,S/fix/pero/k.yaml:1] faults=[read(S/app/pero/y.yaml,NotFound)]
+  other x5156 (first at call 12): ok sources=[S/app,S/fix] files=[S/app/pero/x.yaml:1,S/fix/pero/k.yaml:1] faults=[read(S/app/pero/z.yaml,NotFound)]
+  other x458 (first at call 57): ok sources=[S/app,S/fix] files=[S/app/pero/x.yaml:2,S/app/pero/y.yaml:1,S/fix/pero/k.yaml:1] faults=[]
+  other x378 (first at call 354): ok sources=[S/app,S/fix] files=[S/app/pero/x.yaml:2,S/fix/pero/k.yaml:1] faults=[read(S/app/pero/z.yaml,NotFound)]
+  other x2 (first at call 5932): ok sources=[S/app,S/fix] files=[S/app/pero/x.yaml:1,S/fix/pero/k.yaml:1] faults=[read(S/app/pero/y.yaml,NotFound)]
+swap layout=source reader=Fresh paced=false absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=50000 moves=101169 first=11256 second=10166 refused=0 other=28578 from_decoy=0 distinct_other=6 micros=304.17 asked_per_call=199.8
+  other x12225 (first at call 17): ok sources=[S/app,S/fix] files=[S/app/pero/x.yaml:1,S/fix/pero/k.yaml:1] faults=[read(S/app/pero/z.yaml,NotFound)]
+  other x9644 (first at call 3): ok sources=[S/app,S/fix] files=[S/app/pero/x.yaml:2,S/fix/pero/k.yaml:1] faults=[read(S/app/pero/y.yaml,NotFound)]
+  other x3914 (first at call 60): ok sources=[S/app,S/fix] files=[S/app/pero/x.yaml:2,S/fix/pero/k.yaml:1] faults=[read(S/app/pero/z.yaml,NotFound)]
+  other x2684 (first at call 56): ok sources=[S/app,S/fix] files=[S/app/pero/x.yaml:2,S/app/pero/y.yaml:1,S/fix/pero/k.yaml:1] faults=[]
+  other x62 (first at call 489): ok sources=[S/app,S/fix] files=[S/app/pero/x.yaml:1,S/app/pero/z.yaml:2,S/fix/pero/k.yaml:1] faults=[]
+  other x49 (first at call 72): ok sources=[S/app,S/fix] files=[S/app/pero/x.yaml:1,S/fix/pero/k.yaml:1] faults=[read(S/app/pero/y.yaml,NotFound)]
+swap layout=source reader=NoEnd paced=false absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=50000 moves=47152 first=25008 second=24992 refused=0 other=0 from_decoy=0 distinct_other=0 micros=179.60 asked_per_call=30.0
+swap layout=source reader=New paced=false absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=50000 moves=61067 first=17853 second=18084 refused=14063 other=0 from_decoy=0 distinct_other=0 micros=189.19 asked_per_call=43.3
+swap layout=files reader=Control paced=false absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=50000 moves=24159 first=24407 second=24382 refused=0 other=1211 from_decoy=0 distinct_other=2 micros=69.60 asked_per_call=0.0
+  other x631 (first at call 30): ok sources=[S/app] files=[S/app/pero/a.yaml:1,S/app/pero/b.yaml:2] faults=[]
+  other x580 (first at call 53): ok sources=[S/app] files=[S/app/pero/a.yaml:2,S/app/pero/b.yaml:1] faults=[]
+swap layout=files reader=Fresh paced=false absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=50000 moves=62904 first=20892 second=20924 refused=0 other=8184 from_decoy=0 distinct_other=2 micros=183.05 asked_per_call=129.0
+  other x4138 (first at call 15): ok sources=[S/app] files=[S/app/pero/a.yaml:2,S/app/pero/b.yaml:1] faults=[]
+  other x4046 (first at call 7): ok sources=[S/app] files=[S/app/pero/a.yaml:1,S/app/pero/b.yaml:2] faults=[]
+swap layout=files reader=NoEnd paced=false absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=50000 moves=33927 first=25241 second=24759 refused=0 other=0 from_decoy=0 distinct_other=0 micros=92.03 asked_per_call=37.0
+swap layout=files reader=New paced=false absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=50000 moves=40294 first=24993 second=24725 refused=282 other=0 from_decoy=0 distinct_other=0 micros=106.48 asked_per_call=44.6
+swap layout=above reader=Control paced=false absolute=true spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=50000 moves=37760 first=8191 second=8535 refused=0 other=33274 from_decoy=0 distinct_other=37 micros=106.99 asked_per_call=0.0
+  other x6455 (first at call 6): ok sources=[S/a,S/b] files=[S/a/pero/x.yaml:1,S/b/pero/x.yaml:2] faults=[read(S/b/pero/y.yaml,NotFound)]
+  other x6411 (first at call 7): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:1,S/c/pero/x.yaml:2] faults=[read(S/b/pero/z.yaml,NotFound)]
+  other x5526 (first at call 5): ok sources=[S/b] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/c,NotFound)]
+  other x5455 (first at call 1): ok sources=[S/b] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/a,NotFound)]
+  other x1874 (first at call 14): ok sources=[S/a,S/b] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/a/pero/x.yaml,NotFound)]
+  other x1820 (first at call 17): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/c/pero/x.yaml,NotFound)]
+swap layout=above reader=New paced=false absolute=true spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=50000 moves=74031 first=10271 second=10101 refused=29628 other=0 from_decoy=0 distinct_other=0 micros=201.79 asked_per_call=65.4
+swap layout=last reader=Control paced=false absolute=true spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=50000 moves=36751 first=8833 second=8250 refused=0 other=32917 from_decoy=0 distinct_other=17 micros=94.44 asked_per_call=0.0
+  other x6731 (first at call 2): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:1,S/c/pero/x.yaml:2] faults=[read(S/b/pero/z.yaml,NotFound)]
+  other x6347 (first at call 18): ok sources=[S/a,S/b] files=[S/a/pero/x.yaml:1,S/b/pero/x.yaml:2] faults=[read(S/b/pero/y.yaml,NotFound)]
+  other x5877 (first at call 16): ok sources=[S/b] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/a,NotFound)]
+  other x5549 (first at call 5): ok sources=[S/b] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/c,NotFound)]
+  other x1511 (first at call 12): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/c/pero/x.yaml,NotFound)]
+  other x1489 (first at call 6): ok sources=[S/a,S/b] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/a/pero/x.yaml,NotFound)]
+swap layout=last reader=New paced=false absolute=true spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=50000 moves=75176 first=9793 second=9537 refused=30670 other=0 from_decoy=0 distinct_other=0 micros=188.65 asked_per_call=67.6
+swap layout=gone reader=Control paced=true absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=50000 moves=9435 first=20755 second=20750 refused=0 other=8495 from_decoy=0 distinct_other=14 micros=116.13 asked_per_call=0.0
+  other x1864 (first at call 5): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:1,S/c/pero/x.yaml:2] faults=[read(S/b/pero/z.yaml,NotFound)]
+  other x1762 (first at call 1): ok sources=[S/a,S/b] files=[S/a/pero/x.yaml:1,S/b/pero/x.yaml:2] faults=[read(S/b/pero/y.yaml,NotFound)]
+  other x972 (first at call 18): ok sources=[S/a,S/b] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/a/pero/x.yaml,NotFound)]
+  other x888 (first at call 23): ok sources=[S/b] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/c,NotFound)]
+  other x808 (first at call 143): ok sources=[S/b] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/a,NotFound)]
+  other x691 (first at call 32): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/c/pero/x.yaml,NotFound)]
+swap layout=gone reader=Fresh paced=true absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=50000 moves=17120 first=17385 second=17594 refused=0 other=15021 from_decoy=0 distinct_other=14 micros=318.16 asked_per_call=228.5
+  other x3129 (first at call 6): ok sources=[S/a,S/b] files=[S/a/pero/x.yaml:1,S/b/pero/x.yaml:2] faults=[read(S/b/pero/y.yaml,NotFound)]
+  other x3044 (first at call 9): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:1,S/c/pero/x.yaml:2] faults=[read(S/b/pero/z.yaml,NotFound)]
+  other x1314 (first at call 53): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1,S/c/pero/x.yaml:2] faults=[]
+  other x1303 (first at call 42): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/c/pero,NotFound)]
+  other x1262 (first at call 251): ok sources=[S/a,S/b] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/a/pero,NotFound)]
+  other x1261 (first at call 0): ok sources=[S/a,S/b] files=[S/a/pero/x.yaml:1,S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[]
+swap layout=gone reader=NoEnd paced=true absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=50000 moves=10293 first=24576 second=24713 refused=0 other=711 from_decoy=0 distinct_other=9 micros=124.75 asked_per_call=27.0
+  other x316 (first at call 76): ok sources=[S/a,S/b] files=[S/a/pero/x.yaml:1] faults=[read(S/b/pero/x.yaml,NotFound),read(S/b/pero/y.yaml,NotFound)]
+  other x294 (first at call 64): ok sources=[S/b,S/c] files=[S/c/pero/x.yaml:2] faults=[read(S/b/pero/x.yaml,NotFound),read(S/b/pero/z.yaml,NotFound)]
+  other x38 (first at call 385): ok sources=[S/a,S/b] files=[S/a/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/b/pero/x.yaml,NotFound)]
+  other x34 (first at call 390): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:2,S/c/pero/x.yaml:2] faults=[read(S/b/pero/z.yaml,NotFound)]
+  other x11 (first at call 155): ok sources=[S/b,S/c] files=[] faults=[read(S/b/pero,NotFound),read(S/c/pero/x.yaml,NotFound)]
+  other x10 (first at call 1509): ok sources=[S/a,S/b] files=[] faults=[read(S/a/pero/x.yaml,NotFound),read(S/b/pero,NotFound)]
+swap layout=gone reader=New paced=true absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=50000 moves=13574 first=25413 second=24587 refused=0 other=0 from_decoy=0 distinct_other=0 micros=157.91 asked_per_call=35.1
+swap layout=emptied reader=Control paced=true absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=50000 moves=6060 first=22379 second=22018 refused=0 other=5603 from_decoy=0 distinct_other=15 micros=106.15 asked_per_call=0.0
+  other x941 (first at call 19): ok sources=[S/a,S/b] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/a/pero/x.yaml,NotFound)]
+  other x884 (first at call 335): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/c/pero/x.yaml,NotFound)]
+  other x767 (first at call 283): ok sources=[S/b] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/c,NotFound)]
+  other x664 (first at call 373): ok sources=[S/b] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/a,NotFound)]
+  other x563 (first at call 343): ok sources=[S/a,S/b] files=[S/a/pero/x.yaml:1,S/b/pero/x.yaml:2] faults=[read(S/b/pero/y.yaml,NotFound)]
+  other x518 (first at call 41): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:1,S/c/pero/x.yaml:2] faults=[read(S/b/pero/z.yaml,NotFound)]
+swap layout=emptied reader=Fresh paced=true absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=50000 moves=10450 first=20948 second=20323 refused=0 other=8729 from_decoy=0 distinct_other=15 micros=278.09 asked_per_call=211.6
+  other x1633 (first at call 52): ok sources=[S/b] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/c,NotFound)]
+  other x1547 (first at call 65): ok sources=[S/b] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/a,NotFound)]
+  other x878 (first at call 176): ok sources=[S/a,S/b] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/a/pero,NotFound)]
+  other x857 (first at call 93): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/c/pero,NotFound)]
+  other x534 (first at call 45): ok sources=[S/a,S/b] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/a/pero/x.yaml,NotFound)]
+  other x531 (first at call 41): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/c/pero/x.yaml,NotFound)]
+swap layout=emptied reader=NoEnd paced=true absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=50000 moves=4356 first=24300 second=24394 refused=0 other=1306 from_decoy=0 distinct_other=18 micros=106.66 asked_per_call=26.0
+  other x546 (first at call 18): ok sources=[S/b,S/c] files=[S/b/pero/z.yaml:2,S/c/pero/x.yaml:2] faults=[]
+  other x195 (first at call 267): ok sources=[S/b,S/c] files=[S/c/pero/x.yaml:2] faults=[read(S/b/pero/z.yaml,NotFound)]
+  other x142 (first at call 125): ok sources=[S/b,S/c] files=[S/b/pero/z.yaml:2,S/c/pero/x.yaml:2] faults=[read(S/b/pero/x.yaml,NotFound)]
+  other x127 (first at call 292): ok sources=[S/b,S/c] files=[S/c/pero/x.yaml:2] faults=[]
+  other x110 (first at call 408): ok sources=[S/a,S/b] files=[S/b/pero/y.yaml:1] faults=[read(S/a/pero/x.yaml,NotFound)]
+  other x93 (first at call 168): ok sources=[S/a,S/b] files=[S/b/pero/y.yaml:1] faults=[]
+swap layout=emptied reader=New paced=true absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=50000 moves=5591 first=25278 second=24722 refused=0 other=0 from_decoy=0 distinct_other=0 micros=121.00 asked_per_call=29.7
+swap layout=above reader=New paced=true absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=50000 moves=15434 first=24898 second=25102 refused=0 other=0 from_decoy=0 distinct_other=0 micros=121.68 asked_per_call=34.4
+swap layout=emptied reader=New paced=true absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=50000 moves=5035 first=24774 second=25226 refused=0 other=0 from_decoy=0 distinct_other=0 micros=116.21 asked_per_call=29.4
+swap layout=wabove reader=Control paced=false absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=500000 moves=18661 first=251933 second=244308 refused=0 other=3759 from_decoy=0 distinct_other=1 micros=4.59 asked_per_call=0.0
+  other x3759 (first at call 146): cannotenter(~/cur/apps/app,NotFound)
+swap layout=wabove reader=NoEnd paced=false absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=500000 moves=81612 first=305678 second=194322 refused=0 other=0 from_decoy=0 distinct_other=0 micros=19.21 asked_per_call=22.1
+swap layout=wabove reader=New paced=false absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=500000 moves=94636 first=310242 second=189753 refused=5 other=0 from_decoy=0 distinct_other=0 micros=22.16 asked_per_call=25.3
+swap layout=wlast reader=Control paced=false absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=500000 moves=10441 first=239388 second=260612 refused=0 other=0 from_decoy=0 distinct_other=0 micros=2.58 asked_per_call=0.0
+swap layout=wlast reader=NoEnd paced=false absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=500000 moves=64135 first=242045 second=257955 refused=0 other=0 from_decoy=0 distinct_other=0 micros=16.52 asked_per_call=16.5
+swap layout=wlast reader=New paced=false absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=500000 moves=71952 first=241502 second=258497 refused=1 other=0 from_decoy=0 distinct_other=0 micros=16.96 asked_per_call=18.3
+swap layout=wgone reader=Control paced=true absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=500000 moves=6095 first=500000 second=0 refused=0 other=0 from_decoy=0 distinct_other=0 micros=4.62 asked_per_call=0.0
+  one answer is right in this layout; it is counted as first
+swap layout=wgone reader=NoEnd paced=true absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=500000 moves=22015 first=499997 second=0 refused=0 other=3 from_decoy=0 distinct_other=1 micros=20.75 asked_per_call=18.0
+  one answer is right in this layout; it is counted as first
+  other x3 (first at call 86910): ok(~/main/app)
+swap layout=wgone reader=New paced=true absolute=false spare_inside=false place=<worktree>/target/design1-137/mac-tmp calls=500000 moves=23861 first=500000 second=0 refused=0 other=0 from_decoy=0 distinct_other=0 micros=22.43 asked_per_call=19.3
+  one answer is right in this layout; it is counted as first
+mac-run1 done
