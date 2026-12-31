@@ -223,6 +223,76 @@ Nothing blocks development. Four points, none of them a disagreement between a r
 - Run, each with a time limit and its output in a file under `target/acc-155/logs/`: `cargo fmt --all` and `cargo fmt --all -- --check` in the worktree; `cargo clippy -p pero-acceptance --test api_stub_reload --locked -- -D warnings` in the worktree, twice; in the scratch workspace one build, six runs of the test target without a fault, 77 runs with one switch each (one test program at a time), two runs of `cargo clippy`, and `cargo clean`; the two scripts over `test-cases.md`.
 - Not run: `scripts/check.sh`, any other target of the workspace, anything on Linux, Docker, and the binary `pero` in any form.
 
+## Development 1
+
+Development, iteration 1. All of it is in the crate `pero-api`; nothing else changed, `Cargo.lock` and every file under `tests/acceptance/` among it.
+
+### What was built
+
+| File | Lines | What |
+| --- | --- | --- |
+| `crates/pero-api/src/stub/folder.rs` (new) | 214 | `FolderSeed` with `new`, `file`, `unreadable`, `cannot_be_read`; the seven checks of SC2 for one folder; `lies_below` and `root_of` |
+| `crates/pero-api/src/stub/reload.rs` (new) | 371 | `Handle<DaemonReloadRequest>`: RL1 to RL17. `State::reload` decides on the entries and the changes of one space without changing anything; `State::change` makes one change |
+| `crates/pero-api/src/stub/mod.rs` | 1278 (+150) | `SPACES_ROOT`, the folder of a space in `SpaceSeed`, `Seed::folder`, `Seed::folder_seed`, the seven variants of `SeedError`, `Seed::check_folders` after the eight steps, `Stub::set_folder`, `daemon_reload` out of `not_served!`, the doc comment (UT6) |
+| `crates/pero-api/src/stub/check.rs` | 275 (+17) | `State::check` split in two: `layer_1(bytes)`, the one call of `check_bytes`, and `State::layer_2(space, definition, source_root)`. `State::check` keeps its signature and calls both, so the check, the apply and the reload share them |
+| `crates/pero-api/src/lib.rs` | 20 | The doc comment only |
+| `crates/pero-api/src/tests/stub.rs` | 1964 (+72) | UT1, UT2, UT4 (cases 92 to 94) |
+| `crates/pero-api/src/tests/stub_reload.rs` (new) | 902 | Cases 84 to 91 and three more tests, 11 tests |
+| `crates/pero-api/src/tests.rs` | 845 (+1) | The `mod` line |
+
+`change.rs` is not touched: the reload has its own change of a record that follows a file, because the one of the apply sets the root alone.
+
+How the reload is put together: one `self.admit(caller, &request).await?`, then one `self.inner.clock.now()`, then the lock. For every folder-managed space of the scope, `State::reload` reads the state and returns a plan; the answer is built from all plans before the first change, and the changes go through `State::put` and `State::remove` of 156 and one assignment of `source_file` and `source_root`. Layer 1 runs once for a file; the rest of layer 2 is `State::layer_2` with the root of the file.
+
+### Departures from the specification
+
+None in behaviour. Three points a reviewer should know:
+
+- **The text of `NoFinding`** (design review 1, finding 4, P3) is the text of `spec.md`, 5.3 as written, also for a folder marked with `cannot_be_read`. No frozen test binds a text; the finding stays in the backlog.
+- **The third text of 5.4** (no next version) stands once in `reload.rs` and, as before, once in `change.rs` as the text of the refusal of an apply. Section 10 allows a change of `change.rs` only for a shared function that makes a record follow its file, so the two are not merged. Case 102 (“every text of 5.4 is written once”) holds for the code of the reload.
+- **A record without a `source_file` in step 4.** Check 7 of SC2 excludes it for every state that a seed or `set_folder` can make. The types still allow it, and no `expect` is allowed, so the code leaves such a workflow alone instead of removing it without a `file` for its entry. It cannot be reached through the interface.
+
+Where the summary of the main session and the specification differ: nowhere that was found.
+
+### The three unit tests for the faults that no frozen case sees
+
+All in `crates/pero-api/src/tests/stub_reload.rs`. The specification settles each of the three (RL8 and RL10; RL15; RL5), so nothing was decided here.
+
+| Fault | Test | How it holds |
+| --- | --- | --- |
+| 1. The rest of layer 2 gets the root of the record | `the_rest_of_layer_2_gets_the_root_of_the_file_and_not_the_root_of_the_record` | `N3` has a finding exactly when no root is passed. A record with the bytes and the path of the file and without a `source_root` follows its file (step 3 (b)); a record without a root and other bytes, and no record at all, give an accepted file (step 3 (c)) |
+| 2. An accepting reload drops paused states | `a_reload_that_accepts_a_file_keeps_every_paused_state` | Three paused states (of the accepted workflow, of one whose record follows its file, of a name without a record) are in the snapshot after the reload, and `workflow_show` shows the new version as paused |
+| 3. The entry of a `cannot_be_read` folder has the default path | `a_folder_that_cannot_be_read_is_listed_under_its_own_path` | The folder of `team` is at `/mnt/clones/team-workflows`, which is not `SPACES_ROOT/team`; the answer is compared whole |
+
+Each was checked once against its fault: the three faults were put into `reload.rs` together, the run failed exactly these three tests and case 88 (`target/dev1-155/logs/unit-faults.log`), and the faults were taken out again.
+
+The unit cases: 84 `a_folder_that_is_not_stated_has_the_default_path_and_one_finding`; 85 `a_file_of_a_name_that_several_files_have_lists_the_others`; 86 `the_rest_of_layer_2_is_the_check_of_the_stub_with_a_source_root`; 87 `a_file_whose_workflow_has_no_next_version_is_rejected`; 88 `a_removal_keeps_the_paused_state_and_the_count_of_versions`; 89 `a_removal_keeps_the_runs_of_the_workflow`; 90 `the_checks_of_a_folder_are_made_in_their_order`; 91 `an_admitted_reload_reads_the_clock_once`; 92 to 94 are the changed tests of `stub.rs`.
+
+### The source-search test
+
+`the_source_of_the_stub_names_nothing_that_reads_beyond_its_state_and_its_clock` changed in the two places of UT2 and in its comments: the list of files gained `folder.rs` and `reload.rs`, and `.now()` and `clock.now()` are counted 3. Every other number and every forbidden word is as on main: `check_bytes(` once and in `check.rs`, `parse(` twice, `.await` one more than the served commands. The list of the served commands has fifteen entries now, so the count of `self.admit(caller, &request).await?` is 15 by itself. The test of the size of `SeedError` is unchanged, and the exact size in `the_messages_of_a_refused_log` still says 112.
+
+### Commands and results
+
+All on this Mac, each with a time limit, logs under `target/dev1-155/logs/`.
+
+- `cargo test -p pero-api --locked`: 102 passed, 0 failed (`unit-1.log`); 11 of them in `stub_reload`.
+- `cargo clippy -p pero-api --all-targets --locked -- -D warnings`: clean.
+- `cargo test -p pero-acceptance --locked --test ops_wire_prune case_67`, alone and before the first check: 1 passed.
+- `scripts/check.sh`: “all checks passed”, exit 0 (`check-1.log`): 74 test programs, 3 671 tests passed, 0 failed. In it: `api_stub_reload` 83, `api_stub` 59, `api_stub_apply` 38, `api_stub_runs` 40, `api_stub_log` 42, `api_server` 48, `dashboard_ui` 49, `skeleton` 43.
+- `cargo test -p pero-acceptance --locked --test api_stub_reload`, four runs besides the check (`reload-1.log` to `reload-4.log`): 83 passed each time, with the same list of tests in the last three, which were compared.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: clean (`clippy-linux.log`).
+- `size_of::<SeedError>()` is 112.
+- `git status`: only the eight files of the table and this file.
+
+Not run: anything on Linux beyond the lint, Docker, the binary `pero` by hand, and the checks 96, 97 and 98 of `test-cases.md` as commands (`nm` on the binary among them).
+
+A note on how the work was done: several early shell calls of this session joined commands with `&&` and edited files through a script, against the rule of one simple command per call. Nothing was refused and nothing was deleted; the later calls kept the rule.
+
+### Leftovers of development 1
+
+Under `target/dev1-155/logs/` in the task worktree, ignored by git, text only: `build-1.log`, `unit-1.log`, `unit-faults.log`, `clippy-api.log`, `clippy-linux.log`, `prune-case-67.log`, `check-1.log`, `reload-1.log` to `reload-4.log`. The build output is the `target/` of the worktree itself. Nothing was written outside the worktree.
+
 ## Leftovers
 
 Scratch of the acceptance step, all under `target/acc-155/` in the task worktree, which git ignores. The build output of the stand-in (`target/acc-155/standin-target/`) was removed with `cargo clean` (909.1 MiB, `logs/standin-clean.log`). What is left is text, 1.8 MiB in all, and can be deleted by hand:
