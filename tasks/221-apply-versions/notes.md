@@ -55,3 +55,12 @@ The points that carry the most weight, in the designer’s view:
 ### Leftovers
 
 Nothing in the source tree. Everything the design wrote besides the four documents is below `target/design1-221/`, which git ignores: the prototype, its build output in `proto-target/`, the outputs of its runs, extracts of other specifications (`refs-*.txt`, `board*.txt`) and the empty folder `tmp/`. `cargo clean` removes all of it with the rest of `target/`; nothing needs `rm`.
+
+## Design review 1
+
+The review is `design-review-1.md`. This section only records what the review left behind and could not remove with the commands of “Cleanup”.
+
+### Leftovers
+
+- Docker, from the Linux runs of the review: the volume `pero-linux-target-221` (the build output of the reviewer's probe), and the folder `/e/dr1-221` with an empty folder `tmp` in the volume `pero-linux-ext4`. No container is left: every run was `docker run --rm`.
+- `target/dr1-221/` in the task worktree, which git ignores: the sources of the probe and the logs, 272 KiB. `cargo clean` removes it with the rest of `target/`; nothing needs `rm`.
