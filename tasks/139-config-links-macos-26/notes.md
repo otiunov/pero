@@ -1,0 +1,114 @@
+# 139-config-links-macos-26: notes
+
+## Design 1
+
+Written on main 40cd2fb, on the branch `task/139-config-links-macos-26`. The design wrote `spec.md`, `test-cases.md`, this file, the folder `probe/` and the section `## 139-config-links-macos-26` of `docs/open-questions.md`. It wrote no product code and no test in the tree. Every path below is relative to the root of the repository.
+
+### What the design says, in short
+
+- All four failures have one cause. On the runner (macOS 26.7.3) the question for the text of a symbolic link that is being replaced by a rename sometimes gave `InvalidInput` and no text. The merged walk takes that error for “no link” (136 X3), adds the link as a part of the walked path, and the system then follows it. The frozen cases are right; the rule is the product’s (`walk_from` in `crates/pero-config/src/links.rs`).
+- The change: after `InvalidInput` the entry itself is asked with `symlink_metadata`; a link is asked for its text again, in place, at most 16 times in all, and then the attempt is out of date. No public item changes.
+- One new acceptance target, `config_link_premise`, asks the system the questions the change rests on and writes what it counted. No frozen line changes.
+- The first run of the fix against the fault is the workflow `check-macos` for the pushed branch.
+
+### What was read
+
+- The saved log of the failed step of the nightly run, in the main checkout under `target/main-session/`; only its test output is quoted in the specification.
+- `crates/pero-config/src/links.rs`, `workdir.rs`, `secrets.rs`; `crates/pero-platform/src/open.rs`; the frozen targets `config_links`, `config_open` and the swap cases of `platform_open`.
+- The specifications of 136, 137 and 026, the notes and the design review of 137, and, in the worktree of 028, its specification and `tasks/028-platform-link-walk/design-review-1.md` on its branch.
+- Two files of the source of XNU, `bsd/vfs/vfs_syscalls.c` (the function `readlinkat_internal`) and `bsd/vfs/vfs_lookup.c` (the function `lookup_handle_symlink`), fetched with `curl` from the public repository `apple-oss-distributions/xnu`, branch `main`, into the scratch folder. The request named nothing of this project.
+
+### The inference of the reviewer of 028, tested
+
+The main session passed on, as a fact to weigh, that design review 1 of 028 reads the same log as “`read_link` answers `InvalidInput` for a link that is being replaced, and the walk takes that for no link”, and holds that the refusal of case 30 cannot arise otherwise. The design checked it against all four failures by reading the merged code along the layout of each frozen case (specification, sections 2.2 and 3). It holds for case 30 by the code alone. For the cases 27, 20 and 23 it explains the answer when one more behaviour is granted, which the source of XNU supports: a question that lets the system follow such a link fails in the same way. No other reading was found that does without a wrong answer of the system for a path without links. What stays unproven is in section 2.3 of the specification: why, whether it is the version of macOS, how often and for how long, and what the targets do that did not run.
+
+### What was measured
+
+**The probe, on the Mac of the loop** (macOS 27.3.1, build 26C91, APFS, 12 processors). `probe/race.rs`, built with `rustc --edition 2024 -O`. Arguments: the work folder, the readers, the rounds of each reader, the swappers.
+
+| Run | Readers × rounds | Swappers | Moves | Time | `read_link` of `cur` and of `p` | `symlink_metadata` of both | `cur/f`, followed by the system |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 1 × 300 000 | 1 | 15 334 | 1.8 s | 300 000 each, all one of the two texts | all “a link” | 151 038 times the size 1, 148 962 times the size 2 |
+| 2 | 4 × 2 000 000 | 2 | 598 516 | 50.4 s | 8 000 000 each, all one of the two texts | all “a link” | 3 992 530 and 4 007 470 |
+| 3 | 24 × 400 000 | 6 | 204 116 | 64.6 s | 9 600 000 each, all one of the two texts | all “a link” | 4 832 869 and 4 767 131 |
+
+No `InvalidInput` and no other error in any run: 35 800 000 times `read_link` under 817 966 moves. The output of the runs 2 and 3 is in `probe/out/`; that of run 1 was read from the terminal and is the first row.
+
+**The prototype.** A scratch copy of the tree at 40cd2fb with one change in `crates/pero-config/src/links.rs`: in `walk_from`, the arm for `InvalidInput` from the question for the text asks `Ask::about` for the entry, adds the part when that is no link, returns its error, and for a link asks for the text again; after 16 such answers the walk returns “out of date”. About 25 lines; no test was added or changed.
+
+- On the Mac, `cargo test -p pero-config --lib --locked`: 101 passed, 7 failed. The seven are the unit tests of section 9 of the specification; each fails on a count or a list of questions, and none on a result.
+- On the Mac, `cargo test -p pero-acceptance --test config_links --test config_open --test config_sources --test config_secrets --test preflight_layers --locked --no-fail-fast`: 20, 31, 64, 60 and 105 passed, none failed.
+- On Linux, in a container of the image `ubuntu:26.04` (kernel 7.0.12-linuxkit, 12 processors, Rust 1.101.0), as an ordinary user, with the build and the temporary folders on ext4: the same seven unit tests failed and 101 passed; `config_links` 20 passed in 70.8 s, with “20 of 20 rounds passed” for each of its eleven swap cases; `config_open` 31 passed in 88.0 s, with “20 of 20 rounds passed” for each of its thirteen. Three of its lines:
+
+  ```text
+  config_links: case 20: 20 of 20 rounds passed; the numbers of the reader: 60000 calls returned, 404308 moves, 19754 times ONE(S), the sources a and b of the first tree with its three files, 17927 times TWO(S), the sources b and c of the second tree with its three files, 22319 times the refusal
+  config_links: case 23: 20 of 20 rounds passed; the numbers of the reader: 60000 calls returned, 520324 moves, 25077 times a.yaml and b.yaml, both of the size 1, 25544 times a.yaml and b.yaml, both of the size 2, 9379 times the refusal
+  config_links: case 30: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 992622 moves, 244801 times the value made-up-one of own.env, 155199 times ForeignOwner with the owner of /bin/sh
+  ```
+
+**Not run:** anything on macOS 26; the targets other than the five named, against the prototype; the unit cases and the premise cases of `test-cases.md`, which do not exist as tests yet; the times of section 9 of the specification, which are estimates.
+
+### A model for case 52
+
+The container run of this design had two scripts in the scratch copy, which was mounted read-only as `/src`. The integration tester can take them as a model, with the task worktree in the place of the scratch copy and with the target `config_link_premise` added to both loops. The outer one, run as `timeout 3300 bash /src/run139.sh` in a container with the volumes `pero-linux-cargo` at `/cargo`, `pero-linux-ext4` at `/e` and `pero-linux-target-137` at `/tgt`:
+
+```bash
+uname -sr
+nproc
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates build-essential util-linux >/dev/null || { echo "SETUP FAILED: apt"; exit 3; }
+useradd -m pero
+E=/e/design1-139
+mkdir -p "$E" /tgt/139 || { echo "SETUP FAILED: folders"; exit 3; }
+chown pero "$E" /tgt/139
+findmnt -n -T "$E" -o TARGET,FSTYPE,SOURCE
+runuser -u pero -- bash /src/go139.sh
+echo "runner exit $?"
+ls -la "$E"
+```
+
+The inner one, run as the ordinary user:
+
+```bash
+set -u
+E=/e/design1-139
+export CARGO_HOME=/cargo RUSTUP_HOME=/cargo/rustup CARGO_TARGET_DIR=/tgt/139 PATH=/cargo/bin:$PATH
+cd /src
+TMPDIR=$E timeout 1500 cargo test -p pero-config --lib --locked >"$E/unit.log" 2>&1
+echo "unit exit $?"
+grep -E "^test .*FAILED|^test result|^error" "$E/unit.log"
+for target in config_links config_open; do
+  timeout 2400 cargo test -p pero-acceptance --test $target --locked --no-run >"$E/build-$target.log" 2>&1 || { echo "BUILD FAILED: $target"; tail -30 "$E/build-$target.log"; exit 4; }
+done
+bin() { sed -n "s/.*Executable tests\/$1\/main.rs (\(.*\))\$/\1/p" "$E/build-$1.log" | tail -1; }
+for target in config_links config_open; do
+  BIN=$(bin $target)
+  [ -x "$BIN" ] || { echo "NO BINARY: $target"; exit 5; }
+  TMPDIR=$E timeout 1500 "$BIN" >"$E/$target.out" 2>"$E/$target.err"
+  echo "== $target exit $?"
+  grep "^test result" "$E/$target.out"
+  grep -F "$target" "$E/$target.err" | tail -45
+done
+```
+
+### The checks at the end
+
+- A program of the design, `target/design1-139/check_old_texts.py`, read section 8 of the specification and the three files it changes: every old text and every anchor stands exactly once in its file, and none of the 20 new texts stands there yet.
+- 28 cases, no number twice: A 3, U 13, R 7, C 3, I 2. Every statement K1 to K9, Q1 to Q7, W1 to W6, T1 to T6 and V1 to V5 has a row in the coverage table of `test-cases.md`.
+- `git status`: only files below `tasks/139-config-links-macos-26/` and `docs/open-questions.md`. No committed file names a path of this machine or an account.
+- `ls -d ~/.pero` at the start and at the end of the session: “No such file or directory”, both times.
+
+### Leftovers
+
+No container of this design runs and none is left: the one that ran had `--rm` and ended by itself. No image was built or pulled, no volume was made, nothing was deleted on the Mac but build output with `cargo clean`, and no process was ended with a signal.
+
+- `target/design1-139/` in the task worktree, ignored by git; it can only be removed with `rm`, or goes with the worktree:
+  - `probe/`: the program `race.rs` and its binary `race`;
+  - `out/`: the output of the probe, of the prototype runs and of the container run;
+  - `work/race-59434/`, `work/race-59476/`, `work/race-59544/`: the folders of the three probe runs, each with two small folders and a few links;
+  - `xnu/`: the two files of the source of XNU;
+  - `ws/`: the scratch copy of the tree with the prototype and the two scripts. Its build output, 1.6 GiB, was removed with `cargo clean`;
+  - `check_old_texts.py`.
+- The folder `/tgt/139` on the Docker volume `pero-linux-target-137`: the build output of the prototype on Linux. The developer and the integration tester of this task can build into it for case 52. It is the person’s to remove.
+- The folder `/e/design1-139` on the Docker volume `pero-linux-ext4`: seven small files, the logs and the output of the container run. It is the person’s to remove.
+- The volume `pero-linux-cargo` was used and holds nothing of this design beyond what Cargo keeps of the crates it built.
