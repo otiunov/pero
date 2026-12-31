@@ -97,3 +97,125 @@ These can be removed only with `rm`, which no session of the loop runs. They are
 - In the worktree, the scratch folder `target/design1-035/`, which git ignores: the three logs; the probes and their outputs; the downloaded source files of XNU; `tree.tar` and the scratch copy `tree/`, whose build output was removed with `cargo clean`; the two container scripts; the outputs of the runs. It lies in the worktree as the build output of the task does.
 - On the Docker volume `pero-linux-ext4`: the folder `design1-035` with an empty folder `tmp`.
 - On the Docker volume `pero-linux-target-137`: the empty folder `u035`, whose build output was removed with `cargo clean` inside the container.
+
+## Acceptance tests
+
+Step 2a. Written from `spec.md` and `test-cases.md` of design iteration 1 and from the section “The acceptance test author” of `design-review-1.md`. Before the work, main f0ba9cf was merged into the task branch (merge commit e071f27, no conflict), so the branch holds 028 and 030.
+
+### Files
+
+All are new, in the folder `tests/acceptance/tests/platform_open_slash/`. No file under `tests/acceptance/` that exists on main is changed, `tests/acceptance/Cargo.toml` included: Cargo finds the target by its folder.
+
+| File | What it holds |
+| --- | --- |
+| `main.rs` | The rules of the target (Q1 to Q8, Q11), the two lines of Q11, and the six tests |
+| `support.rs` | The conventions of `test-cases.md`: `t/<rest>` joined as bytes, the entries, what a case expects of an answer, the write of a line |
+| `stagings.rs` | The three stagings of Q7: `plain`, `mode`, `name` |
+| `premise.rs` | Case 1 |
+| `fixed.rs` | The cases 2 to 5 |
+| `staged.rs` | Case 6 |
+
+### The tests
+
+Six tests, one for each case of kind A (Q6). All are in `main.rs`, so a test has no module in its name.
+
+| Test | Case | Checks |
+| --- | --- | --- |
+| `case_1_what_the_system_answers_for_a_slash_behind_a_link_to_a_regular_file` | 1 | Q7, Q8, Q9, Q11; section 4.6 |
+| `case_2_what_is_not_a_folder_and_is_asked_for_as_a_folder_is_not_a_directory` | 2 | F3, F5, F7, F10 (a) |
+| `case_3_a_folder_that_is_asked_for_as_a_folder_is_a_folder` | 3 | F3, F4, F7, F10 (b), F10 (c); Q2 |
+| `case_4_nothing_behind_the_name_stays_not_found` | 4 | F7, F10 (d) |
+| `case_5_names_with_dots_that_do_not_ask_for_a_folder_are_opened` | 5 | F2, F8 |
+| `case_6_a_path_that_asks_for_a_folder_gets_no_file_under_the_three_stagings` | 6 | F3, F5, F8; Q7, Q8, Q10, Q11 |
+
+The control of finding 9 of the design review, `open_regular(t/ls, Refuse)` is `NotRegular` with `Link`, is not added: the review rules that it is not for the author to add (Q6 and Q10 bind the six tests and the five calls) and that it is for the backlog.
+
+### What the specification leaves open, and what the tests take
+
+None of these changes a statement. They are written down so that nobody has to read them out of the code.
+
+1. *The order inside the step of `plain`* (Q7). The step makes the new temporary folder with its three entries first and removes the folder of the step before afterwards, so for a moment both exist.
+2. *“One line for every staging that ended”* (Q11). A staging writes its line when it has run all its 200 rounds. A staging in which a case fails writes none, so a run in which case 1 or case 6 fails has fewer than six lines, and the failure names the staging and the round.
+3. *`<first>`* (Q11) is the first answer of the class “anything else” of that staging, in the order of the questions as they were asked; each line has its own.
+4. *`File::open(l/)`* (Q9). An open that succeeds and a `metadata()` of the handle that fails is counted as anything else, with the kind of that error.
+5. *Rounds in a message* are counted from 1: `staging plain, round 1 of 200`.
+6. *Row (c) of case 3.* The rights are given back by a guard, which also runs when the test fails; after it the case reads the mode back and fails when it is not `0o755`, before any answer is judged.
+7. *A staging asks the system nothing about its entries after it has made them*, apart from the two modes that `mode` reads back before its first round. So the text of a link is not read back: such a question would be the first after the step, in the place of the question of the case. That `t/ls` has the text `l/` is seen in the line of case 1: with the text `l` the question `metadata(ls)` would count a regular file.
+8. *The start check of `mode` and the steps* fail a case with a message that names what could not be done (Q5). In case 1 these are, with the control, the only ways to fail.
+
+### What was verified, and how
+
+Everything outside the worktree’s own tree ran in the scratch folder `target/acc-035/`, which git ignores. **Neither system is macOS 26, and no run met the fault of the system**: on the real systems every refusal that was counted was one of the system.
+
+**On the Mac of the loop** (macOS 27.3.1, arm64, rustc 1.101.0, an ordinary user), in the worktree, against the function as main has it:
+
+- `cargo test -p pero-acceptance --test platform_open_slash`: `ok. 6 passed; 0 failed`, four runs: three in 0.83 to 0.86 seconds, and one with one test thread in 2.67 seconds. Every run printed the six lines, each with `200 NotADirectory, 0 a regular file, 0 anything else` for the five questions of case 1 and `200 refused by the system, 0 refused by the function` for the three calls of case 6. So on this system the target passes before the developer has written the rule, as section 16 of the specification says.
+- `cargo clippy -p pero-acceptance --test platform_open_slash -- -D warnings`: clean. `cargo fmt --all -- --check`: clean.
+
+**The stand-in.** A scratch copy of the tree of the branch, `target/acc-035/tree/`, with `crates/pero-platform/src/open.rs` changed: the code of section 7.3 and the comment of section 7.4 of the specification, and three switches that a process sets through environment variables or through one extra function of the copy:
+
+- *how the system loses the tail of a path at the open*: not at all; `slash`, the stand-in of case 22 (slashes at the end are dropped and links are followed); `slash-dot` (slashes and `/.`); `tails` (slashes, `/.` and `/..`);
+- *how the system loses the tail at the question after a failed open*: the same four;
+- *a seeded fault of the function*, 43 of them, below.
+
+With no switch set, the copy is the prototype on the real system: `platform_open_slash` 6 passed, `platform_open` 31 passed, `platform_mode` 27 passed, `platform_walk` 24 passed.
+
+The statement P4 of the specification, on the Mac, with the six tests as the test runner starts them:
+
+- The stand-in `slash` with the function of main: `platform_open` ended with `FAILED. 29 passed; 2 failed`, case 15 with `case 15: open(t/l/, R) behind a link to a regular file: expected Io with the kind NotADirectory, got Ok(OpenedFile { …, mode: 416, …, size: 4 })`, the message of H3, and case 21, because the stand-in is wider than the fault. `platform_open_slash` ended with `FAILED. 4 passed; 2 failed`: case 2 with `platform_open_slash: case 2: open(t/f/, F): expected Io with the kind NotADirectory, got Ok(OpenedFile { … })` and case 6 with `platform_open_slash: case 6, staging plain, round 1 of 200: open(t/l/, R): expected Io with the kind NotADirectory, got Ok(OpenedFile { … })`.
+- The stand-in `slash` with the prototype: `platform_open` 31 passed, `platform_open_slash` 6 passed, and case 6 wrote for each staging `open(l/, R): 0 refused by the system, 200 refused by the function; open(l/, F): 0 refused by the system, 200 refused by the function; open(l/., R): 200 refused by the system, 0 refused by the function`.
+- The stand-in `tails` with the prototype: both targets passed, and case 6 wrote `0 refused by the system, 200 refused by the function` for all three calls in each staging.
+
+**The seeded faults.** A scratch test of the copy runs the cases 2 to 5 and 6, as they are written, against each fault under each of six stand-in systems (`real`; `slash`, `slash-dot` and `tails` at the open and at the question; `open-tails`, only at the open; `ask-tails`, only at the question), 270 runs of the five cases in all with the two runs of the prototype for each system. The prototype passed under all six. Of the 43 faults, 35 were caught under at least one system and 8 under none.
+
+Caught on the real system, without a stand-in, 14: a text rule that is too wide (a last part that begins with a dot, that ends with one, with one dot or with two at either end, or that is only dots; seven faults, each caught by case 5; the names `.b`, `a.` and `...` are each the only name that catches one of them); a folder that is refused when it was opened (case 3 (a)); a folder that is not named after a failed open (case 3 (c)); an error of the function in the place of the error of a failed open (case 4); a refusal before the open (cases 3 and 4); a look at the link in front of the open that answers `Link` (cases 2, 3, 4 and 6); `O_NOFOLLOW` never or always (the two controls of case 6).
+
+Caught only under a stand-in system, 21: the function of main, and `look` in the place of `opened_answer` (cases 2 and 6); `failed_answer` that names every kind, which is the function of main after a failed open (case 2, under `ask-tails`, by the rows of the link `t/n` to `/dev/null`); a text rule without the slash, without the dot, without the two dots (case 2, by the tail `/..`), only with the slash, or only with one slash (case 2, by the tail `//`); the rule only for `Refuse` or only for `Follow`; an `Ok` that passes; an `Ok` turned into `NotRegular`; a kind other than `Folder` that passes (case 2, by the rows of `t/n`); a source of the kind `Other` or `InvalidInput`; three wrong texts of the source, and a source without a text of its own; a path in the error without its slashes, or built again from its parts.
+
+**Survivors**, each with the unit test that holds it:
+
+| Seeded fault | Why no acceptance case sees it | The unit test |
+| --- | --- | --- |
+| The refusal of F5 has a number of the system (`from_raw_os_error` of the number of `ENOTDIR`) | Q4 and Q10: an error with a number is counted as one of the system, and any split passes. The line of case 6 would then say “refused by the system” where the function refused | Unit case 8 as it is written: `source.raw_os_error()` is `None` |
+| After a failed open whose error is of the kind `NotADirectory`, the function gives its own error of F5 in the place of the error of the open | The kind is the same, and the text is the one that Q4 asks of an error without a number. The line of case 6 would say “refused by the function” on a system without the fault, which is the count that V5 reads | **Not held by unit case 11**, which gives `failed_answer` only the number 13. Asked of the developer: a row of case 11 with an error of the kind `NotADirectory` that has a number, for a text that asks for a folder and each `named` but `Some(Folder)`; the answer is `Io` with that number |
+| A path that is not UTF-8 never asks for a folder | No case has such a path; a volume of macOS takes no such name | Unit case 7 as it is written: the rows of the bytes `0xff` |
+| The empty path asks for a folder | The answer is the same: the open fails, the question fails, and the call is `Io` with the error of the open | Unit case 7 as it is written: the empty path |
+| A last part that is a dot with a space before or behind it asks for a folder | Case 5 has the five names of its row, and none has a space | Unit case 7 as it is written: `a/. ` and `a/ .` |
+| The path in the error of F5 is written again through a lossy text | The same bytes for every path that is UTF-8 | **Not held by unit case 8 or 9**, whose texts are UTF-8. Asked of the developer: one text more in case 8 that is not UTF-8, for example the bytes `[0xff, b'/']`; the bytes of the path in the error are those bytes |
+| After a failed open the call has the error of the question in the place of the error of the open | Both errors have the same kind for every path of the cases | No unit test can see it: `failed_answer` is given the error. The reading case 12 holds it (`failed_answer` with the error of the open) |
+| `O_NOFOLLOW` is left out for a path that asks for a folder | The system follows the link for such a path with the flag too | No unit test: the reading case 12 holds it (the open with `sys::open_flags(last_link)`, for every path) |
+
+**Case 1 with answers that are not refusals**, which no machine of the loop gives. In the scratch copy only, the paths of the questions were changed: with `l` in the place of `l/` for three questions and a name that is missing in the place of `ls`, the case passed and wrote, for each staging, `metadata(l/): 0 NotADirectory, 200 a regular file, 0 anything else; symlink_metadata(l/): 0 NotADirectory, 0 a regular file, 200 anything else; File::open(l/): 0 NotADirectory, 200 a regular file, 0 anything else; metadata(ls): 0 NotADirectory, 0 a regular file, 200 anything else; symlink_metadata(l/.): 200 NotADirectory, 0 a regular file, 0 anything else; the first of anything else: symlink_metadata(l/) gave an entry that is not a regular file`; with only the missing name, the line ended `; the first of anything else: metadata(ls) gave the error kind NotFound`. So no count fails the case. With a control that asks a wrong path in round 7 the case failed with `platform_open_slash: case 1, staging plain, round 7 of 200: the control std::fs::metadata(t/l) must be a regular file of four bytes, got Err(…): the staging has broken its own entries`. With a staging `name` that does not rename back, case 6 failed at `staging name, round 1 of 200: open(t/l/, R)` after the lines of `plain` and `mode`, and case 1 failed at the step. With a mode that does not read back, the cases 1 and 6 failed at the start of `mode` and case 3 at row (c), each with the mode and the path, and no answer was judged. The copies of the tests were set back to the files of the worktree afterwards (`diff -r` printed nothing).
+
+**On Linux** (`ubuntu:26.04` in a container, kernel 7.0.12-linuxkit, arm64, 12 processors, rustc 1.101.0, the user id 1001, the tree read-only):
+
+- The tree of the branch, the function as main has it: `platform_open_slash` `ok. 6 passed; 0 failed` with the temporary folders on ext4, twice (1.06 and 1.04 seconds), and on tmpfs (0.02 seconds); `platform_open` 31 passed and `platform_mode` 27 passed on both. The six lines had the counts of the Mac in every run: `200 NotADirectory, 0 a regular file, 0 anything else` and `200 refused by the system, 0 refused by the function`.
+- The scratch copy with the stand-in, built alone, with the temporary folders on ext4. The prototype on the real system: `platform_open_slash` 6, `platform_open` 31 and `platform_mode` 27 passed. The stand-in `slash` with the function of main: `platform_open` `FAILED. 29 passed; 2 failed`, case 15 with the message of H3 and case 21; `platform_open_slash` `FAILED. 4 passed; 2 failed`, the cases 2 and 6 with the same two messages as on the Mac. The stand-in `slash` with the prototype: both targets passed, with `0 refused by the system, 200 refused by the function` for `open(l/, R)` and `open(l/, F)` and `200 refused by the system, 0 refused by the function` for `open(l/., R)` in each staging.
+- The 270 runs of the seeded faults, on ext4 and again on tmpfs: every row is the row of the Mac, so the same 35 faults were caught, by the same cases, and the same 8 survived.
+
+A first container run built the tree of the branch and then the scratch copy into the same `CARGO_TARGET_DIR`. Its part for the scratch copy was void and is not counted: the members of both workspaces get the same hashes there, Cargo took the sources of the copy, which were older than the build, for fresh, and the tests of the copy ran against the function of main. The second run built the copy alone into the cleaned folder. **For the code reviewer (case 22) and the integration tester (case 21):** a scratch copy and the tree of the branch must not share one target folder, or it must be cleaned between them.
+
+### What could not be verified
+
+- Nothing ran on macOS 26. That the system gives the file, and what case 1 counts there, is first known from the run of section 13 of the specification.
+- On the machines of the loop the cases 2 and 6 pass with the function of main. That they tell the rule from its absence was shown only under the stand-in.
+- The branches of case 1 for a regular file and for anything else ran only with changed paths in the scratch copy, never by an answer of a system.
+- The lint for the target of the other system was not run for the new target; the target was built and run on both systems.
+- `scripts/check.sh` as a whole was not run: the task has no code yet. The new target was formatted, linted with warnings as errors and run.
+- As the user 0 nothing was run.
+
+### Safety checks
+
+- `ls -d ~/.pero` at the start and at the end of the step: the folder does not exist.
+- The disk had between 102 and 109 GB free at each check before a build or a container run.
+- No container is left: both runs were `docker run --rm` with the name `pero-linux-acc-035`.
+- Nothing was pushed, no pull request was opened, and no workflow was started. The `pero` binary was never started.
+
+### Leftovers of step 2a
+
+These can be removed only with `rm`, which no session of the loop runs. They are left in place for the person:
+
+- In the worktree, the scratch folder `target/acc-035/`, which git ignores: `tree.tar` and the scratch copy `tree/` with the stand-in in `crates/pero-platform/src/open.rs` and the scratch test `tests/acceptance/tests/acc035_matrix/`, whose build output was removed with `cargo clean`; the four container scripts under `linux/`; the outputs of the runs under `out/`. The outputs hold paths of temporary folders of this machine; none of them is committed.
+- On the Docker volume `pero-linux-ext4`: the folder `acc-035` with an empty folder `tmp`.
+- On the Docker volume `pero-linux-target-137`: the folder `u035`, empty, whose build output was removed with `cargo clean` inside the container in both runs.
+- The build output of the worktree itself, `target/debug/`, is that of the task and stays for the next session.
