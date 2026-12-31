@@ -243,7 +243,25 @@ On macOS, in the worktree, output under `target/dev1-024/`. No `pero` binary was
 - Anything on Linux, apart from the lint for the Linux target.
 - No seeded fault was tried against the new unit tests.
 
+## Publish
+
+Attempt 1. No product code and no test was changed.
+
+- Merge: `origin/main` at `12fe303` (task 137) was merged into the branch head `92d3c37` without a conflict; the merge commit is `f826d33`. Git merged `docs/open-questions.md` by itself.
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone and first: 1 passed.
+- `scripts/check.sh` on macOS, in the merged tree: `all checks passed`, 77 lines `test result: ok.`, 3850 tests passed, 0 failed, 0 ignored. `contracts_attempt_log_stop`: 39 passed.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: clean.
+- `cargo build --workspace --locked`: finished.
+- The code that came with main (137, `crates/pero-config`) compiles with the new member of `Attempt`; nothing had to be reported.
+- Freeze: `git diff --exit-code e91f48f HEAD` over the folder `contracts_attempt_log_stop/` and the seven changed files exits 0. `git diff --name-status origin/main...HEAD -- tests/acceptance/` lists exactly 18 files: 11 added in `contracts_attempt_log_stop/` and 7 changed.
+- `tasks/300-assembly/spec.md` does not exist on main.
+- The check of main itself, run 52947299107 for `12fe303`: completed, success.
+
+The output files are under `target/publish-024/` of the worktree, not tracked.
+
 ## Leftovers
+
+Under `target/publish-024/` of the worktree, from the publish step: the output files of the commands above and the body of the pull request, not tracked.
 
 Under `target/dev1-024/` of the worktree, from development 1: the output files of the commands above, a few hundred kilobytes, not tracked. The build output of the worktree's own `target/` was left in place for the next roles.
 
