@@ -801,3 +801,16 @@ It ran `scripts/check.sh` once on the Mac of the loop, and the unit tests of `pe
 - `target/cr3-139/` in the task worktree, ignored by git; it can only be removed with `rm`, or goes with the worktree: `ws/`, the scratch copy of the head with the seeded rules and the tests of the review (its build output, 383 MiB, was removed with `cargo clean`); `head.tar`; `out/` with the logs; `summarise.py`; `linux-outer.sh` and `linux-inner.sh`, the two scripts of the container run.
 - `target/cr1-139/` and `target/cr2-139/`, the scratch folders of the code reviews 1 and 2, are as those reviews list them; they were read and not written.
 - The folder `/e/cr3-139` on the Docker volume `pero-linux-ext4`: three small files, the logs of the container run.
+
+## Code review 4
+
+The review is `code-review-4.md`: approved, with two P3 findings for the backlog. Finding 1 of review 3 is closed, and the review states that the cell table of “Development 4” is whole.
+
+It ran `scripts/check.sh` once on the Mac of the loop, and the unit tests of `pero-config` once on Linux, in one container that was started with `--rm` and ended by itself. No image was built or pulled and no volume was made. No workflow was started, started again or cancelled. Nothing was deleted but build output with `cargo clean`, and no process was ended with a signal. `ls -d ~/.pero` at the start and at the end of the session: “No such file or directory”, both times.
+
+### Leftovers
+
+- `target/cr4-139/` in the task worktree, ignored by git; it can only be removed with `rm`, or goes with the worktree: `ws/`, the scratch copy of the head with the seeded rules and the tests of the reviews (its build output, 355 MiB, was removed with `cargo clean`); `head.tar`; `out/` with the logs; `summarise.py` and `check_sums.py`; `linux-outer.sh` and `linux-inner.sh`, the two scripts of the container run.
+- `target/cr1-139/`, `target/cr2-139/` and `target/cr3-139/` are as the earlier reviews list them; they were read and not written.
+- The folder `/e/cr4-139` on the Docker volume `pero-linux-ext4`: three small files, the logs of the container run.
+- `/tgt/139` on the Docker volume `pero-linux-target-137` holds the unit tests of `pero-config` built from 763e204.
