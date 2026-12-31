@@ -368,6 +368,7 @@ fn context(r: &RunRef) -> RunContext {
         params: BTreeMap::new(),
         overridden: Default::default(),
         vars: BTreeMap::new(),
+        source_root: None,
     }
 }
 

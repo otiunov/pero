@@ -547,6 +547,7 @@ fn run_response() -> RunResponse {
         params: BTreeMap::new(),
         overridden: BTreeSet::new(),
         vars: BTreeMap::new(),
+        source_root: None,
     };
     RunResponse {
         run: RunSummary::new(&state, &context),

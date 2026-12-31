@@ -283,3 +283,65 @@ Scratch that `cargo clean` does not remove and that this session may not delete,
 - `target/acc-032/*.out`, `target/acc-032/faults-read.txt` and `target/acc-032/faults-compile.txt`: the outputs of the commands above.
 
 Nothing was written outside `target/acc-032/`, `tests/acceptance/` and this file.
+
+## Development 1
+
+Development, iteration 1, by the developer session, which is the contracts owner session of this task. The branch stood at 386978b, the frozen acceptance tests, on main 40cd2fb. Everything ran in the task worktree, on macOS; the outputs are in `target/dev1-032/`.
+
+### What was done
+
+- `crates/pero-contracts/src/state/run.rs`: the member `source_root: Option<String>` of `RunContext`, declared last, with the comment and the attribute of section 4.1 of the specification, word for word. The line `source_root: None,` in the literal of `context()` of the unit tests. Three unit tests.
+- The eight other lines of section 11, each `source_root: None,` directly after the `vars` line of its literal, with its indentation: `crates/pero-api/src/stub/runs.rs` and `crates/pero/src/backend.rs` (product code), `crates/pero-api/src/tests.rs`, `crates/pero-state/src/file/tests.rs`, `crates/pero-state/src/file/history/tests.rs`, `crates/pero-state/src/file/logs/tests.rs`, `crates/pero-state/src/file/prune/tests.rs` and `crates/pero/src/tests.rs`.
+- `tasks/012-contracts-state/spec.md`: T1 to T5 of section 8, with the old and the new texts as the specification gives them.
+- No manifest, no lock file, no file under `tests/acceptance/` and no other file changed.
+
+No departure from the specification.
+
+### The unit cases
+
+| Case | Test in `run.rs` |
+| --- | --- |
+| 43 | The unit tests of main pass unchanged with the line in `context()`: 164 before, 167 with the three below |
+| 44 | `a_context_writes_the_source_root_last_and_reads_it_back`; it also holds that a context without the member is written without the name and reads back |
+| 45 | `a_context_reads_null_as_no_source_root_and_refuses_other_values_and_names` |
+| Survivor 1 | `a_context_keeps_the_letter_case_of_the_source_root` |
+
+### The two survivors of the model faults
+
+1. **The text written in lower case.** Closed by the unit test `a_context_keeps_the_letter_case_of_the_source_root` in `pero-contracts`: a text with upper-case letters in ASCII and outside it (`/Users/Alice/Src/Portal-EXPORT/` and the letters U+00C4, U+00DF, U+03A9) is written unchanged by `serde_json::to_string` and by `to_json`, and both read back as the same text. The fault itself was not seeded: the member has no code of its own that could fold a text.
+2. **The stub backend of the crate `pero` writes a source root.** No new test was needed: the unit test `a_run_is_recorded_before_the_answer_and_before_its_task_runs` of `crates/pero/src/tests.rs` (case 77 of 020) compares the bytes of `context.json` with `to_json` of the context of `at_creation`, which has `source_root: None` by the forced line. Checked once: with `source_root: Some(space_dir.clone())` in `backend.rs`, `cargo test -p pero` gave 32 passed and 1 failed, that test (`fault-stub.out`). The line was put back to `None` before anything else ran, and the committed file has the forced line only.
+
+### The command cases
+
+| Case | Command | Result |
+| --- | --- | --- |
+| 34 | `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone and first (`case67.out`) | 1 passed, 0 failed, 46 filtered out |
+| 35 | `cargo test -p pero-acceptance --test contracts_run_source_root`, and with `-- --list` (`new.out`, `new-list.out`) | 33 passed, 0 failed, 0 ignored. The list has 33 tests, `case_01_…` to `case_33_…` |
+| 36 | The target `contracts_state`, as a part of the check (`check-2.out`) | 50 passed, 0 failed, with `schemas::case_44_the_schema_of_a_document_is_a_closed_object_with_the_members_of_d1 ... ok`. The case has no clause for the number of main; 50 is the number of main 40cd2fb |
+| 37 | The eleven targets, as a part of the check and not one by one | 0 failed in each: `skeleton` 43, `state_runs` 76, `state_logs` 67, `state_prune` 73, `state_history` 62, `state_commands` 66, `ops_prune` 93, `ops_wire_prune` 47, `contracts_api` 85, `api_stub_runs` 40, `api_stub_log` 42. Also `contracts_attempt_log_stop` 39 |
+| 38 | `scripts/check.sh` (`check-2.out`) | Exit status 0, “all checks passed”. 3 965 tests passed, 0 failed, 0 ignored: the 3 962 of the acceptance step and the three new unit tests. Unit tests: `pero-contracts` 167, `pero-api` 105, `pero-state` 151, `pero` 33 |
+| 39 | The search of section 9.4 (`search.out`) | 53 hits: 12 in the new target and the 41 of section 9.4. Outside the new target, the nineteen complete literals each have the line `source_root: None,` directly after their `vars` line; the two literals with `..` are in `state_runs/creating.rs` and `contracts_state/strictness.rs` |
+| 40 | `git diff --stat main...HEAD -- '*.toml' Cargo.lock` | No output |
+| 41 | `git diff --stat main...HEAD -- tests/acceptance` | The twelve files of the new folder and the nine files of section 9.1: 21 files, 1 772 insertions, 1 deletion, which are the 1 761 lines of the new target, ten added lines and one changed line |
+| 42 | `git cat-file -e main:tasks/300-assembly/spec.md`, and the same on `HEAD` | Both fail with status 128 |
+
+The first run of the check (`check-1.out`) stopped at the formatting of two of the new unit tests; `cargo fmt --all` changed `run.rs` only, and the second run is the one above.
+
+Also run:
+
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` (`clippy-linux.out`): exit 0.
+- `git diff --exit-code 386978b HEAD -- tests/acceptance/` after the commit: exit 0.
+
+### What was not run
+
+- Nothing on Linux but the lint for the Linux target. No Docker.
+- The cases 36 and 37 as commands of their own: their targets ran inside `scripts/check.sh`.
+- The reading cases 46 to 50, which are the code reviewer’s.
+- No `pero` binary was started by hand; the tests of the workspace start their own.
+- The lower-case fault was not seeded (above).
+
+`df -h /System/Volumes/Data` at the start: 99 GiB free. `ls -d ~/.pero` at the start and at the end: no such folder.
+
+### Leftovers of development 1
+
+Inside the git-ignored `target/` of the worktree, which this session may not delete: `target/dev1-032/`, nine output files, 444 KB. The build output in `target/` is that of the check. Nothing was written into `target/acc-032/`, `target/design1-032/` or `target/dr1-032/`, and nothing outside the worktree.

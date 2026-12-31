@@ -257,6 +257,7 @@ impl Handle<RunStartRequest> for Backend {
             params: BTreeMap::new(),
             overridden: BTreeSet::new(),
             vars: BTreeMap::new(),
+            source_root: None,
         };
         let step = StepState {
             format: StepState::FORMAT,
