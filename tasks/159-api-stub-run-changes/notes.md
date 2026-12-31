@@ -55,3 +55,11 @@ One `grep` call had a pattern with backticks inside double quotes, so the shell 
 
 - The points for the person are at the end of the section of `docs/open-questions.md`: the interval of a manual run, the parameters of a rerun, the limit and a run that needs attention, `internal` from the stub, and 032.
 - No row of the board is asked for: no split and no contracts task.
+
+## Design review 1
+
+Written by the design reviewer, step 2, iteration 1. The result is `design-review-1.md`, which also says what was run.
+
+### Leftovers
+
+- `target/dr1-159/` in the task worktree: `main.tar` (main at 5390cdd), the unpacked `copy/` with the scratch test `crates/pero-api/src/tests/dr159.rs` and its `mod` line, `200-spec.md`, `forward.rs` and `unit-stub.rs` (files read from other branches with `git show`), and `test-1.txt` (the output of the one test run). The build output of the copy was removed with `cargo clean`. The folder is under `target/`, which git ignores, and nothing of it is committed. `cargo clean` in the worktree removes it with the rest of `target/`; this session ran no `rm`.
