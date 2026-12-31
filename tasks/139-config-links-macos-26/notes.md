@@ -824,3 +824,29 @@ The report is `integration-1.md`: approved. The branch was merged locally with m
 - `target/it1-139/` in the task worktree, ignored by git: the container scripts and the logs.
 - `/e/it1-139` on the Docker volume `pero-linux-ext4`: the logs of the container runs.
 - The empty folder `/tgt/u139` on the Docker volume `pero-linux-target-137`; its build folder was removed with `cargo clean`.
+
+## Publish
+
+Attempt 1, at the head `de8b05d`. What is below ran before the one push; nothing is committed after it, so the results of the push, of the Linux check and of the run of `check-macos` (V2 to V5) are in the report of the publish session and on the board, not here.
+
+- `ls -d ~/.pero` at the start: “No such file or directory”. The free space of the data volume: 55 GiB.
+- `git fetch origin`: `origin/main` is still `355e126`, which the branch holds by the merge `0bafe11`. No merge was made.
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone and first: 1 passed.
+- `scripts/check.sh`, once, whole, on the Mac of the loop (macOS 27.3.1): exit 0, “all checks passed”. 79 result lines (lines that start with `test result: `), 3 953 passed, 0 failed, 0 ignored; every result line is `ok`. The unit tests of `pero-config` 128; `config_link_premise` 3, `config_links` 20, `config_open` 31, `platform_open` 31. Every swap case wrote “2 of 2 rounds passed”: 11 of `config_links` and 13 of `config_open`. The four lines of the premise target:
+
+  ```text
+  config_link_premise: system macos, version 27.3.1, build 26C91, 12 processors
+  config_link_premise: case 1: 4 of 4 rounds passed; 1252750 calls, 8493 moves, 622676 times the text one, 630074 times the text two, 0 questions without a text, at most 0 of them in one call
+  config_link_premise: case 2: 4 of 4 rounds passed; 800000 calls, 16477 moves, 800000 times a symbolic link; the text after it: 402872 times one, 397128 times two, 0 times none, 0 times anything else
+  config_link_premise: case 3: 4 of 4 rounds passed; 800000 calls, 8711 moves, 413759 times the file of 1 byte, 386241 times the file of 2 bytes, 0 times InvalidInput, 0 times NotFound, 0 times anything else
+  ```
+
+- The Linux lint, `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit 0, no warning.
+- The test step of `scripts/check.sh` has `--no-fail-fast` (V1).
+- The freeze: `git diff --exit-code 14d3aa0 HEAD -- tests/acceptance/tests/config_link_premise/`: exit 0. Against `origin/main` the branch adds, below `tests/acceptance/`, the five files of `tests/acceptance/tests/config_link_premise/` and changes no other file there; below `crates/` it changes `crates/pero-config/src/links.rs` only; no manifest and no lock file.
+- The lines that the branch adds against `origin/main` were searched for an absolute path of the machine of the loop and for a user or account name: none. The only paths below `/home` are those of the user `pero` inside the containers.
+- No Docker, no container, no process ended with a signal, nothing deleted.
+
+### Leftovers
+
+- `target/publish-139/` in the task worktree, ignored by git: the output of the check and of the lint, the diff of the branch, the body of the pull request and, after the push, the log of the run on macOS.
