@@ -1,5 +1,181 @@
 # 018-platform-mode-nofollow: notes
 
+## Acceptance tests
+
+Step 2a, written from `spec.md` and `test-cases.md` as design review 3 approved them, before the code. The branch was first updated with main `b72afad` (merge commit `e26c751`, no conflict). No implementation code of the task was read: there is none. Of `pero-platform` only what a user of the crate sees was read, `EntryKind`, `Platform` and `current_uid`. The tests were typed from the documents; the prototypes under `target/design3-018/` and `target/dr3-018/` were opened only for the form of their container scripts.
+
+### Files
+
+All eleven are new, in the new target `platform_mode`. No file under `tests/acceptance/` that existed on main was changed, the manifest `tests/acceptance/Cargo.toml` included: Cargo finds the target by its folder, and everything the target uses (`pero-platform`, `tempfile`, the harness) is in the manifest already. No frozen test of another task was changed.
+
+| File | What it holds |
+| --- | --- |
+| `tests/acceptance/tests/platform_mode/main.rs` | The rules T1 to T12 of the target and the list of modules |
+| `tests/acceptance/tests/platform_mode/support.rs` | The conventions of `test-cases.md`: `t` with the short path of T3, `sock`, `file`, `folder`, `link`, `hard`, `pipe`, `mode`, `set`, the guard of a mode, `call`, `threaded`, `rel`, `me`, `as_user_0`, and the comparisons `Ok`, `Mode`, `File`, `Not` and `Io`, which compare the path byte for byte |
+| `tests/acceptance/tests/platform_mode/support/swap.rs` | “The swap” and “The swap of case 50”: the round, the swapper, the reader with its judge of every answer, the floors, the rounds by system, the line of a case and the lines of a round that fails |
+| `tests/acceptance/tests/platform_mode/interface.rs` | Cases 1 and 2 |
+| `tests/acceptance/tests/platform_mode/socket.rs` | Cases 3 to 9 |
+| `tests/acceptance/tests/platform_mode/kinds.rs` | Cases 10 to 13 |
+| `tests/acceptance/tests/platform_mode/links.rs` | Cases 14 to 20 |
+| `tests/acceptance/tests/platform_mode/mode_bits.rs` | Case 21 |
+| `tests/acceptance/tests/platform_mode/source.rs` | Cases 22 and 25 |
+| `tests/acceptance/tests/platform_mode/swapped.rs` | Cases 23, 24 and 50 |
+| `tests/acceptance/tests/platform_mode/relative.rs` | Case 26 |
+
+The eleven files are 2 348 lines, of which 829 are the swap and 401 the other conventions. The specification estimated about 700.
+
+### Tests
+
+27 tests, one for each case of kind A. None is left out. The other 24 cases are not of this step: the unit cases 27 to 33 and 51, the nine by reading, the six commands and the one integration case.
+
+| Case | Test |
+| --- | --- |
+| 1 | `case_01_the_interface_is_reached_from_the_crate_root_with_its_signature_and_its_six_values` |
+| 2 | `case_02_the_texts_and_the_sources_of_the_six_values` |
+| 3 | `case_03_a_socket_gets_exactly_the_mode_and_nothing_beside_it_changes` |
+| 4 | `case_04_the_bits_above_the_nine_are_cleared` |
+| 5 | `case_05_a_socket_file_without_a_listener_is_a_socket` |
+| 6 | `case_06_a_listener_goes_on_and_a_new_connection_is_judged_by_the_new_mode` |
+| 7 | `case_07_links_and_dots_above_the_last_component_are_resolved_by_the_system` |
+| 8 | `case_08_a_folder_that_may_not_be_written_does_not_stop_the_change` |
+| 9 | `case_09_a_second_name_of_a_socket_is_the_socket` |
+| 10 | `case_10_a_regular_file_is_refused_and_keeps_its_mode` |
+| 11 | `case_11_a_folder_is_refused_and_keeps_its_mode` |
+| 12 | `case_12_a_named_pipe_that_nothing_has_open_is_refused_at_once` |
+| 13 | `case_13_dev_null_is_a_device_and_is_asked_for_the_mode_that_it_has` |
+| 14 | `case_14_a_link_at_the_last_component_is_refused_whatever_it_leads_to` |
+| 15 | `case_15_a_path_that_ends_in_a_slash_or_a_dot_is_resolved_by_the_system` |
+| 16 | `case_16_a_path_that_names_nothing_is_not_found` |
+| 17 | `case_17_a_regular_file_where_a_folder_is_expected_is_not_a_directory` |
+| 18 | `case_18_a_path_with_a_nul_byte_is_invalid_input_and_the_system_is_not_asked` |
+| 19 | `case_19_a_folder_that_may_not_be_searched_refuses_the_call` |
+| 20 | `case_20_a_circle_of_links_above_is_the_error_of_the_system_with_its_number` |
+| 21 | `case_21_a_mode_beyond_the_nine_bits_is_refused_before_the_system_is_asked` |
+| 22 | `case_22_the_source_of_the_function_has_no_unsafe_no_choice_by_system_and_no_libc` |
+| 23 | `case_23_a_socket_and_a_link_under_one_name_never_give_the_mode_to_what_the_link_leads_to` |
+| 24 | `case_24_a_socket_and_a_file_itself_under_one_name_never_give_the_mode_to_the_file` |
+| 25 | `case_25_the_comment_of_open_regular_holds_the_new_third_limit` |
+| 26 | `case_26_a_relative_path_is_resolved_from_the_working_directory` |
+| 50 | `case_50_a_socket_that_loses_its_only_name_never_gives_the_mode_to_the_file` |
+
+### The names the developer must provide
+
+Two, at the root of `pero-platform`, as section 4 of the specification gives them: the function `set_socket_mode(path: &Path, mode: u32) -> Result<(), SocketModeError>` and the enum `SocketModeError` with its six values `Mode { path, mode }`, `RegularFile { path }`, `NotASocket { path, kind }`, `NoProc { path, source }`, `NoVol { path, source }` and `Io { path, source }`. Until they exist the target does not compile, so `scripts/check.sh` is red on this branch, and that is the state the developer starts from.
+
+`cargo clippy -p pero-acceptance --test platform_mode --locked -- -D warnings` in the worktree ends with the exit code 101, exactly three errors and no warning. All three are `error[E0432]: unresolved imports pero_platform::SocketModeError, pero_platform::set_socket_mode`, at the one line of each file that imports the two names: `tests/acceptance/tests/platform_mode/interface.rs:10:32`, `support.rs:18:32` and `support/swap.rs:64:42`. The last line is `error: could not compile pero-acceptance (test "platform_mode") due to 3 previous errors`. Everything else the target uses is on main already: `pero_platform::{EntryKind, Platform, current_uid}` and `pero_acceptance::wait_for`. `cargo fmt --all -- --check` is clean with the new files.
+
+### What was verified, and how
+
+The tests could not run against the code of the task, so they ran against a stand-in of my own, written from sections 4 and 5 of the specification: a scratch workspace under `target/acc-018/ws/`, never committed, that mirrors the layout of the repository, so that the cases 22 and 25 find `crates/pero-platform/src` two folders up. Its package with the library name `pero_platform` gives back `EntryKind`, `Platform` and `current_uid` of the real crate and adds the function, in a `mode.rs` and a `sys.rs` with the Linux way (R3, R4) and the macOS way (R5), and an `open.rs` with the new comment of section 8. Its acceptance package takes the eleven committed files by path and the real `wait.rs` of the harness. The environment variable `ACC018_FAULT` makes the stand-in faulty in one way at a time. No line of the stand-in is in a committed file. The second and the third container printed the SHA-256 of the eleven test files that they ran, read one after the other (`*.rs`, then `support/*.rs`): `9abb0c1e…890bb895`, which is that of the committed files. The first container built its test program after the last edit of a test file. On the Mac everything below was run again with the test program built from the final files, and the numbers are those of that second pass; the first pass, before the last two edits (the form of one import in `interface.rs` and one sentence of a failing round in `swap.rs`), gave the same cases.
+
+- *Lints.* `cargo clippy --offline --locked --all-targets -- -D warnings` in the scratch workspace, with the `clippy.toml` of this worktree and the lint table of `tests/acceptance/Cargo.toml`, passes on macOS and on Linux, on the same test files. That the linter reads the test files there was checked by asking for more lints once, which gave warnings in them.
+- *The correct stand-in on macOS* (macOS 27.3.1, Darwin 27.3.0 on arm64, 12 processors, an ordinary user; `df -Y "$TMPDIR" /tmp` names `apfs` for both): 18 runs, each `27 passed; 0 failed`: 10 alone, about 1.9 seconds each, and 8 as two groups of four at once, 6.2 to 6.4 seconds each. Each wrote the three lines of the swap cases with `2 of 2 rounds passed` and no other line of the target. Summed over the 18: case 23, 3 458 154 calls and 36 229 moves, `0 times not found` in every line; case 24, 2 781 326 calls and 36 163 moves, `0 times not found` in every line; case 50, 1 206 687 calls and 36 213 moves, between 58 and 146 times not found in a line, 1 955 in all. One line, as written: `platform_mode: case 50: 2 of 2 rounds passed; the numbers of the reader: 61031 calls returned, 2014 moves, 38734 times Ok, 22164 times the refusal, 133 times not found`. The first pass was 19 more runs with the same result, and the same zeros in the lines of the cases 23 and 24.
+- *The correct stand-in on Linux* (containers of `ubuntu:26.04`, kernel 7.0.12-linuxkit on arm64, 12 processors, Rust 1.101.0, the user `pero` with the id 1001, 1 024 open files): 59 runs in two containers, each `27 passed; 0 failed`: 8 alone on ext4, 8 alone on tmpfs, 2 on the overlay of the container, 20 as five groups of four at once on ext4, 20 the same on tmpfs, and one with a temporary folder of the system whose path has 95 bytes, where T3 takes `/tmp`. In the second container a run alone took 1.8 to 2.1 seconds and one of four at once 3.1 to 3.7; the first did not record the times. All 177 lines of the swap cases say `20 of 20 rounds passed` and end with `0 times not found`. A case is about 400 000 calls a run, 20 000 a round; summed over the 59 runs each case made 23.6 million calls, with 14.8 million moves in case 23, 17.7 million in case 24 and 10.4 million in case 50. No run wrote a line with `did not check` or `did not run`.
+- *Linux on two processors,* for finding M: a third container with `--cpuset-cpus 0-1`, the same test program, 23 more runs, each `27 passed; 0 failed`: 3 alone on ext4, 3 alone on tmpfs, 8 as two groups of four at once on ext4, 8 the same on tmpfs, and the long path of T3. A run alone took 2.9 to 3.5 seconds, one of four at once 9.4 to 10.2: a run is 60 rounds, so a round is far below the watchdog of 60 seconds. All 69 lines say `20 of 20 rounds passed` and end with `0 times not found`. The watchdog and the counts of the rounds are those of the specification.
+- *The cases 22 and 25 against wrong sources.* Both pass on the stand-in. Case 25 fails on the `open.rs` of this branch as it is today (it names the first line that is missing), on the ten lines when they do not follow one another, when one of them differs, and when a text of the old limit stays. Case 22 fails for `libc::`, `target_os` and `unsafe` in a comment of `mode.rs`, and for `pub mod mode;` in the place of `mod mode;`. The ten lines in `source.rs` were compared by a script with the new text of section 8 and are equal.
+- *The seeded faults.* Each row is a run of the whole target. “5 of 5” and “6 of 6” are the runs in which the named cases failed, for the faults that need the swap to hit a moment; the other rows are one run a system. On Linux the six runs are three on ext4 and three on tmpfs.
+
+  | # | Fault of the stand-in | Failed on macOS | Failed on Linux |
+  | --- | --- | --- | --- |
+  | 1 | The look and the change both by the path, the change without following a link | 24, 50, in 5 of 5; never 23 | 23, 24, 50, in 6 of 6 |
+  | 2 | The look and the change both by the path, the change following a link | 23, 24, 50, in 5 of 5 | 23, 24, 50, in 6 of 6 |
+  | 3 | macOS: a change by the path when the change by number found nothing | 50, in 5 of 5, by `v` with the mode `0o600` after `Ok`, at a call between 25 and 2 128 | - |
+  | 4 | macOS: `AT_SYMLINK_NOFOLLOW` left out of the change by number | **none**, in 5 of 5 | - |
+  | 5 | macOS: a second look at the path, and “not found” when the name has gone | **none**, in 5 of 5; the lines of the cases 23 and 24 showed 48 to 79 times not found | - |
+  | 6 | Linux: the handle is judged and the path is changed, following a link | - | 23, 24, 50, in 6 of 6 |
+  | 7 | Linux: the handle is judged and the path is changed, without following a link | - | 23, 24, 50, in 6 of 6 |
+  | 8 | Linux: the handle outlives the call | - | 23, 24, 50, by `Io` with “too many open files” near call 900 |
+  | 9 | `Ok` without a change | 3 to 9, 23, 24, 26, and 50 by the watchdog | 3 to 9, 23, 24, 26; not 50 |
+  | 10 | The look follows a link at the last component | 14, 23, 26 | 14, 23, 26 |
+  | 11 | A link is answered as `Io` with the error of the system for too many links | 14, 23, 26 | 14, 23, 26 |
+  | 12 | A regular file is answered as `NotASocket` | 10, 24, 50 | 10, 24, 50 |
+  | 13 | A folder is answered as `NotASocket` with another kind | 11, 15 | 11, 15 |
+  | 14 | The twelve bits of a mode are accepted | 21 | 21 |
+  | 15 | Every mode is accepted | 21 | 21 |
+  | 16 | The system is asked before the mode is checked | 21 | 21 |
+  | 17 | The three bits above the nine are kept and not cleared | 4 | 4 |
+  | 18 | The path of an error is put together again from its components | 15 | 15 |
+  | 19 | The path of an error is made absolute | 16, 26 | 16, 26 |
+  | 20 | The path is cut at its NUL byte | 18 | 18 |
+  | 21 | A NUL byte is answered with a number of the system | 18 | 18 |
+  | 22 | The mode is changed by the path before the entry is judged | 10, 11, 12, 14, 15, 24, 26, 50 | 10, 11, 12, 15, 24, 50 |
+  | 23 | The entry is opened for reading | 12, by the watchdog of 60 seconds | 12, by the watchdog |
+
+  **Caught: 21 of 23.** On macOS 18 of the 20 that apply there, on Linux 20 of 20. The seven kinds that the main session named are all among them: the look and the change by the path (1, 2), the path after “not found” (3), the flag left out (4), the handle judged and the path changed (6, 7), `Ok` without a change (9), the wrong error for a link, a regular file and a folder (11, 12, 13), and a mode beyond the nine bits (14, 15).
+
+  **The two gaps,** which no acceptance case can close, as the specification says at the end of section 2.6:
+  - *Row 4* is held by the unit case 51 alone. The developer must write it so that it fails without the flag.
+  - *Row 5* is held by nothing but the bound of the command case 46, `0 times not found` in the lines of the cases 23 and 24 on a Mac with APFS. No frozen case and no unit case fails it.
+
+  And four places where a fault is caught by fewer cases than one might expect:
+  - Row 1 on macOS is never seen by case 23: a change without following a link changes the link, and `v` stays. The cases 24 and 50 see it.
+  - Row 9 on Linux is not seen by case 50, which reads no socket at the end. The cases 3 to 9, 23, 24 and 26 see it. On macOS case 50 ends by the watchdog, because the answer of E6 never comes from a function that does not change.
+  - Row 8 is caught only because 20 000 calls a round are more than the open files a process may have. With a limit above 400 000 it would pass; M6 is a case by reading.
+  - Row 22 on Linux is not seen by the cases 14 and 26: the system refuses to change the mode of a link there.
+
+### How to run it again
+
+Everything is under `target/acc-018/` of the task worktree, which git ignores.
+
+- On the Mac: `mac-build.sh` builds the scratch workspace and writes the path of the test program to `out/mac-bin.txt`; `mac-honest.sh` runs the correct stand-in alone and four at once; `run-faults.sh` runs the faults; `source-negative.sh` runs the cases 22 and 25 against wrong sources and puts the three files back. Every test program runs under `perl -e 'alarm shift; exec @ARGV' 600`.
+- On Linux, one container a run, with `W` the task worktree:
+
+  ```sh
+  docker run --rm --name pero-linux-acc-018-run2 -v "${W}:/src:ro" -v "${W}/target/acc-018:/src/target/acc-018" \
+    -v pero-linux-cargo:/cargo -v pero-linux-ext4:/e -v pero-linux-target-018:/tgt --tmpfs /t:exec,mode=1777 \
+    ubuntu:26.04 timeout 2400 bash /src/target/acc-018/linux-run2.sh run2
+  ```
+
+  `linux-run.sh run1` is the first run: the correct stand-in and all faults but row 8. `linux-run2.sh run2` is the lint, more runs of the correct stand-in, the long path of T3 and row 8. `linux-run3.sh run3`, started with `--cpuset-cpus 0-1` in addition, is the run on two processors. No `--cap-add` and no `--privileged`. The scripts hold no command that deletes.
+- The output: `out/mac-honest-b.log`, `out/mac-faults-b1.log`, `out/mac-faults-b2.log`, `out/source-negative-b.log` (the second pass; the first is in `mac-honest-a.log`, `mac-faults-1.log`, `mac-faults-2.log` and `source-negative.log`) and `out/real-clippy-2.log` on the Mac, and `out-linux/run1.log`, `run2.log` and `run3.log` of the containers, each with the files of its single runs beside it.
+
+### What was not verified
+
+- Nothing ran against the code of 018, which does not exist yet, and the real target was never linted as a whole: only in the scratch workspace.
+- Nothing ran as the user id 0: the branches of the cases 6 and 19 for that user were only read.
+- The third branch of T3, where the folder below `/tmp` is too long as well, was only read. The second branch ran once, on Linux.
+- No volume of macOS that is not APFS, no x86_64, not the runner of the pull request check, no kernel other than 7.0.12.
+- `NoProc`, `NoVol` and `EntryKind::Other` are reached by no acceptance case; case 2 only builds the values and reads their texts. They belong to the unit cases 27 to 33.
+- The stand-in is mine, written from the same specification as the tests. It shows that the tests agree with one reading of the specification and that they catch the faults above; it cannot show that the reading is the designer’s.
+
+### For the designer: what the documents leave open
+
+None of these stopped the work, and none is settled here. Where a test needed a decision, it is the smallest one I found.
+
+1. *The lines of a round that fails.* The convention says what they hold and not how they start. Each starts with `platform_mode: case N, a round failed:`, with a comma after the number, so that no such line starts as the line of a case does and “exactly one line that starts with `platform_mode: case 23:`” of case 46 holds in a failing run too. They are, in this order: the numbers; each floor with `reached` or `not reached`; `the swap was not seen` for (a) or (b) at zero; `no socket was met without its name` for (c) at zero in case 50 on macOS; how the swapper ended, with its error (finding L); and one line that says which failure of T11 this is. Below the floors the lines for a count at zero add that the round may have stopped early.
+2. *The file `v` after an answer that is not allowed.* The convention reads `v` “after every call, whatever the answer” and ends the reader at an answer that is not allowed. The reader reads `v` first and then ends: the message names the answer, and adds the mode of `v` when that changed as well.
+3. *A file `v` whose mode cannot be read* is in no list of T10. It fails the round as a finding against the test support, with the error.
+4. *A mode in a message* is written as Rust writes it, `0o600`. The convention says “`M` in octal”.
+5. *Case 19 as the user id 0* writes its line and returns. The row expects both the answer and the mode of the socket “for an ordinary user”, so nothing is left to assert.
+6. *Case 16 and T2.* The empty path names nothing inside the folder of the test, and the paths of case 26 start at the working directory. T2 says that `/dev/null` is the one path outside the folder that is given to the function. I read T2 as a rule about entries that a call could change, which both keep.
+7. *Case 50 on Linux cannot see `Ok` without a change* (row 9 above), by its design: it reads nothing at the end. The other cases see it.
+8. *Case 50 on macOS and a function that never gives the answer of E6.* It ends by the watchdog with (c) at zero, which T11 calls a finding. That is right for a faulty function and for a volume where E6 never comes (specification, section 16); the lines say which count is zero, and nothing in them can tell the two apart.
+9. *The size.* 2 348 lines against the estimate of about 700 (first table above). The swap, with the texts of T11 and of the findings K and L, is a third of it.
+10. *A round that fails when the process has no handle left* (row 8) leaves its temporary folder, because removing a folder needs a handle. Only a faulty function gets there. One such folder is among the leftovers.
+
+### For the developer
+
+- The two names are imported from the crate root, `pero_platform::{SocketModeError, set_socket_mode}`. The tests take the six values apart with one `match` that has no wildcard, so a seventh value, a missing one or another field name does not compile.
+- `src/lib.rs` must hold the line `mod mode;` exactly: `pub mod mode;` fails case 22. `src/mode.rs` must not hold the texts `unsafe`, `target_os` and `libc::` anywhere, in a comment or a documentation comment either.
+- Case 25 wants the first ten lines of the new comment of section 8 as ten lines one after the other, with the line breaks of the specification. Leave `rustfmt` no reason to wrap them, and remove both old texts.
+- The path in every error is the path that was given, byte for byte: a `/` or a `/.` at the end stays (case 15), a relative path stays relative (case 26), the empty path stays empty (case 16). Do not build it again from `components()`.
+- A path with a NUL byte is `Io` with the kind `InvalidInput` and **no** number of the system: `raw_os_error()` is `None` (case 18).
+- The mode is checked before the system is asked: case 21 gives eleven modes beyond the nine bits, each with a socket, with a path that names nothing and with a link, and expects `Mode` every time, with the path and the mode as they were given.
+- The entry is never opened in a way that waits: case 12 ends by the watchdog otherwise.
+- A failure of case 23, 24 or 50 that names an answer or a mode is a finding and is not rerun (T11). The message says so, and the lines `platform_mode: case N, a round failed: …` on standard error give the numbers.
+- Unit cases that the acceptance cases need beside them: 51 for the flag (row 4); and nothing but case 46 holds row 5, so do not add a second look at the path on macOS. `NoProc`, `NoVol` and `EntryKind::Other` are yours alone.
+
+### Leftovers
+
+Nothing was removed with `rm`, no command of this step deleted anything but what the tests remove themselves, no process was ended with a signal, and `cargo clean` was not run. No container of this step runs or is left: each ran with `--rm` and a time limit inside and ended by itself. No image was built or pulled, and no disk image was made or attached.
+
+- `target/acc-018/` in the task worktree, ignored by git, 294 MB, of which 292 MB are the build output `ws/target`: the scratch workspace, the scripts, `keep/` and `open-old.rs` (copies for the source checks), `out/` and `out-linux/` with the output of the runs, and an empty `tmp/`.
+- `target/debug/` and `target/tmp/` in the task worktree, 204 MB: build output of the lint of the real target. `cargo clean` in the worktree would remove both, and with them everything else under `target/`, the folders of this step and of the design among it.
+- In the Docker volume `pero-linux-target-018`: the folder `/tgt/acc`, the build output of the scratch workspace on Linux.
+- In the Docker volume `pero-linux-ext4`: the folder `/e/acc-018`, and in it **one folder that a test did not remove**, `/e/acc-018/.tmpMJXJNe`, with the two names `p` and `v` of one file of 6 bytes. It is the folder of the round of case 50 that failed under the fault of row 8 (point 10 above). It can only be removed with `rm`, so it stays for the person.
+- The temporary folder of the Mac and `/tmp` hold no folder of these runs: none there is newer than the first build of this step.
+- `target/design1-018/`, `target/design2-018/`, `target/design3-018/` and the reviewers’ `target/dr1-018/`, `target/dr2-018/` and `target/dr3-018/` are as they were.
+
 ## Design 3
 
 Changed: `spec.md`, `test-cases.md`, the section `## 018-platform-mode-nofollow` of `docs/open-questions.md`, and this part of the notes. No code and no test was changed. Main was not merged into the branch. The function, its interface, its errors and the cases 1 to 49 are as design review 2 found them, but for the words that are named below. The design is ready for review.
