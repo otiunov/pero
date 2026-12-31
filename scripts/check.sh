@@ -32,6 +32,8 @@ step "rust: build"
 cargo build --workspace --locked
 
 step "rust: tests"
-cargo test --workspace --locked
+# Every test target runs, also after one has failed, so that one red run names
+# everything that is red. The exit code of a red run stays non-zero.
+cargo test --workspace --locked --no-fail-fast
 
 step "all checks passed"
