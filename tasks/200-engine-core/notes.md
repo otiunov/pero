@@ -120,9 +120,114 @@ What the tests showed, against `check_bytes` and the types of main:
 | Command | 86 to 90 | 5 |
 | All | | 98 |
 
+## Acceptance tests
+
+Step 2a, written from `spec.md` and `test-cases.md` of iteration 2 (design review 2, approved). The code of `crates/pero-engine` was not read: on this branch the crate is empty.
+
+### What the step started from
+
+- Main `723da82` was merged into the branch first (merge commit `d7dca52`, no conflict). It brought 024, 032, 117, 137, 139, 034 and 005.
+- 032 as merged is what this specification assumes (section 11.2): `RunContext::source_root` is an `Option<String>`, the last member of the run context, left out when absent and read as absent when missing; the format of the context did not change; `NewRun` and the store interface did not change; no API answer carries the member. It lies in the run context, the place that 200 preferred, so “the run's document” of the cases 37 and 96 is the run context, and the clause of case 96 that begins “If the member lies in the run state” does not arise.
+
+### Files
+
+Harness, exactly what `spec.md` H7 allows:
+
+- `tests/acceptance/src/within.rs`, new: `within` and `poll_until` (H1, H5).
+- `tests/acceptance/src/lib.rs`: the lines `mod within;` and `pub use within::{poll_until, within};`, and text 3 of H6.
+- `tests/acceptance/src/wait.rs`: texts 1 and 2 of H6. `tests/acceptance/src/daemon.rs`: text 4 of H6. No line of code changed in either.
+- `tests/acceptance/Cargo.toml`: `pero-engine` under `[dev-dependencies]`, and the feature `time` in the `tokio` entry under `[dependencies]` (H4).
+
+The target `engine_core`, new, in `tests/acceptance/tests/engine_core/`: `main.rs`, `support.rs`, `creating.rs`, `one_run.rs`, `attempt_end.rs`, `start_failures.rs`, `environment.rs`, `log_stop.rs`, `gate.rs`, `broken.rs`.
+
+The target `engine_core_real`, new, in `tests/acceptance/tests/engine_core_real/`: `main.rs`, `support.rs`, `commands.rs`, `timeout.rs`.
+
+No existing test file of another task changed. `Cargo.lock` is not changed either: it is outside `tests/acceptance/`, and H7 does not name it. See “For the developer”.
+
+### The tests, by case
+
+The number in a test name is the number of the case. `engine_core` has 72 tests for its 70 cases: one test for each case, and three for case 55, one for each kind of attempt without a usable result. `engine_core_real` has 8 tests for its 8 cases.
+
+| File | Tests |
+| --- | --- |
+| `engine_core/creating.rs` | `case_01_a_run_is_created`, `case_02_an_unknown_space`, `case_03_no_accepted_version`, `case_04_an_accepted_copy_that_is_not_valid`, `case_05_parameters_take_their_defaults`, `case_06_parameters_that_the_caller_gave`, `case_07_a_parameter_that_the_workflow_does_not_have`, `case_08_a_value_of_the_wrong_type`, `case_09_a_text_with_a_nul`, `case_10_a_run_of_the_schedule`, `case_11_a_run_id_that_is_taken`, `case_12_no_free_run_id`, `case_13_the_store_refuses_the_creation`, `case_95_a_record_that_does_not_read`, `case_96_the_source_root_is_written_with_the_run_and_stays` |
+| `engine_core/one_run.rs` | `case_14_one_step_that_succeeds`, `case_15_what_the_launcher_gets`, `case_16_the_timeout_and_the_grace_of_a_step`, `case_17_steps_without_a_dependency_run_together_in_the_order_of_the_file`, `case_18_a_step_starts_when_what_it_needs_has_succeeded`, `case_19_a_failed_step_and_what_is_not_run`, `case_20_not_run_through_other_steps`, `case_21_two_failed_steps`, `case_63_a_started_run_that_is_dropped_goes_on`, `case_64_two_runs_of_one_engine` |
+| `engine_core/attempt_end.rs` | `case_22_a_signal`, `case_23_a_command_that_was_not_started`, `case_24_an_error_text_with_a_line_feed`, `case_25_the_code_0_after_a_timeout`, `case_26_a_signal_after_a_stop_request`, `case_27_another_code_after_a_timeout`, `case_28_the_wrapper_ends_without_a_result`, `case_29_a_lost_attempt_while_another_runs`, `case_30_a_result_that_does_not_read`, `case_31_a_result_of_another_attempt`, `case_32_a_result_with_a_member_that_is_not_known`, `case_94_an_attempt_that_fails_after_the_run_needs_attention_marks_what_needs_it` |
+| `engine_core/start_failures.rs` | `case_33_a_working_directory_that_does_not_exist`, `case_34_a_working_directory_in_the_apps_root`, `case_35_a_working_directory_in_the_source_of_the_workflow`, `case_36_a_working_directory_in_the_source_and_no_source_root`, `case_37_a_run_keeps_its_source_root_and_its_workflow`, `case_38_a_folder_on_the_way_that_may_not_be_read`, `case_39_a_secret_with_a_reserved_name`, `case_40_the_provider_refuses`, `case_41_something_else_is_at_the_place_of_the_output_folder`, `case_42_the_output_folder_exists_already`, `case_43_the_wrapper_cannot_be_started`, `case_44_a_launcher_that_names_no_process` |
+| `engine_core/environment.rs` | `case_45_a_step_gets_its_secrets_and_nothing_else_holds_them`, `case_46_a_step_without_secrets_does_not_ask`, `case_47_variables_parameters_and_the_interval`, `case_48_an_empty_path`, `case_49_the_functions_of_the_environment`, `case_50_a_command_text_is_passed_as_it_is`, `case_51_a_source_root_with_a_control_character` |
+| `engine_core/log_stop.rs` | `case_52_a_result_with_the_member`, `case_53_a_failed_attempt_with_the_member`, `case_54_a_result_without_the_member`, `case_55_a_lost_attempt_has_no_log_stop_and_a_late_result_changes_nothing`, `case_55_a_start_failure_has_no_log_stop`, `case_55_a_refused_launch_has_no_log_stop` |
+| `engine_core/gate.rs` | `case_56_a_run_waits_for_its_admission`, `case_57_a_step_that_waits_for_its_permit_holds_back_nothing`, `case_58_a_lost_attempt_drops_the_pending_requests`, `case_91_a_start_that_fails_gives_its_permit_back`, `case_92_a_launch_that_is_refused_gives_its_permit_back`, `case_93_a_broken_run_drops_its_pending_requests` |
+| `engine_core/broken.rs` | `case_59_the_first_state_of_an_attempt`, `case_60_the_end_of_an_attempt_while_another_runs`, `case_61_the_run_state_running`, `case_62_the_finished_run_state` |
+| `engine_core_real/commands.rs` | `case_65_one_command`, `case_66_what_a_command_finds_in_its_environment`, `case_67_where_a_command_runs`, `case_68_the_context_file`, `case_69_the_output_of_an_earlier_step`, `case_70_a_secret_in_the_output`, `case_71_a_command_that_fails` |
+| `engine_core_real/timeout.rs` | `case_72_the_timeout_of_a_step` |
+
+### One difference from the text of a case
+
+Case 37 starts from WD(`./scripts`) and expects the launch of `b` in `<ROOT>/one/scripts`. WD(x) as `test-cases.md` writes it gives the working directory only to `a`; `b` has none and runs in the apps root, whatever the source root is, so its launch would say nothing about the source root. The test uses a workflow of its own, `both_in_scripts`, in which `b` has `workdir: ./scripts` as well; the second version differs in the command of `b`, as the case says. Everything the case expects is asserted as written. The text of the case needs that one word corrected; that is a note for the designer, and no other case uses the working directory of `b`.
+
+### How the tests read the cases
+
+- A request to the gate is recorded as `ask …` when the future of the stand-in is polled for the first time, and as `grant` when it completes. A request that is dropped before it completes is recorded as `drop ask …`.
+- A test waits for an event of the list, never for a number of turns of the runtime. Where a case says that something does not happen, the test first waits for the last event that the case expects, then gives the runtime 32 turns (`Fixture::settle`) and compares. No expectation depends on the number 32: it only gives a wrong engine room. Events that are drops are awaited through `within` before a list is compared (design review 2, finding 3), and case 13 gives the runtime turns before it asserts that the gate was never asked (finding 4).
+- “`end()` only after …” (cases 29, 60, 94) is checked with `end()` as a task of its own: it has not finished while the other attempt runs.
+- The cases 1, 41, 42 and 96 read the store right after `start_run`, “before the test awaits anything”. The read is itself awaited; it relies on `FileStore` answering at the first poll, so the run task gets no turn in between.
+- Case 37 holds R11 by a count: the stand-in store counts `accepted_workflow` and `accepted_record`, and after the run the count is what it was when `create_run` was called.
+- The fixture fails a test at its end when any `StopFn` was called (Y2).
+- Assertions beyond the words of a case, each from a rule the case checks or a rule of the same section: the document of `run running` in case 14 (O1); in case 40 `Ok(Failed)` (F1), no write `b not_run` and `b` stored as `success` (N4: `b` still waits when `a` fails); and the count of case 37 (R11).
+- Case 38 takes the read permission of a folder away, so it cannot hold for root. The tests ran as an ordinary user on both systems.
+- Case 72 accepts the signal 15 or 9 and asserts nothing about the number of clock moves (Q4). Its command ends by itself after 25 seconds, so an engine that passes no timeout fails the case and leaves no process.
+
+### What was run
+
+The tests cannot compile against this branch. They were run against a model of the engine, written from the specification into a scratch copy of the workspace under `target/acc-200/ws/` (ignored by git, never committed, not in the crates of the worktree). The files under `tests/acceptance/` of the scratch copy were compared with those of the worktree before the last runs: no difference.
+
+- macOS: `engine_core` 72 passed; `engine_core_real` 8 passed, with `--test-threads=1`, never interrupted; `cargo clippy -p pero-acceptance --all-targets -- -D warnings` clean, with every existing target; `cargo fmt --check` clean in the worktree.
+- Linux, in a container, as an ordinary user: `engine_core` 72 passed; `engine_core_real` 8 passed, twice in a row.
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67` alone, in the scratch copy, before anything else: passed.
+- `pgrep -fl "pero wrapper|pero daemon"` after every run of `engine_core_real`, on macOS and in the container: nothing.
+- `ls -d ~/.pero` at the start and at the end: it does not exist.
+
+### Seeded faults
+
+110 faults were seeded in the model, each a single wrong decision of the engine: 106 in the engine itself, run against `engine_core`, and 4 in the adapter of the real launcher (the mask, the environment, the timeout or the log file is not passed on), run against `engine_core_real`. A fault is a switch in the model that an environment variable turns on; a scratch program under `target/acc-200/runner/` ran the test program once for each fault, one run after the other, and one run without a fault before and after. 97 were caught: 93 of the 106, and 4 of the 4. Two of the 93 were caught only after an assertion was added, to case 37 and to case 40, as “How the tests read the cases” says.
+
+Thirteen survived `engine_core`. Four of them have a unit case already:
+
+| Fault | Why no acceptance case sees it | Unit case |
+| --- | --- | --- |
+| `RunError::Stuck` is never answered | Z4: a checked workflow cannot reach it | 80 |
+| The check for a timeout is left out, or stands after the check of the secret names | A2: a checked workflow always has a timeout | 97 |
+| A symbolic link to a folder is accepted as the output folder | The case is a unit case | 77 |
+
+Two are orders that the specification does not fix, so no test may assert them: a permit and the end of an attempt that are there at the same moment, handled in either order; and a permit that is there at the same moment as the end of a lost attempt, whose step the model then starts or does not start.
+
+Seven are rules that no case of `test-cases.md` reaches. Each is a unit test to ask the developer for:
+
+1. **N1, with a step that is written before the step it needs.** 101 W4 allows it, and no workflow of the cases has it. The test: the steps `c` (needs `b`), `b` (needs `a`), `a`, in this order in the file; `a` fails; `c` and `b` become `not_run`, both name `a`, written in the order `c`, `b`. The same workflow, with every step succeeding, runs in the order `a`, `b`, `c` (O2).
+2. **L1, a second lost step.** Two attempts of one run are lost one after the other: the run state `needs_attention` is written once.
+3. **Z1, point 2.** In a broken run, an attempt that fails afterwards is written, and the steps that need it are not marked; an attempt that is lost afterwards does not write the run state.
+4. **G4, a broken run.** The run permit of a broken run is dropped when its task ends. The cases 60 and 93 do not compare the drop of the run permit.
+5. **R5, the version.** A run of a workflow whose record has the version 2 writes `workflow_version` 2. Every case runs version 1.
+6. **E3, the end time.** The fixture ends an attempt with the clock at the time that the result names, so `ended_at` from the clock passes `engine_core`. Case 72 caught it in the one run made here; whether it does depends on whether the test moved the clock once more after the wrapper wrote its result. The test: the result names T0 + 5 s while the clock stands at T0 + 9 s; the attempt has T0 + 5 s.
+7. **G6.** `Unlimited` completes both requests at the first poll. The tests wait for events and cannot see a turn of the runtime in between; a unit test polls both futures once.
+
+A weaker form of N4 stays open as well. Case 40 now holds that a step that waits for its start sequence is not marked when another step fails. No case has a step that waits for a step it needs while a step it does not need fails; FORK, with `a` failing while `b` runs, would be that scene.
+
+### Not run
+
+- No test against the engine of the developer: it does not exist.
+- No `scripts/check.sh`, no `cargo test --workspace` and no cargo command besides `cargo fmt` in the worktree itself.
+
+### For the developer
+
+- `Cargo.lock` needs the entry `pero-engine` in the dependencies of `pero-acceptance`. Cargo writes it at the first command without `--locked`; `scripts/check.sh` runs with `--locked` and fails until it is committed.
+- Q6 and Q7 of the specification: until `engine_core` is green, run only `cargo test -p pero-engine --lib` and `cargo test -p pero-acceptance --test engine_core`. Never interrupt a run of `engine_core_real`.
+
 ## Leftovers
 
 Cannot be removed without `rm`; ignored by git:
 
 - `target/design1-200/` in the worktree, 9.0 MiB: the scratch copy `ws/` of iteration 1 without build output, and the logs `proto-1.log`, `proto-2.log` and `proto-clippy.log`.
 - `target/design2-200/` in the worktree, 18 MiB: `main.tar` (the archive of main `40cd2fb`), the scratch copy `ws/` without build output, with the scratch test `ws/crates/pero-engine/tests/yaml200.rs`, and the logs `yaml-1.log` and `yaml-2.log`.
+- `target/acc-200/` in the worktree, 20 MiB, from step 2a: `head.tar` (the archive of the branch after the merge of main), the scratch copy `ws/` without build output, with the model engine in `ws/crates/pero-engine/`, the fault runner `runner/` without build output, the two scripts of the container run, and the outputs of the runs in `out/`. The build outputs were removed with `cargo clean`.
+- In the docker volume `pero-linux-target-137`: the empty folder `u200`. Its build output was removed with `cargo clean` inside the container.
