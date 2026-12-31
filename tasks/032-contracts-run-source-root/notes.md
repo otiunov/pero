@@ -345,3 +345,26 @@ Also run:
 ### Leftovers of development 1
 
 Inside the git-ignored `target/` of the worktree, which this session may not delete: `target/dev1-032/`, nine output files, 444 KB. The build output in `target/` is that of the check. Nothing was written into `target/acc-032/`, `target/design1-032/` or `target/dr1-032/`, and nothing outside the worktree.
+
+## Publish
+
+Publish, attempt 1, by a developer session with that one job. No code and no test was changed. The branch stood at 175975a (integration 1, approved) on main 40cd2fb; `origin/main` was dcafbb5, three tasks further (005, 034 and 139). Everything ran in the task worktree, on macOS; the outputs are in `target/publish-032/`.
+
+| Step | Command | Output | Result |
+| --- | --- | --- | --- |
+| 1 | `ls -d ~/.pero`; `df -h /System/Volumes/Data` | | No such folder; 63 GiB free |
+| 2 | `git fetch origin`, then `git merge origin/main` | | Clean, the merge commit 1ea50ee; `docs/open-questions.md` merged by itself. 40 files of main came in |
+| 3 | `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone and first | `case67.out` | 1 passed, 0 failed, 46 filtered out |
+| 4 | `scripts/check.sh`, whole, once | `check.out` | Exit 0, “all checks passed”. 80 test result lines: 3 989 passed, 0 failed, 0 ignored. The target `contracts_run_source_root` ran. No test was rerun |
+| 5 | `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | `clippy-linux.out` | Exit 0 |
+| 6 | The one line of `design-review-1.md`, “Leftovers”, that named the scratch folder by its absolute path on the machine of the loop now names it as `target/dr1-032/` in the task worktree; commit aa1dc19 | | The task folder holds no other such path. In the difference to main, the only lines left with a path of that form are the made-up test value `/Users/Alice/Src/Portal-EXPORT/` of the unit test in `crates/pero-contracts/src/state/run.rs` and its mention in this file |
+| 7 | `git diff --exit-code 386978b HEAD --` with the folder `tests/acceptance/tests/contracts_run_source_root/` and the nine changed frozen files | | Exit 0 |
+| 8 | `git diff --name-status origin/main...HEAD -- tests/acceptance/` | | 21 files: the 12 added and the 9 changed that “Acceptance tests” lists, and no other |
+
+Not run in this step: anything on Linux but the lint of step 5 (integration 1 ran the tests in a container); no Docker; no GitHub workflow was started by hand.
+
+This section is the last commit before the one push. The pull request and the result of the check on GitHub are in the report of the session, not here: nothing is committed after the push.
+
+### Leftovers of the publish
+
+Inside the git-ignored `target/` of the worktree: `target/publish-032/` (three output files and the text of the pull request) and the build output of the check.
