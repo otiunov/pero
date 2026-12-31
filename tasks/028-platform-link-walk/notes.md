@@ -150,6 +150,8 @@ Step 2a. Written from `spec.md` and `test-cases.md` of design 2, as `design-revi
 
 Added, and nothing else under `tests/acceptance/` was added or changed: no manifest (Cargo finds the target by its folder), no other test file, nothing in `tests/acceptance/src/`. The freeze of this task is the folder `tests/acceptance/tests/platform_walk/`.
 
+While the step ran, main moved from `76c2cb5` to `355e126` (034-platform-open-macos-26). The branch has not taken that commit: no merge beyond the first was asked of this step. So `git diff origin/main -- tests/acceptance` also shows three files of the target `platform_open` that 034 changed on main, while `git diff origin/main...HEAD -- tests/acceptance` and `git diff 76c2cb5 HEAD -- tests/acceptance` show the ten files below and nothing else. In `crates/pero-platform`, 034 changed the comment of `open_regular` alone, so nothing that these tests call changed.
+
 | File | Lines | What it holds |
 | --- | --- | --- |
 | `tests/acceptance/tests/platform_walk/main.rs` | 94 | The rules of the target (T1 to T5) and its modules |
