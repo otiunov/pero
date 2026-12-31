@@ -223,6 +223,106 @@ A weaker form of N4 stays open as well. Case 40 now holds that a step that waits
 - `Cargo.lock` needs the entry `pero-engine` in the dependencies of `pero-acceptance`. Cargo writes it at the first command without `--locked`; `scripts/check.sh` runs with `--locked` and fails until it is committed.
 - Q6 and Q7 of the specification: until `engine_core` is green, run only `cargo test -p pero-engine --lib` and `cargo test -p pero-acceptance --test engine_core`. Never interrupt a run of `engine_core_real`.
 
+## Development 1
+
+Step 3, iteration 1. The branch started at `7bb5502`, the freeze of the acceptance tests. Nothing under `tests/acceptance/` was changed, and no crate other than `pero-engine` was changed. Main was not merged; the publish step does that.
+
+### What was built
+
+All of it in `crates/pero-engine`, plus the lines Cargo added to `Cargo.lock`.
+
+- `Cargo.toml`: the dependencies `log`, `pero-config`, `pero-contracts`, `pero-state`, `pero-workflow`, `pero-wrapper`, `serde_json`, `thiserror` and `tokio` with the feature `rt` only; for the tests `tempfile` and `tokio` with `macros` and `rt`. All come from `[workspace.dependencies]`.
+- `src/lib.rs`: the description of the crate and the public names of section 4.
+- `src/error.rs`: `StartRunError`, `StepStartError` and `RunError` as in 4.6, with the causes boxed so that a value stays small (D20), and the two detail texts `DETAIL_NO_RESULT` and `DETAIL_BAD_RESULT`.
+- `src/environment.rs`: `base_environment`, `step_environment`, `param_text`, `is_reserved` and `error_line` (the rules V and the one-line text of an error).
+- `src/gate.rs`: the trait `Gate` and `Unlimited` (the rules G).
+- `src/launch.rs`: `StepLaunch` with a `Debug` text that names the variables but holds no value, `StepLauncher`, `StartedAttempt`, `StopFn`, and their implementations for the launcher of `pero-wrapper`. `log_cap` is never set.
+- `src/pending.rs`: the set of the futures one run task waits for, the requests to the gate and the waits for attempts. It is polled inside the run task, so a dropped request is gone at once.
+- `src/attempt.rs`: what is written into an attempt: its opening, the table of E3 for a result, a lost attempt, a start failure, and the creation of the output folder (A2, the fourth check).
+- `src/engine.rs`: `Engine`, `EngineSettings`, `RunStart`, `StartedRun` and the creation of a run (R1 to R11).
+- `src/run.rs`: the run task (O, A, E, N, L, F, Z and I): the graph, the start sequence with its five checks, the end of an attempt, the marking of `not_run`, the lost step, a broken run and the end of the run.
+- `src/tests/`: the unit tests and their stand-ins (`support.rs`).
+
+### Departures from the specification
+
+None in behaviour. One in the manifest:
+
+- Section 10 names the features `rt` and `sync` of `tokio`. The crate turns on `rt` only: the answer of a run task reaches `StartedRun::end` through the `JoinHandle` of the task and not through a channel, so nothing of `sync` is used, and `CLAUDE.md`, “Dependencies”, asks a crate to turn on only the features it uses.
+
+Choices the specification leaves open, for the reviewer:
+
+- The run task is one task with a set of futures of its own (`src/pending.rs`), written without `tokio::select!` and without a `JoinSet`; section 10 names both as possible ways and prescribes neither. Finding 3 of design review 2 is met by it: the pending requests are dropped before `end()` completes.
+- When ends of attempts and permits are ready in the same poll, the ends are handled first, then the permits in the order of the file (O, case 78).
+- A permit that arrives for a run that needs attention or is broken is dropped without a start.
+- A lost step whose step state the store refuses writes no run state: the run is broken first (Z1).
+- Y1 lists `Signal` among the names the crate does not use. The crate names `FailureReason::Signal` and `Exit::Signaled` of the contracts, to read a result; it does not name `pero_platform::Signal` and sends no signal.
+- The unit tests have no watchdog: they wait only for events of the stand-ins on a `ManualClock`.
+
+### The unit tests
+
+`cargo test -p pero-engine --lib`: 35 tests.
+
+| Test | Covers |
+| --- | --- |
+| `order::case_73_a_chain_of_max_steps_runs_to_its_end`, `order::case_73_a_failure_of_the_first_step_marks_the_whole_chain` | Case 73 |
+| `order::steps_written_before_what_they_need_run_after_it`, `order::steps_written_before_what_they_need_become_not_run_in_the_order_of_the_file` | N1, asked by the author (1) |
+| `order::case_78_permits_that_are_there_together_start_in_the_order_of_the_file` | Case 78 |
+| `order::a_step_that_waits_for_what_it_needs_is_not_marked_by_another_failure` | N4, the scene FORK with `a` failing while `b` runs |
+| `ends::case_74_the_table_of_the_results` | Case 74 |
+| `ends::the_log_stop_of_a_result_is_copied_and_decides_nothing` | T |
+| `ends::an_attempt_without_a_result_is_lost_or_a_start_failure` | E, L |
+| `ends::the_end_time_of_an_attempt_comes_from_the_result_and_not_from_the_clock` | E3, asked by the author (6) |
+| `ends::case_81_after_an_error_of_the_wait_the_result_decides`, `ends::case_81_after_an_error_of_the_wait_no_result_is_a_lost_attempt` | Case 81 |
+| `ends::a_second_lost_step_does_not_write_the_run_state_again` | L1, asked by the author (2) |
+| `ends::a_lost_step_whose_state_is_refused_breaks_the_run` | L, Z1 |
+| `broken::in_a_broken_run_a_later_failure_marks_nothing_and_a_later_loss_writes_no_run_state` | Z1 point 2, asked by the author (3) |
+| `broken::a_broken_run_drops_its_run_permit`, `broken::a_run_that_breaks_at_its_first_write_drops_its_run_permit` | G4, asked by the author (4) |
+| `broken::case_80_steps_that_need_each_other_end_the_run_as_stuck`, `broken::case_80_a_step_that_nothing_can_start_ends_the_run_as_stuck` | Case 80 |
+| `broken::case_79_the_log_names_the_run_and_holds_nothing_secret`, `broken::the_end_of_a_run_is_logged` | Case 79, I |
+| `starting::case_76_a_second_try_of_a_run_id_has_the_time_of_its_own_moment`, `starting::a_start_gives_up_after_the_tries_of_a_run_id` | Case 76, R |
+| `starting::a_run_of_the_second_version_names_the_version_2` | R5, asked by the author (5) |
+| `starting::case_97_a_step_without_a_timeout_does_not_start`, `starting::a_reserved_secret_is_refused_before_the_working_directory_is_looked_up` | Case 97 and the order of the checks of A2 |
+| `starting::case_77_a_symbolic_link_at_the_place_of_the_output_folder_is_refused` | Case 77 |
+| `texts::case_75_the_texts_of_the_errors`, `texts::an_error_value_is_small` | Case 75, D20 |
+| `texts::case_82_the_debug_text_of_a_launch` | Case 82 |
+| `texts::the_gate_that_admits_everything_answers_at_the_first_poll` | G6, asked by the author (7) |
+| `pending::tests::*` (4 tests) | The set of futures of the run task |
+
+### Frozen tests
+
+No frozen test was found wrong: both targets pass against the code as built to the specification.
+
+### What was run
+
+On macOS (arm64), in the worktree:
+
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone: 1 passed. It ran after the first run of `engine_core`, not before it as the main session asked.
+- `cargo test -p pero-engine --lib`: 35 passed.
+- `cargo test -p pero-acceptance --test engine_core`: 72 passed, four separate runs, the first of them the first run of the frozen tests against the code.
+- `cargo test -p pero-acceptance --test engine_core_real -- --test-threads=1`: 8 passed, three separate runs, none interrupted. `pgrep -fl "pero wrapper|pero daemon"` found nothing before the first run and nothing after each run.
+- `scripts/check.sh`, whole, once, at the commit of the code: green, “all checks passed”; 82 test programs, none failed.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: clean.
+- A search of `crates/pero-engine` for `send_signal`, `process::Command`, `Launcher::new`, `log_cap`, `std::env`, the system time and absolute paths of the machine: nothing outside what the tests may use (`unwrap` in tests only).
+
+On Linux (aarch64, the container `pero-linux-dev1-200` of the image `ubuntu:26.04`, the worktree read-only, as an ordinary user, the temporary folder on a tmpfs), one container run at the commit of the code:
+
+- `cargo test -p pero-engine --lib --locked`: 35 passed.
+- `cargo test -p pero-acceptance --test engine_core --locked`: 72 passed, twice.
+- `cargo test -p pero-acceptance --test engine_core_real --locked -- --test-threads=1`: 8 passed, twice; `pgrep` found no process afterwards.
+- The build output in the volume was removed with `cargo clean` (2.6 GiB); the folder `u200` is empty.
+- The whole workspace was not run on Linux, only the unit tests of the crate and the two targets of the task.
+
+`~/.pero` did not exist at the start of the session and does not exist at its end.
+
+### Not run
+
+- The lightness budget and the other targets ran only as part of the one run of `scripts/check.sh`.
+- No seeded faults against the unit tests.
+
+### Proposed tasks for other crates
+
+None.
+
 ## Leftovers
 
 Cannot be removed without `rm`; ignored by git:
@@ -231,3 +331,4 @@ Cannot be removed without `rm`; ignored by git:
 - `target/design2-200/` in the worktree, 18 MiB: `main.tar` (the archive of main `40cd2fb`), the scratch copy `ws/` without build output, with the scratch test `ws/crates/pero-engine/tests/yaml200.rs`, and the logs `yaml-1.log` and `yaml-2.log`.
 - `target/acc-200/` in the worktree, 20 MiB, from step 2a: `head.tar` (the archive of the branch after the merge of main), the scratch copy `ws/` without build output, with the model engine in `ws/crates/pero-engine/`, the fault runner `runner/` without build output, the two scripts of the container run, and the outputs of the runs in `out/`. The build outputs were removed with `cargo clean`.
 - In the docker volume `pero-linux-target-137`: the empty folder `u200`. Its build output was removed with `cargo clean` inside the container.
+- `target/dev1-200/` in the worktree, from development 1: the outputs of the runs and the two scripts of the container run, a few hundred kilobytes.
