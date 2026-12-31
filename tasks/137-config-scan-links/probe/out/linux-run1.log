@@ -1,0 +1,20 @@
+Thu Dec 31 05:10:13 UTC 2026
+Linux 7.0.12-linuxkit aarch64
+12
+0.21 0.55 0.27 5/305 11
+/e ext4 /dev/vda1[/docker/volumes/pero-linux-ext4/_data] rw,relatime,discard
+/t tmpfs tmpfs
+/ overlay
+drwxr-xr-x 25 pero root 4096 Dec 31 05:10 /e
+drwxr-xr-x  2 pero root 4096 Dec 31 05:10 /e/design1-137
+drwxrwxrwt  2 root root   40 Dec 31 05:10 /t
+drwxr-xr-x  2 pero root 4096 Dec 31 05:10 /tgt
+drwxrwxrwt  1 root root 4096 Dec 31 05:10 /tmp
+fs.protected_symlinks 1
+rustc 1.101.0 (4fe83d837 2026-12-22)
+1001
+runner exit 0
+total 8
+drwxr-xr-x  2 pero root 4096 Dec 31 05:38 .
+drwxr-xr-x 26 pero root 4096 Dec 31 05:12 ..
+Thu Dec 31 05:40:34 UTC 2026

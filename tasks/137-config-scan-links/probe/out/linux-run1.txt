@@ -1,0 +1,794 @@
+=== (1) fixed paths, main against the design
+--- /tgt/release/probe137 fixed /e/design1-137
+fixed same   one source: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   one source, a / at the end: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   one source, // at the end: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   one source, /. at the end: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   one source, a .. in the text: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   nothing there: missing
+fixed same   a file as the space folder: notafolder
+fixed same   a file with a / at the end: read(S/,NotADirectory)
+fixed same   a path through a file: read(S,NotADirectory)
+fixed same   several sources: ok sources=[S/a,S/b,S/empty] files=[S/a/pero/x.yaml:1,S/b/pero/y.yml:2] faults=[notafile(S/a/pero/dir.yaml)]
+fixed same   the space folder is a link: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   the space folder is a link to nothing: missing
+fixed same   the space folder is a link to a file: notafolder
+fixed DIFFER the space folder is a link in a circle
+    main: read(S,FilesystemLoop)
+    new:  read(S,Other:more than 40 symbolic links on the path)
+fixed same   the space folder is a link whose text ends with /: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed DIFFER sources that are links, and links that lead nowhere or in a circle
+    main: ok sources=[S/billing,S/crm] files=[S/billing/pero/x.yaml:1,S/crm/pero/y.yaml:2] faults=[read(S/a/pero,FilesystemLoop),read(S/b,FilesystemLoop),read(S/gone,NotFound)]
+    new:  ok sources=[S/billing,S/crm] files=[S/billing/pero/x.yaml:1,S/crm/pero/y.yaml:2] faults=[read(S/a/pero,Other:more than 40 symbolic links on the path),read(S/b,Other:more than 40 symbolic links on the path),read(S/gone,NotFound)]
+fixed same   the own pero is a link to nothing: ok sources=[] files=[] faults=[read(S/pero,NotFound)]
+fixed DIFFER the own pero is a link in a circle
+    main: read(S/pero,FilesystemLoop)
+    new:  read(S/pero,Other:more than 40 symbolic links on the path)
+fixed same   the own pero is a link with a relative text: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed DIFFER workflow files that are links
+    main: ok sources=[S] files=[S/pero/l.yaml:12,S/pero/up.yaml:12] faults=[notafile(S/pero/dir.yaml),read(S/pero/d.yaml,NotFound),read(S/pero/loop.yaml,FilesystemLoop),read(S/pero/slash.yaml,NotADirectory)]
+    new:  ok sources=[S] files=[S/pero/l.yaml:12,S/pero/up.yaml:12] faults=[notafile(S/pero/dir.yaml),read(S/pero/d.yaml,NotFound),read(S/pero/loop.yaml,Other:more than 40 symbolic links on the path),read(S/pero/slash.yaml,NotADirectory)]
+fixed same   the space folder through 32 links: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   the space folder through 33 links: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   the space folder through 40 links: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed DIFFER the space folder through 41 links
+    main: read(S,FilesystemLoop)
+    new:  read(S,Other:more than 40 symbolic links on the path)
+fixed same   31 links to the space folder, then a workflow file through 1 links: ok sources=[S] files=[S/pero/w.yaml:1] faults=[]
+fixed same   31 links to the space folder, then a workflow file through 2 links: ok sources=[S] files=[S/pero/w.yaml:1] faults=[]
+fixed same   39 links to the space folder, then a workflow file through 1 links: ok sources=[S] files=[S/pero/w.yaml:1] faults=[]
+fixed DIFFER 39 links to the space folder, then a workflow file through 2 links
+    main: ok sources=[S] files=[] faults=[read(S/pero/w.yaml,FilesystemLoop)]
+    new:  ok sources=[S] files=[] faults=[read(S/pero/w.yaml,Other:more than 40 symbolic links on the path)]
+fixed DIFFER 40 links to the space folder, then a workflow file through 1 links
+    main: ok sources=[S] files=[] faults=[read(S/pero/w.yaml,FilesystemLoop)]
+    new:  ok sources=[S] files=[] faults=[read(S/pero/w.yaml,Other:more than 40 symbolic links on the path)]
+fixed same   a closed space folder: read(S/pero,PermissionDenied)
+fixed DIFFER a closed space folder with a / at the end
+    main: read(S/pero,PermissionDenied)
+    new:  read(S/,PermissionDenied)
+fixed same   a space folder of the mode 0400: read(S/pero,PermissionDenied)
+fixed same   a space folder of the mode 0100: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   several sources, the space folder of the mode 0300: read(S,PermissionDenied)
+fixed same   closed sources and closed workflows folders: ok sources=[S/b,S/c,S/d] files=[S/d/pero/x.yaml:1] faults=[read(S/a/pero,PermissionDenied),read(S/b/pero,PermissionDenied),read(S/c/pero/x.yaml,PermissionDenied),read(S/c/pero/y.yaml,PermissionDenied)]
+fixed same   lookup of "billing": ok(~/c21/own/billing)
+fixed same   lookup of "crm": ok(~/c21/main/crm)
+fixed same   lookup of "billing/etl": ok(~/c21/main/billing/etl)
+fixed same   lookup of "nope": notfound([~/c21/own/nope,~/c21/main/nope])
+fixed same   lookup of "plain": notafolder(~/c21/own/plain)
+fixed same   lookup of "plain/x": read(~/c21/own/plain/x,NotADirectory)
+fixed same   lookup of "lbilling": ok(~/c21/own/lbilling)
+fixed same   lookup of "lbilling/inner": ok(~/c21/own/lbilling/inner)
+fixed same   lookup of "lcrm": ok(~/c21/main/lcrm)
+fixed same   lookup of "doc": notafolder(~/c21/own/doc)
+fixed DIFFER lookup of "loop"
+    main: read(~/c21/own/loop,FilesystemLoop)
+    new:  read(~/c21/own/loop,Other:more than 40 symbolic links on the path)
+fixed same   lookup of "up/elsewhere": ok(~/c21/own/up/elsewhere)
+fixed same   lookup of "slash": ok(~/c21/own/slash)
+fixed same   lookup of "": ok(~/c21/own)
+fixed same   lookup with roots that end with /: ok(~/c21/own/billing)
+fixed same   lookup without a root: notfound([])
+fixed same   lookup below a root through 32 links: ok(~/c22/l1/app)
+fixed same   lookup below a root through 33 links: ok(~/c23/l1/app)
+fixed same   lookup below a root through 40 links: ok(~/c24/l1/app)
+fixed DIFFER lookup below a root through 41 links
+    main: read(~/c25/l1/app,FilesystemLoop)
+    new:  read(~/c25/l1/app,Other:more than 40 symbolic links on the path)
+fixed same   lookup of a folder of the mode 0100: ok(~/c26/main/enter-only)
+fixed same   lookup of a folder of the mode 0: cannotenter(~/c26/main/locked,PermissionDenied)
+fixed same   lookup of a folder of the mode 400: cannotenter(~/c26/main/locked,PermissionDenied)
+fixed same   lookup of a folder of the mode 600: cannotenter(~/c26/main/locked,PermissionDenied)
+fixed same   lookup below a closed root: read(~/c26/own/billing,PermissionDenied)
+fixed same   lookup of a closed root itself: cannotenter(~/c26/own,PermissionDenied)
+fixed same   lookup of a link to a closed folder: cannotenter(~/c26/main/tolocked,PermissionDenied)
+fixed DIFFER lookup of a link to a closed folder whose text ends with /
+    main: cannotenter(~/c26/main/tolockedslash,PermissionDenied)
+    new:  read(~/c26/main/tolockedslash,PermissionDenied)
+fixed: 52 the same, 11 differ
+exit 0
+--- /tgt/release/probe137 fixed /t
+fixed same   one source: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   one source, a / at the end: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   one source, // at the end: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   one source, /. at the end: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   one source, a .. in the text: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   nothing there: missing
+fixed same   a file as the space folder: notafolder
+fixed same   a file with a / at the end: read(S/,NotADirectory)
+fixed same   a path through a file: read(S,NotADirectory)
+fixed same   several sources: ok sources=[S/a,S/b,S/empty] files=[S/a/pero/x.yaml:1,S/b/pero/y.yml:2] faults=[notafile(S/a/pero/dir.yaml)]
+fixed same   the space folder is a link: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   the space folder is a link to nothing: missing
+fixed same   the space folder is a link to a file: notafolder
+fixed DIFFER the space folder is a link in a circle
+    main: read(S,FilesystemLoop)
+    new:  read(S,Other:more than 40 symbolic links on the path)
+fixed same   the space folder is a link whose text ends with /: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed DIFFER sources that are links, and links that lead nowhere or in a circle
+    main: ok sources=[S/billing,S/crm] files=[S/billing/pero/x.yaml:1,S/crm/pero/y.yaml:2] faults=[read(S/a/pero,FilesystemLoop),read(S/b,FilesystemLoop),read(S/gone,NotFound)]
+    new:  ok sources=[S/billing,S/crm] files=[S/billing/pero/x.yaml:1,S/crm/pero/y.yaml:2] faults=[read(S/a/pero,Other:more than 40 symbolic links on the path),read(S/b,Other:more than 40 symbolic links on the path),read(S/gone,NotFound)]
+fixed same   the own pero is a link to nothing: ok sources=[] files=[] faults=[read(S/pero,NotFound)]
+fixed DIFFER the own pero is a link in a circle
+    main: read(S/pero,FilesystemLoop)
+    new:  read(S/pero,Other:more than 40 symbolic links on the path)
+fixed same   the own pero is a link with a relative text: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed DIFFER workflow files that are links
+    main: ok sources=[S] files=[S/pero/l.yaml:12,S/pero/up.yaml:12] faults=[notafile(S/pero/dir.yaml),read(S/pero/d.yaml,NotFound),read(S/pero/loop.yaml,FilesystemLoop),read(S/pero/slash.yaml,NotADirectory)]
+    new:  ok sources=[S] files=[S/pero/l.yaml:12,S/pero/up.yaml:12] faults=[notafile(S/pero/dir.yaml),read(S/pero/d.yaml,NotFound),read(S/pero/loop.yaml,Other:more than 40 symbolic links on the path),read(S/pero/slash.yaml,NotADirectory)]
+fixed same   the space folder through 32 links: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   the space folder through 33 links: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   the space folder through 40 links: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed DIFFER the space folder through 41 links
+    main: read(S,FilesystemLoop)
+    new:  read(S,Other:more than 40 symbolic links on the path)
+fixed same   31 links to the space folder, then a workflow file through 1 links: ok sources=[S] files=[S/pero/w.yaml:1] faults=[]
+fixed same   31 links to the space folder, then a workflow file through 2 links: ok sources=[S] files=[S/pero/w.yaml:1] faults=[]
+fixed same   39 links to the space folder, then a workflow file through 1 links: ok sources=[S] files=[S/pero/w.yaml:1] faults=[]
+fixed DIFFER 39 links to the space folder, then a workflow file through 2 links
+    main: ok sources=[S] files=[] faults=[read(S/pero/w.yaml,FilesystemLoop)]
+    new:  ok sources=[S] files=[] faults=[read(S/pero/w.yaml,Other:more than 40 symbolic links on the path)]
+fixed DIFFER 40 links to the space folder, then a workflow file through 1 links
+    main: ok sources=[S] files=[] faults=[read(S/pero/w.yaml,FilesystemLoop)]
+    new:  ok sources=[S] files=[] faults=[read(S/pero/w.yaml,Other:more than 40 symbolic links on the path)]
+fixed same   a closed space folder: read(S/pero,PermissionDenied)
+fixed DIFFER a closed space folder with a / at the end
+    main: read(S/pero,PermissionDenied)
+    new:  read(S/,PermissionDenied)
+fixed same   a space folder of the mode 0400: read(S/pero,PermissionDenied)
+fixed same   a space folder of the mode 0100: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   several sources, the space folder of the mode 0300: read(S,PermissionDenied)
+fixed same   closed sources and closed workflows folders: ok sources=[S/b,S/c,S/d] files=[S/d/pero/x.yaml:1] faults=[read(S/a/pero,PermissionDenied),read(S/b/pero,PermissionDenied),read(S/c/pero/x.yaml,PermissionDenied),read(S/c/pero/y.yaml,PermissionDenied)]
+fixed same   lookup of "billing": ok(~/c21/own/billing)
+fixed same   lookup of "crm": ok(~/c21/main/crm)
+fixed same   lookup of "billing/etl": ok(~/c21/main/billing/etl)
+fixed same   lookup of "nope": notfound([~/c21/own/nope,~/c21/main/nope])
+fixed same   lookup of "plain": notafolder(~/c21/own/plain)
+fixed same   lookup of "plain/x": read(~/c21/own/plain/x,NotADirectory)
+fixed same   lookup of "lbilling": ok(~/c21/own/lbilling)
+fixed same   lookup of "lbilling/inner": ok(~/c21/own/lbilling/inner)
+fixed same   lookup of "lcrm": ok(~/c21/main/lcrm)
+fixed same   lookup of "doc": notafolder(~/c21/own/doc)
+fixed DIFFER lookup of "loop"
+    main: read(~/c21/own/loop,FilesystemLoop)
+    new:  read(~/c21/own/loop,Other:more than 40 symbolic links on the path)
+fixed same   lookup of "up/elsewhere": ok(~/c21/own/up/elsewhere)
+fixed same   lookup of "slash": ok(~/c21/own/slash)
+fixed same   lookup of "": ok(~/c21/own)
+fixed same   lookup with roots that end with /: ok(~/c21/own/billing)
+fixed same   lookup without a root: notfound([])
+fixed same   lookup below a root through 32 links: ok(~/c22/l1/app)
+fixed same   lookup below a root through 33 links: ok(~/c23/l1/app)
+fixed same   lookup below a root through 40 links: ok(~/c24/l1/app)
+fixed DIFFER lookup below a root through 41 links
+    main: read(~/c25/l1/app,FilesystemLoop)
+    new:  read(~/c25/l1/app,Other:more than 40 symbolic links on the path)
+fixed same   lookup of a folder of the mode 0100: ok(~/c26/main/enter-only)
+fixed same   lookup of a folder of the mode 0: cannotenter(~/c26/main/locked,PermissionDenied)
+fixed same   lookup of a folder of the mode 400: cannotenter(~/c26/main/locked,PermissionDenied)
+fixed same   lookup of a folder of the mode 600: cannotenter(~/c26/main/locked,PermissionDenied)
+fixed same   lookup below a closed root: read(~/c26/own/billing,PermissionDenied)
+fixed same   lookup of a closed root itself: cannotenter(~/c26/own,PermissionDenied)
+fixed same   lookup of a link to a closed folder: cannotenter(~/c26/main/tolocked,PermissionDenied)
+fixed DIFFER lookup of a link to a closed folder whose text ends with /
+    main: cannotenter(~/c26/main/tolockedslash,PermissionDenied)
+    new:  read(~/c26/main/tolockedslash,PermissionDenied)
+fixed: 52 the same, 11 differ
+exit 0
+--- /tgt/release/probe137 fixed /tmp
+fixed same   one source: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   one source, a / at the end: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   one source, // at the end: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   one source, /. at the end: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   one source, a .. in the text: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   nothing there: missing
+fixed same   a file as the space folder: notafolder
+fixed same   a file with a / at the end: read(S/,NotADirectory)
+fixed same   a path through a file: read(S,NotADirectory)
+fixed same   several sources: ok sources=[S/a,S/b,S/empty] files=[S/a/pero/x.yaml:1,S/b/pero/y.yml:2] faults=[notafile(S/a/pero/dir.yaml)]
+fixed same   the space folder is a link: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   the space folder is a link to nothing: missing
+fixed same   the space folder is a link to a file: notafolder
+fixed DIFFER the space folder is a link in a circle
+    main: read(S,FilesystemLoop)
+    new:  read(S,Other:more than 40 symbolic links on the path)
+fixed same   the space folder is a link whose text ends with /: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed DIFFER sources that are links, and links that lead nowhere or in a circle
+    main: ok sources=[S/billing,S/crm] files=[S/billing/pero/x.yaml:1,S/crm/pero/y.yaml:2] faults=[read(S/a/pero,FilesystemLoop),read(S/b,FilesystemLoop),read(S/gone,NotFound)]
+    new:  ok sources=[S/billing,S/crm] files=[S/billing/pero/x.yaml:1,S/crm/pero/y.yaml:2] faults=[read(S/a/pero,Other:more than 40 symbolic links on the path),read(S/b,Other:more than 40 symbolic links on the path),read(S/gone,NotFound)]
+fixed same   the own pero is a link to nothing: ok sources=[] files=[] faults=[read(S/pero,NotFound)]
+fixed DIFFER the own pero is a link in a circle
+    main: read(S/pero,FilesystemLoop)
+    new:  read(S/pero,Other:more than 40 symbolic links on the path)
+fixed same   the own pero is a link with a relative text: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed DIFFER workflow files that are links
+    main: ok sources=[S] files=[S/pero/l.yaml:12,S/pero/up.yaml:12] faults=[notafile(S/pero/dir.yaml),read(S/pero/d.yaml,NotFound),read(S/pero/loop.yaml,FilesystemLoop),read(S/pero/slash.yaml,NotADirectory)]
+    new:  ok sources=[S] files=[S/pero/l.yaml:12,S/pero/up.yaml:12] faults=[notafile(S/pero/dir.yaml),read(S/pero/d.yaml,NotFound),read(S/pero/loop.yaml,Other:more than 40 symbolic links on the path),read(S/pero/slash.yaml,NotADirectory)]
+fixed same   the space folder through 32 links: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   the space folder through 33 links: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   the space folder through 40 links: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed DIFFER the space folder through 41 links
+    main: read(S,FilesystemLoop)
+    new:  read(S,Other:more than 40 symbolic links on the path)
+fixed same   31 links to the space folder, then a workflow file through 1 links: ok sources=[S] files=[S/pero/w.yaml:1] faults=[]
+fixed same   31 links to the space folder, then a workflow file through 2 links: ok sources=[S] files=[S/pero/w.yaml:1] faults=[]
+fixed same   39 links to the space folder, then a workflow file through 1 links: ok sources=[S] files=[S/pero/w.yaml:1] faults=[]
+fixed DIFFER 39 links to the space folder, then a workflow file through 2 links
+    main: ok sources=[S] files=[] faults=[read(S/pero/w.yaml,FilesystemLoop)]
+    new:  ok sources=[S] files=[] faults=[read(S/pero/w.yaml,Other:more than 40 symbolic links on the path)]
+fixed DIFFER 40 links to the space folder, then a workflow file through 1 links
+    main: ok sources=[S] files=[] faults=[read(S/pero/w.yaml,FilesystemLoop)]
+    new:  ok sources=[S] files=[] faults=[read(S/pero/w.yaml,Other:more than 40 symbolic links on the path)]
+fixed same   a closed space folder: read(S/pero,PermissionDenied)
+fixed DIFFER a closed space folder with a / at the end
+    main: read(S/pero,PermissionDenied)
+    new:  read(S/,PermissionDenied)
+fixed same   a space folder of the mode 0400: read(S/pero,PermissionDenied)
+fixed same   a space folder of the mode 0100: ok sources=[S] files=[S/pero/a.yaml:1] faults=[]
+fixed same   several sources, the space folder of the mode 0300: read(S,PermissionDenied)
+fixed same   closed sources and closed workflows folders: ok sources=[S/b,S/c,S/d] files=[S/d/pero/x.yaml:1] faults=[read(S/a/pero,PermissionDenied),read(S/b/pero,PermissionDenied),read(S/c/pero/x.yaml,PermissionDenied),read(S/c/pero/y.yaml,PermissionDenied)]
+fixed same   lookup of "billing": ok(~/c21/own/billing)
+fixed same   lookup of "crm": ok(~/c21/main/crm)
+fixed same   lookup of "billing/etl": ok(~/c21/main/billing/etl)
+fixed same   lookup of "nope": notfound([~/c21/own/nope,~/c21/main/nope])
+fixed same   lookup of "plain": notafolder(~/c21/own/plain)
+fixed same   lookup of "plain/x": read(~/c21/own/plain/x,NotADirectory)
+fixed same   lookup of "lbilling": ok(~/c21/own/lbilling)
+fixed same   lookup of "lbilling/inner": ok(~/c21/own/lbilling/inner)
+fixed same   lookup of "lcrm": ok(~/c21/main/lcrm)
+fixed same   lookup of "doc": notafolder(~/c21/own/doc)
+fixed DIFFER lookup of "loop"
+    main: read(~/c21/own/loop,FilesystemLoop)
+    new:  read(~/c21/own/loop,Other:more than 40 symbolic links on the path)
+fixed same   lookup of "up/elsewhere": ok(~/c21/own/up/elsewhere)
+fixed same   lookup of "slash": ok(~/c21/own/slash)
+fixed same   lookup of "": ok(~/c21/own)
+fixed same   lookup with roots that end with /: ok(~/c21/own/billing)
+fixed same   lookup without a root: notfound([])
+fixed same   lookup below a root through 32 links: ok(~/c22/l1/app)
+fixed same   lookup below a root through 33 links: ok(~/c23/l1/app)
+fixed same   lookup below a root through 40 links: ok(~/c24/l1/app)
+fixed DIFFER lookup below a root through 41 links
+    main: read(~/c25/l1/app,FilesystemLoop)
+    new:  read(~/c25/l1/app,Other:more than 40 symbolic links on the path)
+fixed same   lookup of a folder of the mode 0100: ok(~/c26/main/enter-only)
+fixed same   lookup of a folder of the mode 0: cannotenter(~/c26/main/locked,PermissionDenied)
+fixed same   lookup of a folder of the mode 400: cannotenter(~/c26/main/locked,PermissionDenied)
+fixed same   lookup of a folder of the mode 600: cannotenter(~/c26/main/locked,PermissionDenied)
+fixed same   lookup below a closed root: read(~/c26/own/billing,PermissionDenied)
+fixed same   lookup of a closed root itself: cannotenter(~/c26/own,PermissionDenied)
+fixed same   lookup of a link to a closed folder: cannotenter(~/c26/main/tolocked,PermissionDenied)
+fixed DIFFER lookup of a link to a closed folder whose text ends with /
+    main: cannotenter(~/c26/main/tolockedslash,PermissionDenied)
+    new:  read(~/c26/main/tolockedslash,PermissionDenied)
+fixed: 52 the same, 11 differ
+exit 0
+=== (2) one listing while an entry of the listed folder is renamed over
+--- /tgt/release/probe137 listing /e/design1-137 1000000 --plain 100
+listing place=/e/design1-137 plain=100 spare_inside=false calls=1000000 moves=1942617 link_once=1000000 link_missing=0 link_twice=0 plain_short=0 plain_long=0 failed=0 micros=18.6
+exit 0
+--- /tgt/release/probe137 listing /e/design1-137 300000 --plain 100 --spare-inside
+listing place=/e/design1-137 plain=100 spare_inside=true calls=300000 moves=346134 link_once=300000 link_missing=0 link_twice=0 plain_short=0 plain_long=0 failed=0 micros=23.4
+exit 0
+--- /tgt/release/probe137 listing /e/design1-137 100000 --plain 3000
+listing place=/e/design1-137 plain=3000 spare_inside=false calls=100000 moves=1872953 link_once=100000 link_missing=0 link_twice=0 plain_short=0 plain_long=0 failed=0 micros=394.1
+exit 0
+--- /tgt/release/probe137 listing /e/design1-137 50000 --plain 3000 --spare-inside
+listing place=/e/design1-137 plain=3000 spare_inside=true calls=50000 moves=579237 link_once=50000 link_missing=0 link_twice=0 plain_short=0 plain_long=0 failed=0 micros=478.2
+exit 0
+--- /tgt/release/probe137 listing /e/design1-137 30000 --plain 9000
+listing place=/e/design1-137 plain=9000 spare_inside=false calls=30000 moves=1215155 link_once=30000 link_missing=0 link_twice=0 plain_short=0 plain_long=0 failed=0 micros=1687.6
+exit 0
+--- /tgt/release/probe137 listing /t 1000000 --plain 100
+listing place=/t plain=100 spare_inside=false calls=1000000 moves=2380346 link_once=1000000 link_missing=0 link_twice=0 plain_short=0 plain_long=0 failed=0 micros=18.4
+exit 0
+--- /tgt/release/probe137 listing /t 300000 --plain 100 --spare-inside
+listing place=/t plain=100 spare_inside=true calls=300000 moves=529221 link_once=300000 link_missing=0 link_twice=0 plain_short=0 plain_long=0 failed=0 micros=24.6
+exit 0
+--- /tgt/release/probe137 listing /t 100000 --plain 3000
+listing place=/t plain=3000 spare_inside=false calls=100000 moves=2262170 link_once=100000 link_missing=0 link_twice=0 plain_short=0 plain_long=0 failed=0 micros=487.5
+exit 0
+--- /tgt/release/probe137 listing /t 50000 --plain 3000 --spare-inside
+listing place=/t plain=3000 spare_inside=true calls=50000 moves=1746832 link_once=50000 link_missing=0 link_twice=0 plain_short=0 plain_long=0 failed=0 micros=394.0
+exit 0
+--- /tgt/release/probe137 listing /t 30000 --plain 9000
+listing place=/t plain=9000 spare_inside=false calls=30000 moves=3746724 link_once=30000 link_missing=0 link_twice=0 plain_short=0 plain_long=0 failed=0 micros=854.9
+exit 0
+--- /tgt/release/probe137 listing /tmp 1000000 --plain 100
+listing place=/tmp plain=100 spare_inside=false calls=1000000 moves=1186346 link_once=1000000 link_missing=0 link_twice=0 plain_short=0 plain_long=0 failed=0 micros=25.3
+exit 0
+--- /tgt/release/probe137 listing /tmp 300000 --plain 100 --spare-inside
+listing place=/tmp plain=100 spare_inside=true calls=300000 moves=242910 link_once=300000 link_missing=0 link_twice=0 plain_short=0 plain_long=0 failed=0 micros=37.4
+exit 0
+--- /tgt/release/probe137 listing /tmp 100000 --plain 3000
+listing place=/tmp plain=3000 spare_inside=false calls=100000 moves=1481338 link_once=100000 link_missing=0 link_twice=0 plain_short=0 plain_long=0 failed=0 micros=535.8
+exit 0
+--- /tgt/release/probe137 listing /tmp 50000 --plain 3000 --spare-inside
+listing place=/tmp plain=3000 spare_inside=true calls=50000 moves=538463 link_once=50000 link_missing=0 link_twice=0 plain_short=0 plain_long=0 failed=0 micros=560.2
+exit 0
+--- /tgt/release/probe137 listing /tmp 30000 --plain 9000
+listing place=/tmp plain=9000 spare_inside=false calls=30000 moves=1439882 link_once=30000 link_missing=0 link_twice=0 plain_short=0 plain_long=0 failed=0 micros=1755.9
+exit 0
+=== (3) the design under the swap, ext4
+--- /tgt/release/probe137 swap above /e/design1-137 4000000 --reader new
+swap layout=above reader=New paced=false absolute=false spare_inside=false place=/e/design1-137 calls=4000000 moves=10033611 first=2007840 second=1903136 refused=89024 other=0 from_decoy=0 distinct_other=0 micros=14.38 asked_per_call=21.0
+exit 0
+--- /tgt/release/probe137 swap above /e/design1-137 1000000 --reader new --absolute
+swap layout=above reader=New paced=false absolute=true spare_inside=false place=/e/design1-137 calls=1000000 moves=2916781 first=496640 second=488597 refused=14763 other=0 from_decoy=0 distinct_other=0 micros=16.75 asked_per_call=26.2
+exit 0
+--- /tgt/release/probe137 swap last /e/design1-137 2000000 --reader new
+swap layout=last reader=New paced=false absolute=false spare_inside=false place=/e/design1-137 calls=2000000 moves=5369797 first=950129 second=998830 refused=51041 other=0 from_decoy=0 distinct_other=0 micros=16.29 asked_per_call=22.8
+exit 0
+--- /tgt/release/probe137 swap last /e/design1-137 1000000 --reader new --absolute
+swap layout=last reader=New paced=false absolute=true spare_inside=false place=/e/design1-137 calls=1000000 moves=3038240 first=495796 second=482359 refused=21845 other=0 from_decoy=0 distinct_other=0 micros=19.62 asked_per_call=28.2
+exit 0
+--- /tgt/release/probe137 swap source /e/design1-137 2000000 --reader new
+swap layout=source reader=New paced=false absolute=false spare_inside=false place=/e/design1-137 calls=2000000 moves=7244451 first=924708 second=936612 refused=138680 other=0 from_decoy=0 distinct_other=0 micros=42.10 asked_per_call=28.3
+exit 0
+--- /tgt/release/probe137 swap source /e/design1-137 1000000 --reader new --absolute
+swap layout=source reader=New paced=false absolute=true spare_inside=false place=/e/design1-137 calls=1000000 moves=3494503 first=470399 second=479884 refused=49717 other=0 from_decoy=0 distinct_other=0 micros=39.95 asked_per_call=29.5
+exit 0
+--- /tgt/release/probe137 swap entry /e/design1-137 1000000 --reader new
+swap layout=entry reader=New paced=false absolute=false spare_inside=false place=/e/design1-137 calls=1000000 moves=9599668 first=179802 second=179858 refused=640340 other=0 from_decoy=0 distinct_other=0 micros=86.94 asked_per_call=73.1
+exit 0
+--- /tgt/release/probe137 swap files /e/design1-137 2000000 --reader new
+swap layout=files reader=New paced=false absolute=false spare_inside=false place=/e/design1-137 calls=2000000 moves=10515627 first=120927 second=92592 refused=1786481 other=0 from_decoy=0 distinct_other=0 micros=32.96 asked_per_call=58.4
+exit 0
+--- /tgt/release/probe137 swap files /e/design1-137 1000000 --reader new --absolute
+swap layout=files reader=New paced=false absolute=true spare_inside=false place=/e/design1-137 calls=1000000 moves=5466302 first=213820 second=157103 refused=629077 other=0 from_decoy=0 distinct_other=0 micros=33.34 asked_per_call=64.9
+exit 0
+--- /tgt/release/probe137 swap gone /e/design1-137 1000000 --reader new --paced
+swap layout=gone reader=New paced=true absolute=false spare_inside=false place=/e/design1-137 calls=1000000 moves=498348 first=500087 second=499913 refused=0 other=0 from_decoy=0 distinct_other=0 micros=19.62 asked_per_call=29.9
+exit 0
+--- /tgt/release/probe137 swap emptied /e/design1-137 1000000 --reader new --paced
+swap layout=emptied reader=New paced=true absolute=false spare_inside=false place=/e/design1-137 calls=1000000 moves=332018 first=500456 second=499544 refused=0 other=0 from_decoy=0 distinct_other=0 micros=17.98 asked_per_call=25.0
+exit 0
+--- /tgt/release/probe137 swap above /e/design1-137 1000000 --reader new --paced
+swap layout=above reader=New paced=true absolute=false spare_inside=false place=/e/design1-137 calls=1000000 moves=499291 first=500049 second=499951 refused=0 other=0 from_decoy=0 distinct_other=0 micros=18.37 asked_per_call=28.5
+exit 0
+3.51 3.96 3.01 2/311 3490
+=== (4) main and the two shapes that the design does not take, ext4
+--- /tgt/release/probe137 swap above /e/design1-137 200000 --reader control
+swap layout=above reader=Control paced=false absolute=false spare_inside=false place=/e/design1-137 calls=200000 moves=292695 first=1057 second=650 refused=0 other=198293 from_decoy=0 distinct_other=55 micros=8.45 asked_per_call=0.0
+  other x42743 (first at call 42): ok sources=[S/b] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/a,NotFound)]
+  other x41960 (first at call 40): ok sources=[S/b] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/c,NotFound)]
+  other x24950 (first at call 35): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:1] faults=[read(S/b/pero/z.yaml,NotFound),read(S/c/pero,NotFound)]
+  other x24880 (first at call 43): ok sources=[S/a,S/b] files=[S/b/pero/x.yaml:2] faults=[read(S/a/pero,NotFound),read(S/b/pero/y.yaml,NotFound)]
+  other x11558 (first at call 36): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/c/pero,NotFound)]
+  other x10516 (first at call 73): ok sources=[S/a,S/b] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/a/pero,NotFound)]
+exit 0
+--- /tgt/release/probe137 swap above /e/design1-137 200000 --reader fresh
+swap layout=above reader=Fresh paced=false absolute=false spare_inside=false place=/e/design1-137 calls=200000 moves=1668559 first=400 second=340 refused=0 other=199260 from_decoy=0 distinct_other=70 micros=48.25 asked_per_call=110.4
+  other x43327 (first at call 3): ok sources=[S/b] files=[S/b/pero/x.yaml:2] faults=[read(S/b/pero/z.yaml,NotFound)]
+  other x37760 (first at call 7): ok sources=[S/b] files=[S/b/pero/x.yaml:1] faults=[read(S/b/pero/y.yaml,NotFound)]
+  other x16679 (first at call 8): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:1] faults=[read(S/b/pero/y.yaml,NotFound),read(S/c/pero/x.yaml,NotFound)]
+  other x16450 (first at call 4): ok sources=[S/a,S/b] files=[S/b/pero/x.yaml:2] faults=[read(S/a/pero/x.yaml,NotFound),read(S/b/pero/z.yaml,NotFound)]
+  other x12907 (first at call 0): ok sources=[S/b] files=[S/b/pero/x.yaml:2,S/b/pero/y.yaml:1] faults=[]
+  other x9590 (first at call 54): ok sources=[S/b] files=[S/b/pero/x.yaml:1,S/b/pero/z.yaml:2] faults=[]
+exit 0
+--- /tgt/release/probe137 swap above /e/design1-137 200000 --reader noend
+swap layout=above reader=NoEnd paced=false absolute=false spare_inside=false place=/e/design1-137 calls=200000 moves=438097 first=101960 second=98040 refused=0 other=0 from_decoy=0 distinct_other=0 micros=12.56 asked_per_call=18.0
+exit 0
+--- /tgt/release/probe137 swap last /e/design1-137 200000 --reader control
+swap layout=last reader=Control paced=false absolute=false spare_inside=false place=/e/design1-137 calls=200000 moves=295187 first=1227 second=690 refused=0 other=198083 from_decoy=0 distinct_other=64 micros=8.57 asked_per_call=0.0
+  other x41824 (first at call 5): ok sources=[S/b] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/a,NotFound)]
+  other x41565 (first at call 15): ok sources=[S/b] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/c,NotFound)]
+  other x24813 (first at call 11): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:1] faults=[read(S/b/pero/z.yaml,NotFound),read(S/c/pero,NotFound)]
+  other x24604 (first at call 7): ok sources=[S/a,S/b] files=[S/b/pero/x.yaml:2] faults=[read(S/a/pero,NotFound),read(S/b/pero/y.yaml,NotFound)]
+  other x11670 (first at call 10): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/c/pero,NotFound)]
+  other x11199 (first at call 23): ok sources=[S/a,S/b] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/a/pero,NotFound)]
+exit 0
+--- /tgt/release/probe137 swap last /e/design1-137 200000 --reader fresh
+swap layout=last reader=Fresh paced=false absolute=false spare_inside=false place=/e/design1-137 calls=200000 moves=1704094 first=282 second=406 refused=0 other=199312 from_decoy=0 distinct_other=70 micros=53.57 asked_per_call=111.6
+  other x26898 (first at call 6): ok sources=[S/b] files=[S/b/pero/x.yaml:1] faults=[read(S/b/pero/y.yaml,NotFound)]
+  other x24570 (first at call 9): ok sources=[S/b] files=[S/b/pero/x.yaml:2] faults=[read(S/b/pero/z.yaml,NotFound)]
+  other x17755 (first at call 7): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:1] faults=[read(S/b/pero/y.yaml,NotFound),read(S/c/pero/x.yaml,NotFound)]
+  other x17242 (first at call 5): ok sources=[S/a,S/b] files=[S/b/pero/x.yaml:2] faults=[read(S/a/pero/x.yaml,NotFound),read(S/b/pero/z.yaml,NotFound)]
+  other x10251 (first at call 2): ok sources=[S/b] files=[S/b/pero/x.yaml:1] faults=[read(S/a,NotFound),read(S/b/pero/y.yaml,NotFound)]
+  other x9066 (first at call 4): ok sources=[S/b] files=[S/b/pero/x.yaml:2] faults=[read(S/b/pero/z.yaml,NotFound),read(S/c,NotFound)]
+exit 0
+--- /tgt/release/probe137 swap last /e/design1-137 200000 --reader noend
+swap layout=last reader=NoEnd paced=false absolute=false spare_inside=false place=/e/design1-137 calls=200000 moves=449498 first=99222 second=100778 refused=0 other=0 from_decoy=0 distinct_other=0 micros=13.23 asked_per_call=19.0
+exit 0
+--- /tgt/release/probe137 swap source /e/design1-137 200000 --reader control
+swap layout=source reader=Control paced=false absolute=false spare_inside=false place=/e/design1-137 calls=200000 moves=523026 first=64141 second=62488 refused=0 other=73371 from_decoy=0 distinct_other=9 micros=22.70 asked_per_call=0.0
+  other x24481 (first at call 31): ok sources=[S/app,S/fix] files=[S/app/pero/x.yaml:2,S/fix/pero/k.yaml:1] faults=[read(S/app/pero/y.yaml,NotFound)]
+  other x23804 (first at call 29): ok sources=[S/app,S/fix] files=[S/app/pero/x.yaml:1,S/fix/pero/k.yaml:1] faults=[read(S/app/pero/z.yaml,NotFound)]
+  other x12123 (first at call 33): ok sources=[S/app,S/fix] files=[S/app/pero/x.yaml:2,S/app/pero/y.yaml:1,S/fix/pero/k.yaml:1] faults=[]
+  other x11822 (first at call 30): ok sources=[S/app,S/fix] files=[S/app/pero/x.yaml:1,S/app/pero/z.yaml:2,S/fix/pero/k.yaml:1] faults=[]
+  other x583 (first at call 96): ok sources=[S/app,S/fix] files=[S/app/pero/x.yaml:2,S/fix/pero/k.yaml:1] faults=[read(S/app/pero/z.yaml,NotFound)]
+  other x552 (first at call 37): ok sources=[S/app,S/fix] files=[S/app/pero/x.yaml:1,S/fix/pero/k.yaml:1] faults=[read(S/app/pero/y.yaml,NotFound)]
+exit 0
+--- /tgt/release/probe137 swap source /e/design1-137 200000 --reader fresh
+swap layout=source reader=Fresh paced=false absolute=false spare_inside=false place=/e/design1-137 calls=200000 moves=1790740 first=25553 second=28507 refused=0 other=145940 from_decoy=0 distinct_other=6 micros=55.78 asked_per_call=103.9
+  other x49739 (first at call 3): ok sources=[S/app,S/fix] files=[S/app/pero/x.yaml:1,S/app/pero/z.yaml:2,S/fix/pero/k.yaml:1] faults=[]
+  other x48261 (first at call 2): ok sources=[S/app,S/fix] files=[S/app/pero/x.yaml:2,S/app/pero/y.yaml:1,S/fix/pero/k.yaml:1] faults=[]
+  other x24040 (first at call 4): ok sources=[S/app,S/fix] files=[S/app/pero/x.yaml:1,S/fix/pero/k.yaml:1] faults=[read(S/app/pero/y.yaml,NotFound)]
+  other x22177 (first at call 32): ok sources=[S/app,S/fix] files=[S/app/pero/x.yaml:2,S/fix/pero/k.yaml:1] faults=[read(S/app/pero/z.yaml,NotFound)]
+  other x1176 (first at call 1409): ok sources=[S/app,S/fix] files=[S/app/pero/x.yaml:2,S/fix/pero/k.yaml:1] faults=[read(S/app/pero/y.yaml,NotFound)]
+  other x547 (first at call 168): ok sources=[S/app,S/fix] files=[S/app/pero/x.yaml:1,S/fix/pero/k.yaml:1] faults=[read(S/app/pero/z.yaml,NotFound)]
+exit 0
+--- /tgt/release/probe137 swap source /e/design1-137 200000 --reader noend
+swap layout=source reader=NoEnd paced=false absolute=false spare_inside=false place=/e/design1-137 calls=200000 moves=631306 first=101952 second=98048 refused=0 other=0 from_decoy=0 distinct_other=0 micros=21.96 asked_per_call=22.0
+exit 0
+--- /tgt/release/probe137 swap entry /e/design1-137 200000 --reader control
+swap layout=entry reader=Control paced=false absolute=false spare_inside=false place=/e/design1-137 calls=200000 moves=836942 first=100039 second=99960 refused=0 other=1 from_decoy=0 distinct_other=1 micros=27.64 asked_per_call=0.0
+  other x1 (first at call 136701): ok sources=[S/app] files=[S/app/pero/k.yaml:1,S/app/pero/w00.yaml:1,S/app/pero/w01.yaml:1,S/app/pero/w02.yaml:1,S/app/pero/w03.yaml:1,S/app/pero/w04.yaml:1,S/app/pero/w05.yaml:1,S/app/pero/w06.yaml:1,S/app/pero/w07.yaml:1,S/app/pero/w08.yaml:1,S/app/pero/w09.yaml:1,S/app/pero/w10.yaml:1,S/app/pero/w11.yaml:1,S/app/pero/w12.yaml:1,S/app/pero/w13.yaml:1,S/app/pero/w14.yaml:1,S/app/pero/w15.yaml:1,S/app/pero/w16.yaml:1,S/app/pero/w17.yaml:1,S/app/pero/w18.yaml:1,S/app/pero/w19.yaml:1] faults=[notafile(S/app/pero/a.yaml)]
+exit 0
+--- /tgt/release/probe137 swap entry /e/design1-137 200000 --reader fresh
+swap layout=entry reader=Fresh paced=false absolute=false spare_inside=false place=/e/design1-137 calls=200000 moves=3492314 first=100409 second=99591 refused=0 other=0 from_decoy=0 distinct_other=0 micros=101.75 asked_per_call=217.0
+exit 0
+--- /tgt/release/probe137 swap entry /e/design1-137 200000 --reader noend
+swap layout=entry reader=NoEnd paced=false absolute=false spare_inside=false place=/e/design1-137 calls=200000 moves=1108184 first=101360 second=98640 refused=0 other=0 from_decoy=0 distinct_other=0 micros=37.13 asked_per_call=40.0
+exit 0
+--- /tgt/release/probe137 swap files /e/design1-137 200000 --reader control
+swap layout=files reader=Control paced=false absolute=false spare_inside=false place=/e/design1-137 calls=200000 moves=232274 first=91108 second=87200 refused=0 other=21692 from_decoy=0 distinct_other=2 micros=6.61 asked_per_call=0.0
+  other x10972 (first at call 49): ok sources=[S/app] files=[S/app/pero/a.yaml:1,S/app/pero/b.yaml:2] faults=[]
+  other x10720 (first at call 78): ok sources=[S/app] files=[S/app/pero/a.yaml:2,S/app/pero/b.yaml:1] faults=[]
+exit 0
+--- /tgt/release/probe137 swap files /e/design1-137 200000 --reader fresh
+swap layout=files reader=Fresh paced=false absolute=false spare_inside=false place=/e/design1-137 calls=200000 moves=1005368 first=12153 second=9008 refused=0 other=178839 from_decoy=0 distinct_other=2 micros=28.48 asked_per_call=65.0
+  other x89586 (first at call 1): ok sources=[S/app] files=[S/app/pero/a.yaml:2,S/app/pero/b.yaml:1] faults=[]
+  other x89253 (first at call 4): ok sources=[S/app] files=[S/app/pero/a.yaml:1,S/app/pero/b.yaml:2] faults=[]
+exit 0
+--- /tgt/release/probe137 swap files /e/design1-137 200000 --reader noend
+swap layout=files reader=NoEnd paced=false absolute=false spare_inside=false place=/e/design1-137 calls=200000 moves=531609 first=101255 second=98745 refused=0 other=0 from_decoy=0 distinct_other=0 micros=14.87 asked_per_call=29.0
+exit 0
+--- /tgt/release/probe137 swap gone /e/design1-137 200000 --reader control --paced
+swap layout=gone reader=Control paced=true absolute=false spare_inside=false place=/e/design1-137 calls=200000 moves=66727 first=77520 second=76660 refused=0 other=45820 from_decoy=0 distinct_other=14 micros=9.81 asked_per_call=0.0
+  other x20038 (first at call 15): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/c/pero,NotFound)]
+  other x19071 (first at call 6): ok sources=[S/a,S/b] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/a/pero,NotFound)]
+  other x2701 (first at call 12): ok sources=[S/a,S/b] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/a/pero/x.yaml,NotFound)]
+  other x2180 (first at call 9): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/c/pero/x.yaml,NotFound)]
+  other x700 (first at call 85): ok sources=[S/b] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/a,NotFound)]
+  other x401 (first at call 803): ok sources=[S/b] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/c,NotFound)]
+exit 0
+--- /tgt/release/probe137 swap gone /e/design1-137 200000 --reader noend --paced
+swap layout=gone reader=NoEnd paced=true absolute=false spare_inside=false place=/e/design1-137 calls=200000 moves=89232 first=66472 second=66585 refused=0 other=66943 from_decoy=0 distinct_other=19 micros=13.03 asked_per_call=18.9
+  other x29840 (first at call 11): ok sources=[S/a,S/b] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/a/pero/x.yaml,NotFound)]
+  other x27801 (first at call 17): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/c/pero/x.yaml,NotFound)]
+  other x4528 (first at call 202): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/c/pero,NotFound)]
+  other x3968 (first at call 52): ok sources=[S/a,S/b] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/a/pero,NotFound)]
+  other x141 (first at call 614): ok sources=[S/a,S/b] files=[] faults=[read(S/a/pero,NotFound),read(S/b/pero/x.yaml,NotFound),read(S/b/pero/y.yaml,NotFound)]
+  other x135 (first at call 15): ok sources=[S/a,S/b] files=[S/b/pero/y.yaml:1] faults=[read(S/a/pero,NotFound),read(S/b/pero/x.yaml,NotFound)]
+exit 0
+--- /tgt/release/probe137 swap emptied /e/design1-137 200000 --reader control --paced
+swap layout=emptied reader=Control paced=true absolute=false spare_inside=false place=/e/design1-137 calls=200000 moves=47134 first=81868 second=85340 refused=0 other=32792 from_decoy=0 distinct_other=17 micros=10.26 asked_per_call=0.0
+  other x9131 (first at call 52): ok sources=[S/a,S/b] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/a/pero,NotFound)]
+  other x6800 (first at call 64): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/c/pero,NotFound)]
+  other x5920 (first at call 128): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:1,S/b/pero/z.yaml:2] faults=[read(S/c/pero,NotFound)]
+  other x2672 (first at call 44): ok sources=[S/a,S/b] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/a/pero/x.yaml,NotFound)]
+  other x2387 (first at call 269): ok sources=[S/a,S/b] files=[S/b/pero/x.yaml:2,S/b/pero/y.yaml:1] faults=[read(S/a/pero,NotFound)]
+  other x1633 (first at call 48): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/c/pero/x.yaml,NotFound)]
+exit 0
+--- /tgt/release/probe137 swap emptied /e/design1-137 200000 --reader noend --paced
+swap layout=emptied reader=NoEnd paced=true absolute=false spare_inside=false place=/e/design1-137 calls=200000 moves=51018 first=74479 second=87012 refused=0 other=38509 from_decoy=0 distinct_other=21 micros=13.33 asked_per_call=17.8
+  other x23055 (first at call 20): ok sources=[S/a,S/b] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[]
+  other x10285 (first at call 24): ok sources=[S/b,S/c] files=[S/b/pero/z.yaml:2,S/c/pero/x.yaml:2] faults=[]
+  other x3466 (first at call 64): ok sources=[S/b,S/c] files=[] faults=[read(S/b/pero/z.yaml,NotFound)]
+  other x583 (first at call 98): ok sources=[S/a,S/b] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/a/pero/x.yaml,NotFound)]
+  other x442 (first at call 1080): ok sources=[S/b,S/c] files=[S/b/pero/z.yaml:2,S/c/pero/x.yaml:2] faults=[read(S/b/pero/x.yaml,NotFound)]
+  other x324 (first at call 632): ok sources=[S/b,S/c] files=[] faults=[read(S/b/pero/x.yaml,NotFound),read(S/b/pero/z.yaml,NotFound)]
+exit 0
+--- /tgt/release/probe137 swap source /e/design1-137 200000 --reader new --spare-inside
+swap layout=source reader=New paced=false absolute=false spare_inside=true place=/e/design1-137 calls=200000 moves=1200108 first=31638 second=31449 refused=58091 other=78822 from_decoy=0 distinct_other=6 micros=57.79 asked_per_call=40.0
+  other x37730 (first at call 6): ok sources=[S/app,S/fix] files=[S/app/pero/x.yaml:2,S/app/pero/z.yaml:2,S/fix/pero/k.yaml:1] faults=[read(S/app.next,NotFound)]
+  other x36408 (first at call 10): ok sources=[S/app,S/fix] files=[S/app/pero/x.yaml:1,S/app/pero/y.yaml:1,S/fix/pero/k.yaml:1] faults=[read(S/app.next,NotFound)]
+  other x2380 (first at call 64): ok sources=[S/app,S/app.next,S/fix] files=[S/app.next/pero/x.yaml:1,S/app.next/pero/y.yaml:1,S/app/pero/x.yaml:2,S/app/pero/z.yaml:2,S/fix/pero/k.yaml:1] faults=[]
+  other x2281 (first at call 52): ok sources=[S/app,S/app.next,S/fix] files=[S/app.next/pero/x.yaml:2,S/app.next/pero/z.yaml:2,S/app/pero/x.yaml:1,S/app/pero/y.yaml:1,S/fix/pero/k.yaml:1] faults=[]
+  other x17 (first at call 9677): ok sources=[S/app,S/app.next,S/fix] files=[S/app.next/pero/x.yaml:2,S/app.next/pero/z.yaml:2,S/app/pero/x.yaml:2,S/app/pero/z.yaml:2,S/fix/pero/k.yaml:1] faults=[]
+  other x6 (first at call 9): ok sources=[S/app,S/app.next,S/fix] files=[S/app.next/pero/x.yaml:1,S/app.next/pero/y.yaml:1,S/app/pero/x.yaml:1,S/app/pero/y.yaml:1,S/fix/pero/k.yaml:1] faults=[]
+exit 0
+--- /tgt/release/probe137 swap entry /e/design1-137 200000 --reader new --spare-inside
+swap layout=entry reader=New paced=false absolute=false spare_inside=true place=/e/design1-137 calls=200000 moves=1672011 first=40636 second=38957 refused=120407 other=0 from_decoy=0 distinct_other=0 micros=74.83 asked_per_call=72.9
+exit 0
+=== (5) the lookup, ext4
+--- /tgt/release/probe137 swap wabove /e/design1-137 8000000 --reader new
+swap layout=wabove reader=New paced=false absolute=false spare_inside=false place=/e/design1-137 calls=8000000 moves=9408413 first=3493412 second=1928794 refused=2577794 other=0 from_decoy=0 distinct_other=0 micros=7.06 asked_per_call=17.3
+exit 0
+--- /tgt/release/probe137 swap wabove /e/design1-137 2000000 --reader new --absolute
+swap layout=wabove reader=New paced=false absolute=true spare_inside=false place=/e/design1-137 calls=2000000 moves=4003140 first=329340 second=192977 refused=1477683 other=0 from_decoy=0 distinct_other=0 micros=12.38 asked_per_call=29.0
+exit 0
+--- /tgt/release/probe137 swap wlast /e/design1-137 8000000 --reader new
+swap layout=wlast reader=New paced=false absolute=false spare_inside=false place=/e/design1-137 calls=8000000 moves=7818071 first=3901335 second=3857818 refused=240847 other=0 from_decoy=0 distinct_other=0 micros=7.46 asked_per_call=13.3
+exit 0
+--- /tgt/release/probe137 swap wlast /e/design1-137 2000000 --reader new --absolute
+swap layout=wlast reader=New paced=false absolute=true spare_inside=false place=/e/design1-137 calls=2000000 moves=2364205 first=730484 second=831138 refused=438378 other=0 from_decoy=0 distinct_other=0 micros=8.19 asked_per_call=16.0
+exit 0
+--- /tgt/release/probe137 swap wgone /e/design1-137 2000000 --reader new --paced
+swap layout=wgone reader=New paced=true absolute=false spare_inside=false place=/e/design1-137 calls=2000000 moves=613258 first=2000000 second=0 refused=0 other=0 from_decoy=0 distinct_other=0 micros=5.83 asked_per_call=14.0
+  one answer is right in this layout; it is counted as first
+exit 0
+--- /tgt/release/probe137 swap wabove /e/design1-137 8000000 --reader control
+swap layout=wabove reader=Control paced=false absolute=false spare_inside=false place=/e/design1-137 calls=8000000 moves=1651461 first=4045299 second=3565132 refused=0 other=389569 from_decoy=12 distinct_other=3 micros=1.16 asked_per_call=0.0
+  other x389547 (first at call 174): cannotenter(~/cur/apps/app,NotFound)
+  other x12 (first at call 782516) DECOY: notafolder(~/cur/apps/app)
+  other x10 (first at call 3620657): cannotenter(~/cur/apps/app,NotADirectory)
+exit 0
+--- /tgt/release/probe137 swap wlast /e/design1-137 8000000 --reader control
+swap layout=wlast reader=Control paced=false absolute=false spare_inside=false place=/e/design1-137 calls=8000000 moves=739545 first=3757780 second=4242181 refused=0 other=39 from_decoy=0 distinct_other=2 micros=0.54 asked_per_call=0.0
+  other x21 (first at call 104591): cannotenter(~/apps/app,NotADirectory)
+  other x18 (first at call 544023): cannotenter(~/apps/app,NotFound)
+exit 0
+--- /tgt/release/probe137 swap wgone /e/design1-137 2000000 --reader control --paced
+swap layout=wgone reader=Control paced=true absolute=false spare_inside=false place=/e/design1-137 calls=2000000 moves=155111 first=1999996 second=0 refused=0 other=4 from_decoy=2 distinct_other=2 micros=1.03 asked_per_call=0.0
+  one answer is right in this layout; it is counted as first
+  other x2 (first at call 708169): cannotenter(~/k/cur/apps/app,NotADirectory)
+  other x2 (first at call 465869) DECOY: notafolder(~/k/cur/apps/app)
+exit 0
+--- /tgt/release/probe137 swap wabove /e/design1-137 2000000 --reader noend
+swap layout=wabove reader=NoEnd paced=false absolute=false spare_inside=false place=/e/design1-137 calls=2000000 moves=1524582 first=1213674 second=786326 refused=0 other=0 from_decoy=0 distinct_other=0 micros=4.45 asked_per_call=11.0
+exit 0
+--- /tgt/release/probe137 swap wgone /e/design1-137 2000000 --reader noend --paced
+swap layout=wgone reader=NoEnd paced=true absolute=false spare_inside=false place=/e/design1-137 calls=2000000 moves=474424 first=1999525 second=0 refused=0 other=475 from_decoy=0 distinct_other=2 micros=4.13 asked_per_call=10.0
+  one answer is right in this layout; it is counted as first
+  other x378 (first at call 8638): ok(~/main/app)
+  other x97 (first at call 11602): cannotenter(~/k/cur/apps/app,NotFound)
+exit 0
+2.70 3.13 2.92 2/311 3584
+=== (6) tmpfs
+--- /tgt/release/probe137 swap above /t 2000000 --reader new
+swap layout=above reader=New paced=false absolute=false spare_inside=false place=/t calls=2000000 moves=16244807 first=627698 second=536411 refused=835891 other=0 from_decoy=0 distinct_other=0 micros=19.60 asked_per_call=29.2
+exit 0
+--- /tgt/release/probe137 swap last /t 1000000 --reader new
+swap layout=last reader=New paced=false absolute=false spare_inside=false place=/t calls=1000000 moves=8469709 first=260218 second=280498 refused=459284 other=0 from_decoy=0 distinct_other=0 micros=20.82 asked_per_call=31.6
+exit 0
+--- /tgt/release/probe137 swap source /t 1000000 --reader new
+swap layout=source reader=New paced=false absolute=false spare_inside=false place=/t calls=1000000 moves=8071645 first=441619 second=474351 refused=84030 other=0 from_decoy=0 distinct_other=0 micros=25.93 asked_per_call=28.0
+exit 0
+--- /tgt/release/probe137 swap entry /t 1000000 --reader new
+swap layout=entry reader=New paced=false absolute=false spare_inside=false place=/t calls=1000000 moves=12957725 first=457551 second=453834 refused=88615 other=0 from_decoy=0 distinct_other=0 micros=34.87 asked_per_call=51.1
+exit 0
+--- /tgt/release/probe137 swap files /t 1000000 --reader new
+swap layout=files reader=New paced=false absolute=false spare_inside=false place=/t calls=1000000 moves=9512585 first=402519 second=391232 refused=206249 other=0 from_decoy=0 distinct_other=0 micros=23.03 asked_per_call=43.8
+exit 0
+--- /tgt/release/probe137 swap gone /t 500000 --reader new --paced
+swap layout=gone reader=New paced=true absolute=false spare_inside=false place=/t calls=500000 moves=249911 first=250002 second=249998 refused=0 other=0 from_decoy=0 distinct_other=0 micros=16.48 asked_per_call=25.9
+exit 0
+--- /tgt/release/probe137 swap emptied /t 500000 --reader new --paced
+swap layout=emptied reader=New paced=true absolute=false spare_inside=false place=/t calls=500000 moves=215020 first=249888 second=250112 refused=0 other=0 from_decoy=0 distinct_other=0 micros=17.81 asked_per_call=23.8
+exit 0
+--- /tgt/release/probe137 swap wabove /t 4000000 --reader new
+swap layout=wabove reader=New paced=false absolute=false spare_inside=false place=/t calls=4000000 moves=12532034 first=304487 second=2718327 refused=977186 other=0 from_decoy=0 distinct_other=0 micros=7.70 asked_per_call=18.0
+exit 0
+--- /tgt/release/probe137 swap wlast /t 4000000 --reader new
+swap layout=wlast reader=New paced=false absolute=false spare_inside=false place=/t calls=4000000 moves=10470188 first=955025 second=1162082 refused=1882893 other=0 from_decoy=0 distinct_other=0 micros=7.06 asked_per_call=14.9
+exit 0
+--- /tgt/release/probe137 swap wgone /t 1000000 --reader new --paced
+swap layout=wgone reader=New paced=true absolute=false spare_inside=false place=/t calls=1000000 moves=456073 first=1000000 second=0 refused=0 other=0 from_decoy=0 distinct_other=0 micros=5.51 asked_per_call=14.2
+  one answer is right in this layout; it is counted as first
+exit 0
+--- /tgt/release/probe137 swap above /t 200000 --reader control
+swap layout=above reader=Control paced=false absolute=false spare_inside=false place=/t calls=200000 moves=734219 first=170 second=1558 refused=0 other=198272 from_decoy=0 distinct_other=67 micros=9.04 asked_per_call=0.0
+  other x35854 (first at call 18): ok sources=[S/b,S/c] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/c/pero,NotFound)]
+  other x25977 (first at call 12): ok sources=[S/b] files=[S/b/pero/x.yaml:1] faults=[read(S/a,NotFound),read(S/b/pero/z.yaml,NotFound)]
+  other x21630 (first at call 28): ok sources=[S/b] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[]
+  other x17927 (first at call 10): ok sources=[S/b] files=[S/b/pero/x.yaml:2,S/b/pero/z.yaml:2] faults=[read(S/c,NotFound)]
+  other x17353 (first at call 13): ok sources=[S/b] files=[S/b/pero/x.yaml:1,S/b/pero/y.yaml:1] faults=[read(S/a,NotFound)]
+  other x13231 (first at call 22): ok sources=[S/b] files=[S/b/pero/x.yaml:1] faults=[read(S/b/pero/z.yaml,NotFound)]
+exit 0
+--- /tgt/release/probe137 swap wabove /t 2000000 --reader control
+swap layout=wabove reader=Control paced=false absolute=false spare_inside=false place=/t calls=2000000 moves=1198648 first=899731 second=946090 refused=0 other=154179 from_decoy=0 distinct_other=1 micros=1.45 asked_per_call=0.0
+  other x154179 (first at call 60): cannotenter(~/cur/apps/app,NotFound)
+exit 0
+--- /tgt/release/probe137 swap wlast /t 2000000 --reader control
+swap layout=wlast reader=Control paced=false absolute=false spare_inside=false place=/t calls=2000000 moves=656866 first=1085229 second=914771 refused=0 other=0 from_decoy=0 distinct_other=0 micros=0.86 asked_per_call=0.0
+exit 0
+=== (7) overlayfs
+--- /tgt/release/probe137 swap above /tmp 1000000 --reader new
+swap layout=above reader=New paced=false absolute=false spare_inside=false place=/tmp calls=1000000 moves=2276064 first=443609 second=424577 refused=131814 other=0 from_decoy=0 distinct_other=0 micros=17.79 asked_per_call=22.7
+exit 0
+--- /tgt/release/probe137 swap last /tmp 1000000 --reader new
+swap layout=last reader=New paced=false absolute=false spare_inside=false place=/tmp calls=1000000 moves=2460162 first=387549 second=492836 refused=119615 other=0 from_decoy=0 distinct_other=0 micros=20.38 asked_per_call=24.7
+exit 0
+--- /tgt/release/probe137 swap source /tmp 500000 --reader new
+swap layout=source reader=New paced=false absolute=false spare_inside=false place=/tmp calls=500000 moves=1959953 first=171054 second=190364 refused=138582 other=0 from_decoy=0 distinct_other=0 micros=37.75 asked_per_call=32.1
+exit 0
+--- /tgt/release/probe137 swap entry /tmp 500000 --reader new
+swap layout=entry reader=New paced=false absolute=false spare_inside=false place=/tmp calls=500000 moves=3732689 first=70911 second=74131 refused=354958 other=0 from_decoy=0 distinct_other=0 micros=70.14 asked_per_call=73.7
+exit 0
+--- /tgt/release/probe137 swap wabove /tmp 2000000 --reader new
+swap layout=wabove reader=New paced=false absolute=false spare_inside=false place=/tmp calls=2000000 moves=1644724 first=1140657 second=816690 refused=42653 other=0 from_decoy=0 distinct_other=0 micros=6.65 asked_per_call=16.3
+exit 0
+--- /tgt/release/probe137 swap wlast /tmp 2000000 --reader new
+swap layout=wlast reader=New paced=false absolute=false spare_inside=false place=/tmp calls=2000000 moves=1214663 first=905685 second=1046710 refused=47605 other=0 from_decoy=0 distinct_other=0 micros=5.49 asked_per_call=11.1
+exit 0
+--- /tgt/release/probe137 swap wabove /tmp 2000000 --reader control
+swap layout=wabove reader=Control paced=false absolute=false spare_inside=false place=/tmp calls=2000000 moves=369514 first=983900 second=931371 refused=0 other=84729 from_decoy=0 distinct_other=1 micros=1.53 asked_per_call=0.0
+  other x84729 (first at call 97): cannotenter(~/cur/apps/app,NotFound)
+exit 0
+--- /tgt/release/probe137 swap wlast /tmp 2000000 --reader control
+swap layout=wlast reader=Control paced=false absolute=false spare_inside=false place=/tmp calls=2000000 moves=178111 first=1001782 second=998218 refused=0 other=0 from_decoy=0 distinct_other=0 micros=0.74 asked_per_call=0.0
+exit 0
+=== (8) the cost of one scan and of one lookup, nothing moved
+--- /tgt/release/probe137 cost /e/design1-137 20000 --reader control
+cost reader=Control place=/e/design1-137 sources=1 files_each=100 behind_link=false file_links=false parts_of_folder=5 calls=20000 micros_per_scan=69.9 questions_per_scan=0 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /e/design1-137 20000 --reader control --behind-link
+cost reader=Control place=/e/design1-137 sources=1 files_each=100 behind_link=true file_links=false parts_of_folder=5 calls=20000 micros_per_scan=72.3 questions_per_scan=0 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /e/design1-137 20000 --reader control --sources 50 --files 2
+cost reader=Control place=/e/design1-137 sources=50 files_each=2 behind_link=false file_links=false parts_of_folder=5 calls=20000 micros_per_scan=214.9 questions_per_scan=0 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /e/design1-137 20000 --reader control --sources 50 --files 2 --behind-link
+cost reader=Control place=/e/design1-137 sources=50 files_each=2 behind_link=true file_links=false parts_of_folder=5 calls=20000 micros_per_scan=209.1 questions_per_scan=0 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /e/design1-137 5000 --reader control --file-links
+cost reader=Control place=/e/design1-137 sources=1 files_each=100 behind_link=false file_links=true parts_of_folder=5 calls=5000 micros_per_scan=79.5 questions_per_scan=0 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost-lookup /e/design1-137 1000000 --reader control
+cost-lookup reader=Control place=/e/design1-137 behind_link=false calls=1000000 micros_per_lookup=1.23 questions_per_lookup=0 answer=ok(~/real/main/tasks/portal)
+exit 0
+--- /tgt/release/probe137 cost-lookup /e/design1-137 1000000 --reader control --behind-link
+cost-lookup reader=Control place=/e/design1-137 behind_link=true calls=1000000 micros_per_lookup=1.28 questions_per_lookup=0 answer=ok(~/cur/main/tasks/portal)
+exit 0
+--- /tgt/release/probe137 cost /e/design1-137 20000 --reader noend
+cost reader=NoEnd place=/e/design1-137 sources=1 files_each=100 behind_link=false file_links=false parts_of_folder=5 calls=20000 micros_per_scan=71.7 questions_per_scan=108 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /e/design1-137 20000 --reader noend --behind-link
+cost reader=NoEnd place=/e/design1-137 sources=1 files_each=100 behind_link=true file_links=false parts_of_folder=5 calls=20000 micros_per_scan=71.8 questions_per_scan=109 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /e/design1-137 20000 --reader noend --sources 50 --files 2
+cost reader=NoEnd place=/e/design1-137 sources=50 files_each=2 behind_link=false file_links=false parts_of_folder=5 calls=20000 micros_per_scan=210.1 questions_per_scan=258 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /e/design1-137 20000 --reader noend --sources 50 --files 2 --behind-link
+cost reader=NoEnd place=/e/design1-137 sources=50 files_each=2 behind_link=true file_links=false parts_of_folder=5 calls=20000 micros_per_scan=210.6 questions_per_scan=259 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /e/design1-137 5000 --reader noend --file-links
+cost reader=NoEnd place=/e/design1-137 sources=1 files_each=100 behind_link=false file_links=true parts_of_folder=5 calls=5000 micros_per_scan=446.8 questions_per_scan=1008 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost-lookup /e/design1-137 1000000 --reader noend
+cost-lookup reader=NoEnd place=/e/design1-137 behind_link=false calls=1000000 micros_per_lookup=5.53 questions_per_lookup=15 answer=ok(~/real/main/tasks/portal)
+exit 0
+--- /tgt/release/probe137 cost-lookup /e/design1-137 1000000 --reader noend --behind-link
+cost-lookup reader=NoEnd place=/e/design1-137 behind_link=true calls=1000000 micros_per_lookup=6.00 questions_per_lookup=16 answer=ok(~/cur/main/tasks/portal)
+exit 0
+--- /tgt/release/probe137 cost /e/design1-137 20000 --reader new
+cost reader=New place=/e/design1-137 sources=1 files_each=100 behind_link=false file_links=false parts_of_folder=5 calls=20000 micros_per_scan=73.7 questions_per_scan=108 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /e/design1-137 20000 --reader new --behind-link
+cost reader=New place=/e/design1-137 sources=1 files_each=100 behind_link=true file_links=false parts_of_folder=5 calls=20000 micros_per_scan=73.2 questions_per_scan=110 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /e/design1-137 20000 --reader new --sources 50 --files 2
+cost reader=New place=/e/design1-137 sources=50 files_each=2 behind_link=false file_links=false parts_of_folder=5 calls=20000 micros_per_scan=219.6 questions_per_scan=258 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /e/design1-137 20000 --reader new --sources 50 --files 2 --behind-link
+cost reader=New place=/e/design1-137 sources=50 files_each=2 behind_link=true file_links=false parts_of_folder=5 calls=20000 micros_per_scan=209.1 questions_per_scan=260 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /e/design1-137 5000 --reader new --file-links
+cost reader=New place=/e/design1-137 sources=1 files_each=100 behind_link=false file_links=true parts_of_folder=5 calls=5000 micros_per_scan=479.3 questions_per_scan=1108 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost-lookup /e/design1-137 1000000 --reader new
+cost-lookup reader=New place=/e/design1-137 behind_link=false calls=1000000 micros_per_lookup=5.61 questions_per_lookup=15 answer=ok(~/real/main/tasks/portal)
+exit 0
+--- /tgt/release/probe137 cost-lookup /e/design1-137 1000000 --reader new --behind-link
+cost-lookup reader=New place=/e/design1-137 behind_link=true calls=1000000 micros_per_lookup=6.44 questions_per_lookup=17 answer=ok(~/cur/main/tasks/portal)
+exit 0
+--- /tgt/release/probe137 cost /t 20000 --reader control
+cost reader=Control place=/t sources=1 files_each=100 behind_link=false file_links=false parts_of_folder=4 calls=20000 micros_per_scan=66.3 questions_per_scan=0 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /t 20000 --reader control --behind-link
+cost reader=Control place=/t sources=1 files_each=100 behind_link=true file_links=false parts_of_folder=4 calls=20000 micros_per_scan=65.0 questions_per_scan=0 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /t 20000 --reader control --sources 50 --files 2
+cost reader=Control place=/t sources=50 files_each=2 behind_link=false file_links=false parts_of_folder=4 calls=20000 micros_per_scan=183.4 questions_per_scan=0 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /t 20000 --reader control --sources 50 --files 2 --behind-link
+cost reader=Control place=/t sources=50 files_each=2 behind_link=true file_links=false parts_of_folder=4 calls=20000 micros_per_scan=187.5 questions_per_scan=0 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /t 5000 --reader control --file-links
+cost reader=Control place=/t sources=1 files_each=100 behind_link=false file_links=true parts_of_folder=4 calls=5000 micros_per_scan=71.0 questions_per_scan=0 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost-lookup /t 1000000 --reader control
+cost-lookup reader=Control place=/t behind_link=false calls=1000000 micros_per_lookup=1.65 questions_per_lookup=0 answer=ok(~/real/main/tasks/portal)
+exit 0
+--- /tgt/release/probe137 cost-lookup /t 1000000 --reader control --behind-link
+cost-lookup reader=Control place=/t behind_link=true calls=1000000 micros_per_lookup=1.69 questions_per_lookup=0 answer=ok(~/cur/main/tasks/portal)
+exit 0
+--- /tgt/release/probe137 cost /t 20000 --reader noend
+cost reader=NoEnd place=/t sources=1 files_each=100 behind_link=false file_links=false parts_of_folder=4 calls=20000 micros_per_scan=65.6 questions_per_scan=107 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /t 20000 --reader noend --behind-link
+cost reader=NoEnd place=/t sources=1 files_each=100 behind_link=true file_links=false parts_of_folder=4 calls=20000 micros_per_scan=66.0 questions_per_scan=108 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /t 20000 --reader noend --sources 50 --files 2
+cost reader=NoEnd place=/t sources=50 files_each=2 behind_link=false file_links=false parts_of_folder=4 calls=20000 micros_per_scan=186.1 questions_per_scan=257 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /t 20000 --reader noend --sources 50 --files 2 --behind-link
+cost reader=NoEnd place=/t sources=50 files_each=2 behind_link=true file_links=false parts_of_folder=4 calls=20000 micros_per_scan=190.1 questions_per_scan=258 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /t 5000 --reader noend --file-links
+cost reader=NoEnd place=/t sources=1 files_each=100 behind_link=false file_links=true parts_of_folder=4 calls=5000 micros_per_scan=422.1 questions_per_scan=1007 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost-lookup /t 1000000 --reader noend
+cost-lookup reader=NoEnd place=/t behind_link=false calls=1000000 micros_per_lookup=5.25 questions_per_lookup=13 answer=ok(~/real/main/tasks/portal)
+exit 0
+--- /tgt/release/probe137 cost-lookup /t 1000000 --reader noend --behind-link
+cost-lookup reader=NoEnd place=/t behind_link=true calls=1000000 micros_per_lookup=5.48 questions_per_lookup=14 answer=ok(~/cur/main/tasks/portal)
+exit 0
+--- /tgt/release/probe137 cost /t 20000 --reader new
+cost reader=New place=/t sources=1 files_each=100 behind_link=false file_links=false parts_of_folder=4 calls=20000 micros_per_scan=65.5 questions_per_scan=107 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /t 20000 --reader new --behind-link
+cost reader=New place=/t sources=1 files_each=100 behind_link=true file_links=false parts_of_folder=4 calls=20000 micros_per_scan=67.3 questions_per_scan=109 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /t 20000 --reader new --sources 50 --files 2
+cost reader=New place=/t sources=50 files_each=2 behind_link=false file_links=false parts_of_folder=4 calls=20000 micros_per_scan=191.0 questions_per_scan=257 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /t 20000 --reader new --sources 50 --files 2 --behind-link
+cost reader=New place=/t sources=50 files_each=2 behind_link=true file_links=false parts_of_folder=4 calls=20000 micros_per_scan=186.4 questions_per_scan=259 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /t 5000 --reader new --file-links
+cost reader=New place=/t sources=1 files_each=100 behind_link=false file_links=true parts_of_folder=4 calls=5000 micros_per_scan=454.7 questions_per_scan=1107 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost-lookup /t 1000000 --reader new
+cost-lookup reader=New place=/t behind_link=false calls=1000000 micros_per_lookup=5.20 questions_per_lookup=13 answer=ok(~/real/main/tasks/portal)
+exit 0
+--- /tgt/release/probe137 cost-lookup /t 1000000 --reader new --behind-link
+cost-lookup reader=New place=/t behind_link=true calls=1000000 micros_per_lookup=5.82 questions_per_lookup=15 answer=ok(~/cur/main/tasks/portal)
+exit 0
+--- /tgt/release/probe137 cost /tmp 20000 --reader control
+cost reader=Control place=/tmp sources=1 files_each=100 behind_link=false file_links=false parts_of_folder=4 calls=20000 micros_per_scan=76.2 questions_per_scan=0 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /tmp 20000 --reader control --behind-link
+cost reader=Control place=/tmp sources=1 files_each=100 behind_link=true file_links=false parts_of_folder=4 calls=20000 micros_per_scan=90.3 questions_per_scan=0 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /tmp 20000 --reader control --sources 50 --files 2
+cost reader=Control place=/tmp sources=50 files_each=2 behind_link=false file_links=false parts_of_folder=4 calls=20000 micros_per_scan=237.1 questions_per_scan=0 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /tmp 20000 --reader control --sources 50 --files 2 --behind-link
+cost reader=Control place=/tmp sources=50 files_each=2 behind_link=true file_links=false parts_of_folder=4 calls=20000 micros_per_scan=275.1 questions_per_scan=0 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /tmp 5000 --reader control --file-links
+cost reader=Control place=/tmp sources=1 files_each=100 behind_link=false file_links=true parts_of_folder=4 calls=5000 micros_per_scan=106.5 questions_per_scan=0 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost-lookup /tmp 1000000 --reader control
+cost-lookup reader=Control place=/tmp behind_link=false calls=1000000 micros_per_lookup=1.38 questions_per_lookup=0 answer=ok(~/real/main/tasks/portal)
+exit 0
+--- /tgt/release/probe137 cost-lookup /tmp 1000000 --reader control --behind-link
+cost-lookup reader=Control place=/tmp behind_link=true calls=1000000 micros_per_lookup=1.85 questions_per_lookup=0 answer=ok(~/cur/main/tasks/portal)
+exit 0
+--- /tgt/release/probe137 cost /tmp 20000 --reader noend
+cost reader=NoEnd place=/tmp sources=1 files_each=100 behind_link=false file_links=false parts_of_folder=4 calls=20000 micros_per_scan=81.2 questions_per_scan=107 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /tmp 20000 --reader noend --behind-link
+cost reader=NoEnd place=/tmp sources=1 files_each=100 behind_link=true file_links=false parts_of_folder=4 calls=20000 micros_per_scan=80.3 questions_per_scan=108 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /tmp 20000 --reader noend --sources 50 --files 2
+cost reader=NoEnd place=/tmp sources=50 files_each=2 behind_link=false file_links=false parts_of_folder=4 calls=20000 micros_per_scan=261.0 questions_per_scan=257 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /tmp 20000 --reader noend --sources 50 --files 2 --behind-link
+cost reader=NoEnd place=/tmp sources=50 files_each=2 behind_link=true file_links=false parts_of_folder=4 calls=20000 micros_per_scan=273.0 questions_per_scan=258 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /tmp 5000 --reader noend --file-links
+cost reader=NoEnd place=/tmp sources=1 files_each=100 behind_link=false file_links=true parts_of_folder=4 calls=5000 micros_per_scan=487.1 questions_per_scan=1007 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost-lookup /tmp 1000000 --reader noend
+cost-lookup reader=NoEnd place=/tmp behind_link=false calls=1000000 micros_per_lookup=5.04 questions_per_lookup=13 answer=ok(~/real/main/tasks/portal)
+exit 0
+--- /tgt/release/probe137 cost-lookup /tmp 1000000 --reader noend --behind-link
+cost-lookup reader=NoEnd place=/tmp behind_link=true calls=1000000 micros_per_lookup=5.52 questions_per_lookup=14 answer=ok(~/cur/main/tasks/portal)
+exit 0
+--- /tgt/release/probe137 cost /tmp 20000 --reader new
+cost reader=New place=/tmp sources=1 files_each=100 behind_link=false file_links=false parts_of_folder=4 calls=20000 micros_per_scan=78.9 questions_per_scan=107 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /tmp 20000 --reader new --behind-link
+cost reader=New place=/tmp sources=1 files_each=100 behind_link=true file_links=false parts_of_folder=4 calls=20000 micros_per_scan=78.8 questions_per_scan=109 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /tmp 20000 --reader new --sources 50 --files 2
+cost reader=New place=/tmp sources=50 files_each=2 behind_link=false file_links=false parts_of_folder=4 calls=20000 micros_per_scan=247.9 questions_per_scan=257 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /tmp 20000 --reader new --sources 50 --files 2 --behind-link
+cost reader=New place=/tmp sources=50 files_each=2 behind_link=true file_links=false parts_of_folder=4 calls=20000 micros_per_scan=250.6 questions_per_scan=259 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost /tmp 5000 --reader new --file-links
+cost reader=New place=/tmp sources=1 files_each=100 behind_link=false file_links=true parts_of_folder=4 calls=5000 micros_per_scan=531.7 questions_per_scan=1107 files_found=100 of 100
+exit 0
+--- /tgt/release/probe137 cost-lookup /tmp 1000000 --reader new
+cost-lookup reader=New place=/tmp behind_link=false calls=1000000 micros_per_lookup=5.02 questions_per_lookup=13 answer=ok(~/real/main/tasks/portal)
+exit 0
+--- /tgt/release/probe137 cost-lookup /tmp 1000000 --reader new --behind-link
+cost-lookup reader=New place=/tmp behind_link=true calls=1000000 micros_per_lookup=5.96 questions_per_lookup=15 answer=ok(~/cur/main/tasks/portal)
+exit 0
+2.47 2.28 2.58 2/311 3774
+=== done
