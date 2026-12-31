@@ -370,3 +370,170 @@ Nothing in the source tree. Scratch that this step made and that only `rm` or a 
 - On the volume `pero-linux-ext4`: the empty folder `acc-028`.
 - On the volume `pero-linux-target-137`: the build folder `u028/t`, kept on purpose; `cargo clean` with `CARGO_TARGET_DIR=/tgt/u028/t` clears it.
 - No container, no new volume, no new image.
+
+## Development 1
+
+Development, iteration 1: the specification of design 2 built in `pero-platform`. The branch first took main `355e126` (task 034) with a clean merge. Nothing of Appendix A was built.
+
+### What was built
+
+- `crates/pero-platform/src/walk.rs` (new): `open_walked`, `walk_path`, `WalkedPath` and `WalkError` with the eight messages of section 4, and the private walk: the parts of a text (W1), one question per part (W3, W4), the no-answer rule with at most 16 questions in place (W6), the hold of a link (L1), the refusal on a mount with nosymfollow before the record is looked up (L2), one record per link by device and number (L3), the folder rule with the link counts (L4), the sticky-folder rule at the last part with the owner from the handle (L6), the count of 40 and the empty text (L7), the link that may not be read (L8), the look (A1), the open through `open_regular` with `LastLink::Refuse` and its own loop (A2), two attempts and never a third (A3), `NotAbsolute` and the NUL byte before anything is asked (A5). The system is reached through one private trait, `Ask`, so the unit tests replace it. The file holds no `unsafe`, no `cfg` and no call of `libc`.
+- `crates/pero-platform/src/sys/mod.rs`: `hold_link`, the values `Hold`, `HeldLink` and `NoAnswer`, the text buffer that doubles from 1024 bytes to 1 MiB, and, for tests only, the module `premise` that the premise cases share.
+- `crates/pero-platform/src/sys/linux.rs`: the open flags of a link, the text through `readlinkat` with an empty path, the mount flags through `fstatvfs` with the bit `ST_NOSYMFOLLOW` (0x2000) and `EBADF` read as "no such option".
+- `crates/pero-platform/src/sys/macos.rs`: the open flags of a link and the text through `freadlink`.
+- `crates/pero-platform/src/lib.rs`: the module and the four public names. `crates/pero-platform/src/open.rs`: the three comment lines of section 8, found by their text; the fourth limit of task 034 is as main has it.
+- No manifest and no lock file changed. No dependency was added.
+
+### Every `unsafe` block added
+
+| File | Call | Reason written next to it |
+| --- | --- | --- |
+| `sys/linux.rs` | `libc::readlinkat` | the text of a link is read through its handle, which `std` does not offer; the buffer is a live slice and the system writes at most its length |
+| `sys/linux.rs` | `libc::fstatvfs` | the mount flags of a handle; the answer is a local value that lives until the call has returned |
+| `sys/linux.rs` | `assume_init` of that answer | read only after the call reported success; the structure holds only integers |
+| `sys/macos.rs` | `libc::freadlink` | the text of a link is read through its handle; the buffer is a live slice and the system writes at most its length |
+
+### The unit tests by case
+
+All in `pero-platform`. 113 unit tests run on macOS and 110 on Linux (the counts differ by the tests that exist on one system only).
+
+| Case | Test | Where |
+| --- | --- | --- |
+| 40 | `case_40_the_parts_of_a_text`, `a_walked_path_gets_a_name_and_loses_its_last_one` | `walk.rs` |
+| 41 | `case_41_a_second_attempt_is_made_in_two_cases_and_never_a_third` | `walk.rs` |
+| 42 | `case_42_a_link_that_is_crossed_twice_is_asked_and_held_once` | `walk.rs` |
+| 43 | `case_43_one_link_under_two_walked_paths_is_one_record` | `walk.rs` |
+| 44 | `case_44_the_folder_rule_compares_a_new_link_with_the_kept_links_of_its_folder`, `the_folder_of_a_record_is_asked_once_in_an_attempt` | `walk.rs` |
+| 45 | `case_45_a_link_on_a_mount_with_nosymfollow_is_refused_and_nothing_is_followed` | `walk.rs` |
+| 46 | `case_46_a_link_at_the_last_part_of_a_sticky_folder_is_judged_by_the_owner_of_its_handle` | `walk.rs` |
+| 47 | `case_47_the_ends_of_a_hold_that_gives_no_link` | `walk.rs` |
+| 48 | `case_48_a_file_that_takes_the_name_of_a_link_before_the_hold_is_read_by_the_second_attempt` | `walk.rs` |
+| 49 | `case_49_a_link_at_the_look_is_out_of_date` | `walk.rs` |
+| 50 | `case_50_not_found_behind_a_link_gives_a_second_attempt` | `walk.rs` |
+| 51 | `case_51_forty_links_are_read_and_the_walk_ends_when_the_count_passes_forty` | `walk.rs` |
+| 52 | `case_52_at_most_41_links_are_held_and_none_after_the_walk` | `walk.rs` |
+| 53 | `case_53_a_hold_gives_what_the_handle_says_and_a_held_number_does_not_come_back`, `a_hold_counts_the_names_of_a_link_with_a_hard_link` | `sys/mod.rs` |
+| 54 | `case_54a_…`, `case_54b_…`, `case_54c_…` (Linux only) | `sys/linux.rs` |
+| 55 | `case_55_walk_path_asks_about_entries_and_holds_links_and_opens_nothing` | `walk.rs` |
+| 56 | `case_56_the_eight_messages_and_the_one_source` | `walk.rs` |
+| 57 | `case_57_the_buffer_for_a_text_doubles_up_to_one_mebibyte`, `the_text_buffer_doubles_up_to_one_mebibyte_and_then_fails` | `sys/mod.rs` |
+| 85 | `case_85_premise_1_the_question_about_an_entry_whose_link_is_replaced` | `sys/mod.rs` |
+| 86 | `case_86_premise_2_one_hold_of_a_link_that_is_replaced` | `sys/mod.rs` |
+| 87 | `case_87_premise_3_a_link_that_is_held_keeps_its_number_and_its_text` | `sys/mod.rs` |
+| 88 | `case_88_premise_4_a_regular_file_whose_name_is_replaced` | `walk.rs` |
+| 89 | `case_89_no_answer_is_asked_again_in_place_and_is_never_no_link` | `walk.rs` |
+
+Also: `a_link_text_that_is_not_utf_8_is_followed_byte_for_byte`, `a_path_that_is_not_absolute_asks_nothing`, `the_public_functions_read_through_a_link_and_refuse_what_is_no_file`.
+
+- F19: the premise cases 85, 86 and 88 run their rounds through `premise::rounds`, which fails the test at once when the second thread has ended before its flag was set, so a thread that dies with an error ends the test.
+- The premise cases share one lock, so one swap runs at a time, and they print their lines to the standard error themselves.
+- No unit test asks the system about a replaced link above the last part.
+
+### The survivor faults and the unit test that catches each
+
+Each fault was seeded in a scratch copy of the head (`target/dev1-028/copy`, never in the worktree's own files) and the unit tests of `walk` were run without the premise cases; the unchanged copy passed. Run on the Mac only: the tests that catch them use the test double of the system and do not depend on the system below.
+
+| Fault | Fails |
+| --- | --- |
+| `no-follow-ignored` | case 45 |
+| `invalid-input-is-io` | case 89 |
+| `no-link-count` | case 44 |
+| `sticky-no-folder-owner` | case 46 |
+| `loose-folder` | case 44 |
+| `path-only` | cases 43, 44, `the_folder_of_a_record_is_asked_once_in_an_attempt` |
+| `number-only` | case 44, `the_folder_of_a_record_is_asked_once_in_an_attempt` |
+| `empty-text-is-dot` | case 51 |
+| `unreadable-as-io` | case 47 |
+| `lossy-text` | `a_link_text_that_is_not_utf_8_is_followed_byte_for_byte` |
+| `no-sticky-rule` | case 46 |
+| `sticky-every-part` | cases 43, 44, 45, 46, 51, `the_folder_of_a_record_is_asked_once_in_an_attempt` |
+
+The real bit of a real mount with nosymfollow (case 54b with `PERO_TEST_NOSYMFOLLOW`) was not seen: no such mount can be had within the rules of this step. Case 54a compares the flags of the handle with the mount options of `/proc/self` for `nosuid`, `nodev` and `noexec`, and 54c checks the reading of the answer.
+
+### The counts
+
+On the Mac (macOS 27.3.1, build 26C91, 12 processors, APFS):
+
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone and first: 1 passed.
+- `scripts/check.sh`, once, whole: "all checks passed", no target with a failure. `platform_walk` 24 passed (cases 13 and 14 did not run; case 10 did not check a walked path that is not UTF-8), `platform_open` 31 passed, the unit tests of `pero-platform` 113 passed.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: clean. `cargo doc -p pero-platform --no-deps`: no warning.
+- `git diff --exit-code eaad36b HEAD -- tests/acceptance/tests/platform_walk/`: exit 0.
+
+On Linux (one `docker run --rm` of `ubuntu:26.04`, kernel 7.0.12-linuxkit, 12 processors, Rust 1.101.0, the user `pero` with the id 1001):
+
+| | ext4 | tmpfs |
+| --- | --- | --- |
+| unit tests of `pero-platform` | 110 passed | 110 passed |
+| `platform_walk` | 24 passed; did not run: 9, 11, 13, 14, 23 | 24 passed; did not run: 9, 11, 13, 14, 23, 24 |
+| `platform_open` | 31 passed | 31 passed |
+
+Case 13 alone with `PERO_TEST_FOREIGN_LINKS` naming the sticky folder with the links of a second user (on tmpfs): 1 passed, and it ran.
+
+### What the swap cases printed
+
+Every swap case passed all its rounds on every system: 5 of 5 with 100000 calls on APFS, 20 of 20 with 400000 calls on ext4 and on tmpfs. No case named an answer outside its list. The numbers are moves, then the two answers.
+
+| Case | APFS | ext4 | tmpfs |
+| --- | --- | --- | --- |
+| 20 | 48166; 49865 `r1`, 50135 `r2-longer` | 872168; 200792, 199208 | 1796520; 201711, 198289 |
+| 21 | 47612; 50069 `x`, 49931 `y` | 863386; 200743, 199257 | 1745974; 203415, 196585 |
+| 22 | 62481; 49966 `r1a`, 50034 `r2b` | 1271615; 200276, 199724 | 2661738; 199163, 200837 |
+| 23 | 85317; 49904, 50096, 0 `Changed` | did not run | did not run |
+| 24 | 79818; 49941, 50059, 0 `Changed` | 1704410; 204884, 195116, 0 `Changed` | did not run |
+| 25 | 80342; 49817 `sa`, 50183 `sb` | 1556001; 200740, 199260 | 3251713; 200716, 199284 |
+| 26 | 22191; 50128 `file`, 49872 `two` | 102702; 115467, 284533 | 194906; 108885, 291115 |
+| 27 | 17074; 49947 `r1`, 50053 `r2` | 132885; 200328, 199672 | 189670; 200703, 199297 |
+| 28 | 36204; 49749 `r1/app`, 50251 `r2/app` | 705556; 200784, 199216 | 1442943; 205670, 194330 |
+
+### What the premise cases printed
+
+Every premise passed 4 of 4 rounds on every system, and no question, hold or open gave "no answer" (0 times, at most 0 in a row, everywhere).
+
+| Premise | APFS | ext4 | tmpfs |
+| --- | --- | --- | --- |
+| 1 (case 85): 1000000 questions | 11063 moves; 1000000 times a symbolic link | 67655 moves; 1000000 | 154413 moves; 1000000 |
+| 2 (case 86): 400000 holds | 49361 moves; 200159 text a, 199841 text b | 257926 moves; 198153, 201847 | 387490 moves; 201924, 198076 |
+| 3 (case 87): 20000 replacements | 0 new links with the held number, 0 changes, 0 no answer | the same | the same |
+| 4 (case 88): 400000 calls | 48940 moves; 400000 times a regular file; open 199963 `x`, 200037 `yy` | 55960 moves; 400000; 194076, 205924 | 317659 moves; 400000; 200096, 199904 |
+
+Case 54 on Linux printed, on both file systems: `pero-platform: unit case 54 did not see a mount with nosymfollow: PERO_TEST_NOSYMFOLLOW is not set`.
+
+### What was not run
+
+- macOS 26 and every macOS before 27: nothing here runs one. The floor macOS 13 of the hold through the handle rests on the specification, not on a run of this step.
+- A mount with nosymfollow: acceptance case 14 and the real mount of unit case 54b.
+- Acceptance case 13 on the Mac (no second user, nothing as root). Cases 9 and 11 on Linux and case 23 on Linux are not for that system; case 24 did not run on tmpfs (one path only).
+- The seeded faults on Linux.
+- The check on GitHub: nothing was pushed.
+
+### Departures from the specification, and choices it left
+
+None changes a rule or an expected value.
+
+- A record made after the folder rule keeps the identity of the folder that the rule has just asked for, so the folder of a record is asked once in an attempt, and that question is the one counted.
+- The walk does not keep which of the four calls of a hold gave no answer: `sys` reports it (`NoAnswer`) and premise 2 counts it, the walk only knows "no answer".
+- The error for a NUL byte is built here, of the kind `InvalidInput` with the text "the path holds a NUL byte"; it is not the error object of `std`.
+- In the tests on a real tree an attempt is counted as a question about the first part of the canonical temporary path.
+
+### The container
+
+Two runs, each one `docker run --rm` of `ubuntu:26.04` under a name that starts with `pero-linux-dev1-028`, without privileges and on the default network: the volume `pero-linux-cargo` at `/cargo`, `pero-linux-ext4` at `/e` and a second time at `/e2`, `pero-linux-target-137` at `/tgt`, `--tmpfs /t:exec,mode=1777`, the worktree read-only at `/src`. No `mount` and no `unshare` inside. The root of the container installed the compiler tools, made the users `pero` and `other` and the folder of case 13; everything else ran as `pero`, into the build folder `/tgt/u028/t`.
+
+The first run ended in the build: the build folder still held the generated list of dashboard pages of the acceptance step's copy, and the worktree had no built pages yet. The second run was made after the whole check on the Mac had built the pages, and it cleared `pero-dashboard` as well as `pero-platform` and `pero-acceptance` from the build folder first. Its results are the ones above.
+
+### Said plainly
+
+- Against "one simple command per call": several calls of this session joined commands (formatting with the lint, staging with the commit, a few look-ups joined with `;`), and the seeded faults were run by one script with a loop, thirteen test runs in one message.
+- One call used a shell heredoc that appended nothing to `crates/pero-platform/src/sys/linux.rs`; the file was not changed by it.
+- `df -h /System/Volumes/Data` before the whole check and before each container run: 85, 83 and 79 GB free.
+- `ls -d ~/.pero` at the start and at the end: it does not exist.
+
+### Leftovers
+
+Nothing in the source tree. None of this is tracked by git, and only `rm` or a command of the container tool can remove it.
+
+- In the worktree, `target/dev1-028/` (50 MB after `cargo clean` in the copy): `head.tar`, `copy/` (the export with the seeded faults), `faults.sh`, `linux/` (the two scripts of the container), `out/` (every output).
+- In the worktree, what the dashboard build of the check installed and built, ignored by git: `crates/pero-dashboard/ui/node_modules` and `crates/pero-dashboard/pages/dist`.
+- On the volume `pero-linux-ext4`: the empty folder `dev1-028`.
+- On the volume `pero-linux-target-137`: the build folder `u028/t`, now with the build of this head.
+- No container, no new volume, no new image.
