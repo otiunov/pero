@@ -284,3 +284,13 @@ macOS, 12 processors, an ordinary user, debug builds. Logs in `target/dev1-221/l
 - The build output of the worktree under `target/` grew by the debug and the `x86_64-unknown-linux-gnu` lint builds.
 - `scripts/check.sh` wrote its usual ignored folders: `crates/pero-dashboard/ui/node_modules` and `crates/pero-dashboard/pages/dist`.
 - No process, no container and no Docker volume content of this session.
+
+## Code review 1
+
+The review is `code-review-1.md`. This section only records what the review left behind and could not remove with the commands of “Cleanup”.
+
+### Leftovers
+
+- `target/cr1-221/` in the task worktree, which git ignores, 3.1 MiB: the scratch workspace of the seeded faults (`ws/`: its manifests, a copy of `crates/pero-preflight` and of `crates/pero-state` with the committed text, a stand-in package for the test target `apply_versions`, and the probe test `ws/acc/tests/probe.rs`), `faults/run_faults.py`, `rep.sh`, `linux/run.sh`, and the logs in `logs/` and `linux-out/`. The build output of the scratch workspace was cleared with `cargo clean` run inside it. The rest goes with `cargo clean` in the worktree or with the worktree; nothing needs `rm`.
+- Docker, from the two Linux runs of the review: the folder `/tgt/cr1` in the volume `pero-linux-target-221`, the build output of the two test commands. No container is left: both runs were `docker run --rm`.
+- The build output of the worktree under `target/` grew by the debug build, the lint build for Linux and `target/doc`; `scripts/check.sh` wrote its usual ignored folders.
