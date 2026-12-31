@@ -11,13 +11,14 @@
 //!   the function that made the call returns.
 //! - A buffer of bytes or of group ids that a call fills is filled with zeros before the call,
 //!   so it is read afterwards as an ordinary slice, and a length that the system reports can
-//!   never make the code read beyond the buffer.
-//! - Every call may be made from any thread. The two lookups are the forms with `_r`, which
+//!   never make the code read beyond the buffer.//! - Every call may be made from any thread. The two lookups are the forms with `_r`, which
 //!   write only into the memory of the caller.
 
 use std::ffi::{CStr, CString};
+use std::fs::{File, OpenOptions};
 use std::io;
 use std::mem::MaybeUninit;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
 
 use crate::group::{Membership, ProcessGroupError};
@@ -159,6 +160,149 @@ pub(crate) fn open_flags(refuse_last_link: bool) -> i32 {
         flags | libc::O_NOFOLLOW
     } else {
         flags
+    }
+}
+
+/// The first size of the buffer for the text of a symbolic link, in bytes.
+const LINK_TEXT_START: usize = 1024;
+/// The largest buffer for the text of a symbolic link: 1 MiB. No file system of either system
+/// keeps a text that long.
+const LINK_TEXT_MAX: usize = 1024 * 1024;
+
+/// A symbolic link that is held open, and what its handle said. Dropping it closes the handle.
+///
+/// While the handle is open, the system gives the file number of the link to no other file, so
+/// the device and the number name this one link for as long as the value lives.
+#[derive(Debug)]
+pub(crate) struct HeldLink {
+    /// The handle on the link itself. It is kept only to keep the link.
+    pub(crate) file: File,
+    /// The device of the link.
+    pub(crate) device: u64,
+    /// The file number of the link.
+    pub(crate) number: u64,
+    /// The user id of the owner of the link.
+    pub(crate) owner: u32,
+    /// The link count of the link: above 1 when it has a second name.
+    pub(crate) names: u64,
+    /// The text of the link, as bytes.
+    pub(crate) text: Vec<u8>,
+    /// Whether the mount of the link has the option `nosymfollow`. Never true on macOS.
+    pub(crate) no_follow_mount: bool,
+}
+
+/// What one hold of an entry gave.
+#[derive(Debug)]
+pub(crate) enum Hold {
+    /// The handle is a symbolic link and gave its text.
+    Link(HeldLink),
+    /// The handle is no symbolic link. It is closed.
+    NotALink,
+    /// The open, or a question to the handle, answered `InvalidInput`: no answer. It says
+    /// nothing about the entry. The handle, if there was one, is closed. It names the call,
+    /// for the unit tests that count them.
+    Nothing(
+        #[allow(
+            dead_code,
+            reason = "the walk treats every call without an answer alike: only the tests that count them read which call it was"
+        )]
+        NoAnswer,
+    ),
+    /// The open failed with an error of another kind. Nothing was asked of a handle.
+    NotOpened(io::Error),
+}
+
+/// The call of a hold that gave no answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NoAnswer {
+    /// The open of the entry.
+    Open,
+    /// The question to the handle about itself.
+    Itself,
+    /// The question to the handle for its text.
+    Text,
+    /// The question to the handle for the flags of its mount. Linux only.
+    Flags,
+}
+
+/// Whether an error of the system is no answer: the kind `InvalidInput`, which a system can
+/// give for an entry that is being replaced and which says nothing about the entry.
+fn is_no_answer(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::InvalidInput
+}
+
+/// One hold: opens the entry at `path` itself, without following a symbolic link at its last
+/// component and without waiting, and asks the handle three things, in this order: what it
+/// is, its text and, on Linux, the flags of its mount. So every value of a [`HeldLink`] is of
+/// the one object that was opened.
+///
+/// An `Err` is the error of a question to an open handle, of another kind than `InvalidInput`:
+/// about itself, for its text, or for the flags of its mount.
+pub(crate) fn hold_link(path: &Path) -> io::Result<Hold> {
+    let file = match OpenOptions::new()
+        .read(true)
+        .custom_flags(imp::link_open_flags())
+        .open(path)
+    {
+        Ok(file) => file,
+        Err(error) if is_no_answer(&error) => return Ok(Hold::Nothing(NoAnswer::Open)),
+        Err(error) => return Ok(Hold::NotOpened(error)),
+    };
+    let about = match file.metadata() {
+        Ok(about) => about,
+        Err(error) if is_no_answer(&error) => return Ok(Hold::Nothing(NoAnswer::Itself)),
+        Err(error) => return Err(error),
+    };
+    if !about.file_type().is_symlink() {
+        return Ok(Hold::NotALink);
+    }
+    let text = match link_text(&file) {
+        Ok(text) => text,
+        Err(error) if is_no_answer(&error) => return Ok(Hold::Nothing(NoAnswer::Text)),
+        Err(error) => return Err(error),
+    };
+    let no_follow_mount = match imp::no_follow_mount(&file) {
+        Ok(answer) => answer,
+        Err(error) if is_no_answer(&error) => return Ok(Hold::Nothing(NoAnswer::Flags)),
+        Err(error) => return Err(error),
+    };
+    Ok(Hold::Link(HeldLink {
+        device: about.dev(),
+        number: about.ino(),
+        owner: about.uid(),
+        names: about.nlink(),
+        text,
+        no_follow_mount,
+        file,
+    }))
+}
+
+/// The text of the symbolic link that `link` is a handle on, asked of the handle.
+fn link_text(link: &File) -> io::Result<Vec<u8>> {
+    grown_text(|buffer| imp::link_text(link, buffer))
+}
+
+/// Reads a text of any length through `call`, which fills the buffer it is given and says how
+/// many bytes it wrote. The buffer starts at 1 024 bytes, filled with zeros. An answer that
+/// fills it may have been cut, so the call is made again with a new buffer of twice the size,
+/// up to 1 MiB; an answer that fills that too is an error of the kind `InvalidData`.
+fn grown_text(mut call: impl FnMut(&mut [u8]) -> io::Result<usize>) -> io::Result<Vec<u8>> {
+    let mut size = LINK_TEXT_START;
+    loop {
+        let mut buffer = vec![0_u8; size];
+        // No more bytes are read than the buffer has, whatever the call says.
+        let written = call(&mut buffer)?.min(buffer.len());
+        if written < buffer.len() {
+            buffer.truncate(written);
+            return Ok(buffer);
+        }
+        if size >= LINK_TEXT_MAX {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "the text of the symbolic link is longer than 1 MiB",
+            ));
+        }
+        size *= 2;
     }
 }
 
