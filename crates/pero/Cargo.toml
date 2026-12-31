@@ -15,7 +15,9 @@ clap = { workspace = true }
 getrandom = { workspace = true }
 log = { workspace = true }
 pero-api = { workspace = true }
+pero-config = { workspace = true }
 pero-contracts = { workspace = true }
+pero-ops = { workspace = true }
 pero-platform = { workspace = true }
 pero-workflow = { workspace = true }
 pero-wrapper = { workspace = true }

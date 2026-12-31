@@ -444,3 +444,74 @@ Nothing was written outside the worktree but the temporary folders of the tests,
 - The lists are in `tasks/233-ops-wire-prune/case-53-lists.md`, moved out of this file unchanged, so that a session that reads this file does not read 200 KB of test names. Where a sentence above says that they stand in this file, it means that file.
 - The totals: 2551 tests in the first run, all `ok`; 2603 in the second; 0 differences by name among the 2551; the 52 added are the five of the cases 69 to 73 in the library target, which pass, and the 47 of the target `ops_wire_prune`, of which 11 pass and 36 fail.
 - They were made from `target/acc-233/before.log` and `target/acc-233/after.log`, by `target/acc-233/case53.py`.
+
+## Development 1
+
+Step 3, iteration 1, on `02a58df`. No file under `tests/acceptance/` was touched, and nothing outside the crate `pero` but `Cargo.lock` and this file. The `pero` binary was never started by hand; the tests started it, through `PruneSandbox`.
+
+### What was built, file by file
+
+- `crates/pero/src/prune.rs` (new, 99 lines): the module of section 5.4. `settings`, `home` and `context` are given values and read nothing themselves. `run` stands twice: the real one, the call of section 5.5 word for word, with `#[cfg(not(test))]` on the line directly above `pub(crate) async fn run(`; and the twin of a test build under `#[cfg(test)]`, which is `Err(CommandError::TestBuild)` and nothing else. The doc comments stand above the attributes. The module documentation says what WW5 asks and names the cleanup in words.
+- `crates/pero/src/main.rs`: `Cli::config`, the global option, with the doc comment of section 5.2; `Commands::Prune(pero_ops::PruneArgs)`; the variants `Config`, `StepVars`, `Cleanup` and, in a test build only, `TestBuild` of `CommandError`; `parse` in the four steps of section 5.3; the new private functions `command_of` (the walk of step 1, used for the added usage and for the three wrong usages), `refusal`, `is_config_with_value`, `config_count` and `reads_config`; `command` takes the option as its second argument, and `run` passes `cli.config`; the arm `Commands::Prune(args) => prune::run(args, config.as_deref(), clock.now()).await?`. The module documentation names the command `prune`.
+- `crates/pero/src/tests.rs`: the unit cases below; the test of the commands of the top-level command gains `prune` (and its name says “its commands” and no longer “three”); the line of M3 is `Usage: pero run [OPTIONS] <SPACE> <WORKFLOW>`; the test of the unchanged answers gains `pero prune extra` and `pero prune --frob`.
+- `crates/pero/Cargo.toml`: `pero-config` and `pero-ops`, each `workspace = true`. `Cargo.lock`: two lines in the entry of `pero`, no `[[package]]`.
+
+Where 300 finds the refusal of `--config` with `daemon`, `run` and `wrapper` (A1): the function `reads_config` in `main.rs`, a `match` without a wildcard arm, with the comment that names task 300 at the arms of `Daemon` and `Run`.
+
+`clippy::result_large_err` did not refuse `CommandError`; nothing is boxed, and there is no `allow`.
+
+### The order of the work (F31)
+
+1. `crates/pero/src/prune.rs` was written first, with both `run` functions.
+2. Then the manifest, and `main.rs` with the arm that calls `prune::run` only, and the unit tests, case 74 among them. The text of the call of the cleanup never stood in `main.rs` or `tests.rs`.
+3. The first cargo command on that tree was `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone. Its output:
+
+   ```text
+   running 1 test
+   test source::case_67_the_crate_of_the_binary_calls_the_cleanup_once_behind_its_gate ... ok
+
+   test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 46 filtered out; finished in 0.01s
+   ```
+
+4. Only then `cargo test -p pero`, `cargo fmt --all`, the target `ops_wire_prune`, the linter and `scripts/check.sh`. The target passed again after `cargo fmt --all`, case 67 included.
+
+No unit test reads a variable of its process or calls a function of `pero-ops` that cleans; the crate has no library target.
+
+### Departures from the specification
+
+None. Two readings, for the reviewer:
+
+- `parse` decides “the text has no line that begins with `Usage: `” on the rendered text of the answer, as step 1 of section 5.3 says, and no longer on the kind of the error.
+- “`--config` given” in steps 3 and 4 is `cli.config.is_some()`, which for a command line that `clap` accepted is the same as a count of 1.
+
+### The unit cases, all in `crates/pero/src/tests.rs`
+
+| Case | Test |
+| --- | --- |
+| 38 | `prune_and_the_option_config_are_parsed_in_both_places` |
+| 39 | `the_wrong_usages_that_the_parser_finds_show_a_usage` |
+| 40 | `the_option_config_is_counted_and_refused_when_it_is_given_twice` |
+| 41 | `the_option_config_is_refused_with_a_command_that_reads_no_configuration` |
+| 42 | `the_option_config_is_refused_with_step_after_the_other_refusals` |
+| 43 | `a_refused_name_shows_the_usage_of_run_and_the_helps_name_prune`, and the lists of `the_other_answers_of_the_parser_are_unchanged` |
+| 44 | `without_step_the_settings_are_those_of_the_configuration` |
+| 45 | `without_step_a_root_that_is_not_set_is_the_default_below_home_and_a_refusal_is_the_error` |
+| 46 | `with_step_the_settings_are_those_of_the_step_variables_and_nothing_else` |
+| 47 | `the_home_folder_is_the_last_pair_named_home_when_it_is_utf8_and_not_empty` |
+| 48 | `the_context_holds_the_time_the_system_the_user_and_the_home_folder` |
+| 49 | `the_errors_of_the_libraries_keep_their_texts` |
+| 74 | `in_a_test_build_the_command_prune_refuses_and_reads_nothing` |
+
+The third error of case 49 is made with `pero_config::Config::load(None, &Environment::default())`, an empty environment that the test builds: no file and no variable of the process is read.
+
+### What was run, on macOS as a normal user
+
+- `scripts/check.sh`: green, “all checks passed”. 72 lines `test result: ok. N passed`, the sum of N is 3 539, no `FAILED`. Of them the acceptance crate: 45 lines, 2 603 tests.
+- `cargo test -p pero`: 33 passed.
+- `cargo test -p pero-acceptance --test ops_wire_prune`, three times: 47 passed each time (with the 5 unit cases of the library, all 52 frozen tests pass).
+- `cargo clippy --workspace --all-targets -- -D warnings`: clean. `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: clean. Nothing else was run for Linux, and no test ran there.
+- No run showed a path outside a temporary folder of a test: every test of the target passed, and each compares the whole output of its calls.
+
+### Leftovers
+
+Nothing was removed with `rm`. In the worktree, ignored by git, gone with `cargo clean` there or with the removal of the worktree: `target/dev1-233/` with the logs `case67-1.log`, `pero-1.log`, `fmt.log`, `owp-1.log`, `owp-2.log`, `owp-3.log`, `clippy-1.log`, `clippy-linux.log` and `check-1.log`, and the build output under `target/debug/` and `target/x86_64-unknown-linux-gnu/`. Nothing was written outside the worktree but the temporary folders of the tests, which their `TempDir` removed.
