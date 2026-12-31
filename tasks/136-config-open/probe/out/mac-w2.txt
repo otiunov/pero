@@ -1,0 +1,8 @@
+round 0: pipe 4 s old; the writer came through on its own: false (4000 ms)
+round 1: pipe 8 s old; the writer came through on its own: false (4000 ms)
+round 2: pipe 12 s old; the writer came through on its own: false (4000 ms)
+exit 0
+round 0: pipe 7 s old; the writer came through on its own: false (4000 ms)
+round 1: pipe 11 s old; the writer came through on its own: false (4000 ms)
+round 2: pipe 15 s old; the writer came through on its own: false (4000 ms)
+exit 0

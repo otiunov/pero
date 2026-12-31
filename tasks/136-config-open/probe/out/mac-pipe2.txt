@@ -1,0 +1,36 @@
+--- pipe 20000 --reader idle
+mode=pipe reader=idle | calls=20000 in 341 ms | control 1: the writer came through after 1 opens of the test | the read let the writer through: never | control 2: the writer came through after 2 opens of the test | answers: 20000 x nothing-asked | mount: not Linux
+exit 0
+--- pipe 20000 --reader idle
+mode=pipe reader=idle | calls=20000 in 338 ms | control 1: the writer came through after 2 opens of the test | the read let the writer through: never | control 2: the writer came through after 1 opens of the test | answers: 20000 x nothing-asked | mount: not Linux
+exit 0
+--- pipe 20000 --reader idle
+mode=pipe reader=idle | calls=20000 in 342 ms | control 1: the writer came through after 1 opens of the test | the read let the writer through: never | control 2: the writer came through after 2 opens of the test | answers: 20000 x nothing-asked | mount: not Linux
+exit 0
+--- pipe 20000 --reader open
+mode=pipe reader=open | calls=20000 in 340 ms | control 1: the writer came through after 2 opens of the test | the read let the writer through: seen after call 2 | control 2: not needed | answers: 20000 x NotRegular:NamedPipe | mount: not Linux
+exit 0
+--- pipe 20000 --reader open
+mode=pipe reader=open | calls=20000 in 346 ms | control 1: the writer came through after 1 opens of the test | the read let the writer through: seen after call 2 | control 2: not needed | answers: 20000 x NotRegular:NamedPipe | mount: not Linux
+exit 0
+--- pipe 20000 --reader open
+mode=pipe reader=open | calls=20000 in 340 ms | control 1: the writer came through after 2 opens of the test | the read let the writer through: seen after call 2 | control 2: not needed | answers: 20000 x NotRegular:NamedPipe | mount: not Linux
+exit 0
+--- pipe 20000 --reader walk-nolook
+mode=pipe reader=walk-nolook | calls=20000 in 500 ms | control 1: the writer came through after 1 opens of the test | the read let the writer through: seen after call 2 | control 2: not needed | answers: 20000 x NotRegular:NamedPipe | mount: not Linux
+exit 0
+--- pipe 20000 --reader walk-nolook
+mode=pipe reader=walk-nolook | calls=20000 in 496 ms | control 1: the writer came through after 1 opens of the test | the read let the writer through: seen after call 2 | control 2: not needed | answers: 20000 x NotRegular:NamedPipe | mount: not Linux
+exit 0
+--- pipe 20000 --reader walk-nolook
+mode=pipe reader=walk-nolook | calls=20000 in 497 ms | control 1: the writer came through after 2 opens of the test | the read let the writer through: seen after call 2 | control 2: not needed | answers: 20000 x NotRegular:NamedPipe | mount: not Linux
+exit 0
+--- pipe 20000 --reader walk
+mode=pipe reader=walk | calls=20000 in 157 ms | control 1: the writer came through after 1 opens of the test | the read let the writer through: never | control 2: the writer came through after 2 opens of the test | answers: 20000 x NotRegular:Other | mount: not Linux
+exit 0
+--- pipe 20000 --reader walk
+mode=pipe reader=walk | calls=20000 in 157 ms | control 1: the writer came through after 2 opens of the test | the read let the writer through: never | control 2: the writer came through after 2 opens of the test | answers: 20000 x NotRegular:Other | mount: not Linux
+exit 0
+--- pipe 20000 --reader walk
+mode=pipe reader=walk | calls=20000 in 158 ms | control 1: the writer came through after 2 opens of the test | the read let the writer through: never | control 2: the writer came through after 2 opens of the test | answers: 20000 x NotRegular:Other | mount: not Linux
+exit 0

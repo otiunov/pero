@@ -2,6 +2,8 @@
 
 Design iteration 1. The statement numbers refer to `spec.md`, section 6; “5.3”, “5.4” and “7” are sections of it, “D9” is a decision of its section 2, and “130 F3” is a statement of `tasks/130-config-main/spec.md`.
 
+Task 136-config-open changed one case of this file, 50, which is a command. The old and the new text stand in section 7 of `tasks/136-config-open/spec.md`. This file holds the new text, and it holds from the merge of 136. No case of kind A changed.
+
 Kinds:
 
 - **A**: acceptance test, written in `tests/acceptance/tests/config_access/` from the specification, before development, by a session that does not read the implementation, and frozen. The folder is one test target, `config_access`, with a `main.rs` that lists its modules, as `config_spaces` is. The tests call `pero-config` in process, through its public items only, on temporary folders that they make themselves and that remove themselves, without a clock, without the network and without waiting. None starts `pero`. The cases 37 to 39 also call the public items of `pero-access`, to show that the data of this task builds the mapping of 140.
@@ -398,7 +400,7 @@ Everything else of this task is reached through the public items and is covered 
 | --- | --- | --- | --- | --- | --- |
 | 48 | The task branch | `scripts/check.sh` | Exit code 0 | W1 | C |
 | 49 | The task branch | `git diff --exit-code main -- tests/acceptance/tests/config_main tests/acceptance/tests/config_spaces tests/acceptance/tests/config_secrets tests/acceptance/tests/config_sources`; then `cargo test -p pero-acceptance --test config_main --test config_spaces --test config_secrets --test config_sources` | No difference, exit code 0; every test passes | W2 | C |
-| 50 | The task branch, updated with main | `git diff --exit-code main...HEAD -- Cargo.toml Cargo.lock crates/pero-config/Cargo.toml tests/acceptance/Cargo.toml`; then `cargo tree -p pero-config --edges normal --depth 1` | No difference, exit code 0. Five lines below the crate: `jiff`, `pero-contracts`, `serde`, `thiserror`, `toml` | W3 | C |
+| 50 | The task branch, updated with main | `git diff --exit-code main...HEAD -- Cargo.toml Cargo.lock crates/pero-config/Cargo.toml tests/acceptance/Cargo.toml`; then `cargo tree -p pero-config --edges normal --depth 1` | (Text of 136: this row described the diff of 133 and a tree of five lines: “No difference, exit code 0. Five lines below the crate: `jiff`, `pero-contracts`, `serde`, `thiserror`, `toml`”. From 136 on there are six, with `pero-platform`. The tree is held by case 60 of `tasks/136-config-open/test-cases.md`, and this row is no longer run.) | W3 | C |
 | 51 | The task branch, updated with main | `git diff --stat main...HEAD` | Only paths of section 9 of the specification | W4 | C |
 | 52 | The task branch | The search of the block “Case 52” below | No line. The search matches text and not code, so a comment that holds one of these words fails the case too. On main the search finds nothing | W5, N4, G5 | C |
 | 53 | The task branch, on macOS | `cargo clippy -p pero-config --all-targets --target x86_64-unknown-linux-gnu -- -D warnings`; `cargo clippy -p pero-acceptance --test config_access --target x86_64-unknown-linux-gnu -- -D warnings` | Exit code 0 for both: the crate, its unit tests and the new acceptance target pass the linter for Linux before the check of the pull request runs there | W1 | C |

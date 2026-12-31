@@ -1,0 +1,15 @@
+Wed Dec 30 13:22:27 UTC 2026
+Linux 7.0.12-linuxkit aarch64
+12
+/e ext4 /dev/vda1[/docker/volumes/pero-linux-ext4/_data] rw,relatime,discard
+/t tmpfs tmpfs
+/ overlay
+drwxr-xr-x 5 pero root 4096 Dec 30 13:05 /cargo
+drwxr-xr-x 2 pero root 4096 Dec 30 13:08 /e
+drwxrwxrwt 2 pero root   40 Dec 30 13:22 /t
+drwxr-xr-x 2 pero root 4096 Dec 30 13:22 /tgt
+drwxrwxrwt 1 root root 4096 Dec 30 13:22 /tmp
+rustc 1.101.0 (4fe83d837 2026-12-22)
+1001
+runner exit 0
+Wed Dec 30 13:32:23 UTC 2026

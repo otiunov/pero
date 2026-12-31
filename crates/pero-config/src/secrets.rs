@@ -3,21 +3,17 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::fs::{self, File};
 use std::io::Read;
-use std::os::unix::fs::PermissionsExt;
 
 use pero_contracts::SpaceName;
 use pero_contracts::workflow::SecretName;
 
 use crate::error::SecretsError;
+use crate::links::{self, Refused};
 use crate::secret_text::{self, Definitions};
 use crate::settings::MAX_FILE_BYTES;
 use crate::spaces::Spaces;
 
-/// The permission bits of a file: the nine of the owner, the group and the others, and the
-/// three above them.
-const PERMISSION_BITS: u32 = 0o7777;
 /// The permission bits of the group and of the others. A secrets file has none of them.
 const BITS_OF_OTHERS: u32 = 0o077;
 
@@ -87,11 +83,17 @@ pub trait SecretProvider {
 /// file is read strictly: the first refused line fails the whole file. Only its owner may
 /// have a permission on it, as with the mode `0600`.
 ///
-/// The kind and the mode are those that the path had when it was looked at, and the file is
-/// opened by the same path afterwards. So the refusal of a file that is no regular file or
-/// that others may reach holds only while the path does not come to name something else in
-/// between: the folder of a secrets file must be writable only by the user of the daemon or
-/// an administrator.
+/// A secrets file must belong to the user that the daemon runs as. The kind, the owner, the
+/// mode and the bytes are those of one opened file, whatever is done to the path during a
+/// call. The symbolic links of the path are read by the crate and never followed by the
+/// system: when a link is replaced by a rename during a call, the call answers for the old
+/// target or for the new one, never for a third file, and when the old target is removed
+/// right after, the path is walked a second time, once. A link or a file that is removed
+/// and not replaced is gone, and the call says so. A path is followed through at most 40
+/// links, and a path that ends in a link of another user, in a folder that every user may
+/// write and that has the sticky bit, is not read. Access lists and the folders above the
+/// file are not looked at: the folder of a secrets file must be writable only by the user of
+/// the daemon or an administrator.
 ///
 /// The provider holds, for every space, the name, the path of its secrets file and its
 /// parent, as the [`Spaces`] had them when it was built, and nothing of any file. Every call
@@ -100,10 +102,10 @@ pub trait SecretProvider {
 /// every asked name.
 ///
 /// A file is read in place, on the thread of the caller, and every future is ready at its
-/// first poll, also outside a runtime. Measured in design review 1 of task 132, on macOS in
-/// a release build: about 24 µs for `names` and 22 µs for `fetch` on a file of twenty
-/// secrets; for the largest file that the limits allow, 1 MiB with 104 857 definitions, 56 ms
-/// and 43 ms. A secrets file on a volume that hangs holds the caller for as long.
+/// first poll, also outside a runtime. A call never waits for another process: a named pipe
+/// is refused without being opened, and one that comes under the name during the call is
+/// opened without waiting. One wait without an end is left: a file that the system calls
+/// regular on a volume that hangs holds the caller for as long.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnvFileSecrets {
     spaces: BTreeMap<SpaceName, Known>,
@@ -210,15 +212,12 @@ impl SecretProvider for EnvFileSecrets {
 
 /// Reads the secrets file `file`, which the space file of `space` names.
 ///
-/// The system is asked once what the path names, with links followed; anything but a regular
-/// file, and a file that the group or others may reach, is refused without being opened: the
-/// open itself would wait on a named pipe that nobody writes to. Then the file is opened and
-/// read once, with a bound. What was read is dropped when the function returns, except the
-/// definitions that it gives back.
-///
-/// "Refused without being opened" holds only while the path does not change between the look
-/// and the open: what the path names at the open is not looked at again. So the folder of the
-/// file must be writable only by the user of the daemon or an administrator.
+/// The file is opened through the walk of the links of its path, which the system follows
+/// nowhere: a look refuses anything but a regular file without opening it, and the open does
+/// not wait. Then the owner of the opened file is compared with the user of the daemon, its
+/// mode is checked, and it is read once, with a bound. The kind, the owner, the mode and the
+/// bytes are those of that one file. What was read is dropped when the function returns,
+/// except the definitions that it gives back.
 fn read(space: &SpaceName, file: &str) -> Result<Definitions, SecretsError> {
     let space = || space.clone();
     let file_name = || file.to_owned();
@@ -228,14 +227,17 @@ fn read(space: &SpaceName, file: &str) -> Result<Definitions, SecretsError> {
         source,
     };
 
-    let kind = fs::metadata(file).map_err(read_error)?;
-    if !kind.is_file() {
-        return Err(SecretsError::NotAFile {
+    let opened = links::open_file(file).map_err(|refused| not_opened(space(), file, refused))?;
+    let daemon = pero_platform::current_uid();
+    if opened.owner() != daemon {
+        return Err(SecretsError::ForeignOwner {
             space: space(),
             file: file_name(),
+            owner: opened.owner(),
+            daemon,
         });
     }
-    let mode = kind.permissions().mode() & PERMISSION_BITS;
+    let mode = opened.mode();
     if mode & BITS_OF_OTHERS != 0 {
         return Err(SecretsError::OpenToOthers {
             space: space(),
@@ -244,9 +246,9 @@ fn read(space: &SpaceName, file: &str) -> Result<Definitions, SecretsError> {
         });
     }
 
-    let opened = File::open(file).map_err(read_error)?;
     let mut bytes = Vec::new();
     opened
+        .into_file()
         .take(MAX_FILE_BYTES + 1)
         .read_to_end(&mut bytes)
         .map_err(read_error)?;
@@ -277,11 +279,26 @@ fn read(space: &SpaceName, file: &str) -> Result<Definitions, SecretsError> {
     })
 }
 
+/// The error of a read for a file that could not be opened, with the path as the space file
+/// has it.
+fn not_opened(space: SpaceName, file: &str, refused: Refused) -> SecretsError {
+    let file = file.to_owned();
+    match refused {
+        Refused::Io(source) => SecretsError::Read {
+            space,
+            file,
+            source,
+        },
+        Refused::NotAFile => SecretsError::NotAFile { space, file },
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use std::fs::Permissions;
+    use std::fs::{self, Permissions};
     use std::future::Future;
     use std::io::ErrorKind;
+    use std::os::unix::fs::PermissionsExt;
     use std::path::Path;
     use std::pin::pin;
     use std::task::{Context, Poll, Waker};
@@ -304,6 +321,9 @@ mod tests {
             Poll::Pending => panic!("the future is not ready at its first poll"),
         }
     }
+
+    /// The twelve permission bits of a mode.
+    const PERMISSION_BITS: u32 = 0o7777;
 
     fn space(text: &str) -> SpaceName {
         SpaceName::new(text).unwrap()
@@ -585,6 +605,77 @@ mod tests {
             Err(SecretsError::NotAFile { space, file })
                 if space.as_str() == "prod" && file == family.file("prod")
         ));
+    }
+
+    // Case 46 of task 136: a refusal of the open keeps the path as it was given, and an
+    // error is the source of `Read` with its kind and its text unchanged.
+    #[test]
+    fn a_refusal_of_the_open_becomes_an_error_with_the_path_as_given() {
+        match not_opened(space("prod"), "/e/cur/prod.env", Refused::NotAFile) {
+            SecretsError::NotAFile { space, file } => {
+                assert_eq!((space.as_str(), file.as_str()), ("prod", "/e/cur/prod.env"));
+            }
+            other => panic!("unexpected error: {other:?}"),
+        }
+        let built = [
+            (ErrorKind::NotFound, "a text of the test"),
+            (ErrorKind::Other, "more than 40 symbolic links on the path"),
+            (
+                ErrorKind::Other,
+                "a symbolic link took the place of a part of the path while it was read",
+            ),
+            (
+                ErrorKind::PermissionDenied,
+                "the symbolic link /tmp/l is not followed: it belongs to the user with the id 1002, and every user may write the folder that holds it",
+            ),
+            (
+                ErrorKind::PermissionDenied,
+                "the symbolic link /tmp/l may not be read by the user of the daemon",
+            ),
+        ];
+        for (kind, text) in built {
+            let refused = Refused::Io(std::io::Error::new(kind, text));
+            match not_opened(space("prod"), "/e/cur/prod.env", refused) {
+                SecretsError::Read {
+                    space,
+                    file,
+                    source,
+                } => {
+                    assert_eq!((space.as_str(), file.as_str()), ("prod", "/e/cur/prod.env"));
+                    assert_eq!(source.kind(), kind);
+                    assert_eq!(source.to_string(), text);
+                }
+                other => panic!("unexpected error: {other:?}"),
+            }
+        }
+    }
+
+    // S1, step 2, of task 136: a file of another owner is refused before its mode is looked
+    // at, with both user ids. `/bin/sh` belongs to the user 0 and others may read it.
+    #[test]
+    fn a_file_of_another_owner_is_refused_before_its_mode() {
+        use std::os::unix::fs::MetadataExt;
+        let family = Family::new();
+        let about = fs::metadata("/bin/sh").unwrap();
+        let me = pero_platform::current_uid();
+        fs::remove_file(family.file("prod")).unwrap();
+        std::os::unix::fs::symlink("/bin/sh", family.file("prod")).unwrap();
+        match family.names("prod") {
+            Err(SecretsError::ForeignOwner {
+                space,
+                file,
+                owner,
+                daemon,
+            }) => {
+                assert_ne!(about.uid(), me);
+                assert_eq!(space.as_str(), "prod");
+                assert_eq!(file, family.file("prod"));
+                assert_eq!((owner, daemon), (about.uid(), me));
+            }
+            // The user of the tests owns `/bin/sh`: the mode decides then.
+            Err(SecretsError::OpenToOthers { .. }) => assert_eq!(about.uid(), me),
+            other => panic!("unexpected result: {other:?}"),
+        }
     }
 
     #[test]

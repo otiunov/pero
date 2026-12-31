@@ -1,0 +1,41 @@
+=== gone, the old folder moved away after the link was moved
+--- gone /e 2000000 --reader walk1 --paced --move-away
+mode=gone reader=walk1 decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=484272 | 4114 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 999733 x A; 999706 x B; 561 x Io:NotFound | mount: /e ext4
+exit 0
+--- gone /e 2000000 --reader walk --paced --move-away
+mode=gone reader=walk decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=487621 | 4207 ns a call | second looks=708 | compare: rejects=0 most attempts=0 | answers: 1000590 x A; 999410 x B | mount: /e ext4
+exit 0
+--- gone /e 2000000 --reader walk --move-away
+mode=gone reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=807643 | 4224 ns a call | second looks=502 | compare: rejects=0 most attempts=0 | answers: 1004459 x A; 995539 x B; 2 x Io:NotFound | mount: /e ext4
+exit 0
+--- gone /e 2000000 --reader open --paced --move-away
+mode=gone reader=open decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=220834 | 1419 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 1006064 x A; 993933 x B; 3 x Io:NotFound | mount: /e ext4
+exit 0
+--- gone /t 2000000 --reader walk1 --paced --move-away
+mode=gone reader=walk1 decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=654763 | 4108 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 1005559 x A; 993853 x B; 588 x Io:NotFound | mount: /t tmpfs
+exit 0
+--- gone /t 2000000 --reader walk --paced --move-away
+mode=gone reader=walk decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=654066 | 4094 ns a call | second looks=746 | compare: rejects=0 most attempts=0 | answers: 1006929 x B; 993071 x A | mount: /t tmpfs
+exit 0
+--- gone /t 2000000 --reader walk --move-away
+mode=gone reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=1748962 | 4484 ns a call | second looks=30843 | compare: rejects=0 most attempts=0 | answers: 1013458 x A; 986104 x B; 438 x Io:NotFound | mount: /t tmpfs
+exit 0
+--- gone /t 2000000 --reader open --paced --move-away
+mode=gone reader=open decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=407859 | 1487 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 1018838 x B; 981162 x A | mount: /t tmpfs
+exit 0
+--- gone /tmp 2000000 --reader walk1 --paced --move-away
+mode=gone reader=walk1 decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=395125 | 4822 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 1003115 x A; 996592 x B; 293 x Io:NotFound | mount: / overlay
+exit 0
+--- gone /tmp 2000000 --reader walk --paced --move-away
+mode=gone reader=walk decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=396329 | 4817 ns a call | second looks=275 | compare: rejects=0 most attempts=0 | answers: 1001075 x B; 998925 x A | mount: / overlay
+exit 0
+--- gone /tmp 2000000 --reader walk --move-away
+mode=gone reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=640240 | 4960 ns a call | second looks=418 | compare: rejects=0 most attempts=0 | answers: 1005551 x A; 994449 x B | mount: / overlay
+exit 0
+--- gone /tmp 2000000 --reader open --paced --move-away
+mode=gone reader=open decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=216417 | 2036 ns a call | second looks=0 | compare: rejects=0 most attempts=0 | answers: 1001767 x A; 998227 x B; 6 x Io:NotFound | mount: / overlay
+exit 0
+--- gone /e 2000000 --reader walk --paced --move-away --absolute
+mode=gone reader=walk decoy=false absolute=true paced=true second-look=true swap=true | link text of 23 bytes | calls=2000000 moves=623894 | 5329 ns a call | second looks=611 | compare: rejects=0 most attempts=0 | answers: 1005235 x B; 994765 x A | mount: /e ext4
+exit 0
+=== done

@@ -1,0 +1,178 @@
+=== (1) a link of another user in a folder that every user may write
+--- /tgt/release/probe136 sticky /t/pub/foreign 0
+mode=sticky path=/t/pub/foreign | the user 1001 | the system: Io:PermissionDenied | the walk of design 1: A | the walk with the rule for every link: ForeignLink | the walk: ForeignLink | mount: /t tmpfs
+  /t/pub : mode 1777, owner 0
+  /t : mode 1777, owner 0
+  /t/pub/foreign : mode 777, owner 1002
+exit 0
+--- /tgt/release/probe136 sticky /t/pub/foreign-dir/f 0
+mode=sticky path=/t/pub/foreign-dir/f | the user 1001 | the system: A | the walk of design 1: A | the walk with the rule for every link: ForeignLink | the walk: A | mount: /t tmpfs
+  /t/pub/foreign-dir : mode 777, owner 1002
+  /t/pub : mode 1777, owner 0
+  /t : mode 1777, owner 0
+  /t/pub/foreign-dir/f : mode 600, owner 1001
+exit 0
+--- /tgt/release/probe136 sticky /t/pub/foreign-dir 0
+mode=sticky path=/t/pub/foreign-dir | the user 1001 | the system: Io:PermissionDenied | the walk of design 1: NotRegular:Folder | the walk with the rule for every link: ForeignLink | the walk: ForeignLink | mount: /t tmpfs
+  /t/pub : mode 1777, owner 0
+  /t : mode 1777, owner 0
+  /t/pub/foreign-dir : mode 777, owner 1002
+exit 0
+--- /tgt/release/probe136 sticky /t/pub/foreign-dir/ 0
+mode=sticky path=/t/pub/foreign-dir/ | the user 1001 | the system: Io:PermissionDenied | the walk of design 1: NotRegular:Folder | the walk with the rule for every link: ForeignLink | the walk: ForeignLink | mount: /t tmpfs
+  /t/pub : mode 1777, owner 0
+  /t : mode 1777, owner 0
+  /t/pub/foreign-dir/ : PermissionDenied
+exit 0
+--- /tgt/release/probe136 sticky /t/pub/foreign-dir/. 0
+mode=sticky path=/t/pub/foreign-dir/. | the user 1001 | the system: NotRegular:Folder | the walk of design 1: NotRegular:Folder | the walk with the rule for every link: ForeignLink | the walk: ForeignLink | mount: /t tmpfs
+  /t/pub : mode 1777, owner 0
+  /t : mode 1777, owner 0
+  /t/pub/foreign-dir/. : mode 755, owner 1001
+exit 0
+--- /tgt/release/probe136 sticky /t/pub/mine 0
+mode=sticky path=/t/pub/mine | the user 1001 | the system: A | the walk of design 1: A | the walk with the rule for every link: A | the walk: A | mount: /t tmpfs
+  /t/pub : mode 1777, owner 0
+  /t : mode 1777, owner 0
+  /t/pub/mine : mode 777, owner 1001
+exit 0
+--- /tgt/release/probe136 sticky /t/pub/of-root 0
+mode=sticky path=/t/pub/of-root | the user 1001 | the system: A | the walk of design 1: A | the walk with the rule for every link: A | the walk: A | mount: /t tmpfs
+  /t/pub : mode 1777, owner 0
+  /t : mode 1777, owner 0
+  /t/pub/of-root : mode 777, owner 0
+exit 0
+--- /tgt/release/probe136 sticky /t/open/foreign 0
+mode=sticky path=/t/open/foreign | the user 1001 | the system: A | the walk of design 1: A | the walk with the rule for every link: A | the walk: A | mount: /t tmpfs
+  /t/open : mode 777, owner 0
+  /t : mode 1777, owner 0
+  /t/open/foreign : mode 777, owner 1002
+exit 0
+--- /tgt/release/probe136 sticky /t/links/to-foreign 0
+mode=sticky path=/t/links/to-foreign | the user 1001 | the system: Io:PermissionDenied | the walk of design 1: A | the walk with the rule for every link: ForeignLink | the walk: ForeignLink | mount: /t tmpfs
+  /t/links : mode 755, owner 1001
+  /t : mode 1777, owner 0
+  /t/links/to-foreign : mode 777, owner 1001
+exit 0
+--- /tgt/release/probe136 sticky /t/links/to-foreign-dir/f 0
+mode=sticky path=/t/links/to-foreign-dir/f | the user 1001 | the system: A | the walk of design 1: A | the walk with the rule for every link: ForeignLink | the walk: A | mount: /t tmpfs
+  /t/links/to-foreign-dir : mode 777, owner 1001
+  /t/links : mode 755, owner 1001
+  /t : mode 1777, owner 0
+  /t/links/to-foreign-dir/f : mode 600, owner 1001
+exit 0
+--- /tgt/release/probe136 sticky /t/links/via 0
+mode=sticky path=/t/links/via | the user 1001 | the system: A | the walk of design 1: A | the walk with the rule for every link: ForeignLink | the walk: A | mount: /t tmpfs
+  /t/links : mode 755, owner 1001
+  /t : mode 1777, owner 0
+  /t/links/via : mode 777, owner 1001
+exit 0
+--- /tgt/release/probe136 sticky /t/pub/foreign-dir/back 0
+mode=sticky path=/t/pub/foreign-dir/back | the user 1001 | the system: Io:PermissionDenied | the walk of design 1: NotRegular:Folder | the walk with the rule for every link: ForeignLink | the walk: ForeignLink | mount: /t tmpfs
+  /t/pub/foreign-dir : mode 777, owner 1002
+  /t/pub : mode 1777, owner 0
+  /t : mode 1777, owner 0
+  /t/pub/foreign-dir/back : mode 777, owner 1001
+exit 0
+--- /tgt/release/probe136 sticky /t/pub/foreign-dir/back/f 0
+mode=sticky path=/t/pub/foreign-dir/back/f | the user 1001 | the system: A | the walk of design 1: A | the walk with the rule for every link: ForeignLink | the walk: A | mount: /t tmpfs
+  /t/pub/foreign-dir/back : mode 777, owner 1001
+  /t/pub/foreign-dir : mode 777, owner 1002
+  /t/pub : mode 1777, owner 0
+  /t : mode 1777, owner 0
+  /t/pub/foreign-dir/back/f : mode 600, owner 1001
+exit 0
+=== (2) the path crosses the replaced link two times
+--- /tgt/release/probe136 twice /e/d136-design2d 8000000 --reader walk --paced
+mode=twice reader=walk decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=8000000 moves=3471726 | 6297 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 4005048 x B; 3994952 x A | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 twice /e/d136-design2d 8000000 --reader walk
+mode=twice reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=8000000 moves=9327905 | 6091 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 4081897 x B; 3918103 x A | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 twice /e/d136-design2d 4000000 --reader walk --paced --absolute
+mode=twice reader=walk decoy=false absolute=true paced=true second-look=true swap=true | link text of 37 bytes | calls=4000000 moves=1987995 | 10380 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 2006335 x A; 1993665 x B | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 twice /e/d136-design2d 4000000 --reader walk --absolute
+mode=twice reader=walk decoy=false absolute=true paced=false second-look=true swap=true | link text of 37 bytes | calls=4000000 moves=8039051 | 10937 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 2053374 x A; 1946626 x B | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 twice /t 4000000 --reader walk --paced
+mode=twice reader=walk decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=4000000 moves=1964005 | 5746 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 2000189 x B; 1999811 x A | mount: /t tmpfs
+exit 0
+--- /tgt/release/probe136 twice /t 4000000 --reader walk
+mode=twice reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=4000000 moves=9842880 | 6385 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 2038653 x A; 1961347 x B | mount: /t tmpfs
+exit 0
+--- /tgt/release/probe136 twice /t 2000000 --reader walk --absolute
+mode=twice reader=walk decoy=false absolute=true paced=false second-look=true swap=true | link text of 23 bytes | calls=2000000 moves=8019723 | 10162 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 1033456 x A; 966544 x B | mount: /t tmpfs
+exit 0
+--- /tgt/release/probe136 twice /tmp 2000000 --reader walk
+mode=twice reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=1640165 | 7537 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 1048964 x A; 951036 x B | mount: / overlay
+exit 0
+=== (2c) controls: the walk of design 1 in the same layout
+--- /tgt/release/probe136 twice /e/d136-design2d 2000000 --reader walk-d1 --paced
+mode=twice reader=walk-d1 decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=828627 | 6008 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 967536 x A; 954178 x B; 39969 x THIRD-FILE-r1/b; 38317 x THIRD-FILE-r2/a | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 twice /t 2000000 --reader walk-d1 --paced
+mode=twice reader=walk-d1 decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=975662 | 5859 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 539951 x A; 521734 x B; 476001 x THIRD-FILE-r1/b; 462314 x THIRD-FILE-r2/a | mount: /t tmpfs
+exit 0
+=== (3) a file and a link in turn under one name
+--- /tgt/release/probe136 hard /e/d136-design2d 4000000 --reader walk --link --paced
+mode=hard (a file and a link in turn) reader=walk decoy=false absolute=false paced=true second-look=true swap=true | link text of 36 bytes | calls=4000000 moves=1283524 | 4542 ns a call | second looks=24267 (out of date 24267, not found 0) | compare: rejects=0 most attempts=0 | answers: 2012464 x A; 1987536 x B | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 hard /t 4000000 --reader walk --link --paced
+mode=hard (a file and a link in turn) reader=walk decoy=false absolute=false paced=true second-look=true swap=true | link text of 22 bytes | calls=4000000 moves=1929093 | 4746 ns a call | second looks=668813 (out of date 668813, not found 0) | compare: rejects=0 most attempts=0 | answers: 2654113 x B; 1345887 x A | mount: /t tmpfs
+exit 0
+--- /tgt/release/probe136 hard /e/d136-design2d 2000000 --reader walk --link --paced --sticky
+mode=hard (a file and a link in turn) (in a folder of the mode 1777) reader=walk decoy=false absolute=false paced=true second-look=true swap=true | link text of 36 bytes | calls=2000000 moves=653552 | 4811 ns a call | second looks=28914 (out of date 28914, not found 0) | compare: rejects=0 most attempts=0 | answers: 1018202 x A; 981798 x B | mount: /e ext4
+exit 0
+=== (4) the remedy where that of design 1 ran
+--- /tgt/release/probe136 above /e/d136-design2d 16000000 --reader walk --decoy-folder
+mode=above reader=walk decoy=false (folders) absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=16000000 moves=13255406 | 4776 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 8105706 x B; 7894294 x A | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 above /e/d136-design2d 8000000 --reader walk --decoy-folder --absolute
+mode=above reader=walk decoy=false (folders) absolute=true paced=false second-look=true swap=true | link text of 37 bytes | calls=8000000 moves=9196195 | 6706 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 4059072 x B; 3940928 x A | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 above /e/d136-design2d 8000000 --reader walk --decoy
+mode=above reader=walk decoy=true absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=8000000 moves=6677792 | 4845 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 4060895 x A; 3939105 x B | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 last /e/d136-design2d 8000000 --reader walk
+mode=last reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 36 bytes | calls=8000000 moves=9658879 | 7746 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 4018791 x B; 3981209 x A | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 last /e/d136-design2d 4000000 --reader walk --sticky
+mode=last (in a folder of the mode 1777) reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 36 bytes | calls=4000000 moves=5133295 | 8408 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 2046451 x B; 1953549 x A | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 gone /e/d136-design2d 2000000 --reader walk --paced --move-away
+mode=gone reader=walk decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=488963 | 4945 ns a call | second looks=952 (out of date 0, not found 952) | compare: rejects=0 most attempts=0 | answers: 1004245 x A; 995755 x B | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 hard /e/d136-design2d 2000000 --reader walk
+mode=hard reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 36 bytes | calls=2000000 moves=2352341 | 5476 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 1021575 x A; 978425 x B | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 hard /e/d136-design2d 2000000 --reader walk --pipe
+mode=hard (a file and a pipe in turn) reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 36 bytes | calls=2000000 moves=1615664 | 3620 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 1185936 x NotRegular:Other; 812234 x A; 1830 x NotRegular:NamedPipe | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 above /t 8000000 --reader walk --decoy-folder
+mode=above reader=walk decoy=false (folders) absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=8000000 moves=14497000 | 4593 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 4023029 x B; 3976971 x A | mount: /t tmpfs
+exit 0
+--- /tgt/release/probe136 last /t 8000000 --reader walk
+mode=last reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 22 bytes | calls=8000000 moves=18756701 | 6252 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 4112138 x A; 3887862 x B | mount: /t tmpfs
+exit 0
+--- /tgt/release/probe136 last /t 2000000 --reader walk --sticky
+mode=last (in a folder of the mode 1777) reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 22 bytes | calls=2000000 moves=5086097 | 7037 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 1053380 x A; 946620 x B | mount: /t tmpfs
+exit 0
+--- /tgt/release/probe136 gone /t 2000000 --reader walk --paced --move-away
+mode=gone reader=walk decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=653441 | 4365 ns a call | second looks=822 (out of date 0, not found 822) | compare: rejects=0 most attempts=0 | answers: 1011426 x A; 988574 x B | mount: /t tmpfs
+exit 0
+--- /tgt/release/probe136 above /tmp 2000000 --reader walk --decoy-folder
+mode=above reader=walk decoy=false (folders) absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=2000000 moves=1220815 | 5430 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 1012670 x A; 987330 x B | mount: / overlay
+exit 0
+--- /tgt/release/probe136 last /tmp 2000000 --reader walk
+mode=last reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 24 bytes | calls=2000000 moves=1594437 | 8079 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 1019997 x A; 980003 x B | mount: / overlay
+exit 0
+=== (4c) controls: the open of the system in the same layouts
+--- /tgt/release/probe136 above /e/d136-design2d 8000000 --reader open --decoy-folder
+mode=above reader=open decoy=false (folders) absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=8000000 moves=2162920 | 1548 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 4067767 x B; 3932206 x A; 27 x NotRegular:Folder | mount: /e ext4
+exit 0
+--- /tgt/release/probe136 last /e/d136-design2d 4000000 --reader open
+mode=last reader=open decoy=false absolute=false paced=false second-look=true swap=true | link text of 36 bytes | calls=4000000 moves=1092412 | 1692 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 2027811 x A; 1972151 x B; 38 x NotRegular:Folder | mount: /e ext4
+exit 0
+2.00 1.92 1.24 1/307 2748
+=== done

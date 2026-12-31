@@ -3,7 +3,9 @@
 //!
 //! The scan asks the file system in two ways only: a question about what a path names, with
 //! links followed (`std::fs::metadata`), and a listing of a folder (`std::fs::read_dir`).
-//! It opens no file. The read opens one file, for reading.
+//! It opens no file. The read of a file does not let the system follow a link: it reads the
+//! symbolic links of its path itself and opens one regular file, for reading and without
+//! waiting (task 136-config-open).
 
 use std::ffi::{OsStr, OsString};
 use std::fs;
@@ -12,6 +14,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 
 use crate::error::one_line;
+use crate::links::{self, Refused};
 
 /// The name of the folder of a source that holds its workflow files.
 pub const WORKFLOWS_FOLDER: &str = "pero";
@@ -138,8 +141,15 @@ impl ScanEntryError {
 /// the text as it is.
 #[derive(Debug, thiserror::Error)]
 pub enum WorkflowFileError {
-    /// The question about the path, the open or the read failed. A file that is gone gives
-    /// this with a cause of the kind `NotFound`.
+    /// A question about the path, the open or the read failed. The questions are the text
+    /// of every symbolic link of the path, which is read and never followed by the system,
+    /// and what the path without links names. A file that is gone gives this with a cause
+    /// of the kind `NotFound`. Four causes are built here and not by the system: more than
+    /// 40 symbolic links on the path, and a symbolic link that took the place of a part of
+    /// the path at both attempts of a read, both of the kind `Other`; a path that ends in a
+    /// symbolic link of another user in a folder that every user may write, and a symbolic
+    /// link that the user of the daemon may not read, both of the kind `PermissionDenied`
+    /// and with the link in their text.
     #[error("cannot read the workflow file {}", one_line(.path))]
     Read {
         /// The path of the file.
@@ -249,22 +259,26 @@ impl WorkflowFile {
     /// The bytes that the file holds now, when they are at most `max_bytes`.
     ///
     /// The bytes are those at the path at the call, unchanged and not decoded; the stamp of
-    /// the scan is not used. What is not a regular file is refused before it is opened, so a
-    /// named pipe does not make the call wait, and the kind and the size are then taken from
-    /// the opened file itself. The call opens one file for reading and nothing else.
+    /// the scan is not used, and the text of the path is walked anew at every call. The
+    /// symbolic links of the path are read here and never followed by the system, what the
+    /// path then names is asked once, and only a regular file is opened, without waiting:
+    /// a named pipe does not hold the call, whatever is done to the path meanwhile. The
+    /// size and the bytes are those of the one file that was opened. No owner and no mode
+    /// is checked.
     ///
-    /// The call blocks its thread for as long as the file system takes. It can wait without
-    /// an end in two cases, which only a process that can write into the workflows folder
-    /// can bring about: the path is a regular file at the question and a named pipe at the
-    /// open; or the file is one that the system calls regular and whose read waits, such as
-    /// a file on a mount that hangs.
+    /// When a symbolic link of the path is replaced by a rename during the call, the answer
+    /// is for the old target or for the new one, never for a third file. When the old
+    /// target is removed right after, the path is walked a second time, once. A link or a
+    /// file that is removed and not replaced is gone, and the call says so. A path is
+    /// followed through at most 40 links; a path that ends in a link of another user, in a
+    /// folder that every user may write and that has the sticky bit, is not read.
+    ///
+    /// The call blocks its thread for as long as the file system takes. One wait without
+    /// an end is left: a file that the system calls regular on a volume that hangs.
     pub fn read(&self, max_bytes: usize) -> Result<Vec<u8>, WorkflowFileError> {
         let read_error = |source: io::Error| WorkflowFileError::Read {
             path: self.path.clone(),
             source,
-        };
-        let not_a_file = || WorkflowFileError::NotAFile {
-            path: self.path.clone(),
         };
         let too_large = || WorkflowFileError::TooLarge {
             path: self.path.clone(),
@@ -272,26 +286,34 @@ impl WorkflowFile {
         };
         let bound = u64::try_from(max_bytes).unwrap_or(u64::MAX);
 
-        let named = fs::metadata(&self.path).map_err(read_error)?;
-        if !named.is_file() {
-            return Err(not_a_file());
-        }
-        let file = fs::File::open(&self.path).map_err(read_error)?;
-        let opened = file.metadata().map_err(read_error)?;
-        if !opened.is_file() {
-            return Err(not_a_file());
-        }
-        if opened.len() > bound {
+        let opened = links::open_file(&self.path).map_err(|refused| self.refused(refused))?;
+        if opened.size() > bound {
             return Err(too_large());
         }
         let mut bytes = Vec::new();
-        file.take(bound.saturating_add(1))
+        opened
+            .into_file()
+            .take(bound.saturating_add(1))
             .read_to_end(&mut bytes)
             .map_err(read_error)?;
         if bytes.len() > max_bytes {
             return Err(too_large());
         }
         Ok(bytes)
+    }
+
+    /// The error of a read for a file that could not be opened, with the path as it was
+    /// given.
+    fn refused(&self, refused: Refused) -> WorkflowFileError {
+        match refused {
+            Refused::Io(source) => WorkflowFileError::Read {
+                path: self.path.clone(),
+                source,
+            },
+            Refused::NotAFile => WorkflowFileError::NotAFile {
+                path: self.path.clone(),
+            },
+        }
     }
 }
 
@@ -709,6 +731,54 @@ mod tests {
 
         fn scan(&self) -> SpaceScan {
             scan_space(&self.space()).unwrap()
+        }
+    }
+
+    // Case 46 of task 136: a refusal of the open keeps the path as it was given, and an
+    // error is the source of `Read` with its kind and its text unchanged.
+    #[test]
+    fn a_refusal_of_the_open_becomes_an_error_with_the_path_as_given() {
+        let case = Case::new();
+        file(&case.s("src/pero/a.yaml"), b"x");
+        let scan = case.scan();
+        let kept = &scan.files()[0];
+        let path = case.s("src/pero/a.yaml");
+
+        match kept.refused(Refused::NotAFile) {
+            WorkflowFileError::NotAFile { path: named } => assert_eq!(named, path),
+            other => panic!("unexpected error: {other:?}"),
+        }
+        let built = [
+            (io::ErrorKind::NotFound, "a text of the test"),
+            (
+                io::ErrorKind::Other,
+                "more than 40 symbolic links on the path",
+            ),
+            (
+                io::ErrorKind::Other,
+                "a symbolic link took the place of a part of the path while it was read",
+            ),
+            (
+                io::ErrorKind::PermissionDenied,
+                "the symbolic link /tmp/l is not followed: it belongs to the user with the id 1002, and every user may write the folder that holds it",
+            ),
+            (
+                io::ErrorKind::PermissionDenied,
+                "the symbolic link /tmp/l may not be read by the user of the daemon",
+            ),
+        ];
+        for (kind, text) in built {
+            match kept.refused(Refused::Io(io::Error::new(kind, text))) {
+                WorkflowFileError::Read {
+                    path: named,
+                    source,
+                } => {
+                    assert_eq!(named, path);
+                    assert_eq!(source.kind(), kind);
+                    assert_eq!(source.to_string(), text);
+                }
+                other => panic!("unexpected error: {other:?}"),
+            }
         }
     }
 
