@@ -123,7 +123,7 @@ Step 2a, written from `spec.md` and `test-cases.md` of design iteration 2 (desig
 
 ### The files
 
-The task adds eleven files under `tests/acceptance/`, all new, all in `tests/acceptance/tests/apply_versions/`, and changes no other file there: no line in `tests/acceptance/Cargo.toml` (the target is found by its `main.rs`; every dependency it uses is already listed), nothing in `tests/acceptance/src/`.
+The task adds twelve files under `tests/acceptance/`, all new, all in `tests/acceptance/tests/apply_versions/`, and changes no other file there: no line in `tests/acceptance/Cargo.toml` (the target is found by its `main.rs`; every dependency it uses is already listed), nothing in `tests/acceptance/src/`.
 
 | File | Holds |
 | --- | --- |
@@ -294,3 +294,20 @@ The review is `code-review-1.md`. This section only records what the review left
 - `target/cr1-221/` in the task worktree, which git ignores, 3.1 MiB: the scratch workspace of the seeded faults (`ws/`: its manifests, a copy of `crates/pero-preflight` and of `crates/pero-state` with the committed text, a stand-in package for the test target `apply_versions`, and the probe test `ws/acc/tests/probe.rs`), `faults/run_faults.py`, `rep.sh`, `linux/run.sh`, and the logs in `logs/` and `linux-out/`. The build output of the scratch workspace was cleared with `cargo clean` run inside it. The rest goes with `cargo clean` in the worktree or with the worktree; nothing needs `rm`.
 - Docker, from the two Linux runs of the review: the folder `/tgt/cr1` in the volume `pero-linux-target-221`, the build output of the two test commands. No container is left: both runs were `docker run --rm`.
 - The build output of the worktree under `target/` grew by the debug build, the lint build for Linux and `target/doc`; `scripts/check.sh` wrote its usual ignored folders.
+
+## Publish
+
+Attempt 1, on the head 34a6dc3, before the one push of the task. No code and no test was changed.
+
+- `git status --porcelain` was empty. `git fetch origin`, then `git merge origin/main --no-edit`: “Already up to date” (main is 040a26c and is already in the branch).
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67` alone, before every other test command: 1 passed.
+- `scripts/check.sh`: “all checks passed”. Its log has 74 `test result: ok.` lines with 3683 tests passed, 0 failed and 0 ignored. The target `apply_versions`: 98 passed, 0 failed.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: clean.
+- `cargo build --workspace --locked`: finished.
+- The freeze: `git diff --exit-code 5b2d116 HEAD -- tests/acceptance/` exits 0, and `git diff --name-status origin/main...HEAD -- tests/acceptance/` lists exactly the twelve files of `tests/acceptance/tests/apply_versions/`, all added.
+- In the section “Acceptance tests” the word “eleven” was corrected to “twelve”, as its own table lists twelve files.
+- `ls -d ~/.pero` at the start: no such folder.
+
+### Leftovers
+
+- `target/publish-221/` in the task worktree, which git ignores: the logs of this step and the text of the pull request. It goes with `cargo clean` in the worktree or with the worktree; nothing needs `rm`.
