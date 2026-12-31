@@ -313,7 +313,42 @@ Linux, one container (`pero-linux-dev1-117-1`, `ubuntu:26.04`, kernel 7.0.12, `r
 - The two seeded faults on Linux.
 - No test as root, no `pero` binary by hand; only the harness started `pero wrapper`, in the cases 44 and 45.
 
+## Acceptance tests, the line of 024
+
+One line in one frozen file, made by the acceptance test author after code review 1 and integration 1, when the branch was updated with main 3499369 (the merge commit 2c196a1).
+
+**The reason.** 024-contracts-attempt-log-stop, merged into main as 3499369, gave `pero_contracts::state::Attempt` the member `log_stop: Option<LogStopCause>`, declared last. `tests/acceptance/tests/state_commands/support.rs` holds one complete literal of that type, in `attempted()`, written before 024 was merged; Rust refuses a struct literal that does not name every field, so with main the acceptance crate did not compile.
+
+**The approval.** `tasks/024-contracts-attempt-log-stop/spec.md`, section 9.4, “A site that appears later”, and section 14, “The acceptance test author”: the specification of 024 approves, for every complete literal of the type that appears before the merge, one added line `log_stop: None,` directly after the line of the `process` member, with its indentation, and gives a site in a frozen file to the acceptance test author. It is no new finding against either design.
+
+**The change.** In `attempted()` of `tests/acceptance/tests/state_commands/support.rs`, after the line `            process: None,` (line 1036), the line `            log_stop: None,`, with twelve spaces. Nothing else: no import, no comment, no other line and no other file. The literal builds the value it built before, and a value without the member is written with the bytes of before (024, W1), so no expected value of a case changes. The list of files and the list of tests by case above stand as they are.
+
+**The search of section 9.4, in the merged tree** (`grep -rnE "(^|[^A-Za-z])Attempt \{" crates tests --include="*.rs"`): 47 hits in 17 files.
+
+- The declaration of the type: 1 (`crates/pero-contracts/src/state/step.rs`).
+- Function signatures: 9.
+- The private type of `pero-config` with the same name, not the type of the contracts: 2 (`crates/pero-config/src/links.rs`).
+- Literals with `..`, which a new field does not break: 18.
+- Complete literals of `pero_contracts::state::Attempt`: 17. Eight in `crates/` (`pero-contracts` 1, `pero-api` 1, `pero-state` 2, `pero` 4) and nine under `tests/acceptance/` (`contracts_state/examples.rs` 2, `contracts_attempt_log_stop/examples.rs` 1, and one each in `state_runs/step_state.rs`, `state_logs/support.rs`, `state_prune/support.rs`, `ops_prune/support.rs`, `ops_wire_prune/support.rs` and `state_commands/support.rs`). Sixteen named the member after the merge; the one without it was the literal of this task. The two hits of `pero-state` were classed by the lines `process` and `log_stop` that follow them, without reading the code around.
+- No hit in `crates/pero-state/src/file/commands/`: the unit tests of this task hold no literal of the type, so nothing is left for the developer.
+
+**What ran,** on macOS, each with its output in `target/acc2-117/`:
+
+- `ls -d ~/.pero` at the start and at the end: “No such file or directory” both times.
+- `cargo fmt --all -- --check`: clean.
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone and first: 1 passed.
+- `cargo test -p pero-acceptance --test state_commands`: 66 passed, the cases 44 and 45 with a real wrapper.
+- `cargo test -p pero-state`: 151 passed.
+- `cargo clippy --workspace --all-targets -- -D warnings`: clean, exit 0. The compiler named no other literal.
+- `git diff --numstat 17c176e HEAD -- tests/acceptance/tests/state_commands/`: `1	0	tests/acceptance/tests/state_commands/support.rs`, and no other file of the folder.
+
+**What did not run:** `scripts/check.sh` as a whole, Linux, and the other acceptance targets by name; no test as root and no `pero` binary by hand.
+
 ## Leftovers
+
+### Acceptance tests, the line of 024
+
+Nothing in the source tree. Not removed, because no session of the loop runs `rm`: `target/acc2-117/` in the worktree, which git ignores, with `search.txt`, `search-context.txt`, `search-state.txt` and the outputs `fmt.txt`, `ops_wire_prune_case_67.txt`, `state_commands.txt`, `pero-state.txt` and `clippy.txt`. It goes with the worktree.
 
 ### Development 1
 
