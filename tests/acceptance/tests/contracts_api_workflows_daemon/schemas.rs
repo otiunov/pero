@@ -375,7 +375,7 @@ fn case_158_the_schemas_of_the_answers_are_closed_objects_and_accept_the_example
         "pools",
     ]);
     is_a_closed_object::<DaemonStatus>(&["version", "steps", "spaces"]);
-    is_a_closed_object::<ReloadedFile>(&["space", "file", "outcome", "findings"]);
+    is_a_closed_object::<ReloadedFile>(&["space", "outcome", "findings"]);
     is_a_closed_object::<DaemonReloadResponse>(&["files"]);
     is_a_closed_object::<SecretNamesResponse>(&["space", "secrets"]);
     is_a_closed_object::<SpaceVarsResponse>(&["space", "vars"]);

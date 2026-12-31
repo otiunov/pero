@@ -196,7 +196,7 @@ pub fn space_status(name: &str) -> SpaceStatus {
 pub fn reloaded(space: &str, file: &str, version: u32) -> ReloadedFile {
     ReloadedFile {
         space: sp(space),
-        file: file.to_string(),
+        file: Some(file.to_string()),
         workflow: None,
         outcome: ReloadOutcome::Accepted,
         version: Some(version),
