@@ -3767,4 +3767,299 @@ mod tests {
             }
         }
     }
+
+    // Code review 3 of 139, finding 1: the other two answers of a later question for the
+    // text, `PermissionDenied` and an error of another kind, and the rule of 136 X13 for
+    // a text that comes late, each at every number of the question from the second to the
+    // sixteenth. No number of the test cases; the statements are K1, point 3, K4, points
+    // 3 and 4, K6 and D1.
+
+    /// The error of a walk that ended with one, and its count; `here` names the step of
+    /// the test in the message of any other end.
+    fn io_at(result: Result<Walked, Stopped>, here: &str) -> (io::Error, usize) {
+        match result {
+            Err(Stopped {
+                why: Halt::Io(error),
+                links,
+            }) => (error, links),
+            other => panic!("{here}: unexpected end of the walk: {other:?}"),
+        }
+    }
+
+    /// Built values with a folder that every user may write, `/pub`, and three links in
+    /// it to the file `/src/f`: `l501` of the user 501, and `dark` and `mine` of the user
+    /// 502, who is the user of the questions.
+    fn scripted_pub(script: BTreeMap<&'static str, Vec<ErrorKind>>) -> Scripted {
+        let link = |owner| Built::Link {
+            owner,
+            text: Some("/src/f"),
+        };
+        let entries = BTreeMap::from([
+            (
+                "/pub",
+                Built::Folder {
+                    mode: 0o1777,
+                    owner: 0,
+                    names: vec!["l501", "dark", "mine"],
+                },
+            ),
+            ("/pub/l501", link(501)),
+            ("/pub/dark", link(502)),
+            ("/pub/mine", link(502)),
+            (
+                "/src",
+                Built::Folder {
+                    mode: 0o755,
+                    owner: 0,
+                    names: vec!["f"],
+                },
+            ),
+            ("/src/f", Built::File),
+        ]);
+        Scripted {
+            built: BuiltAsk { entries, user: 502 },
+            script,
+            texts: Vec::new(),
+            abouts: Vec::new(),
+        }
+    }
+
+    /// The record of a walk of `/pub/<name>`: the folder once, and then the entry as
+    /// often as `times` says.
+    fn pub_then(name: &str, times: usize) -> Vec<String> {
+        let mut asked = vec!["/pub".to_owned()];
+        asked.extend(std::iter::repeat_n(format!("/pub/{name}"), times));
+        asked
+    }
+
+    // K1, point 3, with D1: an error of another kind from a later question for the text
+    // is that error, as 136 X3 says, and never "no symbolic link".
+    #[test]
+    fn an_error_of_another_kind_at_a_later_question_for_the_text_ends_the_walk_with_it() {
+        for kind in [
+            ErrorKind::NotFound,
+            ErrorKind::NotADirectory,
+            ErrorKind::Other,
+        ] {
+            for n in 2..=MAX_TEXT_ASKS {
+                let here = format!("question {n}, {kind:?}");
+                let folder = folder();
+                let c = &folder.c;
+                mk_file(&format!("{c}/d/f"), b"x");
+                mk_link(&format!("{c}/l"), "d");
+                let l = format!("{c}/l");
+                let mut staged = Staged::new();
+                // No text `n` - 1 times, and the error at the question of the number `n`.
+                // Every question about the entry is answered by the system, "a symbolic
+                // link".
+                staged.text_at = Box::new(|entry, nth| {
+                    if entry != l.as_bytes() || nth > n {
+                        None
+                    } else if nth < n {
+                        Some(no_text())
+                    } else {
+                        Some(Err(io::Error::from(kind)))
+                    }
+                });
+                let (error, links) = io_at(walk(&mut staged, format!("{l}/f").as_bytes()), &here);
+                assert_eq!((error.kind(), links), (kind, 0), "{here}");
+                assert!(
+                    !error.to_string().contains("symbolic link"),
+                    "{here}: {error}"
+                );
+                assert_eq!(
+                    (staged.asked_text(&l), staged.asked_about(&l)),
+                    (n, n - 1),
+                    "{here}: {:?}",
+                    staged.log
+                );
+                // The part was not added, and nothing was asked after the error: not the
+                // entry either.
+                assert_eq!(staged.log.last().unwrap(), &format!("text {l}"), "{here}");
+                assert!(
+                    none_names(&staged, &format!("{l}/")),
+                    "{here}: {:?}",
+                    staged.log
+                );
+                assert!(
+                    none_names(&staged, &format!("{c}/d")),
+                    "{here}: {:?}",
+                    staged.log
+                );
+            }
+        }
+    }
+
+    // K4, point 4, with 136 X14: `PermissionDenied` from a later question for the text of
+    // an entry that is a symbolic link is the error that names the link.
+    #[test]
+    fn a_link_whose_text_may_not_be_read_at_a_later_question_is_the_error_of_the_link() {
+        for n in 2..=MAX_TEXT_ASKS {
+            let here = format!("question {n}");
+            let mut kinds = vec![ErrorKind::InvalidInput; n - 1];
+            kinds.push(ErrorKind::PermissionDenied);
+            let mut scripted = scripted_pub(BTreeMap::from([("/pub/dark", kinds)]));
+            let (error, links) = io_at(walk(&mut scripted, b"/pub/dark"), &here);
+            assert_eq!(
+                (error.kind(), links),
+                (ErrorKind::PermissionDenied, 0),
+                "{here}"
+            );
+            assert_eq!(
+                error.to_string(),
+                "the symbolic link /pub/dark may not be read by the user of the daemon",
+                "{here}"
+            );
+            // The entry was asked after every question for its text, the last included,
+            // and nothing after it.
+            assert_eq!(scripted.texts, pub_then("dark", n), "{here}");
+            assert_eq!(scripted.abouts, pub_then("dark", n), "{here}");
+        }
+    }
+
+    // K4, point 4, with 136 X14: `PermissionDenied` from a later question for the text of
+    // an entry that is no symbolic link, or whose own question fails, is that error
+    // itself. It is not "no symbolic link" either: the part is not added.
+    #[test]
+    fn a_text_that_may_not_be_asked_at_a_later_question_for_what_is_no_link_is_that_error() {
+        // The question of the number `n` about the entry: by the system, "a folder", or
+        // an error.
+        for fails in [false, true] {
+            for n in 2..=MAX_TEXT_ASKS {
+                let here = format!("question {n}, the entry fails: {fails}");
+                let folder = folder();
+                let c = &folder.c;
+                mk_file(&format!("{c}/d/f"), b"x");
+                let d = format!("{c}/d");
+                let mut staged = Staged::new();
+                // The system gives no text for a folder; the question of the number `n`
+                // is answered `PermissionDenied`.
+                staged.text_at = Box::new(|entry, nth| {
+                    (entry == d.as_bytes() && nth == n)
+                        .then(|| Err(io::Error::from(ErrorKind::PermissionDenied)))
+                });
+                // "A symbolic link" for every question about the entry below the number
+                // `n`.
+                staged.about_at = Box::new(|entry, nth| {
+                    if entry != d.as_bytes() || nth > n {
+                        None
+                    } else if nth < n {
+                        Some(a_link())
+                    } else if fails {
+                        Some(Err(io::Error::from(ErrorKind::NotFound)))
+                    } else {
+                        None
+                    }
+                });
+                let (error, links) = io_at(walk(&mut staged, format!("{d}/f").as_bytes()), &here);
+                assert_eq!(
+                    (error.kind(), links),
+                    (ErrorKind::PermissionDenied, 0),
+                    "{here}"
+                );
+                // The error of the question for the text, not the one of 136 X14.
+                assert!(
+                    !error.to_string().contains("symbolic link"),
+                    "{here}: {error}"
+                );
+                assert_eq!(
+                    (staged.asked_text(&d), staged.asked_about(&d)),
+                    (n, n),
+                    "{here}: {:?}",
+                    staged.log
+                );
+                assert_eq!(staged.log.last().unwrap(), &format!("about {d}"), "{here}");
+                assert!(
+                    none_names(&staged, &format!("{d}/")),
+                    "{here}: {:?}",
+                    staged.log
+                );
+            }
+        }
+    }
+
+    // K4, point 3, with 136 X13: a text that comes at a later question is under the rule
+    // for a link at the last part of a folder that every user may write, like a text that
+    // came at once: the link of another user is not followed, the user's own is.
+    #[test]
+    fn a_text_that_comes_at_a_later_question_in_a_shared_folder_is_under_the_rule_of_x13() {
+        for n in 2..=MAX_TEXT_ASKS {
+            let here = format!("question {n}");
+            let late = || vec![ErrorKind::InvalidInput; n - 1];
+            let mut scripted = scripted_pub(BTreeMap::from([
+                ("/pub/l501", late()),
+                ("/pub/mine", late()),
+            ]));
+            let (error, links) = io_at(walk(&mut scripted, b"/pub/l501"), &here);
+            assert_eq!(
+                (error.kind(), links),
+                (ErrorKind::PermissionDenied, 0),
+                "{here}"
+            );
+            assert_eq!(
+                error.to_string(),
+                "the symbolic link /pub/l501 is not followed: it belongs to the user with the id 501, and every user may write the folder that holds it",
+                "{here}"
+            );
+            // K1 asked about the entry after every question without a text, and the rule
+            // of X13 asked about the folder and the entry once more.
+            assert_eq!(scripted.texts, pub_then("l501", n), "{here}");
+            let mut abouts = pub_then("l501", n - 1);
+            abouts.push("/pub".to_owned());
+            abouts.push("/pub/l501".to_owned());
+            assert_eq!(scripted.abouts, abouts, "{here}");
+
+            // The user's own link in the same folder, with the same staging, is followed.
+            scripted.texts.clear();
+            scripted.abouts.clear();
+            match walk(&mut scripted, b"/pub/mine") {
+                Ok(walked) => assert_eq!(walked, at("/src/f", 1), "{here}"),
+                Err(stopped) => panic!("{here}: the own link was not followed: {stopped:?}"),
+            }
+            assert_eq!(
+                scripted
+                    .texts
+                    .iter()
+                    .filter(|asked| *asked == "/pub/mine")
+                    .count(),
+                n,
+                "{here}: {:?}",
+                scripted.texts
+            );
+        }
+    }
+
+    // K1, point 3, with K4, point 2: a text that comes at a later question is kept, so a
+    // second walk of the attempt through the link asks nothing for its text, and the end
+    // check asks once.
+    #[test]
+    fn a_text_that_came_at_a_later_question_is_kept_and_not_asked_again() {
+        for n in 2..=MAX_TEXT_ASKS {
+            let here = format!("question {n}");
+            let folder = folder();
+            let c = &folder.c;
+            mk_file(&format!("{c}/d/f"), b"x");
+            mk_link(&format!("{c}/l"), "d");
+            let l = format!("{c}/l");
+            let mut staged = Staged::new();
+            staged.text_at = no_text_times(&l, n - 1);
+            let mut attempt = Attempt::new(&mut staged, 1);
+            for walk in 1..=2 {
+                match attempt.path(format!("{l}/f").as_bytes()) {
+                    Ok((place, _)) => {
+                        assert_eq!(place.0, at(&format!("{c}/d/f"), 1), "{here}, walk {walk}");
+                    }
+                    Err(halt) => panic!("{here}, walk {walk}: not walked: {halt:?}"),
+                }
+                assert_eq!(
+                    (attempt.ask.asked_text(&l), attempt.ask.asked_about(&l)),
+                    (n, n - 1),
+                    "{here}, walk {walk}: {:?}",
+                    attempt.ask.log
+                );
+            }
+            assert!(attempt.holds(), "{here}");
+            assert_eq!(staged.asked_text(&l), n + 1, "{here}: {:?}", staged.log);
+        }
+    }
 }
