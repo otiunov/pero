@@ -94,3 +94,192 @@ Scratch that `cargo clean` does not remove and that this session may not delete,
 - `target/design1-032/*.out`: the outputs of the commands above.
 
 They lie inside the worktree, and the main session decides on them with the worktree. Nothing was written outside `target/design1-032/`, the task folder and `docs/open-questions.md`.
+
+## Acceptance tests
+
+Written by the acceptance test author session (step 2a), from `spec.md` and `test-cases.md` as approved at c1b43fd. Main was 40cd2fb and `origin/main` had not moved, so nothing was merged. The implementation of the task was not read: the member is not there yet.
+
+On the task branch the acceptance crate does not compile until development: every literal of `RunContext` in it names `source_root`, and the type has no such member yet. That is expected (section 9.5 of the specification). The tests were run against a stand-in, as “Verified” says.
+
+### Files added
+
+The new target `contracts_run_source_root`, twelve files in `tests/acceptance/tests/contracts_run_source_root/`, 1 761 lines. Cargo finds the target by its folder, so `tests/acceptance/Cargo.toml` is unchanged.
+
+| File | Lines | What it holds |
+| --- | --- | --- |
+| `main.rs` | 43 | The description of the target and its modules |
+| `values.rs` | 220 | The texts of the specification and of the test cases, byte for byte: E1, C1, the line of C3, X1, X2, the members of X3 and X3A, X2N, X2W, X2F, X2M, D, the YAML, T3, the names of the members and of the run commands |
+| `examples.rs` | 131 | The values: one complete literal of `RunContext` with its fifteen members (`e1`), and X1, C3, X2, X3 built from it; the nine values and the ten texts of the cases 14 and 24 |
+| `built.rs` | 37 | The texts that the cases put together from the texts above |
+| `support.rs` | 276 | The helpers: reading and writing, the two errors, the schemas, the commands, a future polled once |
+| `interface.rs` | 50 | Cases 1 and 2 |
+| `writing.rs` | 151 | Cases 3 to 9 |
+| `reading.rs` | 400 | Cases 10 to 24 |
+| `schemas.rs` | 110 | Cases 25 to 27 |
+| `answers.rs` | 57 | Case 28 |
+| `stub.rs` | 81 | Case 29 |
+| `store.rs` | 205 | Cases 30 to 33, in a temporary folder that the test makes and removes |
+
+No file of the target holds the raw character U+202E; it is written as an escape.
+
+### The tests
+
+One test per case, 33 in all. None is ignored, and none writes `did not run`: every case runs wherever the workspace builds.
+
+| Case | Test | Module |
+| --- | --- | --- |
+| 1 | `case_01_a_run_context_has_the_public_member_source_root` | `interface` |
+| 2 | `case_02_the_format_and_the_kind_of_the_run_context_stay` | `interface` |
+| 3 | `case_03_a_context_without_the_member_is_written_with_the_bytes_of_before` | `writing` |
+| 4 | `case_04_the_line_and_the_text_of_c3_are_those_of_before` | `writing` |
+| 5 | `case_05_the_member_of_x1_is_written_last_after_vars` | `writing` |
+| 6 | `case_06_the_member_of_x2_is_written_last_after_vars` | `writing` |
+| 7 | `case_07_a_text_with_control_characters_is_written_as_json_writes_a_string` | `writing` |
+| 8 | `case_08_the_character_zero_is_written_as_its_escape` | `writing` |
+| 9 | `case_09_to_json_refuses_another_format_also_with_the_member` | `writing` |
+| 10 | `case_10_a_context_without_the_member_reads_with_none` | `reading` |
+| 11 | `case_11_null_reads_as_no_member` | `reading` |
+| 12 | `case_12_the_member_reads_in_every_layout_of_the_text` | `reading` |
+| 13 | `case_13_the_member_reads_wherever_it_stands_and_is_written_last_again` | `reading` |
+| 14 | `case_14_every_text_is_taken_as_it_is` | `reading` |
+| 15 | `case_15_the_text_t3_reads_from_its_escapes_and_from_its_characters` | `reading` |
+| 16 | `case_16_a_value_that_is_neither_a_string_nor_null_is_an_error` | `reading` |
+| 17 | `case_17_a_string_that_is_no_text_is_an_error` | `reading` |
+| 18 | `case_18_the_member_twice_is_invalid` | `reading` |
+| 19 | `case_19_a_member_with_a_near_name_is_invalid` | `reading` |
+| 20 | `case_20_the_member_has_one_place` | `reading` |
+| 21 | `case_21_the_format_is_read_before_the_member` | `reading` |
+| 22 | `case_22_reading_returns_for_every_cut_text` | `reading` |
+| 23 | `case_23_reading_returns_for_a_deep_value_of_the_member` | `reading` |
+| 24 | `case_24_round_trips_both_ways` | `reading` |
+| 25 | `case_25_the_schema_of_the_run_context_has_the_property_and_does_not_require_it` | `schemas` |
+| 26 | `case_26_the_schema_admits_for_the_member_what_the_reader_admits` | `schemas` |
+| 27 | `case_27_no_other_schema_of_a_run_gains_the_name` | `schemas` |
+| 28 | `case_28_the_views_and_the_answer_of_run_show_do_not_take_the_member` | `answers` |
+| 29 | `case_29_the_context_of_a_seed_has_no_source_root` | `stub` |
+| 30 | `case_30_the_store_writes_the_member_and_returns_it` | `store` |
+| 31 | `case_31_the_store_carries_a_text_with_control_characters` | `store` |
+| 32 | `case_32_a_later_store_reads_the_member_and_a_state_write_leaves_the_file` | `store` |
+| 33 | `case_33_a_context_without_the_member_is_stored_with_the_bytes_of_before` | `store` |
+
+The cases 30 to 33 state four statements of task 110 a second time, with the member; they bind `pero-state` to nothing new. Where a case gives no exact text of an error, the test compares the variant, the kind and that a source is there, and no text.
+
+Left to the developer, the reviewers and the integration tester, because they are no acceptance tests: the command cases 34 to 42, the unit cases 43 to 45 and the reading cases 46 to 50.
+
+### Files changed
+
+Nine frozen files of merged tasks, with exactly the eleven lines of sections 9.1 and 11 of the specification: `git diff --stat` gives 9 files, 11 insertions and 1 deletion. Nothing else changed in any existing file under `tests/acceptance/`, and the compiler asked for no line that the specification does not list.
+
+| File | Lines changed | What |
+| --- | --- | --- |
+| `tests/acceptance/tests/contracts_state/examples.rs` | 3 | Line 73, `[]` becomes `["source_root"]`: the expected set of optional members of case 44 of 012 for the run context. The line `source_root: None,` added in `e1_filled` and in `bare_context` |
+| `tests/acceptance/tests/skeleton/harness.rs` | 1 | The line `source_root: None,` added |
+| `tests/acceptance/tests/state_runs/support.rs` | 1 | The same |
+| `tests/acceptance/tests/state_logs/support.rs` | 1 | The same |
+| `tests/acceptance/tests/state_prune/support.rs` | 1 | The same |
+| `tests/acceptance/tests/state_history/support.rs` | 1 | The same |
+| `tests/acceptance/tests/state_commands/support.rs` | 1 | The same |
+| `tests/acceptance/tests/ops_prune/support.rs` | 1 | The same |
+| `tests/acceptance/tests/ops_wire_prune/support.rs` | 1 | The same |
+
+The search of section 9.4, `grep -rnE '(^|[^A-Za-z])RunContext \{' crates tests --include='*.rs'`, in the worktree after the work: 53 hits, the 41 of the specification and 12 in the new target (one complete literal, in `examples.rs`; four literals with `..`; seven signatures). No other site.
+
+### Verified
+
+A scratch copy of the tracked tree at c1b43fd in `target/acc-032/ws` (`git archive` into `target/acc-032/ws.tar`, unpacked there), with the tests of the worktree copied in and a stand-in for the change: the member with the attributes of section 4.1 in `crates/pero-contracts/src/state/run.rs`, and the nine lines of section 11 in `crates/`. Every line number of section 11 fitted. Every `cargo` command ran with its working directory inside the copy, with a time limit and its output in a file of `target/acc-032/`. Nothing was built in the worktree itself or in the main checkout. `df -h /System/Volumes/Data` before the first build of the whole workspace: 124 GiB free. All on macOS.
+
+| Step | Command | Output | Result |
+| --- | --- | --- | --- |
+| 1 | `cargo test -p pero-acceptance --locked --test ops_wire_prune case_67`, alone and first | `case67.out` | 1 passed |
+| 2 | `cargo test -p pero-acceptance --locked --test contracts_run_source_root` | `new-1.out` | 33 passed, 0 failed, 0 ignored, no warning |
+| 3 | A scratch probe (below) | `probe-1.out` | The texts of `values.rs` are those of the documents |
+| 4 | `cargo test --workspace --locked --no-fail-fast` | `ws-test-1.out` | 3 963 passed, 1 failed: the scratch probe counted 11 files of the target where there are 12. The probe was corrected |
+| 5 | `cargo fmt --all -- --check` | `fmt-1.out`, `fmt-2.out` | One layout change in `reading.rs`, made by hand; then exit 0 |
+| 6 | `cargo clippy --workspace --all-targets --locked -- -D warnings` | `clippy-mac-1.out`, `clippy-mac-2.out` | One finding in `store.rs` (`cloned_ref_to_slice_refs`), corrected; then exit 0 |
+| 7 | `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | `clippy-linux-1.out` | Exit 0 |
+| 8 | `cargo test --workspace --locked --no-fail-fast`, on the files as committed | `ws-test-2.out` | Exit 0. 95 test programs, 3 964 passed, 0 failed, 0 ignored: the 3 929 of main, the 33 of the new target and 2 of the scratch probe. Without the probe 3 962 |
+| 9 | `diff -rq` of `tests` between the worktree and the copy, after the last run | | Only the folder of the scratch probe differs |
+| 10 | `cargo clean` in `ws` | | 6.7 GiB removed |
+
+The numbers of tests per target at step 8: `contracts_run_source_root` 33, `contracts_state` 50, `skeleton` 43, `state_runs` 76, `state_logs` 67, `state_prune` 73, `state_history` 62, `state_commands` 66, `ops_prune` 93, `ops_wire_prune` 47, `contracts_api` 85, `api_stub_runs` 40, `api_stub_log` 42, `contracts_attempt_log_stop` 39.
+
+The scratch probe, `target/acc-032/ws/tests/acceptance/tests/probe_acc032/main.rs`, is no test to copy. It reads `spec.md` and `test-cases.md` of this folder and the specification of 012 and asserts that every text they give in full is the text in `values.rs`, with the lengths that the documents state, and that no file of the target holds the raw character U+202E.
+
+### The model faults
+
+Seeded in the scratch copy only, never in a file of the worktree. 32 faults; the tests of the new target catch 30, and 2 survive. Each run was `cargo test -p pero-acceptance --locked --no-fail-fast` with the new target and one target of a merged task beside it; with every switch off the new target passes its 33 tests again (`fault-final-base.out`).
+
+Faults of the member itself, chosen at run time by a scratch file `fault032.rs` next to the stand-in:
+
+| Fault | Failed cases of the new target |
+| --- | --- |
+| An absent member is written as `null` | 3, 4, 24, 29, 33 (and the cases 4, 6, 7 of 012) |
+| The empty text is not written | 14 |
+| The member is never written | 5, 6, 7, 8, 13, 14, 24, 30, 31, 32 |
+| A final slash is dropped on writing | 14 |
+| U+202E is dropped on writing | 7, 24, 31 |
+| **The text is written in lower case** | **None: survives** |
+| Any value is read as a text | 16 |
+| A value that is no string reads as no member | 16 |
+| A number reads as its text | 16 |
+| A list of one string reads as that string | 16 |
+| The text is trimmed on reading | 14 |
+| The empty text reads as no member | 14 |
+| The text `null` reads as no member | 14 |
+| A relative text is an error | 14 |
+| A text of more than 4 096 bytes is an error | 14 |
+| A control character is an error | 14, 15, 24, 31 |
+| A final slash is dropped on reading | 14 |
+| `null` is an error | 11 |
+
+Faults of the declaration, each an edit of the stand-in:
+
+| Fault | Failed cases of the new target |
+| --- | --- |
+| The member is declared before `vars` | 5, 6, 7, 8, 13, 24, 30, 31, 32 |
+| The member is declared first | 5, 6, 7, 8, 13, 24, 30, 31, 32 |
+| `rename = "sourceRoot"` | 5 to 8, 11 to 15, 19, 22, 24, 25, 26, 30, 31, 32 (and case 44 of 012) |
+| `alias = "sourceRoot"` | 19 |
+| `deny_unknown_fields` taken from `RunContext` | 19, 25, 26 (and the cases 16 and 44 of 012) |
+| `schemars(skip)` | 25, 26, 27 (and case 44 of 012) |
+| The schema of a plain string, without `null` | 26 |
+| The schema of any value | 26 |
+| The schema requires the member | 26 |
+
+Faults outside the type:
+
+| Fault | Failed cases of the new target |
+| --- | --- |
+| `RunSeed::new` of the stub of `pero-api` gives the context a source root | 29 (and the cases 1, 3, 4 of `api_stub_runs`) |
+| **The stub backend of the crate `pero` gives the context a source root** | **None: survives.** The target `skeleton` passes too, with its 43 tests |
+| The store writes the context without the member | 30, 31, 32 |
+| The store returns the context without the member | 30, 31, 32 |
+| A write of the run state rewrites `context.json` without the member | 32 |
+
+The two survivors:
+
+- **Lower case on writing.** No text of the specification holds an upper-case letter, so nothing tells a writer that folds the case from one that does not. An eleventh text in case 14 would catch it; that is a change of the test cases and goes through specification review. No text was invented here.
+- **The stub backend.** No acceptance case reads what the daemon’s stub backend writes into the context; it is the reading case 47 (K2), left to the reviewers.
+
+Not tried: `source_root` as a member of `RunState` (the cases 20 and 27 are written for it; the compiler would ask for a line at every literal of `RunState`, and the search for those has 47 hits); an answer of the API that carries the member; a change of the format version.
+
+Single cover, said plainly: nineteen of the faults are caught by one case alone, most of them by case 14, case 16 or case 26.
+
+### What did not run
+
+- Nothing on the task branch itself: the acceptance crate does not compile there until the developer adds the member.
+- `scripts/check.sh` as a whole, and the build of the dashboard. Its Rust parts ran on the scratch copy (steps 5 to 8).
+- No test on Linux; only the lint for the Linux target (step 7).
+- No Docker. No `pero` binary was started by hand; the tests of the workspace start their own.
+- The cases 34 to 50, which are no acceptance tests.
+
+`ls -d ~/.pero` at the start and at the end: no such folder.
+
+### Leftovers of the acceptance step
+
+Scratch that `cargo clean` does not remove and that this session may not delete, all inside the git-ignored `target/` of the worktree, 48 MB together:
+
+- `target/acc-032/ws.tar` and `target/acc-032/ws/`: the scratch copy with the stand-in, the scratch probe and the fault switches (`crates/pero-contracts/src/state/fault032.rs`, and the function `acc032_fault` in `crates/pero-state/src/file.rs`), without build output. The stand-in there is no model for the developer: it carries the switches.
+- `target/acc-032/*.out`, `target/acc-032/faults-read.txt` and `target/acc-032/faults-compile.txt`: the outputs of the commands above.
+
+Nothing was written outside `target/acc-032/`, `tests/acceptance/` and this file.

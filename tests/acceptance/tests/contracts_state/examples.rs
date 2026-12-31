@@ -70,7 +70,7 @@ document!(
         "overridden",
         "vars"
     ],
-    []
+    ["source_root"]
 );
 document!(
     RunState,
@@ -333,6 +333,7 @@ pub fn e1_filled(descending: bool) -> RunContext {
         params,
         overridden,
         vars,
+        source_root: None,
     }
 }
 
@@ -520,6 +521,7 @@ fn bare_context(trigger: Trigger, run_attempt: u32) -> RunContext {
         params: BTreeMap::new(),
         overridden: BTreeSet::new(),
         vars: BTreeMap::new(),
+        source_root: None,
     }
 }
 
