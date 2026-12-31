@@ -170,7 +170,8 @@ where
 
         while !self.pending.is_empty() {
             let mut permits = Vec::new();
-            // The ends of attempts first, then the permits, each in the order of the file.
+            // The ends of attempts first, in the order in which their attempts were started;
+            // then the permits, in the order of the file.
             for arrival in self.pending.ready().await {
                 match arrival {
                     Arrival::Permit { index, permit } => permits.push((index, permit)),

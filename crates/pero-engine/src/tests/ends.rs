@@ -27,6 +27,26 @@ fn result(exit: Exit, stop: Option<StopCause>) -> StepResult {
     }
 }
 
+/// E2: the result of an attempt is read once, also when the wait answered with an error
+/// and when no result is there.
+#[tokio::test(flavor = "local")]
+async fn the_result_of_an_attempt_is_read_once() {
+    let bench = Bench::new(PAR).await;
+    bench.launcher.fail_wait("b");
+    let run = bench.engine().start_run(start()).await.unwrap();
+    bench.events.seen_times("c running", 2).await;
+    bench.launcher.end("a", 0);
+    bench.events.seen("a success").await;
+    bench.launcher.end("b", 1);
+    bench.events.seen("b failed").await;
+    bench.launcher.end_without("c");
+    assert_eq!(run.end().await.unwrap(), RunStatus::NeedsAttention);
+    assert_eq!(
+        *bench.store.results_read.borrow(),
+        names(&["a 1", "b 1", "c 1"])
+    );
+}
+
 /// Case 74 (E3): every exit with every value of `stop`.
 #[test]
 fn case_74_the_table_of_the_results() {

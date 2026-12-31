@@ -140,6 +140,41 @@ async fn case_78_permits_that_are_there_together_start_in_the_order_of_the_file(
     assert_eq!(run.end().await.unwrap(), RunStatus::Success);
 }
 
+/// O5: the request for `x` is made after the request for `y`, because `x` needs `a`, and
+/// `x` stands before `y` in the file. Both permits are there at the same moment: `x`
+/// starts first.
+#[tokio::test(flavor = "local")]
+async fn a_later_request_for_an_earlier_step_starts_first_when_both_permits_are_there() {
+    let bench = Bench::new(
+        "steps:\n  - {id: x, run: echo x, needs: [a]}\n  - {id: y, run: echo y}\n  - {id: a, run: echo a}\n",
+    )
+    .await;
+    let gate = bench.gate();
+    let run = bench.gated(&gate).start_run(start()).await.unwrap();
+    gate.grant("run");
+    gate.grant("a");
+    bench.events.seen_times("a running", 2).await;
+    bench.launcher.end("a", 0);
+    bench.events.seen("ask x").await;
+    let asked: Vec<String> = bench
+        .events
+        .names()
+        .into_iter()
+        .filter(|event| event.starts_with("ask "))
+        .collect();
+    assert_eq!(asked, names(&["ask run", "ask y", "ask a", "ask x"]));
+
+    // Nothing is polled between the two grants.
+    gate.grant("y");
+    gate.grant("x");
+    bench.events.seen_times("y running", 2).await;
+    assert_eq!(bench.launcher.launched(), ["a", "x", "y"]);
+
+    bench.launcher.end("x", 0);
+    bench.launcher.end("y", 0);
+    assert_eq!(run.end().await.unwrap(), RunStatus::Success);
+}
+
 /// N4: a step that waits for a step it needs is not marked when a step it does not need
 /// fails, and it starts when what it needs has succeeded.
 #[tokio::test(flavor = "local")]

@@ -155,17 +155,26 @@ pub(crate) struct TestStore {
     files: Rc<FileStore>,
     events: Rc<Events>,
     clock: Arc<ManualClock>,
-    /// The names of the writes to refuse, each once: `a success`, `run running`.
-    refused: RefCell<Vec<String>>,
+    /// The names of the writes to refuse, each once: `a success`, `run running`. The number
+    /// says how many writes of that name pass before the one that is refused.
+    refused: RefCell<Vec<(String, usize)>>,
     /// How many of the next `create_run` calls answer `IdTaken`.
     taken: Cell<u32>,
     /// What every `create_run` was given.
     pub(crate) created: RefCell<Vec<NewRun>>,
+    /// Every call of `step_result`, as the step and the number of the attempt: `a 1`.
+    pub(crate) results_read: RefCell<Vec<String>>,
 }
 
 impl TestStore {
+    /// Refuses the next write of this name.
     pub(crate) fn refuse(&self, write: &str) {
-        self.refused.borrow_mut().push(write.to_owned());
+        self.refuse_after(write, 0);
+    }
+
+    /// Lets `passing` writes of this name pass and refuses the one after them.
+    pub(crate) fn refuse_after(&self, write: &str, passing: usize) {
+        self.refused.borrow_mut().push((write.to_owned(), passing));
     }
 
     /// The next `times` calls of `create_run` answer that the id is taken, and each moves
@@ -176,12 +185,18 @@ impl TestStore {
 
     fn refuses(&self, write: &str) -> bool {
         let mut refused = self.refused.borrow_mut();
-        match refused.iter().position(|name| name == write) {
-            Some(place) => {
+        let Some(place) = refused.iter().position(|(name, _)| name == write) else {
+            return false;
+        };
+        match refused.get_mut(place) {
+            Some((_, passing)) if *passing > 0 => {
+                *passing -= 1;
+                false
+            }
+            _ => {
                 refused.remove(place);
                 true
             }
-            None => false,
         }
     }
 }
@@ -260,6 +275,9 @@ impl RunStore for TestStore {
         step: &StepKey,
         attempt: u32,
     ) -> Result<Option<StepResult>, ReadStateError> {
+        self.results_read
+            .borrow_mut()
+            .push(format!("{step} {attempt}"));
         self.files.step_result(run, step, attempt).await
     }
 
@@ -389,6 +407,9 @@ pub(crate) struct TestLauncher {
     /// `Some`: every attempt ends at once, with the exit code of its step, 0 when the map
     /// has none.
     auto: RefCell<Option<BTreeMap<String, i32>>>,
+    /// The steps whose attempts end at once with the code 0 while the others are held. A
+    /// test names here the step that must not start, so that a start does not hang the test.
+    at_once: RefCell<BTreeSet<String>>,
     /// The steps whose wait answers with an error.
     wait_fails: RefCell<BTreeSet<String>>,
     open: RefCell<BTreeMap<String, Rc<Hold>>>,
@@ -403,6 +424,11 @@ impl TestLauncher {
             .map(|(step, code)| ((*step).to_owned(), *code))
             .collect();
         *self.auto.borrow_mut() = Some(codes);
+    }
+
+    /// Every attempt of this step ends at once with the code 0.
+    pub(crate) fn at_once(&self, step: &str) {
+        self.at_once.borrow_mut().insert(step.to_owned());
     }
 
     pub(crate) fn fail_wait(&self, step: &str) {
@@ -480,7 +506,8 @@ impl StepLauncher for TestLauncher {
         let auto = self.auto.borrow();
         let code = auto
             .as_ref()
-            .map(|codes| codes.get(&step).copied().unwrap_or(0));
+            .map(|codes| codes.get(&step).copied().unwrap_or(0))
+            .or_else(|| self.at_once.borrow().contains(&step).then_some(0));
         drop(auto);
         let hold = match code {
             Some(code) => {
@@ -649,6 +676,9 @@ pub(crate) struct Bench {
     pub(crate) spaces: Rc<Spaces>,
     pub(crate) launcher: Rc<TestLauncher>,
     pub(crate) clock: Arc<ManualClock>,
+    /// The temporary folder of the bench: the main apps root is `apps` in it, and the apps
+    /// root of the space, when it has one, is `apps-demo`.
+    pub(crate) root: String,
     // Dropping it removes the folder, so it comes last.
     _folder: TempDir,
 }
@@ -656,6 +686,16 @@ pub(crate) struct Bench {
 impl Bench {
     /// A bench with nothing accepted.
     pub(crate) fn bare() -> Bench {
+        Bench::build(false)
+    }
+
+    /// A bench with nothing accepted whose space has an apps root of its own, `apps-demo`,
+    /// from a space file. `Space::apps_roots()` is then that root and the main one.
+    pub(crate) fn with_own_apps_root() -> Bench {
+        Bench::build(true)
+    }
+
+    fn build(own_apps_root: bool) -> Bench {
         let folder = tempfile::tempdir().unwrap();
         let root = folder.path().canonicalize().unwrap();
         let root = root.to_str().unwrap().to_owned();
@@ -667,7 +707,21 @@ impl Bench {
             ("PERO_DAEMON_DATA_ROOT", format!("{root}/data")),
             ("PERO_DAEMON_PATH", "/usr/bin:/bin".to_owned()),
         ]);
-        let config = Config::load(None, &environment).unwrap();
+        let config = if own_apps_root {
+            // A space file lives in `spaces.d` next to the main file.
+            std::fs::create_dir_all(format!("{root}/apps-demo")).unwrap();
+            std::fs::create_dir_all(format!("{root}/spaces.d")).unwrap();
+            std::fs::write(format!("{root}/pero.toml"), "").unwrap();
+            std::fs::write(
+                format!("{root}/spaces.d/demo.toml"),
+                format!("apps_root = \"{root}/apps-demo\"\n"),
+            )
+            .unwrap();
+            let main_file = format!("{root}/pero.toml");
+            Config::load(Some(Path::new(&main_file)), &environment).unwrap()
+        } else {
+            Config::load(None, &environment).unwrap()
+        };
         let spaces = Rc::new(Spaces::load(&config).unwrap());
         let files = Rc::new(FileStore::new(format!("{root}/data")).unwrap());
         let events = Rc::new(Events::default());
@@ -679,11 +733,13 @@ impl Bench {
             refused: RefCell::default(),
             taken: Cell::new(0),
             created: RefCell::default(),
+            results_read: RefCell::default(),
         });
         let launcher = Rc::new(TestLauncher {
             events: Rc::clone(&events),
             clock: Arc::clone(&clock),
             auto: RefCell::new(None),
+            at_once: RefCell::default(),
             wait_fails: RefCell::default(),
             open: RefCell::default(),
             launches: RefCell::default(),
@@ -695,8 +751,14 @@ impl Bench {
             spaces,
             launcher,
             clock,
+            root,
             _folder: folder,
         }
+    }
+
+    /// The output folder of a step of the run of the test.
+    pub(crate) fn output_dir(&self, x: &str) -> String {
+        self.files.step_files(&rid(), &key(x)).output_dir
     }
 
     /// A bench with `HEAD` + `body` accepted as version 1 of `w`.

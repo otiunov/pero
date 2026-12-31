@@ -3,6 +3,7 @@
 
 mod broken;
 mod ends;
+mod halted;
 mod order;
 mod starting;
 mod support;

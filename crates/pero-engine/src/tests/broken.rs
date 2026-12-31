@@ -84,6 +84,37 @@ async fn a_run_that_breaks_at_its_first_write_drops_its_run_permit() {
     );
 }
 
+/// Z1 point 2: the store refuses the write that names the process of an attempt. The run
+/// is broken, and the attempt runs all the same: it is awaited, and the one write of its
+/// end is still tried.
+#[tokio::test(flavor = "local")]
+async fn an_attempt_whose_process_write_is_refused_is_still_awaited() {
+    let bench = Bench::new("steps:\n  - {id: a, run: echo a}\n").await;
+    bench.store.refuse_after("a running", 1);
+    let run = bench.engine().start_run(start()).await.unwrap();
+    bench.events.seen_times("a running", 2).await;
+    // The refused write left the first state: an open attempt without a process.
+    assert_eq!(bench.step("a").await.attempts[0].process, None);
+
+    bench.launcher.end("a", 0);
+    let error = run.end().await.unwrap_err();
+
+    assert!(matches!(error, RunError::WriteStepState { step, .. } if step == key("a")));
+    assert_eq!(
+        bench.events.names(),
+        names(&[
+            "create",
+            "run running",
+            "a running",
+            "start a",
+            "a running",
+            "a success",
+        ])
+    );
+    assert_eq!(bench.step("a").await.status, StepStatus::Success);
+    assert_eq!(bench.run().await.status, RunStatus::Running);
+}
+
 fn unchecked(json: &str) -> Workflow {
     serde_json::from_str(json).unwrap()
 }

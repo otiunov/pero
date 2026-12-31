@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use pero_contracts::state::{FailureReason, RunStatus, StepStatus};
 use pero_contracts::workflow::Workflow;
 
-use super::support::{Bench, at, names, rid, run_of, start, t0};
+use super::support::{Bench, at, demo, names, rid, run_of, start, t0};
 use crate::attempt::ensure_output_dir;
 use crate::{RUN_ID_TRIES, StartRunError, StepStartError};
 
@@ -132,6 +132,78 @@ async fn a_reserved_secret_is_refused_before_the_working_directory_is_looked_up(
         Some("the secret PATH has a reserved name and cannot be passed to a step")
     );
     assert_eq!(bench.events.count("fetch"), 0);
+}
+
+/// A2: the lookup of the working directory comes before the output folder. A step whose
+/// working directory does not exist fails at the lookup, and its output folder was not
+/// created; the output folder of a step that started is there.
+#[tokio::test(flavor = "local")]
+async fn the_output_folder_is_not_created_when_the_working_directory_is_refused() {
+    let bench =
+        Bench::new("steps:\n  - {id: a, run: echo a, workdir: nope}\n  - {id: b, run: echo b}\n")
+            .await;
+    bench.launcher.auto(&[]);
+    let run = bench.engine().start_run(start()).await.unwrap();
+    assert_eq!(run.end().await.unwrap(), RunStatus::Failed);
+
+    let a = bench.step("a").await;
+    assert_eq!(a.attempts[0].reason, Some(FailureReason::StartFailed));
+    assert!(!std::path::Path::new(&bench.output_dir("a")).exists());
+    assert_eq!(bench.step("b").await.status, StepStatus::Success);
+    assert!(std::path::Path::new(&bench.output_dir("b")).is_dir());
+}
+
+/// W3 and the design rule “a space's own apps root is searched first, then the main apps
+/// root”: the lookup gets the apps roots of the run's space, whole and in their order. The
+/// folder `tool` is under both roots, and the step runs in the one of the space.
+#[tokio::test(flavor = "local")]
+async fn a_folder_under_both_apps_roots_is_taken_from_the_root_of_the_space() {
+    let bench = Bench::with_own_apps_root();
+    let root = bench.root.clone();
+    assert_eq!(
+        bench.spaces.get(&demo()).unwrap().apps_roots(),
+        [format!("{root}/apps-demo"), format!("{root}/apps")]
+    );
+    std::fs::create_dir_all(format!("{root}/apps-demo/tool")).unwrap();
+    std::fs::create_dir_all(format!("{root}/apps/tool")).unwrap();
+    bench
+        .accept("steps:\n  - {id: a, run: echo a, workdir: tool}\n")
+        .await;
+    bench.launcher.auto(&[]);
+    let run = bench.engine().start_run(start()).await.unwrap();
+    assert_eq!(run.end().await.unwrap(), RunStatus::Success);
+
+    let expected = format!("{root}/apps-demo/tool");
+    assert_eq!(bench.launcher.launch("a").workdir, expected);
+    assert_eq!(bench.step("a").await.invocation.unwrap().workdir, expected);
+}
+
+/// W3: a folder that only the main apps root has is found there, after the root of the
+/// space, and a folder that only the root of the space has is found too: no root of the
+/// list is left out.
+#[tokio::test(flavor = "local")]
+async fn a_folder_under_one_apps_root_is_found_whichever_root_has_it() {
+    let bench = Bench::with_own_apps_root();
+    let root = bench.root.clone();
+    std::fs::create_dir_all(format!("{root}/apps-demo/own")).unwrap();
+    std::fs::create_dir_all(format!("{root}/apps/shared")).unwrap();
+    bench
+        .accept(
+            "steps:\n  - {id: a, run: echo a, workdir: own}\n  - {id: b, run: echo b, workdir: shared}\n",
+        )
+        .await;
+    bench.launcher.auto(&[]);
+    let run = bench.engine().start_run(start()).await.unwrap();
+    assert_eq!(run.end().await.unwrap(), RunStatus::Success);
+
+    assert_eq!(
+        bench.launcher.launch("a").workdir,
+        format!("{root}/apps-demo/own")
+    );
+    assert_eq!(
+        bench.launcher.launch("b").workdir,
+        format!("{root}/apps/shared")
+    );
 }
 
 /// Case 77 (A3): the output folder. A folder that is there is accepted; a symbolic link to
