@@ -13,6 +13,7 @@ workspace = true
 [dependencies]
 jiff = { workspace = true }
 pero-contracts = { workspace = true }
+pero-platform = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
 toml = { workspace = true }

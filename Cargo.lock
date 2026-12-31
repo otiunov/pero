@@ -698,7 +698,9 @@ dependencies = [
  "getrandom",
  "log",
  "pero-api",
+ "pero-config",
  "pero-contracts",
+ "pero-ops",
  "pero-platform",
  "pero-workflow",
  "pero-wrapper",
@@ -771,6 +773,7 @@ version = "0.1.0"
 dependencies = [
  "jiff",
  "pero-contracts",
+ "pero-platform",
  "serde",
  "tempfile",
  "thiserror",

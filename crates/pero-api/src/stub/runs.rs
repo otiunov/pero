@@ -10,6 +10,11 @@
 //! `RunSeed::new`, the step state in `StepSeed::state`, the invocation in
 //! `StepSeed::invocation`, the attempt in `AttemptSeed::new` and the process in
 //! `AttemptSeed::process`.
+//!
+//! An attempt carries its log (task 158-api-stub-run-log): the entries that `line`, `continued`
+//! and `gap` of `AttemptSeed` state, held beside the `Attempt` and never inside a state
+//! document. The log moves with the attempt into a step, a run and a seed; `run_log` of the
+//! module `log` reads it, and no other command does.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -18,6 +23,7 @@ use pero_contracts::state::{
     Actor, Attempt, FailureReason, Invocation, NotRunReason, ProcessRef, RunContext, RunRequest,
     RunRequestKind, RunState, RunStatus, StepKey, StepState, StepStatus, Trigger,
 };
+use pero_contracts::step_log::{LogEntry, LogGap, LogLine, LogStream};
 use pero_contracts::workflow::ParamValue;
 use pero_contracts::{ContentHash, FormatVersion, Interval, RunId, StepId, Timestamp};
 
@@ -25,6 +31,9 @@ use pero_contracts::{ContentHash, FormatVersion, Interval, RunId, StepId, Timest
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AttemptSeed {
     attempt: Attempt,
+    /// The entries of the log, in the order in which they were added; `None` when nothing is
+    /// where the log would be.
+    log: Option<Vec<LogEntry>>,
 }
 
 impl AttemptSeed {
@@ -41,6 +50,7 @@ impl AttemptSeed {
                 detail: None,
                 process: None,
             },
+            log: Some(Vec::new()),
         }
     }
 
@@ -88,6 +98,65 @@ impl AttemptSeed {
         });
         self
     }
+
+    /// Adds a line to the log of the attempt: an entry that starts a line of output.
+    #[must_use]
+    pub fn line(self, at: Timestamp, stream: LogStream, text: impl Into<String>) -> AttemptSeed {
+        self.entry(LogEntry::Line(LogLine {
+            at,
+            stream,
+            continued: false,
+            text: text.into(),
+        }))
+    }
+
+    /// Adds a part of a line to the log: an entry that continues the latest entry of the
+    /// same stream before it.
+    #[must_use]
+    pub fn continued(
+        self,
+        at: Timestamp,
+        stream: LogStream,
+        text: impl Into<String>,
+    ) -> AttemptSeed {
+        self.entry(LogEntry::Line(LogLine {
+            at,
+            stream,
+            continued: true,
+            text: text.into(),
+        }))
+    }
+
+    /// Adds the note about a dropped middle to the log: `bytes` in `lines` entries were
+    /// dropped at this place.
+    #[must_use]
+    pub fn gap(self, at: Timestamp, bytes: u64, lines: u64) -> AttemptSeed {
+        self.entry(LogEntry::Gap(LogGap { at, bytes, lines }))
+    }
+
+    /// Says that nothing is where the log of the attempt would be: it was never written, or
+    /// it was removed.
+    #[must_use]
+    pub fn without_log(mut self) -> AttemptSeed {
+        self.log = None;
+        self
+    }
+
+    /// The entries of the log, in their order; `None` when nothing is where the log would be.
+    pub fn log(&self) -> Option<&[LogEntry]> {
+        self.log.as_deref()
+    }
+
+    /// Adds an entry after those that the log has; a missing log starts anew with it.
+    fn entry(mut self, entry: LogEntry) -> AttemptSeed {
+        self.log.get_or_insert_with(Vec::new).push(entry);
+        self
+    }
+
+    /// The attempt, as the step state holds it.
+    pub(super) fn attempt(&self) -> &Attempt {
+        &self.attempt
+    }
 }
 
 /// The state of one command of a seeded run: a step, or a command of a hook or of a notification.
@@ -99,7 +168,8 @@ pub struct StepSeed {
     reused_from: Option<RunId>,
     retry_at: Option<Timestamp>,
     invocation: Option<Invocation>,
-    attempts: Vec<Attempt>,
+    /// The attempts, each with its log.
+    attempts: Vec<AttemptSeed>,
 }
 
 impl StepSeed {
@@ -162,8 +232,18 @@ impl StepSeed {
     /// Adds an attempt after those that the step has.
     #[must_use]
     pub fn attempt(mut self, attempt: AttemptSeed) -> StepSeed {
-        self.attempts.push(attempt.attempt);
+        self.attempts.push(attempt);
         self
+    }
+
+    /// The key of the command.
+    pub(super) fn key(&self) -> &StepKey {
+        &self.step
+    }
+
+    /// The attempts of the command with their logs, in the order in which they were added.
+    pub(super) fn attempts(&self) -> &[AttemptSeed] {
+        &self.attempts
     }
 
     /// The step state of this command in the run of this id.
@@ -177,7 +257,11 @@ impl StepSeed {
             reused_from: self.reused_from.clone(),
             retry_at: self.retry_at,
             invocation: self.invocation.clone(),
-            attempts: self.attempts.clone(),
+            attempts: self
+                .attempts
+                .iter()
+                .map(|seeded| seeded.attempt.clone())
+                .collect(),
         }
     }
 }
@@ -358,6 +442,16 @@ impl RunSeed {
     /// The text of the workflow file that the run started from.
     pub fn yaml(&self) -> &str {
         &self.yaml
+    }
+
+    /// The state that `step` set for the command of this key, with the logs of its attempts.
+    pub(super) fn step_seed(&self, step: &StepKey) -> Option<&StepSeed> {
+        self.steps.get(step)
+    }
+
+    /// The commands that have a state, in the order of `StepKey`.
+    pub(super) fn step_seeds(&self) -> impl Iterator<Item = &StepSeed> {
+        self.steps.values()
     }
 
     /// The step states of the run, in the order of `StepKey`.

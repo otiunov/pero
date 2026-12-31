@@ -1,6 +1,6 @@
 //! Unit tests of the stubs and of the start of the daemon: cases 69, 71, 73 to 80 and 82 of
 //! 020-skeleton, and cases 74 and 75 of 150-api-server, of which 74 replaces case 72 of 020. Cases 68, 70 and 81 are next to their code, in `logger`, `settings` and
-//! `engine`.
+//! `engine`. Cases 38 to 49 and 74 of 233-ops-wire-prune are at the end of the file.
 //!
 //! No test installs a signal handler, and no test sends a signal. A wrapper is a path that
 //! does not exist or the fixture script kept in the crate, which ends by itself.
@@ -253,7 +253,9 @@ fn invocation(world: &World, run_id: &RunId) -> Invocation {
 
 /// Case 69 (M1, M3).
 #[test]
-fn the_top_level_command_has_three_commands_and_refuses_a_wrong_usage() {
+fn the_top_level_command_has_its_commands_and_refuses_a_wrong_usage() {
+    let cli = Cli::try_parse_from(["pero", "prune"]).unwrap();
+    assert!(matches!(cli.command, Commands::Prune(_)));
     let cli = Cli::try_parse_from(["pero", "wrapper"]).unwrap();
     assert!(matches!(cli.command, Commands::Wrapper(_)));
     let cli = Cli::try_parse_from(["pero", "daemon"]).unwrap();
@@ -296,7 +298,7 @@ fn a_refused_name_is_a_wrong_usage_that_shows_the_value_and_the_usage() {
         assert!(text.contains(&format!("'{refused}'")), "{text}");
         assert!(
             text.lines()
-                .any(|line| line == "Usage: pero run <SPACE> <WORKFLOW>"),
+                .any(|line| line == "Usage: pero run [OPTIONS] <SPACE> <WORKFLOW>"),
             "{text}"
         );
     }
@@ -314,6 +316,8 @@ fn the_other_answers_of_the_parser_are_unchanged() {
         (vec!["pero", "run", "a", "b", "c"], 2, true),
         (vec!["pero", "daemon", "x"], 2, true),
         (vec!["pero", "wrapper", "x"], 2, true),
+        (vec!["pero", "prune", "extra"], 2, true),
+        (vec!["pero", "prune", "--frob"], 2, true),
         (vec!["pero", "--help"], 0, false),
         (vec!["pero", "--version"], 0, false),
     ] {
@@ -769,4 +773,636 @@ async fn a_wrapper_that_leaves_no_result_loses_the_step_and_the_run_needs_attent
             .join("steps/hello/result.json")
             .exists()
     );
+}
+
+// The unit cases of 233-ops-wire-prune. None of them calls the cleanup, starts a process or
+// reads a variable of its process: the variables are pairs that the test builds, and every
+// path is below a temporary folder of the test or is a text at which nothing is looked.
+
+fn os(args: &[&str]) -> Vec<OsString> {
+    args.iter().map(OsString::from).collect()
+}
+
+fn pairs(vars: &[(&str, &str)]) -> Vec<(OsString, OsString)> {
+    vars.iter()
+        .map(|(name, value)| (OsString::from(name), OsString::from(value)))
+        .collect()
+}
+
+/// A value that is not valid UTF-8.
+fn bytes(value: &[u8]) -> OsString {
+    use std::os::unix::ffi::OsStringExt;
+    OsString::from_vec(value.to_vec())
+}
+
+fn parsed(args: &[&str]) -> Cli {
+    match crate::parse(&os(args)) {
+        Ok(cli) => cli,
+        Err(error) => panic!("expected a command for {args:?}, found {error}"),
+    }
+}
+
+/// The answer of `parse` to arguments that it does not accept.
+fn answer(args: &[&str]) -> clap::Error {
+    match crate::parse(&os(args)) {
+        Ok(cli) => panic!("expected an answer of the parser for {args:?}, found {cli:?}"),
+        Err(error) => error,
+    }
+}
+
+/// The text of a wrong usage, which has the exit code 2 and goes to standard error.
+fn wrong_usage(args: &[&str]) -> String {
+    let error = answer(args);
+    assert_eq!(error.exit_code(), 2, "{args:?}");
+    assert!(error.use_stderr(), "{args:?}");
+    let text = error.render().to_string();
+    assert!(
+        text.lines().any(|line| line.starts_with("Usage: ")),
+        "{args:?}: {text}"
+    );
+    text
+}
+
+fn has_line(text: &str, line: &str) -> bool {
+    text.lines().any(|found| found == line)
+}
+
+fn now() -> Timestamp {
+    "2027-03-20T03:00:00.000Z".parse().unwrap()
+}
+
+fn days(days: u64) -> pero_contracts::Duration {
+    pero_contracts::Duration::from_secs(days * 86_400)
+}
+
+/// Polls the future once and fails the test when it is not ready.
+fn ready<T>(future: impl Future<Output = T>) -> T {
+    let mut future = std::pin::pin!(future);
+    let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+    match future.as_mut().poll(&mut context) {
+        std::task::Poll::Ready(value) => value,
+        std::task::Poll::Pending => panic!("the future is not ready at its first poll"),
+    }
+}
+
+const TWICE: &str = "error: the argument '--config <FILE>' cannot be used multiple times";
+const STEP: &str = "error: the argument '--config <FILE>' cannot be used with '--step': a step takes its settings from its variables";
+const NO_HOME: &str = "the setting spaces_root is not set, and its default is a path in the home folder, which the environment variable HOME does not name: set spaces_root in the configuration file or with the environment variable PERO_DAEMON_SPACES_ROOT";
+const NO_DATA_ROOT_VAR: &str = "the step variable PERO_VAR_PRUNE_DATA_ROOT is not set: pero prune --step runs only as a step of the built-in cleanup workflow";
+const USAGE_PRUNE: &str = "Usage: pero prune [OPTIONS]";
+const USAGE_RUN: &str = "Usage: pero run [OPTIONS] <SPACE> <WORKFLOW>";
+const USAGE_DAEMON: &str = "Usage: pero daemon [OPTIONS]";
+const USAGE_PERO: &str = "Usage: pero [OPTIONS] <COMMAND>";
+
+/// Case 38 (WC2).
+#[test]
+fn prune_and_the_option_config_are_parsed_in_both_places() {
+    let step = |cli: &Cli| match cli.command {
+        Commands::Prune(args) => args.step,
+        ref other => panic!("expected Prune, found {other:?}"),
+    };
+    let cli = parsed(&["pero", "prune"]);
+    assert_eq!(cli.config, None);
+    assert!(matches!(
+        cli.command,
+        Commands::Prune(pero_ops::PruneArgs { step: false })
+    ));
+    let cli = parsed(&["pero", "prune", "--step"]);
+    assert_eq!(cli.config, None);
+    assert!(step(&cli));
+
+    for args in [
+        ["pero", "--config", "a.toml", "prune"].as_slice(),
+        &["pero", "prune", "--config", "a.toml"],
+        &["pero", "--config=a.toml", "prune"],
+        &["pero", "prune", "--config=a.toml"],
+    ] {
+        let cli = parsed(args);
+        assert_eq!(cli.config, Some(PathBuf::from("a.toml")), "{args:?}");
+        assert!(!step(&cli), "{args:?}");
+    }
+
+    let cli = parsed(&["pero", "daemon"]);
+    assert_eq!(cli.config, None);
+    assert!(matches!(cli.command, Commands::Daemon));
+    let cli = parsed(&["pero", "run", "demo", "hello"]);
+    assert_eq!(cli.config, None);
+    match cli.command {
+        Commands::Run(args) => {
+            assert_eq!(args.space.as_str(), "demo");
+            assert_eq!(args.workflow.as_str(), "hello");
+        }
+        other => panic!("expected Run, found {other:?}"),
+    }
+}
+
+/// Case 39 (WC3, WC9).
+#[test]
+fn the_wrong_usages_that_the_parser_finds_show_a_usage() {
+    for args in [
+        ["pero", "prune", "extra"].as_slice(),
+        &["pero", "prune", "--frob"],
+        &["pero", "prune", "--step=yes"],
+        &["pero", "prune", "--step", "--step"],
+        &["pero", "--config", "a", "--config", "b", "prune"],
+        &["pero", "prune", "--config", "a", "--config", "b"],
+        &["pero", "--config", "a"],
+    ] {
+        wrong_usage(args);
+    }
+    for args in [
+        ["pero", "prune", "--config"].as_slice(),
+        &["pero", "prune", "--config", ""],
+    ] {
+        let text = wrong_usage(args);
+        assert!(has_line(&text, USAGE_PRUNE), "{args:?}: {text}");
+    }
+    let text = wrong_usage(&["pero", "--config"]);
+    assert!(has_line(&text, USAGE_PERO), "{text}");
+}
+
+/// Case 40 (WC4, section 5.3).
+#[test]
+fn the_option_config_is_counted_and_refused_when_it_is_given_twice() {
+    for (args, count) in [
+        (["pero"].as_slice(), 0),
+        (&["pero", "--config", "a", "prune"], 1),
+        (&["pero", "--config=a", "prune", "--config=b"], 2),
+        (&["pero", "prune", "--config", "--config"], 2),
+        (&["pero", "--config", "a", "run", "--", "--config", "b"], 1),
+        (&["pero", "--configx", "--conf", "-config", "config"], 0),
+        (&["--config"], 0),
+    ] {
+        assert_eq!(crate::config_count(&os(args)), count, "{args:?}");
+    }
+
+    for (args, usage) in [
+        (
+            ["pero", "--config", "a", "prune", "--config", "b"].as_slice(),
+            USAGE_PRUNE,
+        ),
+        (&["pero", "--config=a", "prune", "--config=b"], USAGE_PRUNE),
+        (
+            &["pero", "--config", "a", "daemon", "--config", "b"],
+            USAGE_DAEMON,
+        ),
+        (
+            &[
+                "pero", "--config", "a", "run", "demo", "hello", "--config", "b",
+            ],
+            USAGE_RUN,
+        ),
+    ] {
+        let text = wrong_usage(args);
+        assert!(has_line(&text, TWICE), "{args:?}: {text}");
+        assert!(has_line(&text, usage), "{args:?}: {text}");
+    }
+}
+
+/// Case 41 (WC5, section 5.3).
+#[test]
+fn the_option_config_is_refused_with_a_command_that_reads_no_configuration() {
+    let prune = |step| Commands::Prune(pero_ops::PruneArgs { step });
+    assert!(crate::reads_config(&prune(false)));
+    assert!(crate::reads_config(&prune(true)));
+    assert!(!crate::reads_config(&Commands::Daemon));
+    assert!(!crate::reads_config(
+        &parsed(&["pero", "run", "demo", "hello"]).command
+    ));
+    assert!(!crate::reads_config(&parsed(&["pero", "wrapper"]).command));
+
+    let message = |name: &str| {
+        format!(
+            "error: the argument '--config <FILE>' cannot be used with the command '{name}': the command reads no configuration file"
+        )
+    };
+    for (args, name, usage) in [
+        (
+            ["pero", "--config", "a", "daemon"].as_slice(),
+            "daemon",
+            USAGE_DAEMON,
+        ),
+        (&["pero", "daemon", "--config", "a"], "daemon", USAGE_DAEMON),
+        (
+            &["pero", "--config", "a", "run", "demo", "hello"],
+            "run",
+            USAGE_RUN,
+        ),
+        (
+            &["pero", "run", "demo", "hello", "--config=a"],
+            "run",
+            USAGE_RUN,
+        ),
+    ] {
+        let text = wrong_usage(args);
+        assert!(has_line(&text, &message(name)), "{args:?}: {text}");
+        assert!(has_line(&text, usage), "{args:?}: {text}");
+    }
+    let text = wrong_usage(&["pero", "--config", "a", "wrapper"]);
+    assert!(has_line(&text, &message("wrapper")), "{text}");
+    assert!(
+        text.lines()
+            .any(|line| line.starts_with("Usage: pero wrapper")),
+        "{text}"
+    );
+}
+
+/// Case 42 (WC6, WC7).
+#[test]
+fn the_option_config_is_refused_with_step_after_the_other_refusals() {
+    for args in [
+        ["pero", "--config", "a", "prune", "--step"].as_slice(),
+        &["pero", "prune", "--step", "--config", "a"],
+        &["pero", "prune", "--config=a", "--step"],
+    ] {
+        let text = wrong_usage(args);
+        assert!(has_line(&text, STEP), "{args:?}: {text}");
+        assert!(has_line(&text, USAGE_PRUNE), "{args:?}: {text}");
+    }
+
+    let text = wrong_usage(&["pero", "--config", "a", "prune", "--step", "--config", "b"]);
+    assert!(has_line(&text, TWICE), "{text}");
+    assert!(!has_line(&text, STEP), "{text}");
+
+    let args = ["pero", "--config", "a", "prune", "--step", "extra"];
+    let plain = Cli::try_parse_from(args).unwrap_err();
+    assert_eq!(wrong_usage(&args), plain.render().to_string());
+}
+
+/// Case 43 (WC1, WC9). The lists of the unchanged answers, with the two of this task, are
+/// compared in `the_other_answers_of_the_parser_are_unchanged`.
+#[test]
+fn a_refused_name_shows_the_usage_of_run_and_the_helps_name_prune() {
+    for args in [
+        ["pero", "run", "Demo", "hello"].as_slice(),
+        &["pero", "--config", "a", "run", "Demo", "hello"],
+        &["pero", "--config=a", "run", "Demo", "hello"],
+    ] {
+        let text = wrong_usage(args);
+        assert!(has_line(&text, USAGE_RUN), "{args:?}: {text}");
+        assert!(!has_line(&text, USAGE_PERO), "{args:?}: {text}");
+    }
+
+    let help = |args: &[&str]| {
+        let error = answer(args);
+        assert_eq!(error.exit_code(), 0, "{args:?}");
+        assert!(!error.use_stderr(), "{args:?}");
+        let text = error.render().to_string();
+        assert!(!text.contains("wrapper"), "{args:?}: {text}");
+        text
+    };
+    let text = help(&["pero", "--help"]);
+    for part in [
+        "daemon",
+        "run",
+        "prune",
+        "Removes what the retention rules no longer keep",
+        "--config <FILE>",
+    ] {
+        assert!(text.contains(part), "{part}: {text}");
+    }
+    for args in [
+        ["pero", "prune", "--help"].as_slice(),
+        &["pero", "help", "prune"],
+    ] {
+        let text = help(args);
+        for part in [USAGE_PRUNE, "--step", "--config <FILE>"] {
+            assert!(text.contains(part), "{args:?}: {part}: {text}");
+        }
+    }
+}
+
+/// A temporary folder of a test of `prune::settings`, with its path resolved once.
+struct Folder {
+    _temp: tempfile::TempDir,
+    root: PathBuf,
+}
+
+impl Folder {
+    fn new() -> Folder {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        Folder { _temp: temp, root }
+    }
+
+    fn path(&self, name: &str) -> String {
+        self.root.join(name).to_str().unwrap().to_owned()
+    }
+
+    /// Writes a configuration file with the three roots and these lines.
+    fn config(&self, name: &str, data: &str, lines: &str) -> PathBuf {
+        let text = format!(
+            "spaces_root = \"{}\"\napps_root = \"{}\"\ndata_root = \"{}\"\n{lines}",
+            self.path("spaces"),
+            self.path("apps"),
+            self.path(data),
+        );
+        let file = self.root.join(name);
+        std::fs::write(&file, text).unwrap();
+        file
+    }
+
+    /// `a.toml` of case 44.
+    fn a(&self) -> PathBuf {
+        self.config(
+            "a.toml",
+            "data",
+            "keep_logs = \"30d\"\nkeep_runs = \"90d\"\nmax_size_mb = 100\n",
+        )
+    }
+
+    /// The settings that `a.toml` gives.
+    fn settings_of_a(&self) -> pero_ops::PruneSettings {
+        pero_ops::PruneSettings {
+            data_root: self.path("data"),
+            keep_logs: Some(days(30)),
+            keep_runs: Some(days(90)),
+            max_size_bytes: Some(104_857_600),
+        }
+    }
+}
+
+/// Case 44 (WS1, WS2, WS5).
+#[test]
+fn without_step_the_settings_are_those_of_the_configuration() {
+    let folder = Folder::new();
+    let a = folder.a();
+    let b = folder.config("b.toml", "other", "keep_runs = \"1d\"\n");
+    let b_text = b.to_str().unwrap().to_owned();
+    let other = folder.path("other");
+    let before = tree(&folder.root);
+    let from_a = folder.settings_of_a();
+    let settings =
+        |config: Option<&Path>, vars: &[(OsString, OsString)]| match crate::prune::settings(
+            false, config, vars,
+        ) {
+            Ok(settings) => settings,
+            Err(error) => panic!("expected settings, found {}", chain(&error)),
+        };
+
+    // (a) The file of the option.
+    assert_eq!(settings(Some(&a), &[]), from_a);
+    // (b) The file that `PERO_CONFIG` names.
+    assert_eq!(
+        settings(None, &pairs(&[("PERO_CONFIG", &b_text)])),
+        pero_ops::PruneSettings {
+            data_root: other.clone(),
+            keep_logs: None,
+            keep_runs: Some(days(1)),
+            max_size_bytes: None,
+        }
+    );
+    // (c) The option wins.
+    assert_eq!(
+        settings(Some(&a), &pairs(&[("PERO_CONFIG", &b_text)])),
+        from_a
+    );
+    // (d) A variable of the daemon overrides the file.
+    assert_eq!(
+        settings(
+            Some(&a),
+            &pairs(&[
+                ("PERO_DAEMON_KEEP_RUNS", "95d"),
+                ("PERO_DAEMON_DATA_ROOT", &other),
+            ])
+        ),
+        pero_ops::PruneSettings {
+            data_root: other.clone(),
+            keep_runs: Some(days(95)),
+            ..from_a.clone()
+        }
+    );
+    // (e) The variables of a step change nothing, and neither does a value that is not
+    // UTF-8 in a variable that nothing reads.
+    let mut vars = pairs(&[
+        ("PERO_VAR_PRUNE_DATA_ROOT", &other),
+        ("PERO_VAR_PRUNE_KEEP_RUNS", "1s"),
+        ("PERO_VAR_PRUNE_FROB", "1"),
+    ]);
+    vars.push((OsString::from("PERO_JUNK"), bytes(&[0x61, 0xff])));
+    assert_eq!(settings(Some(&a), &vars), from_a);
+    // (f) Of a name that stands twice, the last pair counts.
+    assert_eq!(
+        settings(
+            Some(&a),
+            &pairs(&[
+                ("PERO_DAEMON_DATA_ROOT", &folder.path("first")),
+                ("PERO_DAEMON_DATA_ROOT", &other),
+            ])
+        ),
+        pero_ops::PruneSettings {
+            data_root: other,
+            ..from_a
+        }
+    );
+    assert_eq!(tree(&folder.root), before);
+}
+
+/// Case 45 (WS1, WS4, WT5).
+#[test]
+fn without_step_a_root_that_is_not_set_is_the_default_below_home_and_a_refusal_is_the_error() {
+    let folder = Folder::new();
+    let home = folder.path("home");
+    let missing = folder.root.join("missing.toml");
+    let refused = |config: Option<&Path>, vars: &[(&str, &str)]| match crate::prune::settings(
+        false,
+        config,
+        &pairs(vars),
+    ) {
+        Ok(settings) => panic!("expected a refusal, found {settings:?}"),
+        Err(error) => {
+            assert!(matches!(error, crate::CommandError::Config(_)), "{error:?}");
+            chain(&error)
+        }
+    };
+
+    // (a)
+    let settings = crate::prune::settings(false, None, &pairs(&[("HOME", &home)])).unwrap();
+    assert_eq!(
+        settings,
+        pero_ops::PruneSettings {
+            data_root: format!("{home}/.pero/data"),
+            keep_logs: None,
+            keep_runs: None,
+            max_size_bytes: None,
+        }
+    );
+    // (b) and (c)
+    assert_eq!(refused(None, &[]), NO_HOME);
+    assert_eq!(refused(None, &[("HOME", "")]), NO_HOME);
+    // (d)
+    let text = refused(Some(&missing), &[("HOME", &home)]);
+    let expected = format!(
+        "cannot read the configuration file {}: ",
+        folder.path("missing.toml")
+    );
+    assert!(text.starts_with(&expected), "{text}");
+    // (e)
+    assert_eq!(
+        refused(None, &[("HOME", &home), ("PERO_DAEMON_FROB", "1")]),
+        "the environment variable PERO_DAEMON_FROB names no setting"
+    );
+    assert!(tree(&folder.root).is_empty());
+}
+
+/// Case 46 (WS3, WS4, WR2).
+#[test]
+fn with_step_the_settings_are_those_of_the_step_variables_and_nothing_else() {
+    let folder = Folder::new();
+    let a = folder.a();
+    let data = folder.path("data");
+    let missing = folder.root.join("missing.toml");
+    let before = tree(&folder.root);
+    let refused =
+        |config: Option<&Path>, vars: &[(OsString, OsString)]| match crate::prune::settings(
+            true, config, vars,
+        ) {
+            Ok(settings) => panic!("expected a refusal, found {settings:?}"),
+            Err(error) => {
+                assert!(
+                    matches!(error, crate::CommandError::StepVars(_)),
+                    "{error:?}"
+                );
+                chain(&error)
+            }
+        };
+
+    // (a)
+    let settings = crate::prune::settings(
+        true,
+        None,
+        &pairs(&[
+            ("PERO_VAR_PRUNE_DATA_ROOT", &data),
+            ("PERO_VAR_PRUNE_KEEP_LOGS", "30d"),
+            ("PERO_VAR_PRUNE_KEEP_RUNS", "90d"),
+            ("PERO_VAR_PRUNE_MAX_SIZE_MB", "100"),
+        ]),
+    )
+    .unwrap();
+    assert_eq!(settings, folder.settings_of_a());
+    // (b) Nothing of the configuration is looked at: not the file of the option, not
+    // `PERO_CONFIG`, not a variable of the daemon, not `HOME`.
+    let missing_text = folder.path("missing.toml");
+    let settings = crate::prune::settings(
+        true,
+        Some(&missing),
+        &pairs(&[
+            ("PERO_VAR_PRUNE_DATA_ROOT", &data),
+            ("PERO_CONFIG", &missing_text),
+            ("PERO_DAEMON_FROB", "1"),
+            ("PERO_DAEMON_DATA_ROOT", &folder.path("other")),
+            ("HOME", ""),
+        ]),
+    )
+    .unwrap();
+    assert_eq!(
+        settings,
+        pero_ops::PruneSettings {
+            data_root: data.clone(),
+            keep_logs: None,
+            keep_runs: None,
+            max_size_bytes: None,
+        }
+    );
+    // (c) No fallback to the configuration.
+    assert_eq!(
+        refused(Some(&a), &pairs(&[("HOME", &folder.path("home"))])),
+        NO_DATA_ROOT_VAR
+    );
+    // (d)
+    let mut vars = pairs(&[("PERO_VAR_PRUNE_DATA_ROOT", &data)]);
+    vars.push((OsString::from("PERO_VAR_PRUNE_KEEP_LOGS"), bytes(&[0xff])));
+    assert_eq!(
+        refused(None, &vars),
+        "the value of the step variable PERO_VAR_PRUNE_KEEP_LOGS is not valid UTF-8"
+    );
+    assert_eq!(tree(&folder.root), before);
+}
+
+/// Case 47 (WX1).
+#[test]
+fn the_home_folder_is_the_last_pair_named_home_when_it_is_utf8_and_not_empty() {
+    let home = |vars: &[(OsString, OsString)]| crate::prune::home(vars);
+    assert_eq!(home(&[]), None);
+    assert_eq!(home(&pairs(&[("HOME", "")])), None);
+    assert_eq!(home(&pairs(&[("HOME", "/h")])), Some("/h".to_owned()));
+    assert_eq!(
+        home(&pairs(&[("HOME", "relative")])),
+        Some("relative".to_owned())
+    );
+    assert_eq!(
+        home(&[(OsString::from("HOME"), bytes(&[0x2f, 0xff]))]),
+        None
+    );
+    assert_eq!(
+        home(&pairs(&[("HOME", "/a"), ("HOME", "/b")])),
+        Some("/b".to_owned())
+    );
+    assert_eq!(home(&pairs(&[("HOME", "/a"), ("HOME", "")])), None);
+    assert_eq!(home(&pairs(&[("home", "/a"), ("HOMER", "/b")])), None);
+}
+
+/// Case 48 (WX2).
+#[test]
+fn the_context_holds_the_time_the_system_the_user_and_the_home_folder() {
+    let with_home = crate::prune::context(now(), Some("/h".to_owned()));
+    let expected = pero_ops::PruneContext {
+        now: now(),
+        platform: pero_platform::Platform::current(),
+        user: pero_platform::current_uid(),
+        home: Some("/h".to_owned()),
+        daemon_log: pero_ops::DaemonLogLimits::default(),
+    };
+    assert_eq!(with_home, expected);
+    assert_eq!(with_home.daemon_log.max_bytes, 16_777_216);
+    assert_eq!(with_home.daemon_log.keep_bytes, 4_194_304);
+    assert_eq!(
+        crate::prune::context(now(), None),
+        pero_ops::PruneContext {
+            home: None,
+            ..expected
+        }
+    );
+}
+
+/// Case 49 (section 5.6, WO2, WO3).
+#[test]
+fn the_errors_of_the_libraries_keep_their_texts() {
+    let error = crate::CommandError::from(pero_ops::StepVarsError::Missing {
+        variable: "PERO_VAR_PRUNE_DATA_ROOT",
+    });
+    assert_eq!(chain(&error), NO_DATA_ROOT_VAR);
+
+    let error = crate::CommandError::from(pero_ops::CleanupError::from(
+        pero_ops::RootError::NotOwner {
+            path: "/d".to_owned(),
+            owner: 501,
+            user: 502,
+        },
+    ));
+    assert_eq!(
+        chain(&error),
+        "the data root /d belongs to the user 501, and the cleanup runs as the user 502: run it as the user of the daemon"
+    );
+
+    let config = pero_config::Config::load(None, &pero_config::Environment::default()).unwrap_err();
+    assert_eq!(chain(&crate::CommandError::from(config)), NO_HOME);
+}
+
+/// Case 74 (WR5, section 5.6). Both calls carry `step: true` and nothing else: a build that
+/// had lost its gate would stop at the step variable that is not set, with another text,
+/// and would clean nothing.
+#[test]
+fn in_a_test_build_the_command_prune_refuses_and_reads_nothing() {
+    let args = pero_ops::PruneArgs { step: true };
+    let text = "pero prune does not run in a test build of the binary";
+
+    let error = ready(crate::prune::run(args, None, now())).unwrap_err();
+    assert!(matches!(error, crate::CommandError::TestBuild), "{error:?}");
+    assert_eq!(chain(&error), text);
+
+    let clock: SharedClock = Arc::new(ManualClock::new(now()));
+    let error = ready(crate::command(Commands::Prune(args), None, clock)).unwrap_err();
+    assert!(matches!(error, crate::CommandError::TestBuild), "{error:?}");
+    assert_eq!(chain(&error), text);
 }

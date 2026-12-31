@@ -1,0 +1,151 @@
+=== fixed paths, the system against the walk of design 2
+--- fixed <worktree>/target/design2-136/mac-tmp 0
+mode=fixed | 67 paths, 5 with another answer | mount: not Linux
+  t/x                          | system: A                      | walk: A                      | same
+  t/x/                         | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/x/.                        | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/x/..                       | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/d                          | system: NotRegular             | walk: NotRegular             | same
+  t/d/                         | system: NotRegular             | walk: NotRegular             | same
+  t/d/.                        | system: NotRegular             | walk: NotRegular             | same
+  t/d/..                       | system: NotRegular             | walk: NotRegular             | same
+  t/d/x2                       | system: B                      | walk: B                      | same
+  t//x                         | system: A                      | walk: A                      | same
+  t/./x                        | system: A                      | walk: A                      | same
+  t/d/../x                     | system: A                      | walk: A                      | same
+  t/d/./x2                     | system: B                      | walk: B                      | same
+  t/x/../x                     | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/missing                    | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/missing/../x               | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/missing/                   | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/l_rel                      | system: A                      | walk: A                      | same
+  t/l_rel/                     | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/l_rel/.                    | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/l_abs                      | system: A                      | walk: A                      | same
+  t/l_dir                      | system: NotRegular             | walk: NotRegular             | same
+  t/l_dir/                     | system: NotRegular             | walk: NotRegular             | same
+  t/l_dir/x2                   | system: B                      | walk: B                      | same
+  t/l_dir_abs/x2               | system: B                      | walk: B                      | same
+  t/l_dir/../x                 | system: A                      | walk: A                      | same
+  t/l_dir/../d/x2              | system: B                      | walk: B                      | same
+  t/l_up                       | system: A                      | walk: A                      | same
+  t/l_slash                    | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/l_dslash                   | system: NotRegular             | walk: NotRegular             | same
+  t/l_dslash/x2                | system: B                      | walk: B                      | same
+  t/l_ddot/x2                  | system: B                      | walk: B                      | same
+  t/l_dot/x                    | system: A                      | walk: A                      | same
+  t/l_dotdot/t/x               | system: A                      | walk: A                      | same
+  t/l_root                     | system: NotRegular             | walk: NotRegular             | same
+  t/dangling                   | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/dangling/x                 | system: Io:NotFound            | walk: Io:NotFound            | same
+  t/circle                     | system: Io:FilesystemLoop      | walk: TooManyLinks           | DIFFERENT
+  t/circle/x                   | system: Io:FilesystemLoop      | walk: TooManyLinks           | DIFFERENT
+  t/l_null                     | system: NotRegular             | walk: NotRegular             | same
+  t/l_pipe                     | system: NotRegular             | walk: NotRegular             | same
+  t/pipe                       | system: NotRegular             | walk: NotRegular             | same
+  t/l_two                      | system: A                      | walk: A                      | same
+  t/l_two/                     | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/noperm/x3                  | system: Io:PermissionDenied    | walk: Io:PermissionDenied    | same
+  t/noperm/../x                | system: Io:PermissionDenied    | walk: Io:PermissionDenied    | same
+  t/noperm                     | system: NotRegular             | walk: NotRegular             | same
+  t/l_noperm                   | system: Io:PermissionDenied    | walk: Io:PermissionDenied    | same
+  t/l_through_file             | system: Io:NotADirectory       | walk: Io:NotADirectory       | same
+  t/l_double                   | system: B                      | walk: B                      | same
+  t/d/l_updir                  | system: A                      | walk: A                      | same
+  t/d/l_parent/x               | system: A                      | walk: A                      | same
+  t/d/l_parent/d/x2            | system: B                      | walk: B                      | same
+  t/x000                       | system: Io:PermissionDenied    | walk: Io:PermissionDenied    | same
+  t/<300 x n>                  | system: Io:InvalidFilename     | walk: Io:InvalidFilename     | same
+  t/d/../../t/x                | system: A                      | walk: A                      | same
+  t/d/../../../../../../../../../../../../.. | system: NotRegular             | walk: NotRegular             | same
+  t/noperm/                    | system: NotRegular             | walk: Io:PermissionDenied    | DIFFERENT
+  t/noperm/.                   | system: Io:PermissionDenied    | walk: Io:PermissionDenied    | same
+  t/l_closed                   | system: NotRegular             | walk: NotRegular             | same
+  t/l_closed/                  | system: NotRegular             | walk: Io:PermissionDenied    | DIFFERENT
+  t/l_closed_slash             | system: NotRegular             | walk: Io:PermissionDenied    | DIFFERENT
+  /                            | system: NotRegular             | walk: NotRegular             | same
+  /.                           | system: NotRegular             | walk: NotRegular             | same
+  /..                          | system: NotRegular             | walk: NotRegular             | same
+  //                           | system: NotRegular             | walk: NotRegular             | same
+  /dev/null                    | system: NotRegular             | walk: NotRegular             | same
+exit 0
+=== a link that may not be read
+--- unreadable <worktree>/target/design2-136/mac-tmp 0
+mode=unreadable | the user 502 | the modes of the two links before 755 and 755, after `chmod -h 000` 0 and 0 | the command: exit Some(0), ; exit Some(0),  | mount: not Linux
+  the link above the file | std::fs::read_link of the link: Io:PermissionDenied | the system: A | the walk of design 1: Io:PermissionDenied | the walk: UnreadableLink
+  the link at the last part | std::fs::read_link of the link: Io:PermissionDenied | the system: A | the walk of design 1: Io:PermissionDenied | the walk: UnreadableLink
+exit 0
+=== the path crosses the replaced link two times
+--- twice <worktree>/target/design2-136/mac-tmp 200000 --reader walk-d1
+mode=twice reader=walk-d1 decoy=false absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=200000 moves=63018 | 38228 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 95458 x A; 95317 x B; 4637 x THIRD-FILE-r1/b; 4588 x THIRD-FILE-r2/a | mount: not Linux
+exit 0
+--- twice <worktree>/target/design2-136/mac-tmp 200000 --reader walk-d1 --paced
+mode=twice reader=walk-d1 decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=200000 moves=42634 | 38886 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 99440 x B; 99436 x A; 577 x THIRD-FILE-r2/a; 547 x THIRD-FILE-r1/b | mount: not Linux
+exit 0
+--- twice <worktree>/target/design2-136/mac-tmp 200000 --reader walk
+mode=twice reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=200000 moves=64954 | 38405 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 100156 x B; 99844 x A | mount: not Linux
+exit 0
+--- twice <worktree>/target/design2-136/mac-tmp 200000 --reader walk --paced
+mode=twice reader=walk decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=200000 moves=43602 | 42009 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 100059 x B; 99941 x A | mount: not Linux
+exit 0
+--- twice <worktree>/target/design2-136/mac-tmp 200000 --reader open
+mode=twice reader=open decoy=false absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=200000 moves=37195 | 25747 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 98941 x A; 98345 x B; 1379 x THIRD-FILE-r2/a; 1335 x THIRD-FILE-r1/b | mount: not Linux
+exit 0
+--- twice <worktree>/target/design2-136/mac-tmp 200000 --reader open --paced
+mode=twice reader=open decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=200000 moves=29048 | 22930 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 99115 x A; 99075 x B; 934 x THIRD-FILE-r2/a; 876 x THIRD-FILE-r1/b | mount: not Linux
+exit 0
+--- twice <worktree>/target/design2-136/mac-tmp 200000 --reader walk-d1 --absolute
+mode=twice reader=walk-d1 decoy=false absolute=true paced=false second-look=true swap=true | link text of 117 bytes | calls=200000 moves=106179 | 63079 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 87793 x A; 87602 x B; 12376 x THIRD-FILE-r1/b; 12229 x THIRD-FILE-r2/a | mount: not Linux
+exit 0
+--- twice <worktree>/target/design2-136/mac-tmp 200000 --reader walk --absolute
+mode=twice reader=walk decoy=false absolute=true paced=false second-look=true swap=true | link text of 117 bytes | calls=200000 moves=108848 | 67561 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 100012 x A; 99988 x B | mount: not Linux
+exit 0
+=== a file and a link in turn under one name
+--- hard <worktree>/target/design2-136/mac-tmp 200000 --reader walk --link --paced
+mode=hard (a file and a link in turn) reader=walk decoy=false absolute=false paced=true second-look=true swap=true | link text of 116 bytes | calls=200000 moves=17117 | 36522 ns a call | second looks=268 (out of date 268, not found 0) | compare: rejects=0 most attempts=0 | answers: 160924 x B; 39076 x A | mount: not Linux
+exit 0
+--- hard <worktree>/target/design2-136/mac-tmp 200000 --reader walk-look-other --link --paced
+mode=hard (a file and a link in turn) reader=walk-look-other decoy=false absolute=false paced=true second-look=true swap=true | link text of 116 bytes | calls=200000 moves=17144 | 37048 ns a call | second looks=107 (out of date 107, not found 0) | compare: rejects=0 most attempts=0 | answers: 160707 x B; 39149 x A; 144 x NotRegular:Other | mount: not Linux
+exit 0
+--- hard <worktree>/target/design2-136/mac-tmp 200000 --reader walk-open-other --link --paced
+mode=hard (a file and a link in turn) reader=walk-open-other decoy=false absolute=false paced=true second-look=true swap=true | link text of 116 bytes | calls=200000 moves=17109 | 38452 ns a call | second looks=281 (out of date 281, not found 0) | compare: rejects=0 most attempts=0 | answers: 160937 x B; 38913 x A; 150 x NotRegular:Link | mount: not Linux
+exit 0
+--- hard <worktree>/target/design2-136/mac-tmp 200000 --reader walk-open-follow --link --paced
+mode=hard (a file and a link in turn) reader=walk-open-follow decoy=false absolute=false paced=true second-look=true swap=true | link text of 116 bytes | calls=200000 moves=17024 | 37452 ns a call | second looks=136 (out of date 136, not found 0) | compare: rejects=0 most attempts=0 | answers: 161135 x B; 38865 x A | mount: not Linux
+exit 0
+--- hard <worktree>/target/design2-136/mac-tmp 200000 --reader walk1 --link --paced
+mode=hard (a file and a link in turn) reader=walk1 decoy=false absolute=false paced=true second-look=true swap=true | link text of 116 bytes | calls=200000 moves=17062 | 38185 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 160899 x B; 38824 x A; 277 x OutOfDate-twice | mount: not Linux
+exit 0
+--- hard <worktree>/target/design2-136/mac-tmp 200000 --reader walk --link
+mode=hard (a file and a link in turn) reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 116 bytes | calls=200000 moves=21216 | 37911 ns a call | second looks=609 (out of date 609, not found 0) | compare: rejects=0 most attempts=0 | answers: 181750 x B; 18250 x A | mount: not Linux
+exit 0
+--- hard <worktree>/target/design2-136/mac-tmp 200000 --reader walk-open-follow --link
+mode=hard (a file and a link in turn) reader=walk-open-follow decoy=false absolute=false paced=false second-look=true swap=true | link text of 116 bytes | calls=200000 moves=20934 | 37053 ns a call | second looks=283 (out of date 283, not found 0) | compare: rejects=0 most attempts=0 | answers: 180780 x B; 19220 x A | mount: not Linux
+exit 0
+=== the remedy of design 2 where design 1 ran
+--- last <worktree>/target/design2-136/mac-tmp 200000 --reader walk
+mode=last reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 116 bytes | calls=200000 moves=71930 | 43036 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 100638 x A; 99362 x B | mount: not Linux
+exit 0
+--- above <worktree>/target/design2-136/mac-tmp 200000 --reader walk --decoy-folder
+mode=above reader=walk decoy=false (folders) absolute=false paced=false second-look=true swap=true | link text of 2 bytes | calls=200000 moves=58691 | 34511 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 100006 x A; 99994 x B | mount: not Linux
+exit 0
+--- above <worktree>/target/design2-136/mac-tmp 200000 --reader walk --decoy-folder --absolute
+mode=above reader=walk decoy=false (folders) absolute=true paced=false second-look=true swap=true | link text of 117 bytes | calls=200000 moves=74086 | 44053 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 100036 x A; 99964 x B | mount: not Linux
+exit 0
+--- gone <worktree>/target/design2-136/mac-tmp 200000 --reader walk --paced --move-away
+mode=gone reader=walk decoy=false absolute=false paced=true second-look=true swap=true | link text of 2 bytes | calls=200000 moves=23832 | 41382 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 100025 x A; 99975 x B | mount: not Linux
+exit 0
+--- hard <worktree>/target/design2-136/mac-tmp 200000 --reader walk
+mode=hard reader=walk decoy=false absolute=false paced=false second-look=true swap=true | link text of 116 bytes | calls=200000 moves=17760 | 52708 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 100074 x A; 99926 x B | mount: not Linux
+exit 0
+=== the cost of one read, nothing moved
+--- above <worktree>/target/design2-136/mac-tmp 200000 --reader open --no-swap
+mode=above reader=open decoy=false absolute=false paced=false second-look=true swap=false | link text of 2 bytes | calls=200000 moves=0 | 16837 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 200000 x A | mount: not Linux
+exit 0
+--- above <worktree>/target/design2-136/mac-tmp 200000 --reader walk-d1 --no-swap
+mode=above reader=walk-d1 decoy=false absolute=false paced=false second-look=true swap=false | link text of 2 bytes | calls=200000 moves=0 | 26677 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 200000 x A | mount: not Linux
+exit 0
+--- above <worktree>/target/design2-136/mac-tmp 200000 --reader walk --no-swap
+mode=above reader=walk decoy=false absolute=false paced=false second-look=true swap=false | link text of 2 bytes | calls=200000 moves=0 | 30189 ns a call | second looks=0 (out of date 0, not found 0) | compare: rejects=0 most attempts=0 | answers: 200000 x A | mount: not Linux
+exit 0
+=== done
