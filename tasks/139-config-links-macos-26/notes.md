@@ -651,6 +651,145 @@ No container ran. Nothing was deleted but build output with `cargo clean`.
 - `target/dev3-139/` in the task worktree, ignored by git; it can only be removed with `rm`, or goes with the worktree: `ws/`, the scratch copy with the sixteen seeded rules (its build output, 342 MiB, was removed with `cargo clean`); `head.tar`; `out/` with `rule-0.log` to `rule-16.log` and the logs of the runs on the Mac.
 - The leftovers of “Development 1” and “Development 2” are as they were.
 
+## Development 4
+
+Development, iteration 4, on the branch at 2849490, for `code-review-3.md` (changes requested: one P2). Tests only: no line of product code changed, and no test or double that the branch had was changed. Every path below is relative to the root of the repository.
+
+### How the finding was closed
+
+**Finding 1 (P2), closed by five unit tests** added behind the last test of the test module of `crates/pero-config/src/links.rs`, with the doubles that exist (`text_at` and `about_at` of `Staged`; `Scripted` over `BuiltAsk`) and nothing new in a double. Three small helpers of the tests were added: `io_at` (the error of a walk, with a message that names the step), `scripted_pub` (the built values of case 29 (b), with one more link, `mine`, of the user of the questions) and `pub_then` (the expected record). Every loop runs `n` from 2 to 16, and every failure message names `n`. The expected values are those of the specification: the error itself with the count 0 (K1 point 3, 136 X3), the two texts of 136 X13 and X14 as case 29 (b) has them, the part never added (D1, K6), one text for one link in an attempt (K4 point 2).
+
+| Test | The staging at step `n` | What it holds |
+| --- | --- | --- |
+| (a) `an_error_of_another_kind_at_a_later_question_for_the_text_ends_the_walk_with_it` | A link to a folder; its text gives no text `n` − 1 times and the question of the number `n` answers `NotFound`, `NotADirectory` or `Other`; every question about the entry is answered by the system, “a symbolic link” | The walk ends with that error, of the same kind and without the words of X14, with the count 0; the text was asked `n` times and the entry `n` − 1 times; the last question is the one for the text; nothing names a path through the link or the folder behind it |
+| (b) `a_link_whose_text_may_not_be_read_at_a_later_question_is_the_error_of_the_link` | `Scripted`: `InvalidInput` `n` − 1 times and then `PermissionDenied` for the link `/pub/dark` | The error of 136 X14, `the symbolic link /pub/dark may not be read by the user of the daemon`, of the kind `PermissionDenied`, with the count 0; the text and the entry asked `n` times each, and nothing after |
+| (c) `a_text_that_may_not_be_asked_at_a_later_question_for_what_is_no_link_is_that_error` | A folder; the questions about it below the number `n` are answered “a symbolic link”; the question of the number `n` for its text answers `PermissionDenied`. Once the question of the number `n` about the entry is answered by the system, “a folder”, and once it fails with `NotFound` | The walk ends with `PermissionDenied` itself, without the words of X14, with the count 0; the text and the entry asked `n` times each; the last question is the one about the entry; nothing names a path through the folder |
+| (d) `a_text_that_comes_at_a_later_question_in_a_shared_folder_is_under_the_rule_of_x13` | `Scripted`: the text of `/pub/l501`, a link of another user at the last part of a folder that every user may write, comes at its question of the number `n`; the same for `/pub/mine`, the user’s own link | For `l501` the error of 136 X13 with its text, the count 0; the text asked `n` times, the entry `n` − 1 times by K1 and once by X13, behind the question about the folder. The own link is followed to `/src/f` with the count 1, its text asked `n` times |
+| (e) `a_text_that_came_at_a_later_question_is_kept_and_not_asked_again` | An attempt of the bound 1; the text of a link on the way comes at its question of the number `n`; the path through the link is walked twice | Both walks end at the same place with the count 1; after the second the text is still asked `n` times and the entry `n` − 1 times; the end check holds and asks once more |
+
+The number of unit tests is 128: the 123 of development 3 and these five.
+
+### The cells of the changed arm
+
+What the loop of `walk_from` reads: the number of the question, the answer for the text, the answer about the entry where it is asked, and the room of the kept texts. Every cell, with the unit test that holds it at every `n` from 2 to 16. “Loop 1”, “loop 2” and “loop 3” are the three tests of development 3: `an_error_of_a_later_question_about_an_entry_ends_the_walk_with_that_error`, `an_entry_that_is_no_link_at_a_later_question_is_added_as_a_part`, `a_text_that_comes_late_into_an_attempt_at_its_bound_is_not_followed`.
+
+| The answer for the text at question `n` | Then | What the walk does | Held at every `n` from 2 to 16 by |
+| --- | --- | --- | --- |
+| A text | There is room | Kept, followed, counted once | Loop 3, the side with room (the walk and the lookup), for the bounds 2 and 4; (e) for the bound 1 |
+| A text | There is room, and the link is crossed again in the attempt | The kept text answers; no further question for the text | (e) |
+| A text | No room | The error of the bound; nothing asked behind the link | Loop 3, for the bounds 1 and 3, through the attempt and through the lookup |
+| A text | The last part, in a folder that every user may write, the link of another user | The error of 136 X13 | (d), `l501` |
+| A text | The same folder, the user’s own link | Followed | (d), `mine` |
+| `InvalidInput` | The question about the entry fails | That error, the count 0 | Loop 1, with three kinds of error |
+| `InvalidInput` | The entry is no link | The part is added, the walk goes on | Loop 2, a folder through the walk and a file through a read |
+| `InvalidInput` | The entry is a link, `n` below 16 | The text is asked again, in place | Every loop and each of (a) to (e) on its way to `n`: each counts the questions for the text and about the entry |
+| `InvalidInput` | The entry is a link, `n` = 16 | The attempt is out of date | Case 25, `a_link_that_never_gives_its_text_ends_the_attempt_after_sixteen_questions` (this cell exists at 16 only) |
+| `PermissionDenied` | The entry is a link | The error of 136 X14 | (b) |
+| `PermissionDenied` | The entry is no link | The error itself | (c), the entry answered by the system |
+| `PermissionDenied` | The question about the entry fails | The error of the question for the text itself | (c), the entry fails |
+| An error of another kind | The entry is not asked | That error, the count 0 | (a), with three kinds of error |
+
+The room of the kept texts is read only where a text came; an error ends the walk before it, and “no link” keeps nothing. The first question of each cell is held by the tests that review 3 names in its table (the tests of 136 and 137, and the cases 20 to 26 and 29 to 30).
+
+### The ten rules of review 3
+
+In a scratch copy of the branch at ac7d76c, `target/dev4-139/ws/`, each rule seeded into `walk_from` and chosen by an environment variable; nothing in the worktree’s own files was changed for it. `cargo test -p pero-config --lib --locked`, 128 tests, each run under a time limit of 170 seconds, macOS 27.3.1. Without a rule, in the scratch copy and in the worktree with the product code unchanged: 128 passed. A loop stops at its first failing step, so the column names the first `n` that fails.
+
+| The seeded rule | From which question | Failed | The test, and where it fails |
+| --- | --- | --- | --- |
+| 17. An error of another kind is “no link”, and the part is added | the second on | 1 | (a): `question 2, NotFound: unexpected end of the walk: Ok(Walked { … })` |
+| 18. The same | the sixteenth only | 1 | (a): `question 16, NotFound: … Ok(Walked { … })` |
+| 19. An error of another kind is dropped, and the text is asked again | the second on | 1 | (a): `question 2, NotFound: … Ok(Walked { … })` |
+| 20. An error of another kind ends the attempt as out of date | the second on | 1 | (a): `question 2, NotFound: … Err(Stopped { why: OutOfDate, links: 0 })` |
+| 21. `PermissionDenied` is “no link”, and the part is added | the third on | 2 | (b): `question 3: … Ok(Walked { … })`; (c): `question 3, the entry fails: false: … Ok(Walked { … })` |
+| 22. The same | the sixteenth only | 2 | (b) and (c), each at `question 16` |
+| 23. `PermissionDenied` ends the attempt as out of date | the third on | 2 | (b) and (c), each at `question 3`: `Err(Stopped { why: OutOfDate, links: 0 })` |
+| 24. `PermissionDenied` is returned as it is, not as the error of 136 X14 | the third on | 2 | (b): `question 3`, the text `permission denied` in the place of the text of X14; (c): `question 3`, the entry asked 2 times and not 3 |
+| 25. The error of 136 X14 is returned without the question about the entry | the third on | 2 | (b): `question 3`, by the record of the questions; (c): `question 3`, the words of X14 for a folder |
+| 26. The rule of 136 X13 is not applied to a text of the third question or later | the third on | 1 | (d): `question 3: unexpected end of the walk: Ok(Walked { path: /src/f, links: 1 })` |
+
+Eight narrower forms, which the review names under “What was not run”, were seeded as well, and each fails:
+
+| The seeded rule | From which question | Failed | Where |
+| --- | --- | --- | --- |
+| 27. An error of another kind is “no link” | the third on | 1 | (a), `question 3` |
+| 28. An error of another kind is dropped, and the text is asked again | the third on | 1 | (a), `question 3` |
+| 29. An error of another kind ends the attempt as out of date | the third on | 1 | (a), `question 3` |
+| 30. The same | the sixteenth only | 1 | (a), `question 16` |
+| 31. `PermissionDenied` ends the attempt as out of date | the sixteenth only | 2 | (b) and (c), `question 16` |
+| 32. `PermissionDenied` is returned as it is | the sixteenth only | 2 | (b) and (c), `question 16` |
+| 33. The error of X14 without the question about the entry | the sixteenth only | 2 | (b) and (c), `question 16` |
+| 34. The rule of X13 is not applied | the sixteenth only | 1 | (d), `question 16` |
+
+### The sixteen rules of development 3, run again
+
+In the same scratch copy, with the same numbers as in “Development 3”. The three loops did not change; the table is as it was, and each rule fails the same test at the same step, now among 128 tests.
+
+| Rule | Failed | Where |
+| --- | --- | --- |
+| 1. (a) of review 2, the second on | 1 | Loop 1, `question 2` |
+| 2. (b), the second on | 1 | Loop 1, `question 2` |
+| 3. (c), the second on | 1 | Loop 1, `question 2` |
+| 4. (d), the second on | 1 | Loop 2, `question 2` |
+| 5. (e), the second on | 1 | Loop 3, `bound 1, question 2` |
+| 6. (a), the third on | 1 | Loop 1, `question 3` |
+| 7. (a), the sixteenth only | 1 | Loop 1, `question 16` |
+| 8. (b), the third on | 1 | Loop 1, `question 3` |
+| 9. (c), the third on | 1 | Loop 1, `question 3` |
+| 10. (c), the sixteenth only | 1 | Loop 1, `question 16` |
+| 11. (d), the third on | 1 | Loop 2, `question 3` |
+| 12. (d), the sixteenth only | 1 | Loop 2, `question 16` |
+| 13. (e), the third on | 1 | Loop 3, `bound 1, question 3` |
+| 14. (e), the sixteenth only | 1 | Loop 3, `bound 1, question 16` |
+| 15. (e), the second on, a bound larger than 1 | 1 | Loop 3, `bound 3, question 2` |
+| 16. The bound judged before the entry is asked | 3 | Loop 1 and loop 2 at `question 16`, and case 25 |
+
+### That no product line changed
+
+`git diff --stat 2849490 HEAD` before the notes: one file, `crates/pero-config/src/links.rs`, 295 insertions and no deletion. `git diff -U0 2849490 HEAD -- crates/pero-config/src/links.rs` has one hunk, `@@ -3769,0 +3770,295 @@ mod tests {`, and `mod tests` starts at line 762 of the file: the 295 lines are added behind the last test of the module, and no line above line 3770 changed, so the three loops are as review 3 read them. No manifest and no lock file changed. `git diff --exit-code 14d3aa0 HEAD -- tests/acceptance/`: exit 0.
+
+### What was run
+
+On the Mac (macOS 27.3.1), in the worktree:
+
+- `ls -d ~/.pero` at the start and at the end: “No such file or directory”. `df -h /System/Volumes/Data`: 78 GiB free before the whole build.
+- `cargo test -p pero-config --lib --locked`: 128 passed.
+- `cargo test -p pero-acceptance --locked --test ops_wire_prune case_67`, alone and first of the acceptance runs: 1 passed.
+- `scripts/check.sh`, once, whole, at ac7d76c, the commit that holds the tests: exit 0, “all checks passed”. 79 result lines (lines that start with `test result: `): 3 952 passed, 0 failed, 0 ignored, which is the 3 947 of development 3 and the 5 new unit tests. No swap case failed. The four lines:
+
+  ```text
+  config_link_premise: system macos, version 27.3.1, build 26C91, 12 processors
+  config_link_premise: case 3: 4 of 4 rounds passed; 800000 calls, 9794 moves, 399995 times the file of 1 byte, 400005 times the file of 2 bytes, 0 times InvalidInput, 0 times NotFound, 0 times anything else
+  config_link_premise: case 2: 4 of 4 rounds passed; 800000 calls, 14961 moves, 800000 times a symbolic link; the text after it: 401440 times one, 398560 times two, 0 times none, 0 times anything else
+  config_link_premise: case 1: 4 of 4 rounds passed; 805255 calls, 8264 moves, 404544 times the text one, 400711 times the text two, 0 questions without a text, at most 0 of them in one call
+  ```
+
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit 0.
+
+### Not run
+
+- Nothing on Linux but the lint: the change is five unit tests over doubles, with no branch by system. The new tests have not run on Linux; the check on GitHub and case 52 run them there.
+- Nothing on macOS 26. No workflow on GitHub was started, started again or cancelled. Nothing was pushed.
+- The branch was not updated with main; that is the publish session’s.
+
+### Departures
+
+- One test more than the four that the review names: (e), for the cell “a text that came late is crossed again in the attempt”.
+- (a) runs with three kinds of error, `NotFound`, `NotADirectory` and `Other`; the review asks for `NotFound` and one more.
+- (d) also walks the user’s own link, so that a rule that refuses every late text in a shared folder fails too.
+- The check ran while this section was being written, so the notes were not committed at that moment; the commit after it changes `notes.md` only.
+- This section stands before the section “Code review 3” of this file, not after it.
+- Some shell calls of this iteration and of development 3 joined a test run and a search of its log file with `;` in one call. No shell loop was used.
+
+No process was stopped, and no file was edited with a script or a heredoc.
+
+### Leftovers
+
+No container ran. Nothing was deleted but build output with `cargo clean`.
+
+- `target/dev4-139/` in the task worktree, ignored by git; it can only be removed with `rm`, or goes with the worktree: `ws/`, the scratch copy with the 34 seeded rules (its build output, 344 MiB, was removed with `cargo clean`); `head.tar`; `out/` with `rule-0.log` to `rule-34.log` and the logs of the runs on the Mac.
+- The leftovers of the developments 1 to 3 are as they were.
+
 ## Code review 3
 
 The review is `code-review-3.md`: changes requested, with one P2 finding on the unit tests. It also rules on the eight answers of run 53008539593 of `check-macos`, which ran the walk of main.
