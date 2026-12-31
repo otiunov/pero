@@ -185,7 +185,67 @@ Nothing in the specification was found that cannot be tested as written.
 
 The disk of the machine filled while the target was being written; two files could not be written and no command could run. After space was freed, every file was checked and the two were written again. The person then paused the loop: the work was saved as 15eb776 and finished after the resume. The only changes to the tests between 15eb776 and the freeze are the two changes of layout that `cargo fmt` asked for.
 
+## Development 1
+
+Development, iteration 1, on the task branch at the freeze e91f48f (main 666bd27). No file under `tests/acceptance/` was changed.
+
+### What was done, file by file
+
+| File | Change |
+| --- | --- |
+| `crates/pero-contracts/src/state/step.rs` | The member `log_stop: Option<LogStopCause>` of `Attempt`, declared last, with the five comment lines and the attribute of section 4.1, word for word. In the unit tests: `log_stop: None,` in the literal of `state()`, a helper `given_up()` and two tests (below) |
+| `crates/pero-api/src/stub/runs.rs` | `LogStopCause` in the import of `pero_contracts::state` (the import list was wrapped again by `cargo fmt`, so two lines changed); `log_stop: None,` in `AttemptSeed::new`; the setter `AttemptSeed::log_stop` of section 4.2 after `process` |
+| `crates/pero-api/src/tests/stub_runs.rs` | `Attempt`, `FailureReason`, `LogStopCause` and `LogStream` in the imports; two helpers and three tests at the end of the file (below) |
+| `crates/pero-state/src/file/logs/tests.rs` | One line `log_stop: None,` in `att()` |
+| `crates/pero-state/src/file/prune/tests.rs` | One line |
+| `crates/pero/src/engine.rs` | One line in the literal of the stub engine and one in `started()` of its unit tests. `end_attempt` is unchanged: the stub engine reads `log_stop` of no result (K2) |
+| `crates/pero/src/tests.rs` | Two lines |
+| `tasks/012-contracts-state/spec.md` | T1 to T5 of section 8, word for word |
+| `tasks/013-contracts-api/spec.md` | T6 and T7 of section 8, word for word |
+
+No `Cargo.toml` and no `Cargo.lock` changed, and no dependency. No stored schema exists in the repository, so none changed.
+
+### The unit tests
+
+In `pero-contracts`, `state::step::tests`:
+
+- Case 48: the existing tests pass as they are with the line in `state()`.
+- `an_attempt_writes_the_log_stop_last_and_reads_it_back` (case 49; W2, R3, W1): the text of an attempt with the member ends with the member after `process`, and after `detail` when it has no process; it reads back as the value; the constant `STATE` holds no `log_stop`.
+- `the_log_stop_of_an_attempt_is_read_strictly` (case 50; R2, R4, R5, R6): `null` reads as `None` and changes no other member; `"capped"`, `5`, the member twice (also with `null` first) and `log_stopped` are rejected.
+
+In `pero-api`, `tests::stub_runs`. They read the attempt of a seed as a test outside the crate does, through `RunSeed::step_states()`:
+
+- `the_setter_of_the_log_stop_sets_the_member_after_the_other_calls` (case 51; B1, B2): a new seed has no member; after `ended_at`, `exit_code` and `line` the setter sets it, the attempt is otherwise the same value, and `log()` is the same.
+- `the_setter_of_the_log_stop_changes_no_other_member_of_the_seed` (B2; the gap that the acceptance step recorded): on a seed that states `ended_at`, `exit_code`, `signal`, `reason`, `detail` and `process` and has a log of two entries, each of the eight other members is compared one by one before and after the call; on a bare seed every absent member stays absent; a seed `without_log` keeps no log and an empty log stays empty. A setter that clears or sets any of `detail`, `signal`, `reason`, `exit_code` or `process` fails it.
+- `equality_of_a_seed_of_an_attempt_takes_the_log_stop_in` (case 52; B3): seeds that differ only in the call are not equal; a second call with the same cause changes nothing; the same calls in another order give an equal seed, with and without the member.
+
+### Departures from the specification
+
+None. One remark on K1: in `stub/runs.rs` the added name moved one name to the next line of the import, because `cargo fmt` wraps the list; that is the import that section 11 names.
+
+Finding 2 of design review 1 (a case that runs the two `git cat-file` commands) is for the main session before the merge, by section 8 of the review; the specification asks nothing of the developer for it, and nothing was added.
+
+### What was run
+
+On macOS, in the worktree, output under `target/dev1-024/`. No `pero` binary was started by hand.
+
+- `ls -d ~/.pero` at the start and at the end: does not exist, both times.
+- `cargo test --locked -p pero-acceptance --test ops_wire_prune case_67`, alone and before everything else: 1 passed.
+- `df -h /System/Volumes/Data` before the check: 167 GiB free.
+- `scripts/check.sh` (`check.out`): exit 0, “all checks passed”; 76 lines `test result: ok.`, 3 821 tests passed, 0 failed, 0 ignored. That is the 3 816 of the acceptance step plus the five unit tests above.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: exit 0.
+- `cargo test --locked -p pero-acceptance --test contracts_attempt_log_stop`, three times: 39 passed each time.
+- Once each by name: `contracts_state` 50, `state_runs` 76, `state_logs` 67, `state_prune` 73, `ops_prune` 93, `ops_wire_prune` 47, `api_stub_runs` 40, `api_stub_log` 42; all passed.
+- `git diff --exit-code e91f48f HEAD -- tests/acceptance/`: exit 0.
+
+### What did not run
+
+- Anything on Linux, apart from the lint for the Linux target.
+- No seeded fault was tried against the new unit tests.
+
 ## Leftovers
+
+Under `target/dev1-024/` of the worktree, from development 1: the output files of the commands above, a few hundred kilobytes, not tracked. The build output of the worktree's own `target/` was left in place for the next roles.
 
 Under `target/acc-024/` of the worktree, from the acceptance step, 45 MB, not tracked, and it goes with the worktree: `ws.tar` and `ws/` (the scratch copy with the model; its build output, 7.7 GiB, was removed with `cargo clean` at the end) and `out/` (24 output files). Nothing of the step was written outside that folder and the tracked files of its commits.
 

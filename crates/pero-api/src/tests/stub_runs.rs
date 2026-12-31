@@ -15,7 +15,10 @@ use pero_contracts::api::{
     AccessLevel, Caller, ErrorCode, Handle, ManagedBy, RunDetail, RunListRequest, RunListResponse,
     RunRef, RunShowRequest, RunSummary, command_path, route,
 };
-use pero_contracts::state::{NotRunReason, RunStatus, StepKey, StepStatus};
+use pero_contracts::state::{
+    Attempt, FailureReason, LogStopCause, NotRunReason, RunStatus, StepKey, StepStatus,
+};
+use pero_contracts::step_log::LogStream;
 use pero_contracts::workflow::ParamValue;
 use pero_contracts::{
     Clock, Interval, ManualClock, RunId, Sleep, SpaceName, StepId, Timestamp, WorkflowName,
@@ -605,4 +608,143 @@ fn with_active_the_unusable_addresses_of_the_other_spaces_of_the_caller_have_no_
         let next = next.unwrap();
         assert_ne!(next.space, space("team"), "{request}");
     }
+}
+
+/// The attempt that a seed of an attempt holds, read as a test outside the crate reads it:
+/// through the step state of a run.
+fn attempt_of(seeded: &AttemptSeed) -> Attempt {
+    let fetch = StepId::new("fetch").unwrap();
+    let run = run_at(&item(0), RunStatus::Running)
+        .step(StepSeed::new(fetch, StepStatus::Running).attempt(seeded.clone()));
+    let mut states = run.step_states();
+    assert_eq!(states.len(), 1);
+    let mut attempts = states.remove(0).attempts;
+    assert_eq!(attempts.len(), 1);
+    attempts.remove(0)
+}
+
+/// A seed of an attempt in which every member that a setter can state is stated, with a log of
+/// two entries, and without the member `log_stop`.
+fn full_attempt() -> AttemptSeed {
+    AttemptSeed::new(2, ts("2026-12-05T00:00:01.000Z"))
+        .ended_at(ts("2026-12-05T00:01:59.000Z"))
+        .exit_code(3)
+        .signal(15)
+        .reason(FailureReason::CheckFailed)
+        .detail("the result check failed")
+        .process(4242, "start-1")
+        .line(ts("2026-12-05T00:00:02.000Z"), LogStream::Out, "first")
+        .line(ts("2026-12-05T00:00:03.000Z"), LogStream::Err, "second")
+}
+
+/// Task 024-contracts-attempt-log-stop, case 51 (B1, B2): a new seed has no member; the setter
+/// sets it and leaves the members that the seed of the specification states, and its log.
+#[test]
+fn the_setter_of_the_log_stop_sets_the_member_after_the_other_calls() {
+    let begun = ts("2026-12-05T00:00:01.000Z");
+    assert_eq!(attempt_of(&AttemptSeed::new(1, begun)).log_stop, None);
+
+    let before = AttemptSeed::new(1, begun)
+        .ended_at(ts("2026-12-05T00:01:59.000Z"))
+        .exit_code(0)
+        .line(ts("2026-12-05T00:00:02.000Z"), LogStream::Out, "first");
+    let after = before.clone().log_stop(LogStopCause::WriteFailed);
+    assert_eq!(attempt_of(&before).log_stop, None);
+    assert_eq!(
+        attempt_of(&after),
+        Attempt {
+            log_stop: Some(LogStopCause::WriteFailed),
+            ..attempt_of(&before)
+        }
+    );
+    assert_eq!(after.log(), before.log());
+    assert_eq!(after.log().map(<[_]>::len), Some(1));
+}
+
+/// Task 024, B2, which no frozen case holds for a member that the seed of the specification
+/// does not state: the setter changes no other member of the attempt, neither one that is
+/// stated nor one that is absent, and not the log, also when there is none.
+#[test]
+fn the_setter_of_the_log_stop_changes_no_other_member_of_the_seed() {
+    let before = attempt_of(&full_attempt());
+    assert_eq!(before.exit_code, Some(3));
+    assert_eq!(before.signal, Some(15));
+    assert_eq!(before.reason, Some(FailureReason::CheckFailed));
+    assert_eq!(before.detail.as_deref(), Some("the result check failed"));
+    assert!(before.process.is_some());
+    assert!(before.ended_at.is_some());
+    assert_eq!(before.log_stop, None);
+
+    let set = full_attempt().log_stop(LogStopCause::WriteFailed);
+    let after = attempt_of(&set);
+    assert_eq!(after.number, before.number);
+    assert_eq!(after.started_at, before.started_at);
+    assert_eq!(after.ended_at, before.ended_at);
+    assert_eq!(after.exit_code, before.exit_code);
+    assert_eq!(after.signal, before.signal);
+    assert_eq!(after.reason, before.reason);
+    assert_eq!(after.detail, before.detail);
+    assert_eq!(after.process, before.process);
+    assert_eq!(after.log_stop, Some(LogStopCause::WriteFailed));
+    assert_eq!(set.log(), full_attempt().log());
+    assert_eq!(set.log().map(<[_]>::len), Some(2));
+
+    // A member that is absent stays absent.
+    let bare = AttemptSeed::new(1, t0());
+    let after = attempt_of(&bare.clone().log_stop(LogStopCause::WriteFailed));
+    assert_eq!(
+        after,
+        Attempt {
+            log_stop: Some(LogStopCause::WriteFailed),
+            ..attempt_of(&bare)
+        }
+    );
+    assert_eq!(
+        (after.ended_at, after.exit_code, after.signal, after.reason),
+        (None, None, None, None)
+    );
+    assert_eq!((after.detail, after.process), (None, None));
+
+    // A log that is not there is not created, and an empty one stays empty.
+    let none = full_attempt()
+        .without_log()
+        .log_stop(LogStopCause::WriteFailed);
+    assert_eq!(none.log(), None);
+    let empty = bare.log_stop(LogStopCause::WriteFailed);
+    assert_eq!(empty.log().map(<[_]>::len), Some(0));
+}
+
+/// Task 024, case 52 (B3, and B2 for the second call): two seeds that differ only in the call
+/// are not equal, and the place of the call among the other calls does not matter.
+#[test]
+fn equality_of_a_seed_of_an_attempt_takes_the_log_stop_in() {
+    let with = full_attempt().log_stop(LogStopCause::WriteFailed);
+    assert_ne!(with, full_attempt());
+    assert_eq!(with, with.clone());
+    assert_eq!(with.clone().log_stop(LogStopCause::WriteFailed), with);
+
+    let begun = ts("2026-12-05T00:00:01.000Z");
+    let first = AttemptSeed::new(2, begun)
+        .log_stop(LogStopCause::WriteFailed)
+        .process(4242, "start-1")
+        .detail("the result check failed")
+        .reason(FailureReason::CheckFailed)
+        .signal(15)
+        .exit_code(3)
+        .ended_at(ts("2026-12-05T00:01:59.000Z"))
+        .line(ts("2026-12-05T00:00:02.000Z"), LogStream::Out, "first")
+        .line(ts("2026-12-05T00:00:03.000Z"), LogStream::Err, "second");
+    assert_eq!(first, with);
+
+    let without = AttemptSeed::new(2, begun)
+        .line(ts("2026-12-05T00:00:02.000Z"), LogStream::Out, "first")
+        .process(4242, "start-1")
+        .exit_code(3)
+        .ended_at(ts("2026-12-05T00:01:59.000Z"))
+        .signal(15)
+        .detail("the result check failed")
+        .reason(FailureReason::CheckFailed)
+        .line(ts("2026-12-05T00:00:03.000Z"), LogStream::Err, "second");
+    assert_eq!(without, full_attempt());
+    assert_ne!(without, with);
 }

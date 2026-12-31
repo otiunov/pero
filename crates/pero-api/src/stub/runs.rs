@@ -20,8 +20,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use pero_contracts::api::RunRef;
 use pero_contracts::state::{
-    Actor, Attempt, FailureReason, Invocation, NotRunReason, ProcessRef, RunContext, RunRequest,
-    RunRequestKind, RunState, RunStatus, StepKey, StepState, StepStatus, Trigger,
+    Actor, Attempt, FailureReason, Invocation, LogStopCause, NotRunReason, ProcessRef, RunContext,
+    RunRequest, RunRequestKind, RunState, RunStatus, StepKey, StepState, StepStatus, Trigger,
 };
 use pero_contracts::step_log::{LogEntry, LogGap, LogLine, LogStream};
 use pero_contracts::workflow::ParamValue;
@@ -49,6 +49,7 @@ impl AttemptSeed {
                 reason: None,
                 detail: None,
                 process: None,
+                log_stop: None,
             },
             log: Some(Vec::new()),
         }
@@ -96,6 +97,13 @@ impl AttemptSeed {
             pid,
             start: start.into(),
         });
+        self
+    }
+
+    /// Why the wrapper gave up the log of the attempt. The log of the seed stays as it is.
+    #[must_use]
+    pub fn log_stop(mut self, cause: LogStopCause) -> AttemptSeed {
+        self.attempt.log_stop = Some(cause);
         self
     }
 
