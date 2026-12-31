@@ -898,7 +898,9 @@ mod tests {
     ///
     /// Task 139 added the answers by the number of a question, `text_at` and `about_at`,
     /// which are asked before `text_of` and `about_of`, and `most_texts`: the double fails
-    /// the test when the text of one entry is asked more often than that.
+    /// the test when the text of one entry is asked more often than that, which is 1 000
+    /// times, so that a walk without a bound fails a test and does not hang the test
+    /// program. No test asks for one text that often.
     struct Staged<'a> {
         after_text: AfterText<'a>,
         after_list: AfterList<'a>,
@@ -924,7 +926,7 @@ mod tests {
                 about_of: Box::new(|_| None),
                 text_at: Box::new(|_, _| None),
                 about_at: Box::new(|_, _| None),
-                most_texts: usize::MAX,
+                most_texts: 1000,
                 user: pero_platform::current_uid(),
                 texts: Vec::new(),
                 abouts: Vec::new(),
@@ -2908,6 +2910,8 @@ mod tests {
         // Without a text, with one, and at the end check.
         assert_eq!(staged.asked_text(&cur), 3, "{:?}", staged.log);
         assert_eq!(staged.asked_about(&cur), 1, "{:?}", staged.log);
+        // One attempt: every part of `c` was asked for its text once.
+        assert_eq!(staged.asked_text(c), 1, "{:?}", staged.log);
         assert_eq!(staged.log.last().unwrap(), &format!("link {cur}"));
         assert!(none_names(&staged, &format!("{cur}/")), "{:?}", staged.log);
     }
@@ -2994,8 +2998,9 @@ mod tests {
         assert!(none_names(&staged, &format!("{cur}/")), "{:?}", staged.log);
     }
 
-    // Case 25. The double fails the test at the 1 001st question for one text, so a walk
-    // without a bound fails the case and does not hang the test program.
+    // Case 25. The double fails the test at the 1 001st question for one text, as every
+    // `Staged` does, so a walk without a bound fails the case and does not hang the test
+    // program.
     #[test]
     fn a_link_that_never_gives_its_text_ends_the_attempt_after_sixteen_questions() {
         assert_eq!(MAX_TEXT_ASKS, 16);
@@ -3007,7 +3012,7 @@ mod tests {
         mk_link(&format!("{c}/cur"), "r1");
         let cur = format!("{c}/cur");
         let mut staged = Staged::new();
-        staged.most_texts = 1000;
+        assert_eq!(staged.most_texts, 1000);
         staged.text_at = no_text_times(&cur, usize::MAX);
         let result = walk(&mut staged, format!("{c}/cur/f").as_bytes());
         assert!(
@@ -3037,7 +3042,7 @@ mod tests {
         mk_link(&format!("{c}/k/prod"), "own");
         let prod = format!("{c}/k/prod");
         let mut staged = Staged::new();
-        staged.most_texts = 1000;
+        assert_eq!(staged.most_texts, 1000);
         staged.text_at = no_text_times(&prod, usize::MAX);
         let error = refused_io(open_with(&mut staged, prod.as_bytes()));
         assert_eq!(
@@ -3060,7 +3065,7 @@ mod tests {
         let cur = format!("{c}/cur");
         let s = format!("{c}/cur/space");
         let mut staged = Staged::new();
-        staged.most_texts = 1000;
+        assert_eq!(staged.most_texts, 1000);
         staged.text_at = no_text_times(&cur, usize::MAX);
         assert_eq!(
             scan_read(scan(&mut staged, &s)),
@@ -3082,7 +3087,7 @@ mod tests {
         let cur = format!("{c}/cur");
         let roots = [format!("{c}/cur/apps"), format!("{c}/main")];
         let mut staged = Staged::new();
-        staged.most_texts = 1000;
+        assert_eq!(staged.most_texts, 1000);
         staged.text_at = no_text_times(&cur, usize::MAX);
         assert_eq!(
             lookup_read(lookup(&mut staged, "app", &roots)),
