@@ -1,5 +1,111 @@
 # 018-platform-mode-nofollow: notes
 
+## Development 1
+
+Development, iteration 1, on the frozen tests of `ce6e17d`. There is no code review and no integration report yet, so no finding was to close.
+
+### What was built
+
+`pero_platform::set_socket_mode` and `pero_platform::SocketModeError`, as sections 4, 5 and 9 of the specification give them. Only `crates/pero-platform/src` and this section were changed.
+
+| File | Change |
+| --- | --- |
+| `src/mode.rs` | New (R1): the error with its six values and texts, the function, which checks the nine bits first (B1) and then calls the system part, and the private `error_of`, which adds the path and turns a file type into `RegularFile` or `NotASocket` through `EntryKind::of`. Unit case 30, and one more test of B1 and M1 without a socket |
+| `src/sys/mod.rs` | R2: `SocketModeFailure` with its four values, `NoProc` and `NoVol` each under `#[allow(dead_code, reason = …)]`; `set_socket_mode`, which chooses by system; the module `proc_fd` under `cfg(any(target_os = "linux", test))` |
+| `src/sys/linux.rs` | R3: the handle with `libc::O_PATH \| libc::O_NOFOLLOW`, the kind from `handle.metadata()`, the change through `proc_fd::set_mode(Path::new("/proc"), &handle, mode)`. No `unsafe` |
+| `src/sys/proc_fd.rs` | New (R4): `set_mode(proc_root, handle, mode)`, `std::fs::set_permissions` on `<proc_root>/self/fd/<n>`; `NotFound` and `NotADirectory` are `NoProc`, everything else `Io`. Unit cases 27, 28 and 29 |
+| `src/sys/macos.rs` | R5: the look with `symlink_metadata`, then `change_by_number(vol_root, device, number, mode)`: `libc::fchmodat(libc::AT_FDCWD, <vol_root>/<device>/<number>, mode, libc::AT_SYMLINK_NOFOLLOW)` in the one new `unsafe` block, repeated only for `Interrupted`; after `NotFound` one look at `<vol_root>/<device>/@`, `Io` when it is there and `NoVol` when not. `/.vol` is written once, as the constant `VOL_ROOT`. Unit cases 31, 32, 33 and 51 |
+| `src/open.rs` | The thirteen lines of section 8 in the comment of `open_regular`; `pub(crate)` on `EntryKind::of` (R6). Nothing else |
+| `src/lib.rs` | `mod mode;`, the two names at the root, and the function in the sentence of the crate documentation (W5) |
+
+There is no second look at the path on macOS and no change by the path anywhere: after the look the path that was given is not used again.
+
+### Departures from the specification
+
+None in the function, its interface, its errors or its files. Four small things that the specification does not spell out, for the reviewer:
+
+- The summary of the main session says “a handle opened with `O_PATH | O_NOFOLLOW`”; the code also calls `.read(true)` on the `OpenOptions`, as R3, step 1, writes it. `std` needs an access mode to open at all, and the system ignores it for `O_PATH`.
+- R5, step 3, asks for two conversions that are not unwrapped; both give `Io` with `InvalidInput`. Neither can fail after the look and B1, so no test reaches them.
+- `src/mode.rs` has one unit test beyond case 30 (a mode beyond the nine bits for a path that names nothing, and the nine bits themselves reaching the system). It is not in `test-cases.md`.
+- The documentation comment of `SocketModeError::NoVol` and of `Io` says a little more than the one line of section 4 (the remedy, and what `NotFound` means on macOS); the `#[error]` texts are those of the table.
+
+No dependency, no manifest and no `Cargo.lock` changed. No question went to `docs/open-questions.md`.
+
+### How unit case 51 was checked
+
+The test `sys::macos::tests::the_change_by_the_number_of_a_link_changes_the_link_itself_and_not_its_target` gives `change_by_number` the two numbers of a symbolic link and expects the link itself at `0o600` and the file `v` at `0o644`. To see that it holds the flag, the fourth argument of the call was changed in the working tree from `libc::AT_SYMLINK_NOFOLLOW` to `0`, `cargo test -p pero-platform --locked --lib sys::macos` was run, and the argument was put back before anything else ran. With the flag left out: `3 passed; 1 failed`, the failure being this test, `assertion left == right failed: the target of the link got the mode, left: 384, right: 420` (`0o600` against `0o644`); the unit cases 31, 32 and 33 passed. The log is `target/dev1-018/logs/unit-51-noflag.log`. With the flag: all pass. The file with `0` was never committed and never ran in any other command.
+
+### Commands and results
+
+On the Mac: macOS 27.3.1, arm64, the user id 502, `df -Y "$TMPDIR" /tmp` names `apfs` for both. Logs are under `target/dev1-018/logs/`.
+
+| Command | Result |
+| --- | --- |
+| `cargo test -p pero-platform --locked` | `83 passed; 0 failed` (79 on Linux: the four tests of `sys::macos` are not compiled there). `unit-1.log` |
+| `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | Exit 0, no warning. `clippy-linux-1.log` |
+| `cargo test -p pero-acceptance --locked --test platform_mode -- --nocapture`, three times, one after the other | Each `27 passed; 0 failed`, about 1.9 seconds. `acc-mac-1.log` to `acc-mac-3.log` |
+| `scripts/check.sh`, under a limit of 30 minutes | Exit 0, `==> all checks passed`; 72 lines `test result: ok`, none failed. It ran the target `platform_mode` a fourth time. `check-1.log` |
+| `git diff --exit-code main -- Cargo.toml Cargo.lock CLAUDE.md crates/pero-platform/Cargo.toml tests/acceptance/Cargo.toml tests/acceptance/tests/platform tests/acceptance/tests/platform_group_members tests/acceptance/tests/platform_open` (case 45, the first half) | Prints nothing. `git diff --stat ce6e17d -- tests/acceptance` prints nothing either |
+
+The swap lines on the Mac, all `2 of 2 rounds passed`:
+
+| Run | Case 23: calls, Ok, refusal, not found | Case 24 | Case 50 |
+| --- | --- | --- | --- |
+| 1 | 225 835; 5 297; 220 538; 0 | 174 920; 25 433; 149 487; 0 | 62 259; 39 053; 23 074; 132 |
+| 2 | 221 179; 5 327; 215 852; 0 | 169 268; 25 084; 144 184; 0 | 62 010; 38 931; 22 965; 114 |
+| 3 | 227 834; 5 452; 222 382; 0 | 174 210; 25 260; 148 950; 0 | 62 964; 39 394; 23 422; 148 |
+| In the check | 234 772; 5 381; 229 391; 0 | 176 995; 25 694; 151 301; 0 | 63 238; 39 955; 23 164; 119 |
+
+So the lines of the cases 23 and 24 end with `0 times not found` in all four runs, which is what the bound of case 46 asks on APFS. Case 46 itself, 20 runs, is the integration tester’s and was not run here. No line with `did not check` or `did not run`. No swap case failed and none was rerun.
+
+**Linux**, one container, `pero-linux-dev1-018-run1`, `docker run --rm`, `ubuntu:26.04`, kernel 7.0.12-linuxkit on aarch64, 12 processors, Rust 1.101.0, as the user `pero` (1001), 1 024 open files. The worktree was mounted read-only at `/src`, `target/dev1-018/out` at `/out`, the build went to `/tgt/dev1`. No `--privileged`, no `--cap-add`, no host network. The script is `target/dev1-018/out/run1.sh` and its output `run1.log`, with the log of every run beside it. The container printed the SHA-256 of the sources it built; `mode.rs` is `59760f7b…b6379f` and `sys/linux.rs` `c872194f…771e46`, which are those of the commit.
+
+| Temporary folder | `cargo test -p pero-platform --locked` | `cargo test -p pero-acceptance --test platform_mode --locked -- --nocapture`, three runs |
+| --- | --- | --- |
+| ext4, `/e/dev1-018` | `79 passed; 0 failed` | Each `27 passed; 0 failed`, about 2.0 seconds |
+| tmpfs, `/t` | `79 passed; 0 failed` | Each `27 passed; 0 failed`, about 1.8 seconds |
+
+All 18 swap lines say `20 of 20 rounds passed`, `400000 calls returned` and `0 times not found`. Times Ok and times the refusal, run by run:
+
+| Place and run | Case 23 | Case 24 | Case 50 |
+| --- | --- | --- | --- |
+| ext4, 1 | 196 688; 203 312 | 184 905; 215 095 | 147 551; 252 449 |
+| ext4, 2 | 198 943; 201 057 | 184 713; 215 287 | 150 996; 249 004 |
+| ext4, 3 | 200 602; 199 398 | 185 619; 214 381 | 149 950; 250 050 |
+| tmpfs, 1 | 214 379; 185 621 | 251 549; 148 451 | 133 675; 266 325 |
+| tmpfs, 2 | 215 952; 184 048 | 244 323; 155 677 | 130 085; 269 915 |
+| tmpfs, 3 | 213 791; 186 209 | 247 241; 152 759 | 131 612; 268 388 |
+
+The unit tests of `proc_fd` take their folder below `/tmp`, which is the overlay of the container in both rows; the acceptance cases take theirs from `TMPDIR`.
+
+### Rules of the code
+
+No `unwrap`, `expect` or `panic` outside the test modules; nothing prints; no time is read and nothing sleeps; the error texts are those of the table of section 4, in lower case, without a full stop, naming the path. One new `unsafe` block (`grep -c "unsafe {"` of `src/sys/macos.rs`: 7, against 6 at `ce6e17d`), under `#[allow(unsafe_code)]` with its `// SAFETY:` comment. `src/mode.rs` and `src/sys/proc_fd.rs` hold none of `unsafe`, `target_os` and `libc::`.
+
+### What did not run
+
+- The user id 0, on either system; a second user.
+- x86_64 for real: the Linux code was linted for `x86_64-unknown-linux-gnu` on the Mac and ran on aarch64 in the container. The pull request check is its first run on x86_64 (case 49).
+- A volume of macOS that is not APFS; a macOS other than 27.3.1; a kernel other than 7.0.12; overlayfs as the temporary folder of the acceptance cases.
+- `NoProc` and `NoVol` from the public function itself (specification, section 7): the unit cases 28, 29 and 33 drive the private parts.
+- The command cases 46 (20 runs), 47 (four at once) and the second half of 45 as a command of its own; the three older targets ran inside `scripts/check.sh`.
+- The seeded faults of the acceptance author, other than the one of case 51.
+
+### Leftovers
+
+Nothing was removed with `rm`, no deletion ran in a script, `cargo clean` was not run, no process was ended with a signal, no image was built or pulled and no disk image was made. The container ran with `--rm` and ended by itself.
+
+- `target/dev1-018/` in the worktree, ignored by git: `logs/` with eight logs and `out/` with `run1.sh`, `run1.log` and the logs of the container’s runs.
+- `target/debug/` in the worktree grew by the builds of this step; `target/x86_64-unknown-linux-gnu/` is the output of the Linux lint.
+- In the Docker volume `pero-linux-target-018`: the folder `/tgt/dev1`, the build output on Linux.
+- In the Docker volume `pero-linux-ext4`: the folder `/e/dev1-018`, **empty**. The rule of the main session was to empty it inside the container; no deletion was needed and none was run, because every test removed its own temporary folder, and the listing at the end of `run1.log` shows the folder empty. The empty folder itself stays.
+
+### For the code reviewer
+
+- Case 36: `change_by_number` builds the path of the volume once, `<vol_root>/<device>`, and joins the number for the change and `@` for the look after `NotFound`.
+- Case 38: the `allow`s that are new are the one `unsafe_code` and the two `dead_code` of `SocketModeFailure`. `NoProc` is built on macOS by the test build of `proc_fd.rs` only, `NoVol` on Linux by the test of `mode.rs` only, so each is an `allow` and not an `expect`.
+- The swap lines above show that on this Mac “not found” never came in the cases 23 and 24: there is no second look.
+
 ## Acceptance tests
 
 Step 2a, written from `spec.md` and `test-cases.md` as design review 3 approved them, before the code. The branch was first updated with main `b72afad` (merge commit `e26c751`, no conflict). No implementation code of the task was read: there is none. Of `pero-platform` only what a user of the crate sees was read, `EntryKind`, `Platform` and `current_uid`. The tests were typed from the documents; the prototypes under `target/design3-018/` and `target/dr3-018/` were opened only for the form of their container scripts.
