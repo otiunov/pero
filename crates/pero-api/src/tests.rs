@@ -15,6 +15,7 @@ mod server;
 mod socket;
 mod stub;
 mod stub_log;
+mod stub_reload;
 mod stub_runs;
 
 use std::cell::{Cell, RefCell};
