@@ -11,9 +11,15 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+log = { workspace = true }
+pero-access = { workspace = true }
 pero-config = { workspace = true }
 pero-contracts = { workspace = true }
+pero-state = { workspace = true }
 pero-workflow = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["rt"] }
 
 [dev-dependencies]
 tempfile = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt"] }

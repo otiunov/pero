@@ -843,10 +843,15 @@ dependencies = [
 name = "pero-preflight"
 version = "0.1.0"
 dependencies = [
+ "log",
+ "pero-access",
  "pero-config",
  "pero-contracts",
+ "pero-state",
  "pero-workflow",
  "tempfile",
+ "thiserror",
+ "tokio",
 ]
 
 [[package]]

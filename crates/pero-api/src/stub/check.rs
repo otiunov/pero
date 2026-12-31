@@ -117,32 +117,27 @@ fn folder(workdir: Option<&str>, source_root: Option<&str>) -> Result<String, St
     Ok(path)
 }
 
+/// Layer 1 of the bytes of a file: their hash and what they read as, or the findings. It is
+/// the one place where the stub reads beyond its state: for a text that names a time zone other
+/// than `UTC`, the call reads the time zone database of the system.
+pub(super) fn layer_1(bytes: &[u8]) -> Result<(ContentHash, Workflow), Vec<CheckFinding>> {
+    let file = pero_workflow::check_bytes(bytes);
+    match file.result {
+        Ok(definition) => Ok((file.hash, definition)),
+        Err(error) => Err(error.findings()),
+    }
+}
+
 impl State {
-    /// Layers 1 and 2 of the check of a text against a space, without probes: the file that
-    /// passed with its report, or the report of the first layer that has a finding. A report
-    /// that is `Err` has at least one finding.
-    pub(super) fn check(
+    /// Layer 2 of a file that passed layer 1, against a space: its findings, and its commands
+    /// with their folders. It looks at the names that the commands of the stub show for the
+    /// space, and at the working directories as texts.
+    pub(super) fn layer_2(
         &self,
         space: &SpaceName,
-        yaml: &str,
+        definition: &Workflow,
         source_root: Option<&str>,
-    ) -> Result<Passed, CheckReport> {
-        // Layer 1, the one place where the stub reads beyond its state: for a text that names
-        // a time zone other than `UTC`, this call reads the time zone database of the system.
-        let file = pero_workflow::check_bytes(yaml.as_bytes());
-        let definition = match file.result {
-            Ok(definition) => definition,
-            Err(error) => {
-                return Err(CheckReport {
-                    layers: vec![CheckLayer::File],
-                    findings: error.findings(),
-                    commands: Vec::new(),
-                });
-            }
-        };
-
-        // Layer 2: the names that the commands of the stub show for the space, and the
-        // working directories as texts.
+    ) -> (Vec<CheckFinding>, Vec<CheckedCommand>) {
         let seeded = self.seed.spaces.get(space);
         let vars = seeded.map(|seeded| self.vars(seeded)).unwrap_or_default();
         let secrets = seeded
@@ -164,7 +159,7 @@ impl State {
             .collect();
         // Then those of each command: the working directory, the secrets, the pool.
         let mut checked = Vec::new();
-        for command in commands(&definition) {
+        for command in commands(definition) {
             let key = || Some(command.key.clone());
             let workdir = match folder(command.workdir, source_root) {
                 Ok(path) => Some(path),
@@ -190,15 +185,37 @@ impl State {
                 workdir,
             });
         }
+        (findings, checked)
+    }
 
+    /// Layers 1 and 2 of the check of a text against a space, without probes: the file that
+    /// passed with its report, or the report of the first layer that has a finding. A report
+    /// that is `Err` has at least one finding.
+    pub(super) fn check(
+        &self,
+        space: &SpaceName,
+        yaml: &str,
+        source_root: Option<&str>,
+    ) -> Result<Passed, CheckReport> {
+        let (hash, definition) = match layer_1(yaml.as_bytes()) {
+            Ok(read) => read,
+            Err(findings) => {
+                return Err(CheckReport {
+                    layers: vec![CheckLayer::File],
+                    findings,
+                    commands: Vec::new(),
+                });
+            }
+        };
+        let (findings, commands) = self.layer_2(space, &definition, source_root);
         let report = CheckReport {
             layers: vec![CheckLayer::File, CheckLayer::Environment],
             findings,
-            commands: checked,
+            commands,
         };
         if report.passed() {
             Ok(Passed {
-                hash: file.hash,
+                hash,
                 definition,
                 report,
             })
