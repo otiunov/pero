@@ -1,1 +1,38 @@
-//! Run engine: executes one run with its steps, retries, result checks, hooks and notifications.
+//! Run engine: executes one run.
+//!
+//! [`Engine::start_run`] creates a run from the accepted copy of a workflow and starts one
+//! task that drives it: steps in the order that their dependencies allow, steps without a
+//! dependency between them at the same time, every attempt through the wrapper, with an
+//! environment that is built from nothing. The daemon is the one writer of the run state
+//! and of the step states, through the store; the wrapper writes the result of an attempt,
+//! and the engine reads it once, when the wrapper process has ended.
+//!
+//! The caller fills two seams: the [`StepLauncher`], which is `pero_wrapper::Launcher` in
+//! the daemon and a stand-in in a test, and the [`Gate`], the place of the limits and
+//! pools, which is [`Unlimited`] until a task gives another one.
+//!
+//! What this crate does not do yet, each with a task of its own: retries and the result
+//! check, hooks and notifications, rerun and resume, cancel. Until then a step has one
+//! attempt, and nothing here asks a wrapper to stop its command.
+//!
+//! The engine takes its time from the clock it was built with and awaits no sleep. It
+//! touches the file system in two places only, the output folder of a step and the lookup
+//! of the working directory; everything else goes through the store.
+
+mod attempt;
+mod engine;
+mod environment;
+mod error;
+mod gate;
+mod launch;
+mod pending;
+mod run;
+
+#[cfg(test)]
+mod tests;
+
+pub use engine::{Engine, EngineSettings, RUN_ID_TRIES, RunStart, StartedRun};
+pub use environment::{base_environment, error_line, is_reserved, param_text, step_environment};
+pub use error::{DETAIL_BAD_RESULT, DETAIL_NO_RESULT, RunError, StartRunError, StepStartError};
+pub use gate::{Gate, Unlimited};
+pub use launch::{StartedAttempt, StepLaunch, StepLauncher, StopFn};
