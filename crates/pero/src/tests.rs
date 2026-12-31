@@ -214,6 +214,7 @@ fn at_creation(run_id: &RunId, bytes: &[u8]) -> (RunContext, StepState, RunState
         params: BTreeMap::new(),
         overridden: Default::default(),
         vars: BTreeMap::new(),
+        source_root: None,
     };
     let step = StepState {
         format: StepState::FORMAT,

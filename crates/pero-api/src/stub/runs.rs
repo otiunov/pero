@@ -325,6 +325,7 @@ impl RunSeed {
                 params: BTreeMap::new(),
                 overridden: BTreeSet::new(),
                 vars: BTreeMap::new(),
+                source_root: None,
             },
             yaml,
             steps: BTreeMap::new(),
