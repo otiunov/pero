@@ -1,6 +1,8 @@
 //! The one place of the crate that hands work to another thread. Beside the type of the
 //! cause in `ListRunsError::Worker`, in `ReadLogError::Worker` and in `PruneError::Worker`,
-//! it is the only code of the crate that names Tokio.
+//! it is the only code of the crate that names Tokio. The read of the log of a command
+//! without a run comes through here too, and reports a task that did not finish as
+//! `ReadLogError::Worker` inside `CommandError::Log`.
 
 #[cfg(test)]
 mod tests;

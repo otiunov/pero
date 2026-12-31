@@ -27,13 +27,20 @@
 //! interface that removes a run, it never removes a run that has a marker, and it removes
 //! only for the user that owns the data root.
 //!
-//! Every method does its work on the thread that calls it, with three exceptions: a listing
+//! [`CommandStore`] is the interface for a command that belongs to no run, which is the
+//! probe of a check and the notification of the reload gate: make a place for the two files
+//! of the wrapper, `<data root>/commands/<command id>`, read the step result and the end of
+//! the log in it, remove it, and sweep what an earlier daemon process left. Only the daemon
+//! calls it. A value owns a place in memory from its creation until its removal, nothing of
+//! such a command is kept, and no method follows a link below the data root.
+//!
+//! Every method does its work on the thread that calls it, with four exceptions: a listing
 //! of the runs hands the pass over its folders to a blocking thread when it is called on a
 //! Tokio runtime, a log, like a listing of the runs, is read on a blocking thread when the
-//! call is made on a Tokio runtime, and every method of the cleanup but `run_standing` does
-//! its work on a blocking thread when it is called on a Tokio runtime. That is the only work
-//! of the crate that leaves the calling thread; outside a runtime all of it runs in place
-//! too.
+//! call is made on a Tokio runtime, the log of a command without a run is read the same
+//! way, and every method of the cleanup but `run_standing` does its work on a blocking
+//! thread when it is called on a Tokio runtime. That is the only work of the crate that
+//! leaves the calling thread; outside a runtime all of it runs in place too.
 //!
 //! The crate is plain file handling: it has no code that differs between Linux and macOS and
 //! nothing that the compiler cannot check for memory safety, it reads no clock, starts no
@@ -41,6 +48,7 @@
 //! written through `pero_platform::write_atomic`, the cleanup asks the platform module for
 //! the user of the process, and every other file operation is one of the standard library.
 
+mod command_store;
 mod error;
 mod file;
 mod history_store;
@@ -49,10 +57,11 @@ mod prune_store;
 mod store;
 mod workflow_store;
 
+pub use command_store::{CommandFiles, CommandStore, CommandSweep};
 pub use error::{
-    ChangeWorkflowError, CreateRunError, DataRootError, ListRunsError, PruneError, ReadLogError,
-    ReadStateError, ReadWorkflowError, StorageError, UnlistedRunError, WriteStateError,
-    WriteWorkflowError,
+    ChangeWorkflowError, CommandError, CreateRunError, DataRootError, ListRunsError, PruneError,
+    ReadLogError, ReadStateError, ReadWorkflowError, StorageError, UnlistedRunError,
+    WriteStateError, WriteWorkflowError,
 };
 pub use file::FileStore;
 pub use history_store::{

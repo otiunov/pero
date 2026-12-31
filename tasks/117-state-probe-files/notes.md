@@ -255,7 +255,74 @@ Also outside what an acceptance test can see: whether `command_log` hands its fi
 - The faults on Linux, but for the two named above.
 - No test ran as root, and no `pero` binary was started by hand.
 
+## Development 1
+
+The interface of section 5 and its file implementation, with the unit cases. Nothing outside `crates/pero-state`, the task folder and `docs/open-questions.md` changed; no manifest and no lock file; the frozen tests are untouched (`git diff --exit-code 17c176e HEAD -- tests/acceptance/` exits 0).
+
+### What was done, file by file
+
+- `src/command_store.rs`, new: `CommandStore`, `CommandFiles`, `CommandSweep`, as section 5 gives them. The documentation of the trait says what case 56 asks: only the daemon calls it, the caller makes the id and removes the place, the sweep belongs to the start of the daemon and to no other process, and the limit of CK6. It also says that a caller calls `remove_command` once more after `RemoveFolder` (design review 1, finding 1).
+- `src/error.rs`: `CommandError`, the ten variants and texts of section 5. No existing enum changed.
+- `src/file/commands.rs`, new: the implementation. One private function per method (`create`, `result`, `log`, `remove`, `sweep`), `take_away` for CD2, and `remove_parked`, the only removal of the module, which is called with a path of `Layout::command_parked` and nothing else (RS1). The ownership is asked and changed only in `impl CommandStore for FileStore`.
+- `src/file/commands/tests.rs`, new: the unit cases 13, 34, 35, 43, 48, 49 and 50, and two tests beyond them (below). Case 47 is in `layout.rs`, beside the other layout tests.
+- `src/file/layout.rs`: `commands_dir`, `command_dir`, `command_result`, `command_log`, `command_parked`, the three names, and case 47. A place name and a parked name are read by the existing `run_of_folder_name` and `run_of_parked_name` (KL2).
+- `src/file/io.rs`: `create_private_folder` (one folder, alone, mode `0o700`, through `std::os::unix::fs::DirBuilderExt`), and KL3 (below).
+- `src/file/logs.rs`: visibility only: `Search`, `Ask` with its six fields, and `read` are `pub(super)` (KL7). The only other change is the line break that the formatter gave the longer signature of `read`.
+- `src/file.rs`: the declaration of the module and the field `commands`, a set of `RunId`.
+- `src/file/blocking.rs`: its comment.
+- `src/lib.rs`: the exports, the paragraph for `CommandStore`, and the paragraph on threads.
+- `docs/open-questions.md`: two entries under `## 117-state-probe-files` (the two readings below).
+
+### KL3: how the rename and the tree removal report a failure
+
+KL3 leaves two ways. Neither was taken literally, for this reason: a neutral error type for `Io::rename` and `Io::remove_tree` breaks a unit test of 113 (`src/file/prune/tests.rs`, which hands the error of the two helpers to a function that takes a `PruneError`), and that file is not in section 13; a mapping of `PruneError` into `CommandError` needs an arm for `NotOwner` and `Worker`, which these helpers never give. So the two helpers keep their signatures and their answers, and each got a second form whose failure is the `std::io::Error` of the system alone: `Io::rename_folder` and `Io::remove_folder_tree`. `rename` and `remove_tree` call them and name the paths in a `PruneError` as before; the new module calls the second form and builds `CommandError::Park` and `CommandError::RemoveFolder` itself. Each call is still one counted file operation with the same failure switch. `prune.rs` and its tests have no diff.
+
+### Readings, for the reviewer
+
+1. **The doubt on CS2.** The words of CS2 are built: a folder with a parked name is a parked folder “whoever owns its id”, so a sweep removes the parked folder of an id that its own value owns and counts it in `removed`; `in_use` counts only places. The state exists after a `remove_command` that failed at its tree removal (CD4). The doubt: CS4 says that the sweep “never removes or changes a place that the value owns”, and the comment of `CommandSweep::removed` says “parked folders, and places that the value does not own”. Both fit the reading, because a parked folder is no place any more, but a reader could take CS4 the other way. What follows from the reading: the ownership stays (CO1), and the `remove_command` that the caller makes again answers `Ok(false)` and not `Ok(true)`, because the sweep was faster. Recorded in `docs/open-questions.md`.
+2. **Design review 1, finding 7.** `remove_command` answers `true` exactly when a tree removal of the call removed a tree (the words of CD1, step 4). When its own rename succeeded and the tree is gone at the removal, which only a second process can bring about, the answer is `false`, and a sweep counts that place in no counter. A removal that fails in step 1 of CD2 is `RemoveFolder`. No test stages the first; the second is the third operation of the second call in case 34.
+3. **Design review 1, finding 1.** A second `remove_command` after `RemoveFolder` succeeds: case 34 makes it after a failure of each of the four operations of that second call too.
+4. The sweep lists with `Io::each_entry`, not with `Io::list`: `list` leaves a name out that is not UTF-8, and case 43 (f) counts such a folder as foreign.
+5. In the unit tests, “removed by hand” inside one call is a move to a path of the test's temporary folder outside the data root, as the unit tests of 113 do it: the test removes nothing.
+
+### The two faults that no acceptance case sees
+
+- Step 1 of CC1 left out: `case_48_the_ownership_is_asked_first_and_changes_only_by_a_creation_and_a_removal` takes the place of an owned id away by hand and asks for `IdTaken` with no file operation.
+- The sweep keeps the parked folder of an owned id and counts it in `in_use`: `a_sweep_removes_the_parked_folder_of_an_id_that_its_value_owns`, in two starts: a place of the value with a parked folder of the same id beside it (expected `removed` 1, `in_use` 1), and what a removal that failed at its tree removal left (expected `removed` 1, `in_use` 0, then `remove_command` is `Ok(false)`).
+
+Each fault was seeded alone in a scratch copy (`target/dev1-117/ws`), never in the worktree, and `cargo test -p pero-state --lib file::commands` ran there: with the first fault 11 passed and case 48 failed (the second creation answered `Ok`); with the second 11 passed and the sweep test failed with `(0, 2, 0, 0, None)` where `(1, 1, 0, 0, None)` is expected. The copy was then brought back to the worktree's text (`diff -r`: the same) and cleaned with `cargo clean`.
+
+One more test beyond the cases: `on_a_runtime_the_read_of_the_log_leaves_the_file_operations_of_the_value_alone` (CT2). On a runtime the file operations of the store value are told to fail from the first one on; the read of the log succeeds and the value counts no operation, so all of them ran in the piece of work that was handed over. The ownership check is ready at the first poll.
+
+### What ran
+
+macOS (APFS):
+
+- `ls -d ~/.pero` at the start and at the end: “No such file or directory” both times.
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67` alone, before every other workspace run: 1 passed.
+- `cargo test -p pero-state`: 151 passed (139 before this task and 12 new). Case 43 (f) wrote its line `did not run` to standard error, as case 58 expects on macOS.
+- `cargo test -p pero-acceptance --test state_commands` five times in a row and then four copies at the same time: 66 passed in each of the nine runs, the cases 44 and 45 with a real wrapper.
+- The neighbours, once each by name: `state_runs` 76, `state_logs` 67, `state_prune` 73, `state_workflows` 95, `state_history` 62, `ops_prune` 93, all passed.
+- `scripts/check.sh`: green, “all checks passed”; 76 lines `test result: ok.`, 3856 tests passed in sum, none failed.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: clean, exit 0.
+
+Linux, one container (`pero-linux-dev1-117-1`, `ubuntu:26.04`, kernel 7.0.12, `rustc` 1.101.0, the user `pero` with the id 1001, built into `/tgt/acc` of the volume `pero-linux-target-117`): the unit tests of `pero-state` and the target `state_commands`, twice each with the temporary folders on ext4 (`/e/dev1-117`), tmpfs (`/t`) and overlayfs (`/tmp`): 151 passed and 66 passed in each of the twelve runs. Case 43 (f) gave its verdict in all six unit runs: no line `did not run`. Nothing was left in the places.
+
+### What did not run
+
+- The two seeded faults on Linux.
+- No test as root, no `pero` binary by hand; only the harness started `pero wrapper`, in the cases 44 and 45.
+
 ## Leftovers
+
+### Development 1
+
+Nothing in the source tree. Not removed, because no session of the loop runs `rm`:
+
+- `target/dev1-117/` in the worktree, which git ignores: `ws/` (the scratch copy of the sources, without build output after `cargo clean`), `src.tar`, the scripts `reps.sh`, `docker.sh` and `lin.sh`, the outputs `unit1.txt`, `case67.txt`, `check.txt`, `clippy-linux.txt`, `fault1.txt`, `fault2.txt`, `reps/` and `lin/run.log`. It goes with the worktree.
+- In the Docker volume `pero-linux-target-117`: `/tgt/acc` now holds the Linux build of this branch, 2.4 GB, with the outputs of the runs in `/tgt/acc/logs` (`dev1-*`).
+- In the Docker volume `pero-linux-ext4`: the empty folder `dev1-117/`.
+- The container `pero-linux-dev1-117-1` was started with `--rm` and is gone.
 
 ### Acceptance tests (step 2a)
 
