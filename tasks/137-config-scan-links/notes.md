@@ -456,3 +456,33 @@ No container of this step runs, and none is left: the one ran with `--rm` and en
 - The folder `/tgt/dev1` on the Docker volume `pero-linux-target-137`: the build output on Linux. It is the person's to remove.
 - The folder `/e/dev1-137` on the Docker volume `pero-linux-ext4`: empty, as the listing at the end of the run shows.
 - The volume `pero-linux-cargo` was used and holds nothing of this step.
+
+## Publish
+
+Attempt 1. No code and no test was changed.
+
+- `git status --porcelain` was empty; `git fetch origin`; `git merge origin/main --no-edit` merged main `666bd27` (tasks 221 and 155) into the branch head `4ad979f` without a conflict, as the merge commit `cf955dc`. `docs/open-questions.md` merged by itself.
+- `ls -d ~/.pero` at the start: no such file or directory. 156 GB free on the data volume.
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67` alone, before any other test: 1 passed.
+- `scripts/check.sh` on the merged tree, on macOS (APFS): exit 0, `all checks passed`. 76 lines `test result: ok.`, 3806 tests passed in sum, none failed, none ignored. `config_links`: 20 passed, in 28.30 s.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: clean. `cargo build --workspace --locked`: clean.
+- Freeze: `git diff --exit-code 24bdc25 HEAD -- tests/acceptance/tests/config_links/` exits 0, and `git diff --name-status origin/main...HEAD -- tests/acceptance/` lists exactly the 11 files of `config_links`, all added.
+- The logs are in `target/publish-137/` of the task worktree, ignored by git: `case67.log`, `check.log`, `clippy-linux.log`, `build.log`. They are leftovers for the person to remove.
+
+The swap lines of `config_links` in the local check:
+
+```
+config_links: case 27: 2 of 2 rounds passed; the numbers of the reader: 100000 calls returned, 6098 moves, 59680 times Ok with the candidate of the first root, which the first tree has, 40292 times Ok with the candidate of the main root, for the second tree, 28 times the refusal
+config_links: case 28: 2 of 2 rounds passed; the numbers of the reader: 103963 calls returned, 6010 moves, 52281 times NotAFolder for the candidate, a link to a file, 51671 times NotFound with the one candidate, a link to nothing, 11 times the refusal
+config_links: case 29: 2 of 2 rounds passed; the numbers of the reader: 102751 calls returned, 1000 moves, 102751 times Ok with the candidate of the first root, which both trees have
+config_links: case 20: 2 of 2 rounds passed; the numbers of the reader: 6000 calls returned, 5900 moves, 2341 times ONE(S), the sources a and b of the first tree with its three files, 2948 times TWO(S), the sources b and c of the second tree with its three files, 711 times the refusal
+config_links: case 21: 2 of 2 rounds passed; the numbers of the reader: 6000 calls returned, 6679 moves, 2206 times ONE(S), the sources a and b of the first tree with its three files, 2545 times TWO(S), the sources b and c of the second tree with its three files, 1249 times the refusal
+config_links: case 22: 2 of 2 rounds passed; the numbers of the reader: 6000 calls returned, 6919 moves, 2375 times the source app with x.yaml and y.yaml of the size 1, beside the source fix, 2282 times the source app with x.yaml and z.yaml of the size 2, beside the source fix, 1343 times the refusal
+config_links: case 23: 2 of 2 rounds passed; the numbers of the reader: 6000 calls returned, 5493 moves, 2825 times a.yaml and b.yaml, both of the size 1, 2838 times a.yaml and b.yaml, both of the size 2, 337 times the refusal
+config_links: case 24: 2 of 2 rounds passed; the numbers of the reader: 6000 calls returned, 6665 moves, 2724 times a.yaml of the size 1, beside k.yaml and the twenty files w00.yaml to w19.yaml, 2635 times a.yaml of the size 2, beside k.yaml and the twenty files w00.yaml to w19.yaml, 641 times the refusal
+config_links: case 25: 2 of 2 rounds passed; the numbers of the reader: 6111 calls returned, 743 moves, 2826 times ONE(S), the sources a and b of the first tree with its three files, 3285 times TWO(S), the sources b and c of the second tree with its three files
+config_links: case 26: 2 of 2 rounds passed; the numbers of the reader: 7114 calls returned, 600 moves, 3702 times ONE(S), the sources a and b of the first tree with its three files, 3412 times TWO(S), the sources b and c of the second tree with its three files
+config_links: case 30: 2 of 2 rounds passed; the numbers of the reader: 40000 calls returned, 10125 moves, 20079 times the value made-up-one of own.env, 19921 times ForeignOwner with the owner of /bin/sh
+```
+
+After this section is committed the branch is pushed once and the pull request is opened; the result of the GitHub check is in the report of the publish session, not here, because nothing is committed after the push.
