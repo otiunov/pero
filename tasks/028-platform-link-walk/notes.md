@@ -537,3 +537,73 @@ Nothing in the source tree. None of this is tracked by git, and only `rm` or a c
 - On the volume `pero-linux-ext4`: the empty folder `dev1-028`.
 - On the volume `pero-linux-target-137`: the build folder `u028/t`, now with the build of this head.
 - No container, no new volume, no new image.
+
+## Publish
+
+Publish, attempt 1. No code and no test was changed. This section is the last commit before the push; what happens after it (the push, the pull request, the check on Linux, the run of `check-macos`) is in the report of the publish session to the main session and not in this file, because nothing is committed after the push.
+
+### Steps and results, before the push
+
+All on the Mac of the loop (macOS 27.3.1, build 26C91, 12 processors, APFS), in the worktree. The outputs are in `target/publish-028/` of the worktree, which git does not track.
+
+| Step | Command | Result |
+| --- | --- | --- |
+| 1 | `ls -d ~/.pero`; `df -h /System/Volumes/Data` | No such folder. 64 GiB free |
+| 2 | `git fetch origin`; `git merge --no-edit origin/main` | The branch was at `3897ce2`, main at `723da82` (two commits ahead of the `355e126` that the branch held: tasks 139 and 032). The merge was clean, made by the strategy `ort`, with one file merged by git itself (`docs/open-questions.md`). The merge commit is `cbea3eb` |
+| 3 | `cargo test -p pero-acceptance --test ops_wire_prune --locked case_67`, alone and first | `test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 46 filtered out` |
+| 4 | `scripts/check.sh`, once, whole (`check.log`) | Exit code 0, `==> all checks passed`. 81 lines that start with `test result: `; in all 4041 passed, 0 failed, 0 ignored. The unit tests of `pero-platform`: `test result: ok. 113 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 24.46s`. The target `platform_walk`: `test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 77.65s` |
+| 5 | `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` (`clippy-linux.log`) | Exit code 0, no line that starts with `warning` or `error` |
+| 6 | Reading `scripts/check.sh` (case 76, V1) | The test step is `cargo test --workspace --locked --no-fail-fast` |
+| 7 | `git diff --exit-code eaad36b66cd6225a7aefaca0b6dea804bc50e8aa HEAD -- tests/acceptance/tests/platform_walk/` | Exit code 0. `git diff --name-status origin/main...HEAD -- tests/acceptance/` names the ten added files of `tests/acceptance/tests/platform_walk/` that the section “Acceptance tests” lists, and nothing else |
+| 8 | `git diff origin/main...HEAD`, written to `branch.diff` (15716 lines) and searched | No added line holds a home folder, a path of the worktree or of the checkout, a temporary folder of a user of this machine, a user or account name, or an email address. So no file was changed for this step and there is no commit of it. What the search did find and what stays: system paths that every Mac has (`/System/Volumes/Data`, `/private/tmp`, `/private/var/folders` without what follows), `~/.pero` as the name of what was checked, and the paths inside the containers (`/e`, `/e2`, `/t`, `/tgt`, and the name of the volume in the mount lines of the probe outputs) |
+
+The 81 result lines against the 79 of integration 1, and 4041 tests against 3982: main brought the two acceptance targets `config_link_premise` (139) and `contracts_run_source_root` (032) and their tests.
+
+### The lines of this task in the check
+
+Word for word, but for the folder of a round, which is a path of this machine and is left out.
+
+```text
+platform_walk: case 13 did not run: PERO_TEST_FOREIGN_LINKS names no folder with links of another user
+platform_walk: case 14 did not run: PERO_TEST_NOSYMFOLLOW names no folder on a mount with nosymfollow
+platform_walk: the system: macos, version 27.3.1, build 26C91; processors 12; the folder of a round <the temporary folder of the user>/.tmpx8IKgq
+platform_walk: case 10 did not check: a walked path that is not UTF-8
+platform_walk: case 20: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 47691 moves, 49990 times the mode 0600, the size 2 and the bytes r1, 50010 times the mode 0644, the size 9 and the bytes r2-longer
+platform_walk: case 21: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 47555 moves, 50098 times Bytes(x), 49902 times Bytes(y)
+platform_walk: case 22: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 62164 moves, 50085 times Bytes(r1a), 49915 times Bytes(r2b)
+platform_walk: case 24: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 79359 moves, 49967 times Bytes(r1a), 50033 times Bytes(r2b), 0 times Changed
+platform_walk: case 23: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 85115 moves, 49997 times Bytes(r1a), 50003 times Bytes(r2b), 0 times Changed
+platform_walk: case 25: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 79982 moves, 50009 times Bytes(sa), 49991 times Bytes(sb)
+platform_walk: case 26: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 22014 moves, 49079 times Bytes(file), 50921 times Bytes(two)
+platform_walk: case 27: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 17115 moves, 49975 times Bytes(r1), 50025 times Bytes(r2)
+platform_walk: case 28: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 36044 moves, 49979 times an Ok with is_folder() whose path() is <c>/r1/app, 50021 times an Ok with is_folder() whose path() is <c>/r2/app
+pero-platform: system macos, version 27.3.1, build 26C91, 12 processors
+pero-platform: premise 2 (one hold of a link): 4 of 4 rounds passed; 400000 holds, 49782 moves, 199987 times the text a, 200013 times the text b; no answer: 0 times the open, 0 times the handle about itself, 0 times the text, 0 times the flags, at most 0 holds in a row
+pero-platform: premise 1 (the question about an entry): 4 of 4 rounds passed; 1000000 calls, 10969 moves, 1000000 times a symbolic link, 0 times no answer, at most 0 in a row
+pero-platform: premise 3 (a link that is held): 20000 replacements, 0 new links with the held number, 0 changes of the held link, 0 times no answer for its text
+pero-platform: premise 4 (a file whose name is replaced): 4 of 4 rounds passed; 400000 calls, 48498 moves; the question: 400000 times a regular file, 0 times no answer, at most 0 in a row; the open: 199077 times the file x, 200923 times the file yy, 0 times no answer, at most 0 in a row
+```
+
+No line names an answer outside the list of its case, and nothing was run a second time.
+
+### What follows this commit
+
+1. One push, without force: `git push -u origin HEAD`.
+2. The pull request against main, with `gh pr create`.
+3. The check `check (ubuntu-latest)` of the pull request, watched to its end.
+4. One run of `check-macos` for the pushed branch (V2 of the specification), at most three starts, a new one only when the one before did not run. Its log goes to `target/publish-028/`, and its lines (V3) go to the main session in the report, word for word. They are not in this file: nothing is committed after the push.
+
+### What was not run
+
+- Nothing on Linux locally in this step: no container. The Linux lint ran on the Mac for the target `x86_64-unknown-linux-gnu`; the tests on Linux are those of integration 1 and of the check of the pull request.
+- No mount with `nosymfollow`, no second user, no macOS other than 27.3.1.
+- The `pero` binary was never started by hand.
+
+### Said plainly
+
+- The cargo commands of steps 3 and 5 were given as `cd <worktree> && cargo …`, as the role file asks, so each of those two calls joined two commands. The check was started by the path of its script, which changes into the worktree itself.
+- Three calls of this step that read `check.log` used `awk` or `grep` on the file. None wrote anything.
+
+### Leftovers
+
+Nothing in the source tree. In the worktree, not tracked by git and removable only with `rm`: `target/publish-028/` (`case67.log`, `check.log`, `clippy-linux.log`, `branch.diff`, and after the push the body of the pull request and the log of the macOS run). The build output under `target/` is the worktree's own and goes with `cargo clean`. No container, no volume, no image was made or used.
