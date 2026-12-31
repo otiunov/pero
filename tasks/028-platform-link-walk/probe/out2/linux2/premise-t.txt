@@ -1,0 +1,1 @@
+premise file: calls=2000000 moves=1131284 asked: a_file=2000000 not_a_file=0 failed={}; opened: x=982614 yy=1017386 other=0 open_failed={} handle_failed={}

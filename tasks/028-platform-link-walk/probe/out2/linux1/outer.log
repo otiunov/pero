@@ -1,0 +1,12 @@
+Thu Dec 31 15:08:28 UTC 2026
+Linux 7.0.12-linuxkit
+12
+/e ext4 /dev/vda1[/docker/volumes/pero-linux-ext4/_data] rw,relatime,discard
+/e2 ext4 /dev/vda1[/docker/volumes/pero-linux-ext4/_data] rw,relatime,discard
+/t tmpfs tmpfs rw,nosuid,nodev,relatime
+/ overlay rw,relatime,lowerdir=/var/lib/desktop-containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/909/fs:/var/lib/desktop-containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/479/fs:/var/lib/desktop-containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/478/fs,upperdir=/var/lib/desktop-containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/910/fs,workdir=/var/lib/desktop-containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/910/work,nouserxattr
+1
+1
+0
+runner exit 0
+Thu Dec 31 15:35:39 UTC 2026

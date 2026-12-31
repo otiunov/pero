@@ -1,0 +1,1 @@
+cost above sys-open calls=200000 microseconds_per_call=16.14 questions_per_call=0.0 answer="r1"

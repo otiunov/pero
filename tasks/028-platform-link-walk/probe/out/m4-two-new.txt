@@ -1,0 +1,5 @@
+swap scan-two new-scan paced=0 calls=500000 moves=670639 wrong=0 refused=126551 seconds=78.7
+       126551  "REFUSED"
+        16158  "m.yaml=1,w.yaml=1"
+       198726  "m.yaml=2,w.yaml=1"
+       158565  "m.yaml=2,w.yaml=2"

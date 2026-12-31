@@ -1,0 +1,4 @@
+swap alt-pair new2-open paced=0 calls=600000 moves=1318105 wrong=0 refused=578 no_text=0 seconds=318.8
+          578  "REFUSED"
+       298621  "r1a"
+       300801  "r2b"

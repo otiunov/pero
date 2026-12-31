@@ -1,0 +1,3 @@
+swap twice new-open paced=0 calls=400000 moves=291660 wrong=0 refused=0 seconds=37.1
+       200118  "r1a"
+       199882  "r2b"

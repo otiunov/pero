@@ -1,0 +1,5 @@
+swap hard-case new2-open paced=0 calls=600000 moves=383359 wrong=55 refused=16 no_text=0 seconds=198.3
+           16  "REFUSED"
+       514994  "k1a"
+        84935  "k1b"
+           55  "r1a" <-- NOT ALLOWED

@@ -1,0 +1,11 @@
+sys handle: is_symlink=true owner=1001 mode=120777 text="x" mount_flags=0x1000
+sys handle /proc/self: text=Ok("2432") mount_flags=0x100e
+sys handle /sys/class/net/lo: text=Ok("../../devices/virtual/net/lo") mount_flags=0x100f
+sys handle /etc/mtab: text=Ok("/proc/mounts") mount_flags=0x1000
+sys handle /tmp: no link
+sys handle /var: no link
+sys held link after the name got another link: held text="x" text by path="y" nlink=0
+sys file numbers: held=false first=33600631 replaced=20000 times, a later link had the first number 10000 times
+sys file numbers: held=true first=33600632 replaced=20000 times, a later link had the first number 0 times
+sys foreign link /t/pub/foreign: owner by the handle=1002 owner by the path=1002 text by the handle=Ok("/etc/hostname") the user of the probe=1001
+sys handle on a file: is_symlink=false text=Err("No such file or directory (os error 2)")

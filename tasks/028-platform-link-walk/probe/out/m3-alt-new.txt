@@ -1,0 +1,3 @@
+swap twice-alt new-open paced=0 calls=400000 moves=405264 wrong=0 refused=0 seconds=46.3
+       204308  "r1a"
+       195692  "r2b"
