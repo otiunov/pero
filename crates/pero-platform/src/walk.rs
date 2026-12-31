@@ -2864,6 +2864,93 @@ mod tests {
         }
     }
 
+    /// A double for a system on which a handle on a link gives no text once the name of the
+    /// link went to another link, as macOS 26 answered 20 000 times of 20 000 (premise 3).
+    /// The first `times` holds of `link` go as they go there under a swapper: the link is
+    /// really opened, the name gets a new link by a rename, with the texts `r2` and `r1` in
+    /// turn, and the text of the handle does not come, so the hold gave nothing and its
+    /// handle is closed. Every later hold is the hold of the system.
+    fn text_lost_after_a_replacement(link: &str, times: usize) -> Double {
+        let mut double = Double::counting();
+        let link = link.to_owned();
+        double.hold = Box::new(move |asked, n| {
+            (asked == link.as_bytes() && n <= times).then(|| {
+                let opened = System.hold(as_path(asked))?;
+                assert!(matches!(opened, Held::Link(_)), "{opened:?}");
+                put(&link, if n % 2 == 1 { "r2" } else { "r1" });
+                drop(opened);
+                Ok(Held::Nothing)
+            })
+        });
+        double
+    }
+
+    // D18, L1, H2, S3, N2: a link whose handle never gives its text after the name was
+    // replaced. The call answers for the link that the name holds, never for a third file,
+    // and it ends.
+    #[test]
+    fn a_handle_that_gives_no_text_after_its_name_was_replaced_is_never_asked_again() {
+        let layout = || {
+            let t = with_decoy();
+            t.file("r2/f", b"r2");
+            t
+        };
+
+        // (a) One replacement between the open and the text: the entry is opened again by
+        // its name, and the new link answers. (b) Fifteen in a row: the sixteenth hold.
+        for times in [1, 15] {
+            let t = layout();
+            let (path, cur) = (t.at("cur/f"), t.at("cur"));
+            let mut double = text_lost_after_a_replacement(&cur, times);
+            // The last replacement put `r2` under the name.
+            assert_eq!(bytes_of(open_with(&mut double, &path)), b"r2");
+            assert_eq!(double.count(Q::Hold, &cur), times + 1);
+            // The question of the walk about the entry is not asked again, and one attempt
+            // answers.
+            assert_eq!(double.count(Q::About, &cur), 1);
+            assert_eq!(t.attempts(&double), 1);
+            assert_eq!(double.total(Q::Open), 1);
+            // Only the hold that gave a text left a handle, and the walk closed it.
+            assert_eq!(double.tokens.made.get(), 1);
+            assert_eq!(double.tokens.alive.get(), 0);
+            never_as_no_link(&t, &double);
+        }
+
+        // (c) Every hold loses its text: sixteen holds in each of the two attempts, then
+        // `Changed`. Nothing is asked a seventeenth time, nothing is opened, and no hold
+        // is left.
+        let t = layout();
+        let (path, cur) = (t.at("cur/f"), t.at("cur"));
+        let mut double = text_lost_after_a_replacement(&cur, usize::MAX);
+        assert_changed(open_with(&mut double, &path), &path);
+        assert_eq!(double.count(Q::Hold, &cur), 2 * MAX_ASKS);
+        assert_eq!(double.count(Q::About, &cur), 2);
+        assert_eq!(t.attempts(&double), 2);
+        assert_eq!(double.total(Q::Open), 0);
+        assert_eq!(double.tokens.made.get(), 0);
+        never_as_no_link(&t, &double);
+        let mut double = text_lost_after_a_replacement(&cur, usize::MAX);
+        assert_changed(walk_with(&mut double, &path), &path);
+        assert_eq!(double.count(Q::Hold, &cur), 2 * MAX_ASKS);
+
+        // (d) A link that the path crosses twice, replaced after its one hold. On such a
+        // system the kept handle would give no text from then on. The walk does not ask it:
+        // the text of the record answers the second crossing, so the call gives the old
+        // file, whole, with one hold of the link.
+        let t = crossed_twice();
+        let (path, cur) = (t.at("cur/s"), t.at("cur"));
+        let moved = cur.clone();
+        let mut double = Double::hooked(move |q, asked, n| {
+            if q == Q::Hold && asked == moved.as_bytes() && n == 1 {
+                put(&moved, "r2");
+            }
+        });
+        assert_eq!(bytes_of(open_with(&mut double, &path)), b"r1a");
+        assert_eq!(double.count(Q::Hold, &cur), 1);
+        assert_eq!(double.count(Q::About, &cur), 1);
+        assert_eq!(t.attempts(&double), 1);
+    }
+
     // The two public functions ask the system as the doubles of the cases above do.
     #[test]
     fn the_public_functions_read_through_a_link_and_refuse_what_is_no_file() {

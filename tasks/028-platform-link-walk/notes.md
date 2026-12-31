@@ -607,3 +607,161 @@ No line names an answer outside the list of its case, and nothing was run a seco
 ### Leftovers
 
 Nothing in the source tree. In the worktree, not tracked by git and removable only with `rm`: `target/publish-028/` (`case67.log`, `check.log`, `clippy-linux.log`, `branch.diff`, and after the push the body of the pull request and the log of the macOS run). The build output under `target/` is the worktree's own and goes with `cargo clean`. No container, no volume, no image was made or used.
+
+## Development 2
+
+Development, iteration 2. The task was published at `5dbc296` (pull request 59), and the one run of `check-macos` on that head, run 53032967790, ran on macOS 26 and failed in the unit tests of `pero-platform`. By V4 and V5 of the specification that is no merge and a finding, P1. This section closes it within the approved specification. Neither `spec.md`, nor `test-cases.md`, nor a frozen acceptance test, nor a line of product code was changed: the change is in the unit tests of `crates/pero-platform/src/sys/mod.rs` and `crates/pero-platform/src/walk.rs`.
+
+### The lines of the macOS run (V3)
+
+From the log of run 53032967790, job `check (macos-latest)`, step `Build, formatting, linter and tests`, word for word, without the prefix of the job and the time of each line, and without the folder of a round, which is a path of the runner.
+
+The system, as the target `platform_walk` and as the unit cases wrote it:
+
+```text
+platform_walk: the system: macos, version 26.7.3, build 25G342; processors 3; the folder of a round <the temporary folder of the runner>/.tmpM8Mxcc
+pero-platform: system macos, version 26.7.3, build 25G342, 3 processors
+```
+
+The four result lines of the unit cases 85 to 88:
+
+```text
+pero-platform: premise 1 (the question about an entry): 4 of 4 rounds passed; 1000000 calls, 34035 moves, 1000000 times a symbolic link, 0 times no answer, at most 0 in a row
+pero-platform: premise 2 (one hold of a link): 4 of 4 rounds passed; 400000 holds, 58239 moves, 179552 times the text a, 180445 times the text b; no answer: 0 times the open, 0 times the handle about itself, 40003 times the text, 0 times the flags, at most 14 holds in a row
+pero-platform: premise 3 (a link that is held): 20000 replacements, 0 new links with the held number, 0 changes of the held link, 20000 times no answer for its text
+pero-platform: premise 4 (a file whose name is replaced): 4 of 4 rounds passed; 400000 calls, 62016 moves; the question: 400000 times a regular file, 0 times no answer, at most 0 in a row; the open: 200301 times the file x, 199699 times the file yy, 0 times no answer, at most 0 in a row
+```
+
+The two `test result` lines, of the unit tests of `pero-platform` and of `platform_walk`:
+
+```text
+test result: FAILED. 112 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 24.65s
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 124.16s
+```
+
+The lines of `platform_walk`:
+
+```text
+platform_walk: case 13 did not run: PERO_TEST_FOREIGN_LINKS names no folder with links of another user
+platform_walk: case 14 did not run: PERO_TEST_NOSYMFOLLOW names no folder on a mount with nosymfollow
+platform_walk: case 10 did not check: a walked path that is not UTF-8
+platform_walk: case 20: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 82658 moves, 49539 times the mode 0600, the size 2 and the bytes r1, 50461 times the mode 0644, the size 9 and the bytes r2-longer
+platform_walk: case 21: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 81962 moves, 49580 times Bytes(x), 50420 times Bytes(y)
+platform_walk: case 22: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 97909 moves, 49858 times Bytes(r1a), 50142 times Bytes(r2b)
+platform_walk: case 23: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 133978 moves, 49681 times Bytes(r1a), 49935 times Bytes(r2b), 384 times Changed
+platform_walk: case 24: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 142702 moves, 49986 times Bytes(r1a), 50014 times Bytes(r2b), 0 times Changed
+platform_walk: case 25: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 124657 moves, 50064 times Bytes(sa), 49936 times Bytes(sb)
+platform_walk: case 26: 5 of 5 rounds passed; the numbers of the reader: 105236 calls returned, 17029 moves, 53690 times Bytes(file), 51546 times Bytes(two)
+platform_walk: case 27: 5 of 5 rounds passed; the numbers of the reader: 130580 calls returned, 11307 moves, 65235 times Bytes(r1), 65345 times Bytes(r2)
+platform_walk: case 28: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 70166 moves, 50283 times an Ok with is_folder() whose path() is <c>/r1/app, 49717 times an Ok with is_folder() whose path() is <c>/r2/app
+```
+
+The lines that name the answer, of the one failed unit test:
+
+```text
+test sys::tests::case_53_a_hold_gives_what_the_handle_says_and_a_held_number_does_not_come_back ... FAILED
+thread 'sys::tests::case_53_a_hold_gives_what_the_handle_says_and_a_held_number_does_not_come_back' (42657) panicked at crates/pero-platform/src/sys/mod.rs:854:42:
+called `Result::unwrap()` on an `Err` value: Os { code: 22, kind: InvalidInput, message: "Invalid argument" }
+```
+
+The targets that failed, as Cargo printed them at the end:
+
+```text
+error: 2 targets failed:
+    `-p pero-acceptance --test platform_open`
+    `-p pero-platform --lib`
+```
+
+`platform_open` failed in `links::case_15_a_link_to_a_regular_file_is_followed_or_refused` (`test result: FAILED. 30 passed; 1 failed`). That is `open_regular`, merged code of another task, and by V4 no part of the condition of this one; it was not touched.
+
+### The finding, and what the failure is
+
+The failure is a unit test that asked more than the specification states. It is not a fault of the product code, and it does not show a statement of the specification to be false.
+
+- Line 854 was the last line of unit case 53: after the name of the kept link had got 1 000 new links, the test asked the kept handle for its text a second time and unwrapped the answer. The row of case 53 in `test-cases.md` asks no such thing: it ends with "each of the 1 000 later holds gives the text `y`, and none has the device and file number of the kept hold", and all of that passed on macOS 26 (the panic is behind the loop).
+- The specification says what that second question may answer. D18: "a handle on a link whose name has gone to another may refuse its text for as long as it is held", and `InvalidInput` is no answer, whichever question it comes from. S3: the handle gives the text of its own link, or gives no answer. The row of case 87: the kept handle gives "the text `first` or no answer (`InvalidInput`), which is counted and fails nothing: the walk asks a handle for its text once, at the hold".
+- Premise 3 of the same run counted exactly this and passed: 20 000 times of 20 000 no answer for the text of the held link, 0 new links with the held number, 0 changes of the held link. So on macOS 26 the text of a handle is not given at all once the name of its link went to another link, while the handle still answers about itself with its own number. The assertion of line 854 was written on macOS 27 and on Linux, where the handle gives its text for as long as it is held.
+
+### Every place of the product code that asks a handle for the text of a link
+
+There is one: `hold_link` in `src/sys/mod.rs`, which calls `link_text` once on the handle that it has just opened (`freadlink` on macOS, `readlinkat` with an empty path on Linux). No other product code calls `link_text`: the two other calls are in the unit cases 53 and 87. The walk has no way to ask a kept handle anything: the trait `Ask` has no question that takes a handle, and a record keeps the handle in a field that is never read (`_handle`), only to keep the file number.
+
+What it does when the text of a handle whose name was replaced is `InvalidInput` every time:
+
+| Where | What happens | The answer of the call |
+| --- | --- | --- |
+| A hold, and the name is replaced between its open and its question for the text | `Hold::Nothing(NoAnswer::Text)`, the handle is closed, and the walk opens the entry again by its name (L1): the new hold has the link that the name holds now, and that link gives its text unless it is replaced in the same window again | The file behind the link that the name holds at the hold that gave a text: the old or the new target of H2, whole. Never a third file: a text is only ever taken together with the number and the owner of the same handle, in one hold |
+| The same, sixteen holds in a row | The attempt is out of date; the second attempt starts with no record and makes at most sixteen holds again | `Changed`, when the second attempt loses sixteen in a row too; otherwise the file of the second attempt. At most 32 holds of one step in a call (N2): nothing loops |
+| A record that is used again (a link crossed twice, L3, L4, L6, L9), after its name was replaced | The kept handle is not asked. The text of the record answers | The old target, as H2 allows; one hold of that link in the attempt |
+| A link at rest whose handle never gives a text (G1, 12) | Sixteen holds in each attempt | `Changed` |
+
+So on a system that never gives the text of a held link after its name was replaced, the walk still gives the old file, the new file or `Changed`, and it cannot loop or give a third file. What changes there is how often a hold has to be made again: on macOS 26 one hold in ten under the swapper of premise 2 (40 003 of 400 000).
+
+### What was changed, and why
+
+Tests only, in the crate of the task.
+
+- `src/sys/mod.rs`, unit case 53. The last assertion now asks what the specification states: the kept handle, asked about itself, has the device and the file number that the hold took; the text that the hold took is `x`; and the handle, asked for its text again, gives `x` or no answer, never another text and never another error. Everything that the row of case 53 lists is asserted as before.
+- `src/sys/mod.rs`, a new test `a_text_that_does_not_come_is_not_asked_of_the_same_handle_again`: through the stand-in of case 57 for the call of the system (`grown_text` with a built call), an answer `EINVAL` is asked once, comes back as the kind `InvalidInput`, and is "no answer"; `ENOENT` is not.
+- `src/walk.rs`, a new test `a_handle_that_gives_no_text_after_its_name_was_replaced_is_never_asked_again`, through the double of the walk (`Double`), on a real tree, on every system. Its double makes a hold go as it goes on macOS 26 under a swapper: the link is really opened, the name gets a new link by a rename, and the hold gives nothing. (a) Once: the call gives the file behind the new link, with two holds, one question about the entry, one attempt, and the decoy never asked. (b) Fifteen times in a row: the same, with sixteen holds. (c) Every time: `Changed` from `open_with` and from `walk_with`, with 32 holds, two attempts, nothing opened and no handle left. (d) A link crossed twice and replaced after its one hold: the old file, whole, from the text of the record, with one hold.
+
+No product code was changed, because none contradicts the specification: the hold asks its handle for the text once, takes `InvalidInput` as "gave nothing", and the walk opens the entry again by its name, which is L1 and D18 as written.
+
+### "At most 14 holds in a row" against the bound of 16
+
+A fact for the reviewer and the main session. The bound was not changed.
+
+- Premise 2 failed nothing in that run: S6 ("no question, no hold and no open gives no answer sixteen times in a row") held, and by the table of V5 the run is the second row for this premise (counts of no answer, carried by the loop of L1).
+- It held by a margin of two. 14 holds in a row gave nothing, in one run of 400 000 holds with 40 003 without an answer. If each hold lost its text independently with one chance in ten, 14 in a row would not be seen in any run. So the losses come in bursts: the reader and the swapper fall into step for a while, on a runner with 3 processors. Nothing in the run says how long such a burst can get, and a longer run, or a busier runner, can reach 16.
+- What 16 means, by the specification as it is. For the unit case 86: it fails with "sixteen holds in a row gave nothing", which is the fourth row of V5: no merge, a finding P1 against D18 and the bound, never rerun. For the walk: an attempt that loses sixteen holds in a row is out of date; a call answers `Changed` only when its second attempt loses sixteen in a row as well, and then H2 ("it does not answer `Changed`") and T5 (the swap cases 20 to 22, 25 and 28 allow no refusal) do not hold on that system. In the run at hand those five cases returned 500 000 calls with no `Changed`.
+- So the next run on macOS 26 can be red in unit case 86 by the bound alone, with the walk and this change as they are. Whether 16 is the right bound for a system that answers so is a question of D18, W6, L1 and S6, and belongs to the designer. It is not needed to close this finding.
+
+### What the change rests on, and what the next run can show
+
+Nothing here was run on macOS 26: the Mac of the loop is macOS 27.3.1, where a held handle gives its text every time, and the container is Linux.
+
+- The change rests on three lines of the run above: the panic at line 854 with `InvalidInput`; premise 3 with 20 000 of 20 000; and that the loop of case 53 in front of line 854 passed, so that the 1 000 new holds gave `y` and none had the held number. And on reading the product code for callers of `link_text`.
+- The next run of `check-macos` on the branch shows the finding closed when it prints, on macOS 26: `test sys::tests::case_53_a_hold_gives_what_the_handle_says_and_a_held_number_does_not_come_back ... ok`; the two new tests `... ok`; `test result: ok. 115 passed; 0 failed` for the unit tests of `pero-platform`; `test result: ok. 24 passed; 0 failed` for `platform_walk`; and the four premise lines with `4 of 4 rounds passed` where they have rounds. `-p pero-platform --lib` must not be in the list of failed targets. `platform_open` may be there: it is task 035.
+- What it cannot show: that sixteen in a row never comes on that system (one run is 400 000 holds); that the kept handle of case 53 refuses for the reason that D18 reads into it; anything about a macOS before 26; and, if the label `macos-latest` has moved, anything about macOS 26 at all. The new tests of the walk do not show what macOS 26 does: they show what the walk does when a system answers so.
+
+### What was run
+
+On the Mac of the loop (macOS 27.3.1, build 26C91, 12 processors, APFS), in the worktree. The outputs are in `target/dev2-028/`, which git does not track.
+
+| Command | Result |
+| --- | --- |
+| `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone and first | `test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 46 filtered out` |
+| `cargo test -p pero-platform --lib -- --nocapture --test-threads 4`, three times | Each `test result: ok. 115 passed; 0 failed; 0 ignored` (113 before, and the two new tests). Every premise line: 4 of 4 rounds, every count of no answer 0, premise 3 with 0 times no answer for its text |
+| `cargo test -p pero-acceptance --test platform_walk -- --nocapture`, three times | Each `test result: ok. 24 passed; 0 failed; 0 ignored`. Every swap case 5 of 5 rounds. `Changed` only in case 23, twice in one of the three runs, which the case allows. Cases 13 and 14 did not run, with their lines |
+| `scripts/check.sh`, once, whole | Exit code 0, `==> all checks passed`. 81 lines that start with `test result: `, 4043 passed, 0 failed, 0 ignored. The unit tests of `pero-platform`: `test result: ok. 115 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 20.99s`. `platform_walk`: `test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 81.45s`, every swap case 5 of 5 rounds, 0 times `Changed` |
+| `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | Exit code 0, no line that starts with `warning` or `error` |
+| On Linux, in a container (below), on ext4: `cargo test -p pero-platform --lib --locked --offline -- --nocapture` | `pero-platform: system linux, version 7.0.12-linuxkit, build -, 12 processors`. `test result: ok. 112 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.65s`, with case 53 and the two new tests `ok`. Premise 1: 4 of 4 rounds, 1000000 calls, 65550 moves; premise 2: 4 of 4 rounds, 400000 holds, 261487 moves; premise 3: 20000 replacements; premise 4: 4 of 4 rounds, 400000 calls, 58337 moves; every count of no answer 0 |
+| The same, `cargo test -p pero-acceptance --test platform_walk --locked --offline -- --nocapture` | `test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 38.63s`. The swap cases 20, 21, 22, 25, 26, 27 and 28 each 20 of 20 rounds with 400000 calls, two answers each and no refusal. Cases 9, 11, 13, 14, 23 and 24 did not run, each with its line |
+
+The container: one `docker run --rm` of `ubuntu:26.04` under the name `pero-linux-dev2-028`, without privileges and on the default network, with a time limit inside: the volume `pero-linux-cargo` at `/cargo`, `pero-linux-ext4` at `/e`, `pero-linux-target-137` at `/tgt`, `--tmpfs /t:exec,mode=1777`, the worktree read-only at `/src`. The root of the container installed the compiler tools and made the user `pero`; the build and the tests ran as that user, into `/tgt/u028/t`, with the temporary folders of the tests in `/e/dev2-028`. The build folder was emptied with `cargo clean` before and after (`Removed 1514 files, 1.0GiB total`).
+
+No line named an answer outside the list of its case, and nothing was run again to make it pass.
+
+### What was not run
+
+- macOS 26, and every macOS but 27.3.1.
+- No fault was seeded for the new tests: that the new form of case 53 fails for another text, and that the new test of the walk fails for a walk that reads "no link" from a hold without a text, is read from the code and not shown by a run.
+- A mount with `nosymfollow`, a second user, the check on GitHub. Nothing was pushed, and no workflow was started, rerun or cancelled.
+- The `pero` binary was never started by hand.
+
+### Said plainly
+
+- The first call of this session, the run of case 67, joined `cd`, the test and two commands that showed its result with `&&` and `;`, and wrote its log to `target/dev2-028-case67.log`, outside the scratch folder of this session. Every later call was one command.
+- One call summed the result lines of `check.log` with `awk`. It wrote nothing.
+- The Linux lint and the container run were started in one message, so they ran at the same time for a moment.
+- `df -h /System/Volumes/Data`: 56 GiB free before the whole check and before the container run.
+- `ls -d ~/.pero` at the start and at the end: it does not exist.
+
+### Leftovers
+
+Nothing in the source tree. Not tracked by git, and removable only with `rm` or a command of the container tool:
+
+- In the worktree: `target/dev2-028/` (the logs of the runs and `linux/` with the two scripts of the container) and `target/dev2-028-case67.log`.
+- On the volume `pero-linux-ext4`: the empty folder `dev2-028`.
+- On the volume `pero-linux-target-137`: the folder `u028/t`, emptied by `cargo clean`.
+- No container, no new volume, no new image.

@@ -850,8 +850,39 @@ mod tests {
                 other => panic!("round {round}: the hold of the new link is {other:?}"),
             }
         }
-        // The held link is still the link that was opened.
-        assert_eq!(link_text(&kept.file).unwrap(), b"x");
+        // The held link is still the link that was opened: its handle gives the number that
+        // the hold took. The hold took its text once, and that text is what an attempt keeps.
+        // Asked for its text again, now that its name went to other links, the handle gives
+        // the same text or no answer (D18, S3): macOS 26 gave no answer every time, and
+        // premise 3 counts that. It never gives another text.
+        match kept.file.metadata() {
+            Ok(itself) => assert_eq!((itself.dev(), itself.ino()), (kept.device, kept.number)),
+            Err(error) => assert!(is_no_answer(&error), "the held handle: {error:?}"),
+        }
+        assert_eq!(kept.text, b"x");
+        match link_text(&kept.file) {
+            Ok(text) => assert_eq!(text, b"x"),
+            Err(error) => assert!(is_no_answer(&error), "the text of the held link: {error:?}"),
+        }
+    }
+
+    // D18, L1: the question for a text is asked of one handle once. When the system gives no
+    // answer, that is what the hold gets, so that it opens the entry again by its name: the
+    // same handle is not asked a second time, because a handle on a link whose name went to
+    // another may refuse its text for as long as it is held.
+    #[test]
+    fn a_text_that_does_not_come_is_not_asked_of_the_same_handle_again() {
+        let mut asked = 0;
+        let none = grown_text(|_| {
+            asked += 1;
+            Err(io::Error::from_raw_os_error(libc::EINVAL))
+        });
+        let error = none.unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+        assert!(is_no_answer(&error));
+        assert_eq!(asked, 1);
+        // Another error is no "no answer".
+        assert!(!is_no_answer(&io::Error::from_raw_os_error(libc::ENOENT)));
     }
 
     // A second name of a link shows in the count of the hold (L4, step 2).
