@@ -765,3 +765,51 @@ Nothing in the source tree. Not tracked by git, and removable only with `rm` or 
 - On the volume `pero-linux-ext4`: the empty folder `dev2-028`.
 - On the volume `pero-linux-target-137`: the folder `u028/t`, emptied by `cargo clean`.
 - No container, no new volume, no new image.
+
+## Publish 2
+
+Publish, attempt 2: the second push of this task. No code and no test was changed. This section is the last commit before the push; what happens after it (the push, the check on Linux, the run of `check-macos`) is in the report of the publish session to the main session and not in this file, because nothing is committed after the push.
+
+### What is pushed, and why
+
+The pull request 59 is open with the pushed head `5dbc296`. The one run of `check-macos` on that head, run 53032967790, ran on macOS 26.7.3 and failed in unit case 53 of `pero-platform` (the section "Development 2"). By V4 and V5 of the specification that was no merge. "A fix after the push is a new commit and one more push without force" (`CLAUDE.md`, "Push once per task"). The push adds to `5dbc296`, which stays an ancestor of the head, so nothing pushed is rewritten:
+
+| Commit | What |
+| --- | --- |
+| `b530a5c` | Development 2: unit tests only, in `crates/pero-platform/src/sys/mod.rs` and `crates/pero-platform/src/walk.rs` |
+| `c6a1cd3` | Code review 2, approved |
+| `b1a320e` | The merge of main `5390cdd` (030-contracts-reload-open-points), made by the integration tester |
+| `977796b` | Integration 2, approved |
+| This commit | This section |
+
+### Steps and results, before the push
+
+On the Mac of the loop, in the worktree. The outputs are in `target/publish2-028/` of the worktree, which git does not track.
+
+| Step | Command | Result |
+| --- | --- | --- |
+| 1 | `ls -d ~/.pero`; `df -h /System/Volumes/Data` | No such folder. 103 GiB free |
+| 2 | `git fetch origin`; `git rev-parse origin/main HEAD origin/task/028-platform-link-walk` | Main is still `5390cdd`, which the branch holds by the merge `b1a320e`. The head was `977796b`, the pushed head `5dbc296`, the branch 5 commits ahead of it and none behind. Nothing to merge |
+| 3 | `git diff --exit-code eaad36b66cd6225a7aefaca0b6dea804bc50e8aa HEAD -- tests/acceptance/tests/platform_walk/` | Exit code 0. `git diff --name-status origin/main...HEAD -- tests/acceptance/` names the ten added files of `tests/acceptance/tests/platform_walk/` and nothing else |
+| 4 | `git diff origin/main...HEAD`, written to `branch.diff` (16398 lines) and searched | No added line holds a home folder, a path of the worktree or of the checkout, a temporary folder of a user of this machine, a user or account name, or an email address. No file was changed for this step and there is no commit of it |
+
+### What follows this commit
+
+1. One push, without force: `git push origin HEAD`. The pull request 59 takes the new head by itself; no second pull request is opened.
+2. The check `check (ubuntu-latest)` on the new head, watched to its end.
+3. One run of `check-macos` for the pushed branch (V2 of the specification), at most three starts, a new one only when the one before did not run. Its log goes to `target/publish2-028/`, and its lines (V3; point 5 of `code-review-2.md` says what they must be for V4) go to the main session in the report, word for word. They are not in this file: nothing is committed after the push.
+
+### What was not run
+
+- `scripts/check.sh`, case 67 alone and the Linux lint were not run in this step: main has not moved, and integration 2 ran all three on the merge `b1a320e`. The head `977796b` is that tree plus `integration-2.md`, and this commit adds this section only.
+- Nothing on Linux locally: no container. No macOS other than that of the loop, no mount with `nosymfollow`, no second user.
+- The `pero` binary was never started by hand.
+
+### Said plainly
+
+- Two calls of this step searched or counted `branch.diff` with `grep`, and one listed the headings of this file with `grep`. None wrote anything.
+- No command was refused before this commit.
+
+### Leftovers
+
+Nothing in the source tree. In the worktree, not tracked by git and removable only with `rm`: `target/publish2-028/` (`branch.diff`, and after the push the log of the macOS run). No container, no volume, no image was made or used.
