@@ -1,0 +1,5 @@
+swap twice-alt old-open paced=0 calls=400000 moves=161005 wrong=47971 refused=0 seconds=19.1
+       176157  "r1a"
+        23926  "r1b" <-- NOT ALLOWED
+        24045  "r2a" <-- NOT ALLOWED
+       175872  "r2b"

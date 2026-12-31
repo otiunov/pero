@@ -1,0 +1,1 @@
+premise readlink: calls=2000000 moves=16649 a_text=2000000 invalid_input=0 failed={}

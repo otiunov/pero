@@ -1,0 +1,1 @@
+cost twice new-open calls=200000 microseconds_per_call=66.38 questions_per_call=28.0 answer="r1a"

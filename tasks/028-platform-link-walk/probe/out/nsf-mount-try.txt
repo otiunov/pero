@@ -1,0 +1,6 @@
+invalid argument "type=tmpfs,destination=/n,tmpfs-mode=1777,tmpfs-options=nosymfollow" for "--mount" flag: unknown option 'tmpfs-options' in 'tmpfs-options=nosymfollow'
+
+Usage:  docker run [OPTIONS] IMAGE [COMMAND] [ARG...]
+
+Run 'docker run --help' for more information
+exit 125

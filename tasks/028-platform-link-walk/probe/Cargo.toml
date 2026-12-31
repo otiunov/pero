@@ -1,0 +1,20 @@
+[package]
+name = "probe028"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# The probe of the design of 028-platform-link-walk: the record of what section 2 of the
+# specification measured. It is no part of the workspace, the check does not build it, and
+# nobody changes it. It holds its own foreign calls, so it is no model for product code: the
+# calls of the product are in `crates/pero-platform/src/sys/` alone. `notes.md`, "Design 1",
+# says how it was run. It has no lock file; the one dependency is pinned here. Whoever runs
+# it again copies the folder to a scratch folder below `target/` of the worktree and builds
+# there.
+[workspace]
+
+[dependencies]
+libc = { version = "=0.2.192", default-features = false }
+
+[profile.release]
+debug = false

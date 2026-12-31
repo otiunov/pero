@@ -1,0 +1,3 @@
+swap hard-case new2-open paced=0 calls=600000 moves=263569 wrong=0 refused=0 no_text=0 seconds=74.8
+       516048  "k1a"
+        83952  "k1b"

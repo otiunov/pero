@@ -1,0 +1,26 @@
+fixed d/f          system=f                            old=f                            new=f                           
+fixed rel          system=f                            old=f                            new=f                           
+fixed abs          system=f                            old=f                            new=f                           
+fixed dir/f        system=f                            old=f                            new=f                           
+fixed dir/sub/g    system=g                            old=g                            new=g                           
+fixed up           system=f                            old=f                            new=f                           
+fixed slash/f      system=f                            old=f                            new=f                           
+fixed slash        system=ERR:IsADirectory             old=NOTAFILE                     new=NOTAFILE                    
+fixed dir          system=ERR:IsADirectory             old=NOTAFILE                     new=NOTAFILE                    
+fixed nowhere      system=ERR:NotFound                 old=ERR:NotFound                 new=ERR:NotFound                
+fixed loop1        system=ERR:FilesystemLoop           old=ERR:Other                    new=ERR:Other                   
+fixed chain32      system=ERR:FilesystemLoop           old=f                            new=f                           
+fixed chain33      system=ERR:FilesystemLoop           old=f                            new=f                           
+fixed chain39      system=ERR:FilesystemLoop           old=f                            new=f                           
+fixed chain40      system=ERR:FilesystemLoop           old=ERR:Other                    new=ERR:Other                   
+fixed chain41      system=ERR:FilesystemLoop           old=ERR:Other                    new=ERR:Other                   
+fixed d/back       system=g                            old=g                            new=g                           
+fixed two          system=g                            old=g                            new=g                           
+fixed d/f/         system=ERR:NotADirectory            old=ERR:NotADirectory            new=ERR:NotADirectory           
+fixed d/f/x        system=ERR:NotADirectory            old=ERR:NotADirectory            new=ERR:NotADirectory           
+fixed dir/../d/f   system=f                            old=f                            new=f                           
+fixed d//sub/./g   system=g                            old=g                            new=g                           
+fixed missing/f    system=ERR:NotFound                 old=ERR:NotFound                 new=ERR:NotFound                
+fixed rel/         system=ERR:NotADirectory            old=ERR:NotADirectory            new=ERR:NotADirectory           
+fixed dir/         system=ERR:IsADirectory             old=NOTAFILE                     new=NOTAFILE                    
+fixed: old and new agree on 25 of 25 paths

@@ -54,12 +54,44 @@ fn summary(space: &str, workflow: &str, number: u32) -> WorkflowSummary {
 fn reloaded(space: &str, file: &str, outcome: ReloadOutcome) -> ReloadedFile {
     ReloadedFile {
         space: space.parse().unwrap(),
-        file: file.to_string(),
+        file: Some(file.to_string()),
         workflow: None,
         outcome,
         version: None,
         findings: Vec::new(),
     }
+}
+
+/// A rejected path: an entry with a file and without a workflow and a version.
+fn rej(space: &str, file: &str) -> ReloadedFile {
+    reloaded(space, file, ReloadOutcome::Rejected)
+}
+
+/// The entry of a removed workflow, with the file of its record or without one.
+fn removed(space: &str, file: Option<&str>, workflow: &str, version: u32) -> ReloadedFile {
+    ReloadedFile {
+        space: space.parse().unwrap(),
+        file: file.map(str::to_string),
+        workflow: Some(workflow.parse().unwrap()),
+        outcome: ReloadOutcome::Removed,
+        version: Some(version),
+        findings: Vec::new(),
+    }
+}
+
+/// The space, the file and the workflow of every entry of an answer, in its order.
+fn keys(answer: &DaemonReloadResponse) -> Vec<(&str, Option<&str>, Option<&str>)> {
+    answer
+        .files
+        .iter()
+        .map(|file| {
+            (
+                file.space.as_str(),
+                file.file.as_deref(),
+                file.workflow.as_ref().map(|workflow| workflow.as_str()),
+            )
+        })
+        .collect()
 }
 
 fn finding(step: Option<&str>, message: &str) -> CheckFinding {
@@ -555,7 +587,7 @@ fn a_reload_answer_is_ordered_by_space_and_file_and_keeps_equal_keys() {
     let order: Vec<(&str, ReloadOutcome)> = answer
         .files
         .iter()
-        .map(|file| (file.file.as_str(), file.outcome))
+        .map(|file| (file.file.as_deref().unwrap(), file.outcome))
         .collect();
     assert_eq!(
         order,
@@ -583,6 +615,114 @@ fn a_reload_answer_is_ordered_by_space_and_file_and_keeps_equal_keys() {
         )
         .is_err()
     );
+}
+
+// Case 20 of 030: an entry without a file stands first in its space, a text stands before a
+// longer text that starts with it, and entries without a file keep the order they were given
+// in.
+#[test]
+fn a_reload_answer_puts_an_entry_without_a_file_first_and_a_text_before_a_longer_one() {
+    let answer = DaemonReloadResponse::new(vec![
+        rej("team-eu", "/a"),
+        removed("team", None, "b", 2),
+        rej("team", "/srv/x"),
+        removed("team", None, "a", 1),
+        rej("team", "/srv/x-eu/pero/r.yaml"),
+        rej("team", "/srv/x/pero"),
+    ]);
+    assert_eq!(
+        keys(&answer),
+        [
+            ("team", None, Some("b")),
+            ("team", None, Some("a")),
+            ("team", Some("/srv/x"), None),
+            ("team", Some("/srv/x-eu/pero/r.yaml"), None),
+            ("team", Some("/srv/x/pero"), None),
+            ("team-eu", Some("/a"), None),
+        ]
+    );
+    assert_eq!(answer.files[0].version, Some(2));
+    assert_eq!(answer.files[1].version, Some(1));
+}
+
+// Beside case 20 of 030, for finding F3 of its design review 1: an entry without a file is
+// not an entry with the empty text as its file, and it stands before that one, whichever is
+// given first.
+#[test]
+fn a_reload_answer_puts_an_entry_without_a_file_before_one_with_the_empty_text() {
+    let answer = DaemonReloadResponse::new(vec![
+        rej("team", "/a"),
+        rej("team", ""),
+        removed("team", None, "b", 2),
+        removed("team", Some(""), "c", 3),
+        removed("team", None, "a", 1),
+    ]);
+    assert_eq!(
+        keys(&answer),
+        [
+            ("team", None, Some("b")),
+            ("team", None, Some("a")),
+            ("team", Some(""), None),
+            ("team", Some(""), Some("c")),
+            ("team", Some("/a"), None),
+        ]
+    );
+    let other = DaemonReloadResponse::new(vec![
+        removed("team", None, "a", 1),
+        rej("team", ""),
+        removed("team", None, "b", 2),
+    ]);
+    assert_eq!(
+        keys(&other),
+        [
+            ("team", None, Some("a")),
+            ("team", None, Some("b")),
+            ("team", Some(""), None),
+        ]
+    );
+}
+
+// Beside case 20 of 030, for finding F3 of its design review 1: the spaces are compared in
+// the byte order of their whole names, so `team-eu` stands before `teamb`, which it would
+// follow if the `-` were left out.
+#[test]
+fn a_reload_answer_compares_the_spaces_with_their_hyphens() {
+    let answer = DaemonReloadResponse::new(vec![
+        rej("teamb", "/a"),
+        removed("teamb", None, "w", 1),
+        rej("team-eu", "/b"),
+        rej("team", "/c"),
+        removed("team-eu", None, "v", 2),
+        rej("team-a", "/d"),
+    ]);
+    assert_eq!(
+        keys(&answer),
+        [
+            ("team", Some("/c"), None),
+            ("team-a", Some("/d"), None),
+            ("team-eu", None, Some("v")),
+            ("team-eu", Some("/b"), None),
+            ("teamb", None, Some("w")),
+            ("teamb", Some("/a"), None),
+        ]
+    );
+}
+
+// Case 21 of 030: an absent `file` and `null` read as an entry without a file, which is
+// written without the member.
+#[test]
+fn an_entry_without_a_file_is_read_from_an_absent_member_and_from_null() {
+    const T1: &str =
+        r#"{"space":"team","workflow":"nightly","outcome":"removed","version":2,"findings":[]}"#;
+    const T1N: &str = r#"{"space":"team","file":null,"workflow":"nightly","outcome":"removed","version":2,"findings":[]}"#;
+    let absent: ReloadedFile = serde_json::from_str(T1).unwrap();
+    let null: ReloadedFile = serde_json::from_str(T1N).unwrap();
+    assert_eq!(absent.file, None);
+    assert_eq!(null.file, None);
+    assert_eq!(absent, null);
+    assert_eq!(absent, removed("team", None, "nightly", 2));
+    assert_eq!(serde_json::to_string(&absent).unwrap(), T1);
+    assert_eq!(serde_json::to_string(&null).unwrap(), T1);
 }
 
 #[test]
