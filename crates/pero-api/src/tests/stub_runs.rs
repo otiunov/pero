@@ -295,11 +295,19 @@ fn a_run_that_no_daemon_would_write_is_accepted_and_shown() {
             ),
         // A parameter that the copy does not declare.
         run_at(&item(6), RunStatus::Queued).given_param("ghost", ParamValue::Bool(true)),
+        // A rerun with the run attempt 1.
+        run_at(&item(7), RunStatus::Queued).rerun("alice", &item(0).run_id, &fetch, 1),
+        // A step that succeeded and whose one attempt ended with the exit code 3.
+        run_at(&item(8), RunStatus::Running).step(
+            StepSeed::new(fetch.clone(), StepStatus::Success)
+                .attempt(AttemptSeed::new(1, begun).ended_at(begun).exit_code(3)),
+        ),
     ];
     let seed = runs
         .iter()
         .fold(spaces(), |seed, run| seed.run(run.clone()));
     let stub = start(seed.clone());
+    let mut answers = Vec::new();
     for run in &runs {
         let (status, bytes) = show(&stub, ALICE, &run.run_ref());
         assert_eq!(status, 200, "{}", String::from_utf8_lossy(&bytes));
@@ -311,7 +319,33 @@ fn a_run_that_no_daemon_would_write_is_accepted_and_shown() {
         );
         let shown: Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(shown, serde_json::to_value(&expected).unwrap());
+        answers.push(shown);
     }
+    // What the comment of a run states, read from the JSON of its answer and compared with
+    // literals (159, UT5): the comparison above builds its expected value from the same
+    // builders, so a builder that derives a member passes it.
+    // The unfinished run with an `ended_at` is still `running`, and has that end.
+    assert_eq!(answers[1]["run"]["status"], json!("running"));
+    assert_eq!(
+        answers[1]["run"]["ended_at"],
+        json!("2026-12-01T01:00:05.000Z")
+    );
+    // The finished run without one has none.
+    assert_eq!(answers[0]["run"]["status"], json!("success"));
+    assert_eq!(answers[0]["run"].get("ended_at"), None);
+    // The rerun has the run attempt that was stated, not a larger one.
+    assert_eq!(answers[7]["run_attempt"], json!(1));
+    assert_eq!(answers[7]["run"]["trigger"]["kind"], json!("rerun"));
+    assert_eq!(
+        answers[7]["run"]["trigger"]["based_on"],
+        json!("2026-12-01T01-00-00Z_0000")
+    );
+    // The step has the status that was stated, not one that its attempt would give.
+    let step = &answers[8]["steps"][0];
+    assert_eq!(step["step"], json!("fetch"));
+    assert_eq!(step["status"], json!("success"));
+    assert_eq!(step["attempts"][0]["exit_code"], json!(3));
+    assert_eq!(step["attempts"].as_array().map(Vec::len), Some(1));
     // `set_run` accepts each of them as well, at an address that holds a run already.
     for run in &runs {
         stub.set_run(run.clone()).unwrap();

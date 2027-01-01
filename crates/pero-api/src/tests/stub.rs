@@ -4,7 +4,9 @@
 //! which hold what the stub only shows. Of 155-api-stub-reload they hold the cases 92, 93 and
 //! 94; its other unit cases are in `stub_reload.rs`. Of 151-api-runs they hold the cases 40, 41, 42 and 59;
 //! its other unit cases are in `stub_runs.rs`. Of 158-api-stub-run-log they hold the cases 43,
-//! 44 and 45; its other unit cases are in `stub_log.rs`.
+//! 44 and 45; its other unit cases are in `stub_log.rs`. Of 159-api-stub-run-changes they hold
+//! the cases 40 and 41, the first of which takes the place of the cases 60 to 62 of 154; its
+//! other unit cases are in `stub_run_changes.rs` and, for its case 42, in `stub_runs.rs`.
 //!
 //! They wait for nothing (154, T5; 156, UT4): a command is polled once and must be complete.
 //! No test uses a socket, a file or a runtime. Every name of a secret is made up, and no test
@@ -44,8 +46,6 @@ use crate::stub::{
 const ALICE: u32 = 1001;
 const BOB: u32 = 1002;
 const CAROL: u32 = 1003;
-/// A user id that no seed of these tests has.
-const NOBODY: u32 = 1999;
 
 /// A workflow file with a schedule.
 const PORTAL: &str = "format: 1\nname: portal-export\nschedule:\n  cron: \"0 3 * * *\"\nsteps:\n  - id: fetch\n    run: uv run fetch.py\n    timeout: 10m\n";
@@ -66,26 +66,28 @@ const FILE: &str = r#"{"space":"sandbox","yaml":"format: 1\nname: adhoc-report\n
 /// A request of `run_log` that reads: the tail of the log of the step `fetch` of the run of `RUN`.
 const LOG: &str = r#"{"space":"team","workflow":"portal-export","run_id":"2026-12-25T03-00-00Z_k7f2","step":"fetch"}"#;
 
-/// The four commands that the stub does not serve (154, N1; 158, LG1; 155, RL1), each with a
-/// request that reads.
-const NOT_SERVED: [(&str, &str); 4] = [
-    ("run_start", R),
+/// The nineteen commands of the table, all of which the stub serves (159, UT1 and CG1), each
+/// with a request that reads and is answered 200 for an administrator of
+/// `with_the_runs(full())` while the walk goes through the list in this order, which is the
+/// one of the table of the commands. The start names a workflow that has no unfinished run
+/// and is not the workflow of the rerun; the rerun names the finished run of that seed and
+/// leaves a `queued` run behind; the resume names its run that needs attention, and the
+/// cancel the run of `RUN`, both of a third workflow. The reload is answered 200 with one
+/// rejected entry for every folder-managed space of that seed, which states no folder
+/// (155, UT1 and RL4). The delete names a workflow that no later request of the list names,
+/// the request of `run_show` names the run of `RUN`, and the request of `run_log` the one
+/// step of it that has an attempt.
+const SERVED: [(&str, &str); 19] = [
+    ("run_start", r#"{"space":"system","workflow":"prune"}"#),
     (
         "run_rerun",
-        r#"{"space":"team","workflow":"portal-export","run_id":"2026-12-25T03-00-00Z_k7f2","from_step":"fetch"}"#,
+        r#"{"space":"sandbox","workflow":"adhoc-report","run_id":"2026-12-05T00-00-00Z_base","from_step":"report"}"#,
     ),
-    ("run_resume", RUN),
+    (
+        "run_resume",
+        r#"{"space":"team","workflow":"portal-export","run_id":"2026-12-24T22-00-00Z_lost"}"#,
+    ),
     ("run_cancel", RUN),
-];
-
-/// The fifteen commands that the stub serves, each with a request that reads and is answered
-/// 200 for an administrator of `with_a_run(full())`. The reload is answered 200 with one
-/// rejected entry for every folder-managed space of that seed, which states no folder
-/// (155, UT1 and RL4). The delete names a workflow that no later
-/// request of the list names, the request of `run_show` names the run of that seed, and the
-/// request of `run_log` the one step of it that has an attempt. The order is the one of the
-/// table of the commands.
-const SERVED: [(&str, &str); 15] = [
     ("run_list", "{}"),
     ("run_show", RUN),
     ("run_log", LOG),
@@ -122,6 +124,40 @@ fn with_a_run(seed: Seed) -> Seed {
     let fetch = StepSeed::new(StepId::new("fetch").unwrap(), StepStatus::Running)
         .attempt(AttemptSeed::new(1, address.run_id.start()));
     seed.run(RunSeed::new(&address, 1, PORTAL, RunStatus::Queued, day).step(fetch))
+}
+
+/// The seed of the walk over the table (159, UT1): the run of `with_a_run`, which the cancel
+/// names; a run of the same workflow that needs attention, for the resume; and a finished run
+/// of `adhoc-report` in `sandbox`, for the rerun. `prune` in `system` has no run, for the
+/// start.
+fn with_the_runs(seed: Seed) -> Seed {
+    let day = Interval::new(
+        "2026-12-04T00:00:00.000Z".parse().unwrap(),
+        "2026-12-05T00:00:00.000Z".parse().unwrap(),
+    )
+    .unwrap();
+    let lost = RunRef {
+        space: space("team"),
+        workflow: workflow("portal-export"),
+        run_id: "2026-12-24T22-00-00Z_lost".parse().unwrap(),
+    };
+    let base = RunRef {
+        space: space("sandbox"),
+        workflow: workflow("adhoc-report"),
+        run_id: "2026-12-05T00-00-00Z_base".parse().unwrap(),
+    };
+    with_a_run(seed)
+        .run(RunSeed::new(
+            &lost,
+            1,
+            PORTAL,
+            RunStatus::NeedsAttention,
+            day,
+        ))
+        .run(
+            RunSeed::new(&base, 1, ADHOC, RunStatus::Failed, day)
+                .ended_at("2026-12-05T00:05:00.000Z".parse().unwrap()),
+        )
 }
 
 fn space(name: &str) -> SpaceName {
@@ -201,63 +237,38 @@ fn call(stub: &Stub, uid: u32, name: &str, body: &str) -> (u16, Vec<u8>) {
     }
 }
 
-/// 154, case 60 (N1, N2, G3, G5), as 151, case 40, 158, case 43 and 155, case 92 rewrite it:
-/// four commands, at the first poll.
+/// 159, case 40 (UT1, CG1), which takes the place of the cases 60 to 62 of 154 as 151, 158
+/// and 155 had rewritten them: a walk over the table as an administrator, in the order of the
+/// table. Every command is answered 200, none 500 and none 503, and the list of the requests
+/// names every command of the table once. No command is left that the stub answers
+/// `unavailable` (154, N3).
 #[test]
-fn a_command_that_is_not_served_is_unavailable_for_every_caller() {
-    let stub = start(with_a_run(full()));
-    for (name, body) in NOT_SERVED {
-        let expected = err(
-            ErrorCode::Unavailable,
-            &format!("the stub engine does not serve the command {name}"),
-        );
-        assert_eq!(expected.0, 503);
-        assert_eq!(call(&stub, ALICE, name, body), expected, "{name}");
-        assert_eq!(call(&stub, NOBODY, name, body), expected, "{name}");
-    }
-    assert_eq!(stub.snapshot(), with_a_run(full()));
-}
+fn the_stub_serves_every_command_of_the_table() {
+    let names: Vec<&str> = COMMANDS.iter().map(|info| info.name).collect();
+    assert_eq!(names, SERVED.map(|(name, _)| name));
 
-/// 154, case 61 (N2, G2), as 151, case 40, 158, case 43 and 155, case 92 rewrite it.
-#[test]
-fn a_command_that_is_not_served_still_reads_its_request_first() {
-    let stub = start(with_a_run(full()));
-    for (name, _) in NOT_SERVED {
-        let expected = err(
-            ErrorCode::BadRequest,
-            &format!("the request of {name} is not valid: expected a JSON object"),
-        );
-        assert_eq!(call(&stub, ALICE, name, "[]"), expected, "{name}");
-    }
-    assert_eq!(stub.snapshot(), with_a_run(full()));
-}
-
-/// 154, case 62 (G1, N1), as 151, case 40 (RG1), 158, case 43 (LG1) and 155, case 92 (UT1)
-/// rewrite it: a walk over the table as an administrator, with no answer of the status 500. A task that serves one
-/// more command changes the two lists.
-#[test]
-fn the_table_of_commands_is_the_served_and_the_unserved_commands() {
-    let stub = start(with_a_run(full()));
+    let stub = start(with_the_runs(full()));
     let mut served = Vec::new();
     let mut unserved = Vec::new();
     for info in COMMANDS {
         let body = SERVED
             .iter()
-            .chain(&NOT_SERVED)
             .find(|(name, _)| *name == info.name)
             .unwrap_or_else(|| panic!("no request for the command {}", info.name))
             .1;
-        match call(&stub, CAROL, info.name, body).0 {
+        let (status, bytes) = call(&stub, CAROL, info.name, body);
+        match status {
             200 => served.push(info.name),
             503 => unserved.push(info.name),
-            status => panic!("the command {} answers {status}", info.name),
+            status => panic!(
+                "the command {} answers {status}: {}",
+                info.name,
+                String::from_utf8_lossy(&bytes)
+            ),
         }
     }
     assert_eq!(served, SERVED.map(|(name, _)| name));
-    assert_eq!(unserved, NOT_SERVED.map(|(name, _)| name));
-    assert_eq!((served.len(), unserved.len()), (15, 4));
-    assert!(served.contains(&"run_log"));
-    assert!(served.contains(&"daemon_reload"));
+    assert_eq!((served.len(), unserved.len()), (19, 0));
 }
 
 /// Case 63 (5.3) with the two variants of 151 (its case 42; RU4, 5.4), the one of 158 (its
@@ -1365,10 +1376,11 @@ fn the_search_of_the_source_leaves_out_comment_lines_and_nothing_else() {
 /// GE6 of 156 and RG7 of 151, as far as a test can hold them (the reading of the reviewer is
 /// the check): the code of the module of the stub, without its comment lines, names nothing
 /// that reads a file, an environment variable or the time, starts nothing and opens nothing;
-/// it reads the clock in three places, the pause of 154, the apply that records a new version
-/// and the reload of 155; it calls `check_bytes` in one place; and every `await` is the one on `admit`.
-/// The list of files is the folder `stub/` (151, case 52, 158, case 56 and 155, case 99 compare
-/// it with `ls`).
+/// it reads the clock in five places, the pause of 154, the apply that records a new version,
+/// the reload of 155, the run that a command creates and the request that a command records
+/// (159, UT3); it calls `check_bytes` in one place; and every `await` is the one on `admit`.
+/// The list of files is the folder `stub/` (151, case 52, 158, case 56, 155, case 99 and 159,
+/// case 55 compare it with `ls`).
 #[test]
 fn the_source_of_the_stub_names_nothing_that_reads_beyond_its_state_and_its_clock() {
     let sources = [
@@ -1379,7 +1391,9 @@ fn the_source_of_the_stub_names_nothing_that_reads_beyond_its_state_and_its_cloc
         ("list.rs", code_of(include_str!("../stub/list.rs"))),
         ("log.rs", code_of(include_str!("../stub/log.rs"))),
         ("reload.rs", code_of(include_str!("../stub/reload.rs"))),
+        ("request.rs", code_of(include_str!("../stub/request.rs"))),
         ("runs.rs", code_of(include_str!("../stub/runs.rs"))),
+        ("start.rs", code_of(include_str!("../stub/start.rs"))),
     ];
     let count = |text: &str| -> usize {
         sources
@@ -1417,11 +1431,29 @@ fn the_source_of_the_stub_names_nothing_that_reads_beyond_its_state_and_its_cloc
             assert!(!source.contains(forbidden), "{file} names {forbidden}");
         }
     }
-    // The clock: the pause of 154 in `mod.rs`, the apply of 156 in `change.rs` and the reload
-    // of 155 in `reload.rs`, which reads it in one place (RL12). The runs of 151 add no read
-    // of it (RG5, RV5).
-    assert_eq!(count(".now()"), 3);
-    assert_eq!(count("clock.now()"), 3);
+    // The clock is read in five places (159, UT3 and CG5):
+    // 1. the pause of 154, `Stub::set_paused` in `mod.rs`;
+    // 2. the apply of 156 that records a new version, in `change.rs`;
+    // 3. the reload of 155 in `reload.rs`, which reads it in one place (RL12);
+    // 4. the run that a command creates, `Stub::create` in `start.rs`, which `run_start` and
+    //    `run_rerun` share;
+    // 5. the request that a command records, `Stub::record` in `request.rs`, which
+    //    `run_resume` and `run_cancel` share.
+    // The list, the view and the builders of the runs of 151 add no read of it (RG5, RV5).
+    let reads = ["mod.rs", "change.rs", "reload.rs", "start.rs", "request.rs"];
+    assert_eq!(count(".now()"), reads.len());
+    assert_eq!(count("clock.now()"), reads.len());
+    for file in reads {
+        assert_eq!(count_in(file, ".now()"), 1, "{file}");
+        assert_eq!(count_in(file, "clock.now()"), 1, "{file}");
+    }
+    // Every command is served: neither the macro of 154, N1 nor its text is left. The two
+    // are put together here, so that this file does not hold them either (159, case 55).
+    for gone in [concat!("not", "_served"), concat!("does not", " serve")] {
+        for (file, source) in &sources {
+            assert!(!source.contains(gone), "{file} names {gone}");
+        }
+    }
     assert_eq!(count_in("list.rs", "clock"), 0);
     assert_eq!(count_in("runs.rs", "clock"), 0);
     // The log of 158 names neither the clock nor the `log` facade (LG5, D9).
