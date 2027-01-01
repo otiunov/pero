@@ -13,6 +13,7 @@ use pero_contracts::state::{RunRequestKind, RunStatus, StepKey, StepState, StepS
 use pero_contracts::workflow::Workflow;
 use pero_state::{HistoryStore, RunStore, Take, WorkflowStore};
 
+use crate::checker::ResultChecker;
 use crate::engine::{Engine, StartedRun};
 use crate::error::AdoptError;
 use crate::gate::Gate;
@@ -34,13 +35,14 @@ pub enum Adoption {
     Leftover,
 }
 
-impl<S, P, L, G, H> Engine<S, P, L, G, H>
+impl<S, P, L, G, H, C> Engine<S, P, L, G, H, C>
 where
     S: RunStore + WorkflowStore + 'static,
     P: SecretProvider + 'static,
     L: StepLauncher + 'static,
     G: Gate + 'static,
     H: HistoryStore + 'static,
+    C: ResultChecker + 'static,
 {
     /// Takes a run that has a marker and drives it again from its documents. Must be
     /// called on the local runtime.
