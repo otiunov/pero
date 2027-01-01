@@ -590,3 +590,21 @@ None of these can be removed without `rm`, so they stay:
 Nothing was pushed and no pull request was opened. No `rm`, no `kill`. No command was refused. Files were edited with the file tools only; the formatter ran as a check and its findings were corrected by hand. Docker was asked two things: `docker version` once and the one `docker run`. The container of the other session was left alone.
 
 Slips, none with an effect on a file: the first format check and the first run of the linter each failed on the new code, as point 5 says; and the first unit tests and the first two runs of the frozen target ran before those corrections and before the commit, where the whole check and the container ran on the files of the commit.
+
+## Publish
+
+Attempt 1, after code review 1 (`72ea459`) and integration 1 (`c2894e6`) were approved.
+
+- **The head that is pushed** is the commit that adds this section, which stands directly on `c2894e6` and changes this file only. No code and no test changed in this step.
+- **main had not moved.** After `git fetch origin`, `origin/main` is `d379afc`, the commit that the branch already holds through the merge commit `7bbf8e6`. So nothing was merged, and `scripts/check.sh` was not run again: integration 1 ran it on the tree of `c2894e6`, on the Mac and on Linux.
+- **What was checked before the push**, each with one command:
+  - the tree is clean, and the branch is 12 commits ahead of `origin/main` and none behind;
+  - `git diff --exit-code df10de0 HEAD -- tests/acceptance/tests/mcp` is silent, so the frozen tests are as they were frozen;
+  - `git diff --name-only origin/main HEAD -- tests/acceptance` names the twelve files of `tests/acceptance/tests/mcp/` and no other;
+  - no change of `git diff origin/main HEAD` holds a path of a home folder, the user name of this machine or an email address;
+  - the home folder has no `.pero`;
+  - the repository has no open pull request.
+- **What was not run in this step:** no `cargo` command, no container, no `pero` process.
+- The branch is pushed once, without force, and the pull request is opened against main. The result of the check `check (ubuntu-latest)` is in the report of this step to the main session, not in this file, because it is known only after the push.
+
+Left on disk: `target/publish-153/pr-body.txt` in the worktree, ignored by git.
