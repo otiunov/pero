@@ -37,7 +37,6 @@ mod wrapper;
 
 pub use clock::{TestClock, t0};
 pub use daemon::Daemon;
-pub use exe::pero_exe;
 pub use http::{HttpAnswer, http_request};
 pub use prune::{PruneCall, PruneSandbox, Pruned};
 pub use sandbox::{CANARY_ENV, Output, STEP_PATH, Sandbox};

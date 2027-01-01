@@ -1,17 +1,19 @@
-//! Cases 33 to 41 and 43: the harness itself (specification, H1 to H6, H9, H12 to H14).
-//! Cases 44 to 46 are unit tests of the harness, in `tests/acceptance/src/daemon.rs`.
+//! Cases 33 to 38, 40, 41 and 43: the harness itself (specification, H1 to H6, H9, H12 to H14).
+//! Cases 44 to 46 are unit tests of the harness, in `tests/acceptance/src/daemon.rs`. So are
+//! case 39 and the assertion of case 37 on the program of a command, in
+//! `tests/acceptance/src/exe.rs`: the function that they name is private to the library since
+//! 027-harness-exe-callers.
 
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
-use std::process::Command;
 use std::sync::Mutex;
 
 use pero_acceptance::{
-    CANARY_ENV, STEP_PATH, Sandbox, StateDocs, TestClock, WATCHDOG, http_request, pero_exe, t0,
-    tree, wait_for,
+    CANARY_ENV, STEP_PATH, Sandbox, StateDocs, TestClock, WATCHDOG, http_request, t0, tree,
+    wait_for,
 };
 use pero_contracts::state::{
     ActiveRunMarker, Actor, Exit, RunContext, RunState, RunStatus, StateFile, StepResult,
@@ -157,7 +159,6 @@ fn case_37_a_sandbox_has_its_paths_its_clock_and_its_environment() {
     assert_eq!(sb.clock().now(), t0());
 
     let command = sb.command(&["daemon"]);
-    assert_eq!(Path::new(command.get_program()), pero_exe());
     assert_eq!(command.get_args().collect::<Vec<_>>(), ["daemon"]);
     let envs: BTreeMap<String, String> = command
         .get_envs()
@@ -312,24 +313,6 @@ fn case_38_state_documents_are_found_by_their_content_and_a_tree_lists_every_ent
     assert_eq!(tree(root), expected);
 
     assert!(tree(&root.join("nothing-here")).is_empty());
-}
-
-#[test]
-fn case_39_the_executable_is_built_once_and_runs() {
-    let p = pero_exe();
-    let q = pero_exe();
-
-    assert!(p.is_absolute(), "{}", p.display());
-    assert!(p.is_file(), "{}", p.display());
-    assert_eq!(p.file_name().unwrap(), "pero");
-    assert_eq!(q, p);
-
-    // Run through a sandbox, as every `pero` process of a test is.
-    let sb = Sandbox::new();
-    let mut command = Command::new(p);
-    command.arg("--version");
-    let out = sb.run(command);
-    assert_eq!(out.code, Some(0), "{out:?}");
 }
 
 #[test]
