@@ -90,3 +90,275 @@ Both are below the `target` folder of the worktree, which git ignores. The build
 - That a task which panics gives `NoticeError::Gone` on the runtime of the binary, and that a dropped runtime leaves the place (the unit cases 34 and 37).
 - How the `impl` block meets the real branches of 203 and 205. They were not read; section 7 of `spec.md` rests on what the main session said of them, and the simulation of 205 is mine.
 - That the texts of other crates that the cases compare exactly stay as they are: the message of `WorkdirError::NoSourceRoot` in case 17 and of `StepStartError::ReservedSecret` in case 16. Both are on main today and passed in the probe.
+
+## Acceptance tests
+
+Step 2a, written from `spec.md` and `test-cases.md` as design review 1 approved them, before any code of the task. The branch was first updated with main: merge commit `8aa20d7` (main at `c011f59`). The designer's prototype (`target/design1-206/`) and the reviewer's probes (`target/dr1-206/`) were not read.
+
+The tests do not compile in the worktree until the developer has added the items of section 4 of the specification. They were checked against a stand-in of my own in a scratch copy (see “What I ran”).
+
+### Files
+
+All new. No existing file under `tests/acceptance/` is changed: no frozen target, no file of the harness, no entry of `Cargo.toml`.
+
+| File | What it holds |
+| --- | --- |
+| `tests/acceptance/tests/engine_notice/main.rs` | the modules; `support` is `../engine_core/support.rs`, taken in with `#[path]` and `#[allow(dead_code)]` (TN3) |
+| `tests/acceptance/tests/engine_notice/told.rs` | the name of the variable that carries the text, `TEXT`, the expected environment and the check that nothing of a run is there; shared by both targets |
+| `tests/acceptance/tests/engine_notice/kit.rs` | the module of TN4: the space files, the launcher around the frozen one, the recording history, the engine over `fixture.files`, the ends of TN5, the looks at the disk |
+| `tests/acceptance/tests/engine_notice/call.rs` | cases 1 to 4 and 8 |
+| `tests/acceptance/tests/engine_notice/environment.rs` | cases 5 to 7 |
+| `tests/acceptance/tests/engine_notice/end.rs` | cases 9 to 13 |
+| `tests/acceptance/tests/engine_notice/start.rs` | cases 14 to 21 |
+| `tests/acceptance/tests/engine_notice/task.rs` | cases 22, 23, 25, 26 |
+| `tests/acceptance/tests/engine_notice/values.rs` | case 24 |
+| `tests/acceptance/tests/engine_notice_real/main.rs` | the modules; `support` is `../engine_core_real/support.rs`, and `told` is `../engine_notice/told.rs`, both with `#[path]` |
+| `tests/acceptance/tests/engine_notice_real/commands.rs` | cases 27 and 28 |
+
+`engine_notice` has 54 tests for the cases 1 to 26, `engine_notice_real` has 2 for the cases 27 and 28. The four texts of the search of task 027 (`pero_exe`, `get_program`, `get_envs`, `current_exe`) and the texts `adopt` and `with_checker` are in neither target, also not in a comment.
+
+### Tests and their cases
+
+| Case | Tests |
+| --- | --- |
+| 1 | `call::case_01_two_commands_run_in_order_each_in_a_place_of_its_own` |
+| 2 | `call::case_02_an_empty_list_answers_at_once_and_touches_nothing` |
+| 3 | `call::case_03_form_1_an_unknown_space_is_the_error_of_the_call`, `call::case_03_form_2_a_call_that_is_never_polled_does_nothing` |
+| 4 | `call::case_04_nothing_is_asked_of_the_gate_or_of_the_history_and_nothing_is_kept` |
+| 5 | `environment::case_05_form_1_four_variables_more_than_the_base_none_of_a_run`, `environment::case_05_form_2_the_last_workflow_wins_and_no_workflow_is_asked_for`, `environment::case_05_form_3_a_line_feed_in_the_text_is_replaced`, `environment::case_05_form_4_a_long_text_is_cut_and_is_no_error_of_the_call` |
+| 6 | `environment::case_06_notice_environment_is_the_base_and_four_variables` |
+| 7 | `environment::case_07_row_1_the_empty_text`, `…row_2_control_characters_of_ascii`, `…row_3_control_characters_beyond_the_first_32`, `…row_4_the_largest_text_that_is_not_cut`, `…row_5_one_byte_more_is_cut`, `…row_6_two_byte_characters_that_fit`, `…row_7_the_cut_ends_between_two_characters`, `…row_8_a_character_across_the_cut_is_left_out`, `…row_9_the_length_is_measured_after_the_replacement` |
+| 8 | `call::case_08_a_command_that_fails_does_not_stop_the_next_one` |
+| 9 | `end::case_09_row_a_exited_0`, `…row_b_exited_3`, `…row_c_signaled_15`, `…row_d_not_started`, `…row_e_stopped_at_the_timeout`, `…row_f_stopped_on_request`, `…row_g_the_log_stop_of_the_result` |
+| 10 | `end::case_10_a_command_that_left_no_result_is_lost_and_the_list_goes_on` |
+| 11 | `end::case_11_form_1_a_wait_that_fails_without_a_result`, `end::case_11_form_2_a_wait_that_fails_with_a_result_the_result_decides` |
+| 12 | `end::case_12_row_a_bytes_that_are_no_result`, `…row_b_a_result_of_another_id`, `…row_c_a_result_of_another_key`, `…row_d_a_result_of_another_attempt` |
+| 13 | `end::case_13_a_launch_that_is_refused` |
+| 14 | `start::case_14_the_secrets_reach_the_command_and_are_fetched_after_the_place_is_made` |
+| 15 | `start::case_15_secrets_that_cannot_be_fetched` |
+| 16 | `start::case_16_a_secret_with_a_reserved_name` |
+| 17 | `start::case_17_form_1_a_working_directory_below_the_source_root`, `start::case_17_form_2_without_a_source_root_the_command_does_not_start`, `start::case_17_form_3_the_last_source_root_wins` |
+| 18 | `start::case_18_a_working_directory_that_is_not_found` |
+| 19 | `start::case_19_the_place_cannot_be_made` |
+| 20 | `start::case_20_a_taken_id_gives_the_next_one` |
+| 21 | `start::case_21_sixteen_taken_ids_end_one_command_and_the_count_goes_on` |
+| 22 | `task::case_22_two_calls_at_once_share_no_place_and_an_equal_call_runs_the_list_again` |
+| 23 | `task::case_23_a_call_that_is_dropped_still_runs_every_command_and_removes_every_place` |
+| 24 | `values::case_24_the_constants`, `values::case_24_a_command_of_a_report`, `values::case_24_a_report`, `values::case_24_a_notice`, `values::case_24_the_texts_of_the_errors` |
+| 25 | `task::case_25_the_engine_sets_no_timer_and_stops_nothing` |
+| 26 | `task::case_26_a_launcher_that_names_no_process` |
+| 27 | `commands::case_27_two_real_commands_the_environment_a_secret_a_failure_and_nothing_kept` |
+| 28 | `commands::case_28_a_real_command_below_the_source_root_without_a_workflow` |
+
+Nothing is left out: every case from 1 to 28 has its tests, and none needed a change of the harness or of a frozen file.
+
+### The kit in short
+
+- **The launcher** (`kit::EndLauncher`) stands around `fixture.launcher`, as TN4 says: its `start` passes the launch on, so the frozen launcher records `start K`, refuses by name and gives the process; its `wait` ends when the test says so, for the id and the key of the command, with `Ok` or with `Err(WaitError::Wait { .. })`. The stopper is the one of the frozen launcher, so a call of it is the event `stop K`, which the fixture refuses when it is dropped.
+- **Every wait** of a test goes through `within`: the events through `fixture.seen` and `fixture.seen_times`, the answers through `kit::answer`, the store through `kit::Bench::take`. A wrong engine ends a test on the watchdog of the harness. No test sleeps; the clock is the `ManualClock` of the fixture.
+- **The real target** starts a wrapper only through `real.engine()`, whose launcher is the frozen one of the harness.
+
+### What pins a value that the person may still change
+
+Both defaults are written once, in `tests/acceptance/tests/engine_notice/told.rs`, which both targets take in.
+
+- **A2, the name `PERO_MESSAGE`:** the constant `MESSAGE_VAR`. No other line of either target holds the name. The tests that hold it: case 1, case 5 (all four forms), case 6, case 7 (all nine rows), case 14, case 27. A new name changes that one line.
+- **A3, the variables of a run are absent and `PERO_WORKFLOW` is always set:** the function `notice_env`, which builds the expected map with `PERO_WORKFLOW` always in it and no variable of a run, and `assert_nothing_of_a_run` with the list `RUN_VARS`. The tests that hold it: the whole-map comparisons of the cases 1, 5 (first form), 6 and 14; `assert_nothing_of_a_run` in case 5 (first form) and case 27; the check of case 27 that every other name is one that `sh` sets; and `PERO_WORKFLOW` as the empty text in case 5 (first form), case 6 and case 28. With the other answer (the empty text for all) these lines change: `notice_env` gets the nine names; the two calls of `assert_nothing_of_a_run` go (`environment.rs`, `commands.rs`); and the counts that follow from the size of the map, `expected.len()` 6 in case 5 and 7 in case 6, and in case 6 “four entries more” and “five keys”, which are words of the cases themselves.
+
+### Assertions beyond the words of the cases
+
+Every assertion that says more than its case, with the statement that gives it. The design reviewer rules on this list.
+
+In many tests, through the kit:
+
+1. **The keys of the report, in the order of the list** (`kit::commands_of`), where the case says `Ok`, “`Ok` with two commands” or nothing of the answer: cases 4, 5 (all forms), 10, 11 (both forms), 12 (all rows), 13, 14, 15, 16, 17 (all forms), 18, 19, 20, 21, 22 (all three calls). Given by XC4. In the first and the third form of case 5 the case does not name the answer at all; the test asserts `Ok` with both keys, by XC4.
+2. **`COMMANDS` is a folder**, where the case says only that it “holds nothing” or names its entries (`kit::Bench::held` fails unless it is a folder): cases 10, 11 (first form), 12, 15, 16, 20, 21, 22. Given by XN3 and 117 (the store makes the folder and keeps it); the cases 1, 13 and 23 say it in words.
+3. **Exactly one launch of a command** wherever a test ends a command by its key or takes “the launch of `K`” (`kit::Bench::launch` fails on a second launch of the same key): cases 1, 4, 5, 8 to 18, 20, 21, 23, 25, 26. Given by XL3 and XA4.
+4. **A member of an attempt that the case does not name is absent**, so an attempt is compared as a whole value: cases 1, 8, 9, 10, 11 (first form), 12, 13, 15, 16, 17 (second form), 18, 19, 21, 25, 26. Given by the fixture text of `test-cases.md` (“A member that a case does not name is absent”) and XA6, XE3, XE4. For the cases 13, 15, 18 and 19, whose detail is only anchored at its beginning, the test takes the detail that it found, checks the anchor, and compares the rest of the attempt as a whole.
+
+In single tests:
+
+5. Case 1: `launches.len() == 2`. Given by the events of the case (exactly two `start`).
+6. Case 3, first form: the test gives the runtime 32 turns before it compares the events and the tree. Given by XC1 (“no task”) and TN6.
+7. Case 4: the acceptance answered version 1 (`accepted.version == 1`), and `BEFORE` is not empty. Both check the start of the case, not the engine.
+8. Case 5, first form: `expected.len() == 6`; case 6: `expected.len() == 7`. Both check the map of the kit against the table of the case.
+9. Case 7: the length of the text of a row, where the case gives it (4096, 4098, 4097, 4096 bytes), is asserted before the call. It checks the input of the test.
+10. Case 9: the one command has the key `notify_failed.0`. Given by XC4.
+11. Case 10 and case 12: the launches are exactly `K0`, `K1`, where the case says “`K1` was launched”. Given by XL3.
+12. Case 15: exactly one call of the provider (`fetches.len() == 1`). Given by the events of the case.
+13. Case 22: exactly two launches before the ends and exactly three after the third call; the one command of each answer has the key `notify_failed.0`. Given by XL3 and XC4.
+14. Case 24: a copy of a notice equals the notice, and its `Debug` text is not empty (the case says “`Clone` and `Debug`”); two more pairs of notices that are built alike are compared (`NOTE` with `NOTE`, and a notice with a workflow and a source root); an attempt with no member but its start answers `succeeded()` with `true`. Given by 4.2 and XE6.
+15. Case 25: after the end the events are exactly `start notify_failed.0`, where the case says that no `stop …` is in the list. Given by XT3 and the events that the case names before the end.
+16. Case 26: the one command has the key `notify_failed.0`. Given by XC4.
+17. Case 27: no variable is twice in `seen.txt`; `assert_nothing_of_a_run` and “no `HOOK_TOKEN`” are asserted by name beside the check that every other name is one of the four of `sh`, which already implies them. Given by XV3.
+
+What a case leaves open and the test decides (no assertion rests on it, or it is said above):
+
+- **The forms 2 to 4 of case 5 and the second form of case 11** do not say how the commands end. They end as in the first form of their case.
+- **Row b of case 12** names only the `run_id` of the result. The result names the key and the attempt of the launch.
+- **`started_at` of a result of TN5** has no value in TN5. The kit writes the moment that the clock shows when the result is built. No test compares it with anything.
+- **Case 6:** the call with `None` uses the variables and the text of the case; the call with an empty map uses `Some(w)` and the text `x`.
+- **Case 16:** `PERO_X` and `PERO_Y` have the values `x-206-not-real` and `y-206-not-real`.
+- **The error of a wait that fails** is `WaitError::Wait` with the pid 2147483647 and an error of the kind `Other`. A wait that ends with `Ok` gives the exit status 0, whatever the result says.
+- **Case 28:** “beside `APPS`” is the folder that holds the apps root of the sandbox.
+
+### What I ran
+
+Everything ran in a scratch copy of the tracked tree after the merge, `target/acc-206/tree`, made with `git checkout-index -a --prefix=target/acc-206/tree/`, with the two new folders copied in and a stand-in of the specified items in `crates/pero-engine/src/notice.rs` of the copy (and the `mod` line and the exports in its `lib.rs`). The stand-in was written from the specification, with the merged helpers of the engine crate. No expected value of a test comes from it or from any code. No tracked file holds any of it. Build folder on the Mac: `target/acc-206/build`, given with `CARGO_TARGET_DIR`; in the container `/tgt/u206a/t` of the volume `pero-linux-target-137`. Every command had `--locked --offline` and a time limit.
+
+macOS:
+
+| Command | Result |
+| --- | --- |
+| `cargo test -p pero-acceptance --test ops_wire_prune case_67`, first and alone | 1 passed |
+| `cargo test -p pero-acceptance --test engine_notice_real`, three times; the first before the in-process target and alone | 2 passed, three times (`case_27…`, `case_28…`) |
+| `cargo test -p pero-acceptance --test engine_notice`, three times | 54 passed, three times |
+| `cargo test -p pero-acceptance --test engine_core --test engine_retries --test engine_hooks`, beside the stand-in | 72, 27 and 64 passed |
+| `cargo fmt --all --check` | first 14 places in the new files; corrected by hand; then clean |
+| `cargo clippy -p pero-acceptance --all-targets -- -D warnings` | passed, no warning; the test files did not change after it, the stand-in got six more faults (the Linux run linted that one) |
+| `pgrep -fl "pero wrapper"` after every run of the real target | nothing |
+| `cargo clean` of the build folder, at the end | 2.6 GiB removed |
+
+Linux (`ubuntu:26.04`, container `pero-linux-acc-206`, the scratch copy read-only, the tests as an ordinary user):
+
+| Command | Result |
+| --- | --- |
+| `cargo test -p pero-acceptance --test ops_wire_prune case_67`, first and alone | 1 passed |
+| `cargo test -p pero-acceptance --test engine_notice_real`, three times; the first before the in-process target and alone | 2 passed, three times |
+| `cargo test -p pero-acceptance --test engine_notice`, three times | 54 passed, three times |
+| the same target with the fault “the place stays after a refused launch” | 53 passed, 1 failed: case 13 |
+| the same target with the fault “the text is cut inside a character” | 52 passed, 2 failed: case 7, rows 7 and 8 |
+| `engine_notice_real` with the fault “`PERO_RUN_ID` is set” | 1 passed, 1 failed: case 27 |
+| `cargo test -p pero-acceptance --test engine_core --test engine_retries --test engine_hooks` | 72, 27 and 64 passed |
+| `cargo fmt --all --check` | clean |
+| `cargo clippy -p pero-acceptance --all-targets -- -D warnings` | passed |
+| `pgrep -fl "pero"` after the runs of the real target | nothing |
+| `ls -d ~/.pero` of the user of the tests | no such folder |
+| `cargo clean` | 1.9 GiB removed |
+
+The container ran twice. The first run gave the same counts without the three fault runs, but it ended in 40 seconds, which I did not expect of a build from nothing, and its log does not show what the build folder held at its start. So the run was repeated with a listing of the folder at the start, which was empty, and with three known faults, which failed as on the Mac. The second run was as fast; I did not look into why.
+
+### The faults
+
+The stand-in reads the name of one fault from an environment variable, so one build serves every fault run: the test program is started once for each fault. The run without a fault passed in each series (54, 54 and 2 passed), and the faults of the second series, which were added after the first build, failed their tests, so the program that ran was the one of this tree. Each test is named by its case.
+
+`engine_notice`, 66 faults:
+
+| Fault seeded in the stand-in | Tests that fail |
+| --- | --- |
+| a failed command ends the list | 4, 8, 10, 11 form 1, 12 a to d, 13, 15, 16, 17 form 2, 18, 19, 21 |
+| all commands are started at once | 1, 8, 10, 11 form 1, 12 a to d, 23 |
+| the place of a command that succeeded stays | 1, 4, 10, 11 form 1, 12 a to d, 13, 15, 20, 21, 22, 23 |
+| the place of a command that ended with a failing result stays | 4 |
+| the place stays after a refused launch | 13 |
+| the place stays after a refused fetch of the secrets | 15 |
+| the place of a lost command stays | 10, 11 form 1, 12 a to d |
+| the place stays when the wait failed | 11 form 1 |
+| the places are removed only when the list has ended | 1, 13, 15 |
+| the secrets are fetched before the place is made | 14, 15, 19 |
+| a place is made before the first three checks | 16, 17 form 2, 18, 21 |
+| every id is the number 0 (the second equals the first) | 1, 11 form 1, 13, 15, 20, 21, 22, 23 |
+| the count of the ids starts again for every command | 1, 11 form 1, 13, 15, 21, 23 |
+| an id takes the time of the call, not of its making | 1, 11 form 1, 23 |
+| the count of the ids is shared by all calls | 22 |
+| **15 tries for one command instead of 16** | **none** |
+| 17 tries | 21 |
+| 1000 tries | 21 |
+| a taken place is removed and taken | 20, 21, 22 |
+| **the entropy is added without wrapping (`saturating_add`)** | **none** |
+| **after an error of the store that is not `IdTaken`, the next command makes the same id number again** | **none** |
+| `PERO_RUN_ID` is set | 1, 5 form 1, 14 |
+| the nine variables of a run are set to the empty text | 1, 5 form 1, 6, 14 |
+| a path of the place is in the environment | 1, 5 form 1, 14 |
+| `PERO_WORKFLOW` is left out when there is no workflow | 5 form 1, 6 |
+| the text has another name than `PERO_MESSAGE` | 1; 5 forms 1, 3 and 4; 6; 7 all rows; 14 |
+| the text is not cut | 5 form 4, 7 rows 5, 7, 8, 9 |
+| the text is cut inside a character | 7 rows 7, 8 |
+| the length is measured before the replacement | 7 row 9 |
+| the cut leaves 4096 bytes before `...` | 5 form 4, 7 rows 5, 7, 8, 9 |
+| the cut is one byte short | 5 form 4, 7 rows 5, 9 |
+| the cut has no `...` | 5 form 4, 7 rows 5, 7, 8, 9 |
+| only the line feed is replaced, other control characters stay | 7 rows 2, 3 |
+| control characters are dropped, not replaced | 5 form 3, 7 rows 2, 3, 9 |
+| a secret value is in the detail of the report | 1, 14 |
+| **a secret value is in a line of the log** | **none** |
+| the secrets do not reach the environment | 1, 5 form 1, 14 |
+| the secrets of a command stay in the environment of the next | 14 |
+| the text of the notice is in the mask | 1, 5 form 1, 14 |
+| the mask is empty | 1, 14 |
+| the mask is in the order of the command, not of the names | 14 |
+| the provider is called for a command without secrets | 1, 4, 13, 14, 15, 16, 17 form 2, 18, 21, 23, 25 |
+| all secrets of the list are fetched first | 1, 14, 15, 16, 19 |
+| the reserved name that sorts first is named | 16 |
+| a reserved name is let through | 16 |
+| a result of another key or attempt is taken as the result | 12 c, 12 d |
+| a refused result gives its end time to the lost attempt | 12 c, 12 d |
+| a lost attempt ends at its start | 10, 11 form 1 |
+| the exit status of the wait decides, and the result is not read | 4, 8, 9 b to g, 10, 12 a to d, 25 |
+| a wait that fails stops the list | 11 form 1 |
+| a place that cannot be made stops the list | 19, 21 |
+| the work runs in the future of the call (a dropped call stops it) | 23 |
+| `UnknownSpace` is answered after a command ran | 3 form 1 |
+| an empty list makes the folder `commands` | 2 |
+| an equal notice is remembered and not told again | 22 |
+| a deadline of the engine: it calls the stopper and gives the command up | 25 |
+| `started_at` is the time of the call | 1, 8 |
+| the process is not recorded | 1, 8, 9 a to g, 10, 11 form 1, 12 a to d, 25 |
+| the first `workflow` wins | 5 form 2 |
+| the first `source_root` wins | 17 form 3 |
+| the source root is not passed to the lookup | 17 forms 1, 3 |
+| `succeeded()` goes by the exit code | 24 (`a_command_of_a_report`) |
+| the grace is 0 | 1 |
+| the timeout is always 30 s | 1 |
+| the attempt of the launch is 0 | 1 |
+| the keys count from 1 | 36 tests |
+
+`engine_notice_real`, 11 faults, after the in-process series, `pgrep -fl "pero wrapper"` afterwards: nothing.
+
+| Fault | Tests that fail |
+| --- | --- |
+| the place of a command that succeeded stays | 27, 28 |
+| the place of a command that ended with a failing result stays | 27 |
+| `PERO_RUN_ID` is set | 27 |
+| the nine variables of a run are set to the empty text | 27 |
+| a path of the place is in the environment | 27 |
+| the secrets do not reach the environment | 27 |
+| the provider is called for a command without secrets | 27 |
+| the text has another name | 27 |
+| the source root is not passed to the lookup | 28 |
+| `PERO_WORKFLOW` is left out when there is no workflow | none here: the command of case 28 prints `[$PERO_WORKFLOW]`, and a shell prints the same for a variable that is not set. The cases 5 and 6 catch it |
+| a failed command ends the list | none here: the command of `R_TWO` that fails is the last one. The in-process cases catch it |
+
+**The survivors**, each with a proposal:
+
+1. **A secret value in a line of the log.** No acceptance target installs a logger, and a logger is one for the whole test program. The statement is XS5 and XI5; its cases are the unit case 35 and the reading case 42. *Proposal:* unit case 35 says in its start that one of its commands names a secret and that the provider gives a value, so that “no line holds a secret value” compares something.
+2. **15 tries instead of 16** (XP2). With the sixteen taken ids of case 21 a command that gives up after fifteen leaves the same report and the same id for `K1`. *Proposal:* a second form of case 21 with fifteen taken ids, `ID(0, 0)` to `ID(0, 14)`: `K0` is launched with `ID(0, 15)`; or a third form of unit case 32.
+3. **The entropy added without wrapping** (XP1). No case has an entropy near the largest value. *Proposal:* a unit case, or a form of case 20, with the entropy `u32::MAX` and two commands: the ids are `RunId::new(now, u32::MAX)` and `RunId::new(now, 0)`.
+4. **The same id number again after an error of the store that is not `IdTaken`** (XP1, XP3). No acceptance case can see it: where `COMMANDS` is a file, no later command gets a place. *Proposal:* the first form of unit case 32 also expects that the second command asks for the id number 1.
+
+**Not seeded**, because the stand-in cannot hold the fault or another case level owns the statement: an engine that asks the gate or the history or reads the `notify` block of the workflow (case 4 compares it; the fault needs bounds that the block must not have); a second removal or a second read of a result, and `command_log` or `sweep_commands` (unit case 30); `Gone` (unit case 34); the lines of the log (unit case 35); a dropped runtime (unit case 37).
+
+### Questions for the specification review
+
+1. **TN9 and the run of the real target.** TN9 (200 Q6) keeps a tree with unfinished code of the crate away from a real wrapper. The brief of this step asked for the cases 27 and 28 to be run against the stand-in, first and alone, and I did so, and later ran eleven seeded faults against the real target. Every run had a time limit of ten minutes or more, was not interrupted, and left no wrapper.
+2. The survivors 2 to 4 above: three places where the ids of XP1 and XP2 have no case.
+3. What the cases leave open (the list above): the ends of the commands in the forms 2 to 4 of case 5 and the second form of case 11; the other members of the result of row b of case 12; the value of `started_at` in TN5.
+4. Case 28 cannot tell a `PERO_WORKFLOW` that is not set from an empty one. The cases 5 and 6 do.
+5. The cases 10, 11, 12, 15 and 22 say that `COMMANDS` “holds nothing”; the tests also ask that it is a folder, as the cases 1, 13 and 23 say in words.
+
+### Left on disk
+
+None of these can be removed without `rm`, so they stay, all below the `target` folder of the worktree, which git ignores:
+
+- `target/acc-206/tree`: the scratch copy with the stand-in, the copies of the two new test folders, and the two scripts of the container run in `acc206/`.
+- `target/acc-206/run`: the script of the fault runs and its three lists.
+- `target/acc-206/logs`: the logs of the runs above.
+
+The build folder `target/acc-206/build` was cleared with `cargo clean`. In the volume `pero-linux-target-137` the build output of `/tgt/u206a/t` was cleared with `cargo clean` inside the container; the empty folder `/tgt/u206a` stays.
+
+### Rules and slips
+
+- `ls -d ~/.pero` at the start and at the end: no such folder. The `pero` binary was never started by hand; a wrapper was started only by the tests, through the frozen launcher of the harness.
+- Nothing was pushed, no pull request was opened, no workflow was started. No `rm`, no `kill`. No command was refused by the permission check.
+- The container setup installs `build-essential` and `procps` with `apt-get`, which uses the network; no test does, and every `cargo` command ran with `--offline`.
+- **Slips:** the first version of the new files was not formatted (14 places, found by `cargo fmt --all --check` in the scratch copy and corrected with the file tools before the commit). The first build of the stand-in failed on an error of mine in the stand-in, and the script of the fault runs first looked for the test program in the wrong folder; both were corrected before any result was counted. The first container run did not record what its build folder held at the start, so it was run a second time. The real target ran before the in-process target was green, as the brief asked and against the order of 200 Q6 (question 1 above).
