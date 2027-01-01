@@ -112,3 +112,65 @@ Not verified by anybody: the design on Linux; case 37 with a real wrapper on Lin
 ## 7. Left on disk
 
 `target/dr1-142/` in the worktree, about 32 MB, ignored by git: the scratch copy `copy/` (the tree at 0474616, the three prototype files of the designer, of which `src/spaces.rs` holds my seeded fault under a comment that says so, and my probe), two copies of the board, two lists of lines and two logs. It can only be removed with `rm`, so it stays. I did not record it in `notes.md`, because this session changes no file but this one. Nothing of `target/design1-142/` was changed.
+
+## Ruling on the acceptance tests (step 2a)
+
+Ruling: the tests stand
+
+Asked by the main session before the freeze. Read: the eleven files of `tests/acceptance/tests/config_system_space/` at 2a5b459 (37 tests, one for each acceptance case) and the section “Acceptance tests” of `notes.md`. The sections above are unchanged. No change is asked of the acceptance test author.
+
+### 1. The assertions that go beyond the words of a case
+
+For each one: does a statement of the approved specification require exactly this result, so that every correct implementation passes?
+
+| Case | What the test asserts beyond the words of the case | The statement that requires exactly this | Ruling |
+| --- | --- | --- | --- |
+| 24 | One call more for each of `E1` to `E5`: two valid commands in `notify_failed`, `HOOK("ok")` and `Ei` in `notify_recovered`; expected `Command` with `NotifyRecovered`, the place 1 and the source of `Ei` | C1 (the commands of `notify_failed` in their order, then those of `notify_recovered` in their order, and the first failure is returned); C8 (“with its list and its place in that list”, and the source); section 4 (“A place is counted from 0”, and the comment of the member: “The place of the command in its list”) | Stands |
+| 2 | The chain of every `Command` value is its text, a colon, a space and the text of its source; a value without a source, and each `SystemCommandError`, has a chain equal to its text | Section 4: the members marked `#[source]` are those of `VarKey` and `Command` and no other, and the texts are given there; L1 (“The types have the derives of section 4”); C9; `CHAIN` of the conventions | Stands |
+| 10 | The one recovered command member by member | V7 (“each equal in its four members”) | Stands |
+| 12 | `db` of `team` is `Pool { owner: Space(team), limit: 2 }` | The case names that value itself; A3 (the spaces of the load are unchanged); 131, Q9. It is a fact of the fixture and does not pass through the new code | Stands |
+| 14 | The pair that `d` lacks is `A` | An assertion about `VALUES` of the test itself (“`VALUES` without its last pair”); it asks nothing of the code | Stands |
+| 17 | After each refusal `system` is absent and the spaces are three | A5; C2 (“No space of that name is added or changed”) | Stands |
+| 18 | `timezone()` of the configuration is the zone of the case | C4 (the error carries the text `config.timezone()`, and the case expects `z`); 131, K2 (the text is taken exactly as it is written, and `Config::load` does not ask whether the zone exists). A fact of the fixture, independent of the new code | Stands |
+| 23 (c), 25 (f) | The whole `VarKey` value, with the error of `VarName::new("bad")` | C5 (“with the place of the pair and the error of `VarName::new` for that key”); C1 | Stands |
+| 33 | `path` is the `bin` folder of the fixture, a colon and the step path of the harness | X3 (`path` equal to `config.path()`); the definition of `FC` (`PERO_DAEMON_PATH`); 130, V3 (a text is taken as it is). Independent of the new code | Stands |
+| 34 | `notify_failed()` of the space is the one command `tell failed`, and `PRUNE_EXTRA` is no variable of it | V7 and V2 with `DVALUES`; the last sentences of X4; the sentence of the case that begins with “So”; 231, W10 and V7 | Stands |
+| 35 | Only the step keys of the commands are compared | Not more than the case but the same: “One command, the step `prune`” (X4). The case names no working directory | Stands |
+
+A few more assertions are not in the list of the notes and are of the same kind; each is required too: case 16 asks that the zone is still `Europe/Berlin` and the spaces still four after each refused call (A5, A6); case 7 asks for `name()` (V1); the cases 20, 22 and 26 ask for the stored value of the longest key, for three entries and for an empty `notify_recovered()` (V2, V7); case 30 asks that the entry of `system` in the map is `Grants::new()` (X2: “with no grant”); the cases 20 and 22 ask of a chain or a text also the lower-case start and no full stop at the end (C9, with the texts of section 4).
+
+### 2. Behaviour that the specification leaves open
+
+None of the 37 tests fixes any. What I read them for:
+
+- The order of the checks: every order that a test relies on is one of C1 (the name in front of the presence, the presence in front of the zone, the zone in front of the variables, key then new then value for each pair in the order of the pairs, the variables in front of the commands, `notify_failed` in front of `notify_recovered`). No test relies on an order that C1 does not give.
+- Texts: only the texts of section 4. No `Debug` text is compared, and the findings of case 35 are told by the name they hold, not by their wording.
+- Where the code stands and what is visible (section 7, L4): the target names public items only.
+- Values of the other spaces: each follows from 131 and the fixture (`ops` with `REGION`, the pools `db` and `net`, the command `tell main`, its folder).
+- Working directories: case 34 as X4 says (“each in the apps root”); case 35 none.
+- Time: no test waits for time; every wait goes through `pero_acceptance::within`, and the script of case 37 ends by itself.
+
+One dependence on merged code outside this task, which is no choice of the developer: case 2 compares the chain of the `VarKey` value with its text, a colon, a space and `to_string()` of the error of `VarName::new("bad")`. That holds because `EnvNameError` of the contracts has no source. No change is asked.
+
+### 3. Expected values and merged code
+
+No expected value looks taken from implementation code. Each one is written in `test-cases.md` or the specification, or is computed when the test runs by a public call that the case names (`VarName::new(k)`, `FC.path()`, `system_vars`, `system_notify`, `PRUNE_WORKFLOW_YAML`), or is the public shape of a merged type that the case names (`CheckedCommand`, `StepKey::Entry`, `IgnoredFolder`, `Pool`, `Ensured::Created`).
+
+The private lines of `crates/pero-config/src/` that the author read for the stand-in (the members of `Spaces` and of `Space`, the zone function, the pool builder) show in no test. They are merged code of 131 and 133; the code of this task does not exist yet, and a stand-in that builds a `Space` cannot be written without them. The reading was kept to that and is recorded in the notes. I accept it.
+
+### What I ran for this ruling
+
+A stand-in written by the author of the tests shares his reading, so I ran the tests against a second implementation that he did not open: the prototype of the designer, written before the tests.
+
+- A scratch copy of the tree at 2a5b459 under `target/dr1-142/copy2/`, with the three prototype files of the designer copied in. Compared with the tracked `crates/pero-config/src`, it differs by 230 added lines in those three files and by nothing else. 96 GiB were free in front of the build.
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone and first: 1 passed.
+- `cargo test -p pero-acceptance --test config_system_space`: 37 passed, none failed, twice (11.66 s the first time, 0.43 s the second).
+- With one fault seeded into that prototype, the place of a recovered command counted over both lists: 36 passed, and case 24 failed at its added call. So a second correct implementation passes the added call, and without it this fault passes every test.
+- The build folder is cleared with `cargo clean` (1.3 GiB). No process of that build folder is left, and the folder `.pero` in the home folder does not exist.
+
+All of it on macOS. Not run: anything on Linux, `scripts/check.sh`, and the tests against the tracked tree, which cannot compile them until development.
+
+### Notes that do not block (P3)
+
+- The words of case 24 in `test-cases.md` do not have the added call. This section is its record; a later edit of that document may add the call, and nothing changes now.
+- Left under `target/dr1-142/` by this ruling, ignored by git and removable only with `rm`: the scratch copy `copy2/`, whose `crates/pero-config/src/spaces.rs` holds the seeded fault under a comment that says so, and four logs.
