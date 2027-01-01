@@ -523,3 +523,92 @@ None of these can be removed without `rm`, so they stay:
 - Nothing was pushed and no pull request was opened. No `rm`, no `kill`. No command was refused by the permission check. `Cargo.lock` is unchanged; every `cargo` command ran with `--locked`.
 - The setup of the container installs `build-essential` and `procps` with `apt-get`, which uses the network; no test does, and every `cargo` command there ran with `--offline`.
 - **Slips.** While the whole check ran I looked at its log about ten times (a count of its lines, its last lines) before I waited for its end with one blocking command (`caffeinate -w` on its process id, later `docker wait` for the container); the rule asks to wait for the notification. One of those looks was `ps -Ao pid,etime,pcpu,command -r`, which lists every process of the machine and not only mine; I used its first line alone. Two `grep` commands printed far more than I needed. The first draft of `notice.rs` held a private enum that nothing used; it was removed before the first build. The unit tests and `engine_notice` first ran before `cargo fmt`, which then changed the layout of the new test file only; the committed code ran again in `scripts/check.sh`.
+
+## Development 2
+
+Development, iteration 2. Task 205 reached main (`1133b0d`) after code review 1 had approved this task, so the branch was updated and the code of 206 adapted, as section 7 of the specification, part D of the ruling and the note for 205 in `code-review-1.md` say. No finding of code review 1 was open; its four P3 findings are not touched, because none falls in a line that had to change.
+
+### The merge
+
+`git fetch origin`, then `git merge origin/main` on the head `b5211bd`: one conflict, in `crates/pero-engine/src/lib.rs`, in the text at the head of the crate. The `mod` lines, the exports, `tests/mod.rs` and `docs/open-questions.md` merged by themselves. The merge commit is `6fa3b6c`.
+
+**What conflicted.** Both tasks had rewritten the same two paragraphs of the crate text: the one that says what the crate does not do yet, and the one about the sleeps and the file system. 205 had also put its paragraph about the result check before them, at the place where 206 had put its paragraph about the notice.
+
+**How it was resolved.** Both stand:
+
+- The paragraph of 206 about `Engine::notify_failed` comes first, then the paragraph of 205 about the result check, each as its task wrote it, with one word added to that of 206: “no gate, no history and no checker is asked”.
+- “What this crate does not do yet” is the text of 205. That of 206 said that the result check is not built, which main has made untrue.
+- The last paragraph is the text of 205 (three kinds of sleep, three places of the file system) with the two clauses that 206 had added to the older text put into it: “a notice without a run awaits none”, and “the output folder of a command *of a run*”.
+
+Nothing else of 205 was touched. The merge commit by itself does not compile: the pattern of `notify_failed` does not name the new member, which is the compile error that the pattern is there for (`E0027`; specification, section 7). The next commit repairs it.
+
+### The code change
+
+The commit `6f1b1c4`, two files, 28 lines added and 10 removed:
+
+| File | Place | Change |
+| --- | --- | --- |
+| `crates/pero-engine/src/notice.rs` | the first line of the `impl` block | `impl<S, P, L, G, H, C> Engine<S, P, L, G, H, C>`, with the same three bounds and none on `C` (section 7, “205 merged first”) |
+| | the pattern in `notify_failed` | `checker: _`, after `history: _`; still every member and no `..` (XD6) |
+| | the comment above the task | it names the checker beside the gate and the history |
+| `crates/pero-engine/src/tests/notice.rs` | `bare` and the alias `Bare` | the struct literal names `checker`, with a new `NoCheck`, which is no `ResultChecker`, as `NoGate` is no `Gate`; the alias names it as the sixth parameter |
+| | `case_36_…` | the type of its engine names `NoCheck`: the block has no bound on the checker |
+| | `case_33_…` | calls `with_checker`, with a new `OtherChecker`, a `ResultChecker` that is not `NoChecker` and that panics when it is asked |
+| | the imports | `CheckRequest`, `CheckVerdict`, `NoCheckerError`, `ResultChecker` |
+
+`notify_failed` does not ask the checker: a command of a notice is a `Hook`, which has no `check`.
+
+### Readings
+
+No departure from the specification.
+
+1. **The stand-in of `bare` is no checker at all** (`NoCheck`), and not `NoChecker`. The note in `code-review-1.md` leaves the choice open (“naming the type of the checker or leaving it at its default”). With a type that implements nothing, the nine tests that run on such an engine fail to compile when a bound on `C` appears on the block, as they do for the gate and the history.
+2. **The checker of case 33 panics when asked.** Case 33 asks only that the method is there; the list of its space is empty, so nothing could ask. The panic says in the test what the specification says of a notice.
+3. **The crate text** is a reading of “both tasks' lines stand” where the two tasks had rewritten the same sentences: above.
+
+### The freeze
+
+`git diff --exit-code 7b59430 HEAD -- tests/acceptance/tests/engine_notice tests/acceptance/tests/engine_notice_real` exits 0. `git diff --stat origin/main HEAD -- tests/acceptance` names those eleven files and no other. Both targets compile and pass against main with 205, unchanged. `Cargo.lock`, the root `Cargo.toml` and `crates/pero-engine/Cargo.toml` are as main has them.
+
+### What was run
+
+The order of TN9. Every run had a time limit; the outputs are files under `target/dev2-206/`.
+
+**Mac** (macOS 27, arm64), in the worktree:
+
+1. `cargo test --locked -p pero-acceptance --test ops_wire_prune case_67`, first and alone: 1 passed (`case67-1.log`).
+2. `cargo test --locked -p pero-engine --lib`: 124 passed (`unit-1.log`): the 109 of development 1 and the 15 that 205 brought. `cargo test --locked -p pero-acceptance --test engine_notice`: 56 passed (`notice-1.log`). Both green at the first run.
+3. `cargo fmt --all` ran right after the edits, before the first test; `cargo clippy --locked --workspace --all-targets -- -D warnings`: clean (`clippy-1.log`).
+4. Only then, on the committed code, under `timeout 900` and not interrupted: `engine_notice_real` 2, `engine_core_real` 8, `engine_retries_real` 2, `engine_hooks_real` 3, `engine_adopt_real` 3 (`real-1.log`). `pgrep -fl "pero wrapper"` before and after: nothing.
+5. The targets in the test process: `engine_core` 72, `engine_retries` 27, `engine_hooks` 64, `engine_adopt` 117, `engine_check` 48 (`older-1.log`).
+6. `scripts/check.sh` on the committed code `6f1b1c4`, under `timeout 2400`: exit code 0, “all checks passed”; 101 test programs, 4919 tests passed, none failed (`check-1.log`).
+
+**Linux**, one container `pero-linux-dev2-206` (`docker run --rm --init`, `ubuntu:26.04`, kernel `7.0.12-linuxkit aarch64`, 12 processors, `rustc 1.101.0`, `--memory 12g`), on the code of `6f1b1c4`, set up as in development 1: the worktree read-only at `/src`, the build in `/tgt/u206d/t`, a tmpfs at `/t`, the tests as the user `tester` (1001), with `--locked --offline`, each command under `timeout` and the `docker run` under `timeout 3300`:
+
+- `cargo fmt --all -- --check`: clean. `cargo clippy --workspace --all-targets --locked --offline -- -D warnings`: clean.
+- `ops_wire_prune case_67` alone, before any other test: 1 passed. `cargo test -p pero-engine --lib`: 124 passed.
+- Three rounds of `engine_notice` (56 of 56 each), `engine_check` (48 of 48 each) and, after them, `engine_notice_real` (2 of 2 each). After every round no `pero` process was left; the home of the user has no `.pero` at the start and at the end.
+- The run ended with `failed 0` and `runner exit 0`. The log is `target/dev2-206/linux/run-1.log`, the scripts `outer.sh` and `inner.sh` beside it.
+
+### What was not run
+
+- On Linux: the whole workspace test and the older engine targets other than `engine_check`.
+- No fault was seeded. The `pero` binary was never started by hand.
+- No scratch of another session was read.
+
+### Left on disk
+
+None of these can be removed without `rm`, so they stay:
+
+- `target/dev2-206/` in the worktree, ignored by git: the logs and, in `linux/`, the two scripts and the log of the container. `target/dev1-206/` of development 1 is still there.
+- The build output of the worktree's own `target`, which was not cleaned.
+- Docker: the empty folder `/tgt/u206d` in the volume `pero-linux-target-137`; its build folder `t` was removed with `cargo clean` inside the container (`Removed 3085 files, 2.3GiB total`). No container is left (`--rm`), and no new volume or image.
+- `~/.pero` does not exist, at the start and at the end.
+
+### Rules and slips
+
+- Nothing was pushed and no pull request was opened. No `rm`, no `kill`. No command was refused by the permission check. Every `cargo` command ran with `--locked`. The merge is a merge commit; nothing was rebased.
+- The setup of the container installs `build-essential` and `procps` with `apt-get`, which uses the network; no test does.
+- The whole check and the container were waited for with one blocking command each (`caffeinate -w` on the process id of the check, `docker wait` for the container) and by their notifications; their logs were not looked at while they ran. The first `caffeinate` passed its own limit and went on in the background, so a second one was started, on the other process id of the same check.
+- **Slips.** The merge commit `6fa3b6c` does not compile by itself (above); the code change is the commit after it, as the brief asked for two commits. The unit tests and `engine_notice` first ran on the edited tree before the code commit; the files were not changed between that run and the commit, and everything later ran on the committed code.
+
