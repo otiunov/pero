@@ -2,6 +2,8 @@
 
 Design pass 1, iteration 2. What changed after design review 1 is listed in `notes.md`.
 
+Task 037-platform-mode-slash-macos-26 changed one statement of this specification, AW6, after a runner with macOS 26 had answered questions about a path that ends in `/` behind a symbolic link to a regular file as if the path named that file (run 53061345296 of the workflow `check-macos`). `write_atomic` gave such a path to the rename as it was; nothing of it was seen for the rename, and the callers of the function build their paths from names. The function changed: a path that asks for a folder is refused before anything is created. No type and no signature changed. The old and the new text stand in section 11 of `tasks/037-platform-mode-slash-macos-26/spec.md`. This file holds the new text, and it holds from the merge of 037.
+
 ## 1. Scope
 
 Board line: “Proposed by the 010 design; design review 1 found the split sound. Owns also the `pero-platform` row in the crate table of `CLAUDE.md` and its entries in the root `Cargo.toml`: the system clock, the test clock read from a file, signals, process liveness, user lookup, atomic file write; the only place `unsafe` is allowed.”
@@ -487,7 +489,7 @@ pub enum AtomicWriteError {
 - AW3. So a reader of `path` sees, at any moment while the system runs, the whole old content or the whole new content, and the old content stays in every other name of the old file: a hard link to it keeps the old bytes. The rename replaces the entry `path` itself: when `path` is a symbolic link, the link is replaced by a regular file and the file it pointed to is not changed.
 - AW4. On success no temporary file is left. A temporary file of that name left by an earlier, interrupted write is overwritten and does not stand in the way.
 - AW5. The written file has the permissions of a newly created file (0o666 without the bits of the mode mask), also when it replaces a file with other permissions.
-- AW6. A `path` without a file name, such as `/`, `..` or the empty path, gives `AtomicWriteError::NoFileName { path }`, and nothing is written.
+- AW6. A `path` without a file name, such as `/`, `..` or the empty path, gives `AtomicWriteError::NoFileName { path }`, and nothing is written. So does a `path` that asks for a folder: one whose bytes end with `/`, or whose last part is `.` or `..`, such as `a/`, `a//` and `a/.` (135, O10: the same rule and the same private function). The system is not asked for such a path and no temporary file is created, so the rename is never given it. (Text of 037: the last two sentences.)
 - AW7. When the temporary file cannot be created, for example because the folder does not exist or the temporary name is taken by a folder, the result is `AtomicWriteError::Create { temp, source }` with `temp` the path of the temporary file. No folder is created. The temporary name is five bytes longer than the file name, so where a name may have 255 bytes, a file name of more than 250 cannot be written and gives this error.
 - AW8. When writing fails, the result is `AtomicWriteError::Write { temp, source }`. When the rename fails, for example because `path` is a folder, the result is `AtomicWriteError::Rename { temp, path, source }`.
 - AW9. After any error, what was at `path` before is unchanged, and a temporary file that this call created or overwrote is removed again. If that removal fails too, the first error is the one returned. What the call could not open is left alone: a folder that holds the temporary name stays, with what is in it.

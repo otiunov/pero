@@ -2,6 +2,8 @@
 
 Design pass 1, iteration 2. The statement numbers refer to `spec.md`, section 6, and L1 to L6 to section 4. A case keeps its number from one iteration to the next; a new case takes the next free number and stands in the table of its subject, as case 84 does.
 
+Task 037-platform-mode-slash-macos-26 changed no case of this file. AW6 got a second half, on a path that asks for a folder; case 66 is unchanged and still holds the first half, and the second is held by the cases 6 and 12 of `tasks/037-platform-mode-slash-macos-26/test-cases.md`. This file holds the new text, and it holds from the merge of 037.
+
 Kinds:
 
 - **A**: acceptance test, written in `tests/acceptance/tests/platform/` from the specification. The folder is one test target, `platform`, with a `main.rs` that lists its modules, as `contracts_foundation` is.

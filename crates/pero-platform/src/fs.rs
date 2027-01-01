@@ -20,11 +20,19 @@ use std::path::{Path, PathBuf};
 /// No folder is created and no lock is taken. The rename replaces the entry `path` itself, so
 /// a symbolic link there is replaced and its target is not changed, and the new file has the
 /// permissions of a newly created file.
+///
+/// A path that asks for a folder names no file: one that ends in `/`, or whose last part is
+/// `.` or `..`. It is refused with [`AtomicWriteError::NoFileName`] before anything is created,
+/// and the system is not asked, so the rename is never given such a path and the answer does
+/// not rest on what a system makes of a `/` behind a symbolic link.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), AtomicWriteError> {
-    let Some(file_name) = path.file_name() else {
-        return Err(AtomicWriteError::NoFileName {
-            path: path.to_path_buf(),
-        });
+    let file_name = match path.file_name() {
+        Some(file_name) if !crate::open::asks_for_a_folder(path) => file_name,
+        _ => {
+            return Err(AtomicWriteError::NoFileName {
+                path: path.to_path_buf(),
+            });
+        }
     };
     let mut temp_name = OsString::with_capacity(file_name.len() + 5);
     temp_name.push(".");
@@ -69,7 +77,8 @@ fn remove_temporary(temp: &Path) {
 /// Why a file could not be written.
 #[derive(Debug, thiserror::Error)]
 pub enum AtomicWriteError {
-    /// The path names no file, as `/`, `..` and the empty path do.
+    /// The path names no file: it has no file name, as `/`, `..` and the empty path, or it asks
+    /// for a folder, as `a/` and `a/.` do.
     #[error("cannot write to {}: the path has no file name", path.display())]
     NoFileName {
         /// The path that was given.
@@ -108,7 +117,9 @@ pub enum AtomicWriteError {
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsStr;
     use std::fs;
+    use std::os::unix::ffi::OsStrExt;
 
     use super::*;
 
@@ -175,5 +186,67 @@ mod tests {
                 other => panic!("{path:?}: {other:?}"),
             }
         }
+    }
+
+    /// `t/<rest>`: the path of the folder, a `/` and `rest`, joined as bytes, so that a `/`
+    /// or a `.` at the end is kept.
+    fn below(t: &Path, rest: &str) -> PathBuf {
+        let mut bytes = t.as_os_str().as_bytes().to_vec();
+        bytes.push(b'/');
+        bytes.extend_from_slice(rest.as_bytes());
+        PathBuf::from(OsStr::from_bytes(&bytes))
+    }
+
+    // Case 12 of 037 (N2, N3, N4; P1): a path that asks for a folder is refused before
+    // anything is created, also behind a link, and a name with dots is written as any other.
+    #[test]
+    fn case_12_a_path_that_asks_for_a_folder_is_refused_before_anything_is_created() {
+        let dir = tempfile::tempdir().unwrap();
+        let away = tempfile::tempdir().unwrap();
+        let t = dir.path();
+        fs::write(below(t, "f"), b"old").unwrap();
+        fs::write(below(away.path(), "real"), b"behind").unwrap();
+        std::os::unix::fs::symlink(below(away.path(), "real"), below(t, "lf")).unwrap();
+        fs::create_dir(below(t, "d")).unwrap();
+        std::os::unix::fs::symlink(below(t, "d"), below(t, "ld")).unwrap();
+
+        // (a)
+        for base in ["f", "lf", "d", "ld", "new"] {
+            for tail in ["/", "//", "/.", "/./", "/.."] {
+                let given = below(t, &format!("{base}{tail}"));
+                match write_atomic(&given, b"new") {
+                    Err(AtomicWriteError::NoFileName { path }) => {
+                        // `==` of two paths does not see a `/` or a `.` at the end.
+                        assert_eq!(
+                            path.as_os_str().as_bytes(),
+                            given.as_os_str().as_bytes(),
+                            "the path in the answer for {given:?}"
+                        );
+                    }
+                    other => panic!("{given:?}: {other:?}"),
+                }
+            }
+        }
+        assert_eq!(names(t), ["d", "f", "ld", "lf"]);
+        assert_eq!(names(away.path()), ["real"]);
+        assert!(names(&below(t, "d")).is_empty());
+        assert_eq!(fs::read(below(t, "f")).unwrap(), b"old");
+        assert_eq!(fs::read(below(away.path(), "real")).unwrap(), b"behind");
+        assert!(
+            fs::symlink_metadata(below(t, "lf"))
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+
+        // (b)
+        for name in ["...", "a.", ".b", "..c", "d.."] {
+            let given = below(t, &format!("d/{name}"));
+            match write_atomic(&given, b"x") {
+                Ok(()) => assert_eq!(fs::read(&given).unwrap(), b"x", "{given:?}"),
+                other => panic!("{given:?}: {other:?}"),
+            }
+        }
+        assert_eq!(names(&below(t, "d")), ["...", "..c", ".b", "a.", "d.."]);
     }
 }
