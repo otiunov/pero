@@ -162,3 +162,133 @@ Slips:
 - Three read-only git commands (`log`, `show --stat`, `diff --stat`) and one search that lists file names were run on the worktree of 204 outside its task folder, which is more than the brief allowed to read there. Nothing was written. What they showed, that the branch of 204 changes `engine_adopt/adopting.rs` alone under `tests/acceptance/`, is also in section 9 of the specification of 204, and this review cites it from there.
 
 No command was refused.
+
+## Ruling on the acceptance tests of step 2a
+Ruling: changes requested
+
+Ruled on: the commit `3c8647d`, which adds eleven files of `tests/acceptance/tests/engine_rerun/` and two of `tests/acceptance/tests/engine_rerun_real/`, changes eight lines of `tests/acceptance/tests/engine_adopt/take_up.rs`, and holds the section “Acceptance tests” of `notes.md`. The verdict of design review 2 stands. I read all thirteen new files against the specification and the test cases. No assertion has to go and no decision has to change. The change asked is two added tests, for two statements that an acceptance case reaches and that no case and no unit case pins; nothing is removed.
+
+### A. The point on case 1, the assertions E1 to E17 and the decisions D1 to D14
+
+Every one follows from the approved specification, so a correct engine passes. Beside the reading there is a run: all 73 tests of `engine_rerun` and the test of `engine_rerun_real` pass against the prototype of the designer, which the author did not read and which was written before the tests; by the notes they pass against the stand-in of the author, which I did not read. Two engines written apart from one specification pass the same tests.
+
+**Case 1, the run attempt in the summary. Stands.** `RunSummary` of contract 013 has the members `space`, `workflow`, `run_id`, `status`, `started_at`, `ended_at`, `cancel_requested`, `trigger`, `started_by`, `interval` and `workflow_version`, and no run attempt. NR7 gives the summary as `RunSummary::new` of the state and the context that were created, and NR3 gives the run attempt to the context. The test compares the summary whole with `RunSummary::new` of the expected state and context and reads the run attempt 2 from the stored context. That is all the case can mean; the words of the case are loose, not the test (the list for the board).
+
+The assertions:
+
+- E1, the step states whole and as the exact list: NR2 names every member of a state that runs again and of a reused one and builds no state for an entry; RU6. Stands.
+- E2, case 1, the run state, the context and the summary whole: NR1, NR3, NR4, NR5, NR7; the base of the fixture has no parameter, no variable and no source root. Stands.
+- E3, case 6, exactly two `create` and three step states: RR3, RR4, NR2. Stands.
+- E4, case 7, the members of `Create`, its source, and the launcher that was not called: section 4 gives the variant with `space`, `workflow` and the boxed `CreateRunError` as its source; the source is what the frozen store answers; RR5. The `match` has a last arm, so it is not exhaustive (section 4). Stands.
+- E5, case 8, the first id is `RID` and the triggers whole: TR3, NR3. Stands.
+- E6, the address of the base and the other members of a refusal: section 4, “In every variant `run` is the address of the base”. Stands.
+- E7, case 23, P1 asked once: BA6, and case 22, which the case names. Stands.
+- E8 and E9, the cases 24 and 38, nothing written and no gate asked: RR5. Stand.
+- E10, the run ends `failed` in the cases 43 and 62, one attempt in the cases 43 and 44: LK3 with 200 and 201; `JOIN` and `CHAIN` give no retry. Stands.
+- E11, case 48, the events after the grant whole, and the two links at that moment: NR8, and LK1, which puts the links before anything else of the take-up. Stands.
+- E12, the text of a link: LK1, “the path that the store gives, unchanged”. Stands.
+- E13, case 50, the text compared twice: LK2. Stands.
+- E14, case 59, the state of `a` whole: NR2, NR8. Stands.
+- E15, the four checks of a start: they check the test, not the engine. Stand.
+- E16, the cases 42 and 44, the link is there although nothing is at its target: LK1, “made whatever is at the target, also nothing”; LK7. Stands.
+- E17, case 29, the trigger names the step of the call: NR3. Stands.
+
+The decisions:
+
+- D1, no line of the manifest: Cargo finds a target by its folder, as for every earlier engine target; section 12 adds no dependency. Stands.
+- D2, a refused call is made on the engine with the recording gate: TR4 gives `Kit::engine()` “unless the case names a gate”, and the line above the refusals names it with “no gate was asked”; RR5. Case 16 is rightly left out of that line. Stands.
+- D3, what “nothing was written” and “`is_alive` was never asked” are: RR5, and TR6 for the turns of the runtime. Stands.
+- D4, the seeded states are those of the frozen kit: TR2; no statement reads the time of an attempt of the base; the reasons of `not_run` are those of contract 012. Stands.
+- D5, the context of a base: TR2 and the frozen support file. Stands.
+- D6, case 6, the run with the id `RID`: TR3 gives the id as `RunId::new(T0, 7)`, which is the earlier run of the kit at T0. Stands.
+- D7, the times of an adoption that a case does not name, and the `reused` states in the documents of the creation: no statement reads those times; NR2. Stands.
+- D8, case 44 seeds what the frozen case 21 had before its change: section 7 and the ruling of design review 1. Stands.
+- D9, case 61 is one test: the case says “with the same engine”. Stands.
+- D10, a link is told by its text: TR6. Stands.
+- D11, the entries that are asked about are those that the bodies have: HN1, HN2. Stands.
+- D12, case 62 gives the provider a value: it makes the missing `fetch` the order of LK3 and not a provider that fails. Stands.
+- D13, exactly one launch: 200, one attempt for a step without a retry. Stands.
+- D14, case 58 writes the actor out: TR3 and 11.3; the frozen support file of the real target has no `alice()`. Stands.
+
+What I found beyond the lists of the author, all given:
+
+- The four call helpers of `rig` take an engine with any gate, any history and any checker, each bounded by its trait and `'static` alone. So the target compiles only when `rerun` stands in a block for six type parameters with no further bound: section 4, and F1 of design review 1.
+- `refused_and_nothing_written` compares the events of the fixture with the empty list also in the cases 21, 24, 60 and 61, in which BA6 asks the launcher. A question to the launcher is no event of the fixture; the kit counts it (203 TA5). Both engines pass.
+- No test waits for real time, sleeps or polls, and none of the four searched names stands in a new file: TR1, and the search of 027.
+
+**The eight lines** in `tests/acceptance/tests/engine_adopt/take_up.rs` are the form of my ruling, line for line: `git diff d379afc 3c8647d` shows one hunk, 8 lines added and none removed, after line 791, and the file is byte for byte the one of my scratch copy of design review 2, on which `engine_adopt` ran with 117 passed.
+
+### B. The five surviving faults
+
+My ruling below is the specification review for the two forms that it adds. `test-cases.md` is not changed; for these two forms this section is their text, as in 205 and 206.
+
+**S1 (fault 4), S2 (fault 18), S3 (fault 21). To the developer, as the unit tests that are already approved.** Each has a unit case in `test-cases.md` that names the faulty instance: U12 the order of the four reads, U1 the table with and without `reused_from` and with and without a folder, U2 a step that stands in the file before a step it needs. Section 11.4 gives the table of `plan_reuse` and the reads to the unit tests. Nothing is added to the frozen tests for them; what the three cases must hold is in the list for the board.
+
+**S5 (fault 98). Added to the frozen tests now.** BA6 says “the last attempt of its state in the base”. No unit case of `test-cases.md` is for BA6 and section 11.4 names none, so the acceptance cases are its only tests, and none has a state with two attempts. The statement decides whether a rerun starts a step beside a wrapper that lives.
+
+**Case 25, form (c).** *Start:* `CHAIN` accepted. Base `CHAIN`, `failed`: `a: success`; `b` has the status `failed` and two attempts, the first ended with the reason `lost` and has the process P1, the last ended with the exit code 1 and has the process P2; `c` keeps the state of the creation, as in form (b). The state of `b` is built with `Kit::state`, `lost_attempt`, `exit_attempt` and `with_process` of the frozen kit; the times of the two attempts are free, as D4 says. The script: P1 is alive and P2 is alive. *Action:* `rerun(B, b)`, on `Kit::engine()`. *Expect:* `Ok`. No process was asked about: `KitLauncher::all_questions()` is 0. *Catches:* fault 98, an engine that asks about the first attempt that is open or lost, and one that asks about every such attempt. *Checks:* BA6.
+
+**S4 (fault 94). Added to the frozen tests now.** NR4 says: when the current definition accepts the value, “the entry is that value and the name is in `overridden` of the new run”, with no word about the default. U4 has two rows and neither is this one. An acceptance case reaches it with what case 36 already has, and `overridden` is what a rerun of the rerun reads, so a name that is lost there is a value of the caller that a later change of the default replaces.
+
+**Case 36, second form.** *Start:* `PARAMS` accepted. Base `PARAMS`, `failed`: `a: failed`; its context has `region` `eu`, `limit` 3 and `full` false, which are the three defaults of `PARAMS`, and `overridden` with `limit` alone: the caller of the base gave `limit` the value that is also its default. *Action:* `rerun(B, a)`. *Expect:* `Ok`. The stored context of the new run has the parameters `region` `eu`, `limit` 3 and `full` false, compared as the whole map, and `overridden` is `limit` alone. *Catches:* fault 94, an engine that puts a carried name into `overridden` only when its value differs from the current default. *Checks:* NR4.
+
+Both forms ran as probes of mine against the prototype of the designer: they pass. With the faults 94 and 98 seeded in the prototype, the 73 tests of the author pass, so the two faults survive on a second engine too, and each form fails: form (c) with `StepAlive` for `b`, the second form of case 36 with an empty `overridden`.
+
+### C. The 73 and 1 tests and the 65 cases
+
+They cover the 65 acceptance cases as `test-cases.md` gives them. `engine_rerun` holds the 64 cases 1 to 57 and 59 to 65: one test for each, and one test more for every further form, which is one for each of the cases 14, 20, 25, 31 and 43 and two for each of the cases 15 and 18; case 61 is one test for its two calls. That is 64 and 9, 73. `engine_rerun_real` holds case 58 in one test. I compared the start, the action and every expectation of every case with its test. After the change of this ruling the counts are 75 and 1, for the same 65 cases.
+
+### D. The change and the freeze
+
+Nothing in the account of the author changes the approval. What design review 2 listed as shown by nobody is now shown in part: NR4 beyond the defaults, RR4, the order of RR1, the gate by hand and the notifications pass on two engines, and the author ran the engine targets of this task on Linux, on a tmpfs and on ext4, against the stand-in.
+
+**The tests may be frozen after this change, and I need not see the result again when the five points below hold.**
+
+The change, made by the acceptance test author:
+
+- In `tests/acceptance/tests/engine_rerun/alive.rs`, one test is added: `case_25_an_earlier_attempt_that_was_lost_is_not_asked_about`, with the start, the action and the expectation of form (c) in B.
+- In `tests/acceptance/tests/engine_rerun/params.rs`, one test is added: `case_36_a_carried_value_that_equals_the_current_default_stays_overridden`, with the start, the action and the expectation of the second form of case 36 in B.
+- In `tests/acceptance/tests/engine_rerun/main.rs`, the sentence of the head that counts the forms is brought up to date: the cases 14, 20, 31, 36 and 43 have two tests each, and the cases 15, 18 and 25 three. No line of code changes there.
+- No existing test changes, and its name stays. No other file under `tests/acceptance/` changes.
+- In `notes.md`: the two tests in the tables of `alive.rs` and `params.rs`, the count of 75, the survivors S4 and S5 as closed by the two tests, and the result of the runs of point 5.
+
+What the main session checks with git and the notes:
+
+1. `git diff --stat 3c8647d HEAD -- tests/acceptance` names `tests/acceptance/tests/engine_rerun/alive.rs`, `tests/acceptance/tests/engine_rerun/params.rs` and `tests/acceptance/tests/engine_rerun/main.rs`, and no other file.
+2. In that diff every changed line of `main.rs` begins with `//!`, and no line of `alive.rs` or `params.rs` is removed, except a `use` line that comes back with more names in it.
+3. Each of the two new names stands once in its file, under `#[tokio::test(flavor = "local")]`.
+4. `git diff --exit-code 3c8647d HEAD -- tests/acceptance/tests/engine_adopt/take_up.rs` is silent, and nothing under `crates/` differs from main.
+5. `notes.md` says that `engine_rerun` has 75 tests, that all 75 passed against the stand-in with the tests as they are committed, that fault 94 now fails the new test of case 36 and fault 98 the new test of case 25, and that the linter and the format check of the acceptance crate pass. Those runs are in the test process only.
+
+`engine_rerun_real` need not run again: no file of it changes, and it takes in no file that does. No run on Linux is asked for the two tests: no container can be started now, and the two tests make no link and touch nothing on disk but the seeded documents, which every test of the target seeds in the same way.
+
+If the author finds that one of the two forms cannot be written as given, the question comes back to me.
+
+### What was run for this ruling
+
+On macOS only, with `--locked --offline`, in the scratch copy of main `d379afc` that holds the prototype of the designer, with a build folder of its own that is cleared again. The eleven committed files of `engine_rerun` and the two of `engine_rerun_real` were copied in unchanged.
+
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67`, first and alone: 1 passed.
+- `cargo test -p pero-acceptance --test engine_rerun`, under a time limit: 73 passed.
+- The two forms of B as probes in that copy, and a third one that I do not ask: 76 passed. With the faults 94 and 98 seeded in the prototype: 74 passed and the two forms of B failed, as B says. With the faults taken out again: 76 passed. The third probe is the refusing direction, a state whose last of two attempts is open and whose wrapper lives; the cases 21 and 24 hold that direction for one attempt, and fault 98 passes it.
+- After the target in the test process was green on that tree and held no fault: `cargo test -p pero-acceptance --test engine_rerun_real`, a command of its own in the background, with a limit of 600 s, not interrupted: 1 passed, in 5 s. `pgrep -fl "pero wrapper"` afterwards: nothing.
+
+Not run by me: anything on Linux; the linter and the format check of the committed tests, which the author ran; the frozen engine targets again, of which `engine_adopt` with the eight lines ran in design review 2; `scripts/check.sh`; the whole acceptance crate; the stand-in of the author, which I neither read nor ran.
+
+Verified by nobody: the two new tests as the author will write them, though my probes show that their rows are right; the two new tests on Linux; the unit cases U1 to U13, of which none is written; anything against the product, which does not exist yet.
+
+### Left on disk, slips, refused commands
+
+Below `target/dr2-207/`, ignored by git, 65 MB, removable only with `rm`: the scratch copy `copy/`, which now also holds the committed files of the two new targets and my three probe tests in its `alive.rs` and `params.rs`; and the logs of this ruling, `ruling-build.log`, `ruling-case67.log`, `ruling-engine_rerun.log`, `ruling-probe-0.log`, `ruling-probe-faults.log`, `ruling-probe-1.log`, `ruling-real-build.log` and `ruling-real.log`. The build folder was cleared with `cargo clean` (1.9 GiB) and is gone. I wrote nothing into `target/acc-207/` and into the folders of the designer. No tracked file but this one was changed, no container was started, and `~/.pero` does not exist, at the start and at the end.
+
+No slip in this ruling that I know of, and no command was refused.
+
+### For the board
+
+- To the acceptance test author: add the two tests of section B to `alive.rs` and `params.rs` of `tests/acceptance/tests/engine_rerun/`, bring the sentence on the forms in the head of `main.rs` up to date, and bring `notes.md` up to date, as section D lists it. Nothing else changes. The main session records the freeze when the five points of section D hold; the design reviewer need not see the result.
+- To the developer: the unit cases U12, U1 and U2 each carry a fault that no frozen test catches. U12 shows that the accepted workflow is read before the run state of the base, so that a call with no accepted version and no run answers `NoWorkflow`. U1 holds the row of a `reused` state without `reused_from` with a folder at the place of that step in the base, and the step runs again. U2 is as it is written.
+- To the code reviewer: check that these three rows are there, and that the faults 4, 18 and 21 of the table of the author fail them. A fault is tried against the unit tests and `engine_rerun` only, never against `engine_rerun_real`.
+- To the developer and the integration tester: after the change `engine_rerun` has 75 tests and `engine_rerun_real` has 1. The order of TR9 holds. A target with a real wrapper runs as a command of its own with a limit of 600 s or more, in the background where the tool waits no longer than that, and is not interrupted. The runs of the author had limits of 570 s and 590 s, just under the ten minutes of TR9; they ended in seconds, and nothing has to be repeated.
+- P3, for the backlog, on NR7 and NR3: case 1 of `test-cases.md` names the run attempt among what the summary shows, and `RunSummary` of contract 013 has no such member. The test is right. The words of the case are corrected when the file is next changed.
+- A note for whoever reads `test-cases.md` later: form (c) of case 25 and the second form of case 36 are not in that file. This ruling section is their text.
+- The two new tests have run on no Linux system, and no such run is asked before the freeze. The check on GitHub is their first Linux run.
