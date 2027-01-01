@@ -189,7 +189,7 @@ fn message(text: &str) -> String {
     line
 }
 
-impl<S, P, L, G, H> Engine<S, P, L, G, H>
+impl<S, P, L, G, H, C> Engine<S, P, L, G, H, C>
 where
     S: CommandStore + 'static,
     P: SecretProvider + 'static,
@@ -212,6 +212,7 @@ where
             launcher,
             gate: _,
             history: _,
+            checker: _,
             clock,
             settings,
             held: _,
@@ -250,7 +251,7 @@ where
         );
 
         // The task gets clones of the members that it uses and not the engine itself, so it
-        // asks nothing of the gate and of the history.
+        // asks nothing of the gate, of the history and of the checker.
         let call = Call {
             store: Rc::clone(store),
             secrets: Rc::clone(secrets),

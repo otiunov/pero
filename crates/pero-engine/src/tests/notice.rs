@@ -20,8 +20,8 @@ use super::support::{
 };
 use crate::notice::Call;
 use crate::{
-    DETAIL_NO_RESULT, Engine, EngineSettings, Notice, NoticeCommandError, NoticeError, StepLaunch,
-    StepLauncher, error_line,
+    CheckRequest, CheckVerdict, DETAIL_NO_RESULT, Engine, EngineSettings, NoCheckerError, Notice,
+    NoticeCommandError, NoticeError, ResultChecker, StepLaunch, StepLauncher, error_line,
 };
 
 const K0: &str = "notify_failed.0";
@@ -156,11 +156,25 @@ struct NoGate;
 /// Something that is no `HistoryStore`.
 struct NoPast;
 
-type Bare<S, L> = Engine<S, TestProvider, L, NoGate, NoPast>;
+/// Something that is no `ResultChecker`.
+struct NoCheck;
+
+/// A `ResultChecker` that is not the one of `Engine::new`. A notice never asks it.
+struct OtherChecker;
+
+impl ResultChecker for OtherChecker {
+    type Error = NoCheckerError;
+
+    async fn check(&self, _request: &CheckRequest) -> Result<CheckVerdict, NoCheckerError> {
+        panic!("a notice without a run asked the result checker");
+    }
+}
+
+type Bare<S, L> = Engine<S, TestProvider, L, NoGate, NoPast, NoCheck>;
 
 /// An engine built by a struct literal, so with a store that is a `CommandStore` alone, a
-/// gate that is no gate and a history that is no history. It names every member of
-/// `Engine`: a task that adds one adds it here.
+/// gate that is no gate, a history that is no history and a checker that is no checker.
+/// It names every member of `Engine`: a task that adds one adds it here.
 fn bare<S, L>(bench: &Bench, store: &Rc<S>, launcher: &Rc<L>) -> Bare<S, L> {
     let clock: SharedClock = bench.clock.clone();
     Engine {
@@ -170,6 +184,7 @@ fn bare<S, L>(bench: &Bench, store: &Rc<S>, launcher: &Rc<L>) -> Bare<S, L> {
         launcher: Rc::clone(launcher),
         gate: Rc::new(NoGate),
         history: Rc::new(NoPast),
+        checker: Rc::new(NoCheck),
         clock,
         settings: Rc::new(EngineSettings::new("/usr/bin:/bin", "testhost")),
         held: Rc::default(),
@@ -437,7 +452,8 @@ async fn case_33_the_method_is_there_with_every_collaborator_replaced() {
         EngineSettings::new("/usr/bin:/bin", "testhost"),
     )
     .with_gate(bench.gate())
-    .with_history(Rc::clone(&bench.files));
+    .with_history(Rc::clone(&bench.files))
+    .with_checker(Rc::new(OtherChecker));
 
     let report = engine.notify_failed(note(demo())).await.unwrap();
 
@@ -591,13 +607,14 @@ async fn case_35_the_lines_of_the_log() {
 }
 
 /// Case 36 (4.2, XN1, XD6): the bounds are the three of the specification. The store is a
-/// `CommandStore` alone, the gate is no `Gate` and the history no `HistoryStore`.
+/// `CommandStore` alone, the gate is no `Gate`, the history no `HistoryStore` and the
+/// checker no `ResultChecker`.
 #[tokio::test(flavor = "local")]
 async fn case_36_the_bounds_are_the_three_of_the_specification() {
     let bench = Bench::with_space("demo", ONE);
     bench.launcher.auto(&[]);
     let store = RecCommands::new(&bench);
-    let engine: Engine<RecCommands, TestProvider, TestLauncher, NoGate, NoPast> =
+    let engine: Engine<RecCommands, TestProvider, TestLauncher, NoGate, NoPast, NoCheck> =
         bare(&bench, &store, &bench.launcher);
 
     let report = engine.notify_failed(note(demo())).await.unwrap();
