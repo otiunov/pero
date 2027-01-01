@@ -1,0 +1,189 @@
+Fri Jan  1 08:42:06 UTC 2027
+Linux 7.0.12-linuxkit
+12
+0:64 / overlay rw,lowerdir=<three layers of the container runtime>,upperdir=<one>,workdir=<one>,nouserxattr
+0:73 /proc proc rw
+0:74 /dev tmpfs rw,size=65536k,mode=755
+0:75 /dev/pts devpts rw,gid=5,mode=620,ptmxmode=666
+0:76 /sys sysfs ro
+0:41 /sys/fs/cgroup cgroup rw
+0:71 /dev/mqueue mqueue rw
+0:77 /dev/shm shm rw,size=65536k
+0:78 /t tmpfs rw
+254:1 /cargo ext4 /dev/vda1 rw,discard
+254:1 /e ext4 /dev/vda1 rw,discard
+254:1 /e2 ext4 /dev/vda1 rw,discard
+254:1 /tgt ext4 /dev/vda1 rw,discard
+0:79 /proc/scsi tmpfs ro,size=4k,nr_inodes=1
+0:79 /sys/firmware tmpfs ro,size=4k,nr_inodes=1
+rustc 1.101.0 (4fe83d837 2026-12-22)
+1001
+=== build the probe
+=== the load: four processes, each writes a small file on the volume and asks for it to be on disk
+=== paced, two links, every link held (the layout of the cases 21 and 24), two attempts for a call
+--- swap on e, the rule of the link count 1, attempts for a call 2
+swap scan-two latect-scan paced=1 burst=0 attempts=2 gone_rule=1 holds_of_a_link_without_a_name=16696 late_holds_taken=0 tick_ns=0 calls=200000 moves=73198 wrong=0 refused=409 no_text=0 seconds=4.7
+          409  "REFUSED"
+        51130  "m.yaml=1,w.yaml=1"
+       100411  "m.yaml=2,w.yaml=1"
+        48050  "m.yaml=2,w.yaml=2"
+    refused calls right after a refused call: 340
+    refused calls by the reasons of their two attempts: {(2, 2): 409}
+exit 0
+--- swap on e, the rule of the link count 1, attempts for a call 2
+swap scan-two latect-scan paced=1 burst=0 attempts=2 gone_rule=1 holds_of_a_link_without_a_name=10160 late_holds_taken=0 tick_ns=0 calls=200000 moves=77785 wrong=0 refused=250 no_text=0 seconds=4.4
+          250  "REFUSED"
+        50802  "m.yaml=1,w.yaml=1"
+        99689  "m.yaml=2,w.yaml=1"
+        49259  "m.yaml=2,w.yaml=2"
+    refused calls right after a refused call: 163
+    refused calls by the reasons of their two attempts: {(2, 2): 250}
+exit 0
+--- swap on e, the rule of the link count 2, attempts for a call 2
+swap scan-two latect-scan paced=1 burst=0 attempts=2 gone_rule=2 holds_of_a_link_without_a_name=0 late_holds_taken=2530 tick_ns=0 calls=200000 moves=76616 wrong=0 refused=0 no_text=0 seconds=4.4
+        52097  "m.yaml=1,w.yaml=1"
+        99049  "m.yaml=2,w.yaml=1"
+        48854  "m.yaml=2,w.yaml=2"
+    refused calls right after a refused call: 0
+    refused calls by the reasons of their two attempts: {}
+exit 0
+--- swap on e, the rule of the link count 2, attempts for a call 2
+swap scan-two latect-scan paced=1 burst=0 attempts=2 gone_rule=2 holds_of_a_link_without_a_name=0 late_holds_taken=2579 tick_ns=0 calls=200000 moves=74452 wrong=0 refused=0 no_text=0 seconds=4.4
+        52325  "m.yaml=1,w.yaml=1"
+        99873  "m.yaml=2,w.yaml=1"
+        47802  "m.yaml=2,w.yaml=2"
+    refused calls right after a refused call: 0
+    refused calls by the reasons of their two attempts: {}
+exit 0
+--- swap on e, the rule of the link count 2, attempts for a call 2
+swap scan-two latect-scan paced=1 burst=0 attempts=2 gone_rule=2 holds_of_a_link_without_a_name=0 late_holds_taken=2016 tick_ns=0 calls=200000 moves=74248 wrong=0 refused=0 no_text=0 seconds=4.4
+        51901  "m.yaml=1,w.yaml=1"
+       101237  "m.yaml=2,w.yaml=1"
+        46862  "m.yaml=2,w.yaml=2"
+    refused calls right after a refused call: 0
+    refused calls by the reasons of their two attempts: {}
+exit 0
+=== the same, a call is one attempt (case 24)
+--- swap on e, the rule of the link count 1, attempts for a call 1
+swap scan-two latect-scan paced=1 burst=0 attempts=1 gone_rule=1 holds_of_a_link_without_a_name=9168 late_holds_taken=0 tick_ns=0 calls=200000 moves=87001 wrong=0 refused=43317 no_text=0 seconds=3.8
+        43317  "REFUSED"
+        28588  "m.yaml=1,w.yaml=1"
+        78251  "m.yaml=2,w.yaml=1"
+        49844  "m.yaml=2,w.yaml=2"
+    refused calls right after a refused call: 346
+    refused calls by the reasons of their two attempts: {(2, 0): 475, (17, 0): 42842}
+exit 0
+--- swap on e, the rule of the link count 2, attempts for a call 1
+swap scan-two latect-scan paced=1 burst=0 attempts=1 gone_rule=2 holds_of_a_link_without_a_name=0 late_holds_taken=1673 tick_ns=0 calls=200000 moves=87053 wrong=0 refused=43619 no_text=0 seconds=3.8
+        43619  "REFUSED"
+        28014  "m.yaml=1,w.yaml=1"
+        78239  "m.yaml=2,w.yaml=1"
+        50128  "m.yaml=2,w.yaml=2"
+    refused calls right after a refused call: 0
+    refused calls by the reasons of their two attempts: {(17, 0): 43619}
+exit 0
+--- swap on e, the rule of the link count 2, attempts for a call 1
+swap scan-two latect-scan paced=1 burst=0 attempts=1 gone_rule=2 holds_of_a_link_without_a_name=0 late_holds_taken=1850 tick_ns=0 calls=200000 moves=87893 wrong=0 refused=44017 no_text=0 seconds=3.8
+        44017  "REFUSED"
+        27736  "m.yaml=1,w.yaml=1"
+        77670  "m.yaml=2,w.yaml=1"
+        50577  "m.yaml=2,w.yaml=2"
+    refused calls right after a refused call: 0
+    refused calls by the reasons of their two attempts: {(17, 0): 44017}
+exit 0
+--- swap on e, the rule of the link count 2, attempts for a call 1
+swap scan-two latect-scan paced=1 burst=0 attempts=1 gone_rule=2 holds_of_a_link_without_a_name=0 late_holds_taken=1036 tick_ns=0 calls=200000 moves=88413 wrong=0 refused=44260 no_text=0 seconds=3.8
+        44260  "REFUSED"
+        27400  "m.yaml=1,w.yaml=1"
+        78806  "m.yaml=2,w.yaml=1"
+        49534  "m.yaml=2,w.yaml=2"
+    refused calls right after a refused call: 0
+    refused calls by the reasons of their two attempts: {(17, 0): 44260}
+exit 0
+=== paced, one link under two mounts, every link held, two attempts for a call
+--- swap on e, the rule of the link count 1, attempts for a call 2
+swap scan-alt latect-scan paced=1 burst=0 attempts=2 gone_rule=1 holds_of_a_link_without_a_name=9345 late_holds_taken=0 tick_ns=0 calls=200000 moves=84394 wrong=0 refused=224 no_text=0 seconds=6.8
+          224  "REFUSED"
+       100663  "x.yaml=1,y.yaml=1"
+        99113  "x.yaml=2,y.yaml=2"
+    refused calls right after a refused call: 163
+    refused calls by the reasons of their two attempts: {(2, 2): 224}
+exit 0
+--- swap on e, the rule of the link count 2, attempts for a call 2
+swap scan-alt latect-scan paced=1 burst=0 attempts=2 gone_rule=2 holds_of_a_link_without_a_name=0 late_holds_taken=3537 tick_ns=0 calls=200000 moves=78502 wrong=0 refused=0 no_text=0 seconds=6.7
+       100688  "x.yaml=1,y.yaml=1"
+        99312  "x.yaml=2,y.yaml=2"
+    refused calls right after a refused call: 0
+    refused calls by the reasons of their two attempts: {}
+exit 0
+=== paced, every link held, on the overlayfs of the container
+--- swap on tmp, the rule of the link count 1, attempts for a call 2
+swap scan-two latect-scan paced=1 burst=0 attempts=2 gone_rule=1 holds_of_a_link_without_a_name=24748 late_holds_taken=0 tick_ns=0 calls=200000 moves=84957 wrong=0 refused=624 no_text=0 seconds=4.7
+          624  "REFUSED"
+        50145  "m.yaml=1,w.yaml=1"
+       100772  "m.yaml=2,w.yaml=1"
+        48459  "m.yaml=2,w.yaml=2"
+    refused calls right after a refused call: 486
+    refused calls by the reasons of their two attempts: {(2, 2): 624}
+exit 0
+--- swap on tmp, the rule of the link count 2, attempts for a call 2
+swap scan-two latect-scan paced=1 burst=0 attempts=2 gone_rule=2 holds_of_a_link_without_a_name=0 late_holds_taken=2393 tick_ns=0 calls=200000 moves=82299 wrong=0 refused=0 no_text=0 seconds=4.6
+        49068  "m.yaml=1,w.yaml=1"
+       101489  "m.yaml=2,w.yaml=1"
+        49443  "m.yaml=2,w.yaml=2"
+    refused calls right after a refused call: 0
+    refused calls by the reasons of their two attempts: {}
+exit 0
+=== paced, two links behind 41 links (no moving link is held), two attempts for a call
+--- swap on e, the rule of the link count 2, attempts for a call 2
+swap late-two latect-scan paced=1 burst=0 attempts=2 gone_rule=2 holds_of_a_link_without_a_name=2524 late_holds_taken=0 tick_ns=0 calls=200000 moves=91368 wrong=0 refused=70 no_text=0 seconds=53.7
+           70  "REFUSED"
+        50060  "m.yaml=1,w.yaml=1"
+       100230  "m.yaml=2,w.yaml=1"
+        49640  "m.yaml=2,w.yaml=2"
+    refused calls right after a refused call: 47
+    refused calls by the reasons of their two attempts: {(2, 2): 70}
+exit 0
+--- swap on e, the rule of the link count 2, attempts for a call 2
+swap late-two latect-scan paced=1 burst=0 attempts=2 gone_rule=2 holds_of_a_link_without_a_name=3517 late_holds_taken=0 tick_ns=0 calls=200000 moves=93212 wrong=0 refused=101 no_text=0 seconds=54.0
+          101  "REFUSED"
+        50126  "m.yaml=1,w.yaml=1"
+        99761  "m.yaml=2,w.yaml=1"
+        50012  "m.yaml=2,w.yaml=2"
+    refused calls right after a refused call: 80
+    refused calls by the reasons of their two attempts: {(2, 2): 101}
+exit 0
+--- swap on e, the rule of the link count 1, attempts for a call 2
+swap late-two latect-scan paced=1 burst=0 attempts=2 gone_rule=1 holds_of_a_link_without_a_name=2412 late_holds_taken=0 tick_ns=0 calls=200000 moves=94815 wrong=0 refused=64 no_text=0 seconds=55.0
+           64  "REFUSED"
+        49732  "m.yaml=1,w.yaml=1"
+       100072  "m.yaml=2,w.yaml=1"
+        50132  "m.yaml=2,w.yaml=2"
+    refused calls right after a refused call: 44
+    refused calls by the reasons of their two attempts: {(2, 2): 64}
+exit 0
+=== paced, one link under two mounts behind 41 links, two attempts for a call
+--- swap on e, the rule of the link count 2, attempts for a call 2
+swap late-alt latect-scan paced=1 burst=0 attempts=2 gone_rule=2 holds_of_a_link_without_a_name=1229 late_holds_taken=0 tick_ns=0 calls=200000 moves=95039 wrong=0 refused=31 no_text=0 seconds=55.9
+           31  "REFUSED"
+       100311  "x.yaml=1,y.yaml=1"
+        99658  "x.yaml=2,y.yaml=2"
+    refused calls right after a refused call: 19
+    refused calls by the reasons of their two attempts: {(2, 2): 31}
+exit 0
+=== paced, two links behind 41 links, a call is one attempt
+--- swap on e, the rule of the link count 2, attempts for a call 1
+swap late-two latect-scan paced=1 burst=0 attempts=1 gone_rule=2 holds_of_a_link_without_a_name=1483 late_holds_taken=0 tick_ns=0 calls=200000 moves=94778 wrong=0 refused=374 no_text=0 seconds=53.9
+          374  "REFUSED"
+        50078  "m.yaml=1,w.yaml=1"
+        99724  "m.yaml=2,w.yaml=1"
+        49824  "m.yaml=2,w.yaml=2"
+    refused calls right after a refused call: 68
+    refused calls by the reasons of their two attempts: {(2, 0): 88, (11, 0): 21, (12, 0): 265}
+exit 0
+=== the load ends
+=== cargo clean
+     Removed 35 files, 8.9MiB total
+=== done
+runner exit 0
+Fri Jan  1 08:47:51 UTC 2027

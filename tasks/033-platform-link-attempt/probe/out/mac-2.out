@@ -1,0 +1,71 @@
+# Design iteration 2. The Mac of the loop, as in mac.out: macOS 27, 12 processors, APFS, loaded
+# by other sessions. The lines of the seven single runs of the probe with the additions of
+# probe-2.diff, in the order in which they were made. A line that starts with # is a remark of
+# the design. Every run has PROBE_NLINK=2, the rule of the link count as iteration 2 has it: a
+# late hold is made again only for a link that is not held and will not be.
+
+# PROBE_NLINK=2 PROBE_ATTEMPTS=1 PROBE_BURST=1001 PROBE_ALT=/System/Volumes/Data<folder> swap <folder> scan-alt latect-scan 50000 0
+# (the layout of case 23: one link under a second path of its folder, held; in bursts)
+swap scan-alt latect-scan paced=0 burst=1001 attempts=1 gone_rule=2 holds_of_a_link_without_a_name=0 late_holds_taken=11231 tick_ns=0 calls=50000 moves=80602 wrong=0 refused=49043 no_text=0 seconds=10.8
+        49043  "REFUSED"
+          389  "x.yaml=1,y.yaml=1"
+          568  "x.yaml=2,y.yaml=2"
+    refused calls right after a refused call: 48497
+    refused calls by the reasons of their two attempts: {(17, 0): 49043}
+
+# the same without PROBE_BURST: the swapper never rests
+swap scan-alt latect-scan paced=0 burst=0 attempts=1 gone_rule=2 holds_of_a_link_without_a_name=0 late_holds_taken=11360 tick_ns=0 calls=50000 moves=79318 wrong=0 refused=49421 no_text=0 seconds=10.0
+        49421  "REFUSED"
+          297  "x.yaml=1,y.yaml=1"
+          282  "x.yaml=2,y.yaml=2"
+    refused calls right after a refused call: 48967
+    refused calls by the reasons of their two attempts: {(17, 0): 49421}
+
+# PROBE_NLINK=2 PROBE_ATTEMPTS=1 PROBE_BURST=1001 PROBE_ALT=/System/Volumes/Data<folder> swap <folder> late-alt latect-scan 50000 0
+# (the layout of case 26: the same link behind 41 links at rest, not held; in bursts)
+swap late-alt latect-scan paced=0 burst=1001 attempts=1 gone_rule=2 holds_of_a_link_without_a_name=16373 late_holds_taken=0 tick_ns=0 calls=50000 moves=659671 wrong=0 refused=48350 no_text=0 seconds=91.3
+        48350  "REFUSED"
+          816  "x.yaml=1,y.yaml=1"
+          834  "x.yaml=2,y.yaml=2"
+    refused calls right after a refused call: 47522
+    refused calls by the reasons of their two attempts: {(11, 0): 6287, (12, 0): 42063}
+
+# the same without PROBE_BURST: the swapper never rests
+swap late-alt latect-scan paced=0 burst=0 attempts=1 gone_rule=2 holds_of_a_link_without_a_name=13244 late_holds_taken=0 tick_ns=0 calls=50000 moves=657070 wrong=0 refused=49724 no_text=0 seconds=77.7
+        49724  "REFUSED"
+          129  "x.yaml=1,y.yaml=1"
+          147  "x.yaml=2,y.yaml=2"
+    refused calls right after a refused call: 49669
+    refused calls by the reasons of their two attempts: {(11, 0): 5748, (12, 0): 43976}
+
+# PROBE_NLINK=2 PROBE_ATTEMPTS=1 swap <folder> scan-two latect-scan 200000 1
+# (the layout and the pace of case 24: two links, both held, the swapper paced, a call is one
+# attempt; the line "refused calls right after a refused call" is what the case forbids)
+swap scan-two latect-scan paced=1 burst=0 attempts=1 gone_rule=2 holds_of_a_link_without_a_name=0 late_holds_taken=7563 tick_ns=0 calls=200000 moves=73492 wrong=0 refused=39044 no_text=0 seconds=26.5
+        39044  "REFUSED"
+        39650  "m.yaml=1,w.yaml=1"
+        80581  "m.yaml=2,w.yaml=1"
+        40725  "m.yaml=2,w.yaml=2"
+    refused calls right after a refused call: 0
+    refused calls by the reasons of their two attempts: {(17, 0): 39044}
+
+# PROBE_NLINK=2 PROBE_ATTEMPTS=1 PROBE_BURST=1001 swap <folder> scan-two latect-scan 50000 0
+# (the layout of case 21, in bursts)
+swap scan-two latect-scan paced=0 burst=1001 attempts=1 gone_rule=2 holds_of_a_link_without_a_name=0 late_holds_taken=4919 tick_ns=0 calls=50000 moves=55735 wrong=0 refused=22286 no_text=0 seconds=7.0
+        22286  "REFUSED"
+         3102  "m.yaml=1,w.yaml=1"
+        14710  "m.yaml=2,w.yaml=1"
+         9902  "m.yaml=2,w.yaml=2"
+    refused calls right after a refused call: 11304
+    refused calls by the reasons of their two attempts: {(17, 0): 22286}
+
+# PROBE_NLINK=2 PROBE_LOAD=2 swap <folder> late-two latect-scan 50000 1
+# (two links behind 41 links, not held; the swapper paced; a call is two attempts; two threads
+# of the probe keep the volume busy)
+load: 2 threads wrote a file and asked for it to be on disk 41430 times
+swap late-two latect-scan paced=1 burst=0 attempts=2 gone_rule=2 holds_of_a_link_without_a_name=17 late_holds_taken=0 tick_ns=0 calls=50000 moves=20047 wrong=0 refused=0 no_text=0 seconds=157.0
+        12369  "m.yaml=1,w.yaml=1"
+        24922  "m.yaml=2,w.yaml=1"
+        12709  "m.yaml=2,w.yaml=2"
+    refused calls right after a refused call: 0
+    refused calls by the reasons of their two attempts: {}

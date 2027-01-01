@@ -185,6 +185,10 @@ pub(crate) struct HeldLink {
     pub(crate) owner: u32,
     /// The link count of the link: above 1 when it has a second name.
     pub(crate) names: u64,
+    /// The seconds of the date of the last change of the link itself.
+    pub(crate) changed_seconds: i64,
+    /// The nanoseconds of that date.
+    pub(crate) changed_nanoseconds: i64,
     /// The text of the link, as bytes.
     pub(crate) text: Vec<u8>,
     /// Whether the mount of the link has the option `nosymfollow`. Never true on macOS.
@@ -271,6 +275,8 @@ pub(crate) fn hold_link(path: &Path) -> io::Result<Hold> {
         number: about.ino(),
         owner: about.uid(),
         names: about.nlink(),
+        changed_seconds: about.ctime(),
+        changed_nanoseconds: about.ctime_nsec(),
         text,
         no_follow_mount,
         file,

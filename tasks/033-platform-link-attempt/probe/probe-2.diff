@@ -1,0 +1,332 @@
+diff --git a/target/design1-033/probe/src/main.rs b/target/design2-033/probe/src/main.rs
+index b36ddeb..3016464 100644
+--- a/target/design1-033/probe/src/main.rs
++++ b/target/design2-033/probe/src/main.rs
+@@ -266,6 +266,18 @@ const MAX_HOLDS: usize = 16;
+ /// DESIGN 2: the holds whose text did not come, over the whole run.
+ static NO_TEXT: AtomicU64 = AtomicU64::new(0);
+ 
++/// DESIGN REVIEW 1 OF 033: why the attempt that the reader made last did not hold. 0: not
++/// said. 1: no link at a hold. 2: sixteen holds gave nothing. 3: a known number with another
++/// text. 4: a known number with another change date. 11 to 17: the end check (11 a link that
++/// is gone, 12 another number, 13 another change date, 14 another text, 15 no link or an
++/// error, 16 sixteen holds without a text, 17 a held link with another number).
++static WHY: AtomicU64 = AtomicU64::new(0);
++static REFUSED_BY: std::sync::Mutex<BTreeMap<(u64, u64), u64>> =
++    std::sync::Mutex::new(BTreeMap::new());
++fn why(code: u64) {
++    WHY.store(code, Ordering::Relaxed);
++}
++
+ /// DESIGN 2: what one hold of an entry gave.
+ enum Hold2 {
+     /// A symbolic link, with what its one handle said.
+@@ -334,29 +346,79 @@ fn hold_once(entry: &[u8], by_path: bool) -> io::Result<Hold2> {
+         text,
+         flags,
+         nlink: about.nlink(),
+-        date: (about.ctime(), about.ctime_nsec()),
++        date: coarse((about.ctime(), about.ctime_nsec())),
+     })
+ }
+ 
++/// DESIGN REVIEW 1 OF 033: with `PROBE_TICK_NS=<n>` every change date that a reader takes from
++/// a handle is cut down to a whole number of ticks of `n` nanoseconds, which is the date that
++/// a kernel with a coarse clock of that tick gives: the stand-in for a kernel before 6.13.
++fn coarse(date: (i64, i64)) -> (i64, i64) {
++    static TICK: std::sync::OnceLock<i128> = std::sync::OnceLock::new();
++    let tick = *TICK.get_or_init(|| {
++        std::env::var("PROBE_TICK_NS")
++            .ok()
++            .and_then(|text| text.parse::<i128>().ok())
++            .unwrap_or(0)
++    });
++    if tick <= 0 {
++        return date;
++    }
++    let all = date.0 as i128 * 1_000_000_000 + date.1 as i128;
++    let cut = all - all.rem_euclid(tick);
++    ((cut.div_euclid(1_000_000_000)) as i64, (cut.rem_euclid(1_000_000_000)) as i64)
++}
++
+ /// DESIGN 033: with `PROBE_NLINK=1` a reader with the change date takes a hold whose handle
+ /// says that its link has no name any more (the link count 0) for a hold that gave nothing:
+ /// the link was replaced between the open and the question, and the change date that such a
+ /// handle gives is the date of the removal, which later links of the same tick can share.
+ fn gone_rule() -> bool {
+-    static RULE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+-    *RULE.get_or_init(|| std::env::var_os("PROBE_NLINK").is_some())
++    rule_mode() != 0
++}
++
++/// DESIGN 033, iteration 2: the mode of the rule of the link count. 0: off. 1 (`PROBE_NLINK=1`,
++/// iteration 1): every hold of an attempt with the link count 0 is made again. 2
++/// (`PROBE_NLINK=2`, iteration 2): only the hold of a link that is not held and will not be,
++/// which is the only kind of link that is known by its change date.
++fn rule_mode() -> u8 {
++    static RULE: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
++    *RULE.get_or_init(|| match std::env::var("PROBE_NLINK") {
++        Err(_) => 0,
++        Ok(text) if text == "2" => 2,
++        Ok(_) => 1,
++    })
++}
++
++/// DESIGN 033, iteration 2: whether a hold with the link count 0 and the number `id` is one
++/// that gave nothing. In mode 2 a link whose number is that of a held record is that link,
++/// whatever its count, and a link that will be one of the first held records is taken as it
++/// is: both are known by their number alone, which no other link gets while they are held.
++fn gone_counts(kept: &Kept, id: (u64, u64)) -> bool {
++    match rule_mode() {
++        0 => false,
++        1 => true,
++        _ => match kept.by_id.get(&id) {
++            Some(&index) => kept.recs[index].handle.is_none(),
++            None => kept.recs.len() >= kept.opts.held,
++        },
++    }
+ }
+ 
+ /// DESIGN 033: the holds that gave a link without a name, over the whole run, under that rule.
+ static GONE: AtomicU64 = AtomicU64::new(0);
+ 
++/// DESIGN 033, iteration 2: the holds in a walk whose handle gave the link count 0 and that
++/// were taken as they are, over the whole run.
++static LATE_TAKEN: AtomicU64 = AtomicU64::new(0);
++
+ /// DESIGN 2: the record of the link at `entry`, of which the system has just said that it is
+ /// a symbolic link.
+ fn record2(kept: &mut Kept, walked: &[u8], name: &[u8], entry: &[u8]) -> Result<usize, Halt> {
+     let mut held = None;
+     for _ in 0..MAX_HOLDS {
+         match hold_once(entry, kept.opts.by_path) {
+-            Ok(Hold2::Link { nlink: 0, .. }) if kept.opts.ct && gone_rule() => {
++            Ok(Hold2::Link { nlink: 0, id, .. }) if kept.opts.ct && gone_counts(kept, id) => {
+                 GONE.fetch_add(1, Ordering::Relaxed);
+             }
+             Ok(Hold2::Link {
+@@ -367,10 +429,17 @@ fn record2(kept: &mut Kept, walked: &[u8], name: &[u8], entry: &[u8]) -> Result<
+                 nlink,
+                 date,
+             }) => {
++                if nlink == 0 {
++                    // DESIGN 033, iteration 2: a late hold that is taken as it is.
++                    LATE_TAKEN.fetch_add(1, Ordering::Relaxed);
++                }
+                 held = Some((handle, id, text, flags, nlink, date));
+                 break;
+             }
+-            Ok(Hold2::NotALink) => return Err(Halt::OutOfDate),
++            Ok(Hold2::NotALink) => {
++                why(1);
++                return Err(Halt::OutOfDate);
++            }
+             Ok(Hold2::NoText) => {
+                 NO_TEXT.fetch_add(1, Ordering::Relaxed);
+             }
+@@ -387,6 +456,7 @@ fn record2(kept: &mut Kept, walked: &[u8], name: &[u8], entry: &[u8]) -> Result<
+         }
+     }
+     let Some((handle, id, text, flags, held_nlink, date)) = held else {
++        why(2);
+         return Err(Halt::OutOfDate);
+     };
+     if flags & ST_NOSYMFOLLOW != 0 {
+@@ -410,6 +480,7 @@ fn record2(kept: &mut Kept, walked: &[u8], name: &[u8], entry: &[u8]) -> Result<
+                 kept.recs[index].text == text
+             };
+             if !same {
++                why(if kept.recs[index].text == text { 4 } else { 3 });
+                 return Err(Halt::OutOfDate);
+             }
+         }
+@@ -957,10 +1028,12 @@ impl Attempt {
+                         Ok(Hold2::Link { nlink: 0, .. }) if with_ct && gone_rule() => {
+                             // The link of this handle has left its name already.
+                             GONE.fetch_add(1, Ordering::Relaxed);
++                            why(11);
+                             return false;
+                         }
+                         Ok(Hold2::Link { handle, id, text, date, .. }) => {
+                             if id != rec.id {
++                                why(12);
+                                 return false;
+                             }
+                             if with_fh {
+@@ -969,16 +1042,24 @@ impl Attempt {
+                                 return now.is_some() && now == rec.fh;
+                             }
+                             if with_ct && date != rec.date {
++                                why(13);
+                                 return false;
+                             }
++                            if text != rec.text {
++                                why(14);
++                            }
+                             return text == rec.text;
+                         }
+                         Ok(Hold2::NoText) => {
+                             NO_TEXT.fetch_add(1, Ordering::Relaxed);
+                         }
+-                        Ok(Hold2::NotALink) | Err(_) => return false,
++                        Ok(Hold2::NotALink) | Err(_) => {
++                            why(15);
++                            return false;
++                        }
+                     }
+                 }
++                why(16);
+                 return false;
+             }
+             q();
+@@ -990,7 +1071,10 @@ impl Attempt {
+                     q();
+                     matches!(fs::read_link(p(&rec.path)), Ok(now) if now.as_os_str().as_bytes() == rec.text)
+                 }
+-                _ => false,
++                _ => {
++                    why(17);
++                    false
++                }
+             }
+         })
+     }
+@@ -1040,14 +1124,19 @@ fn attempts_of_a_call() -> usize {
+ }
+ 
+ fn scan(space: &[u8], opts: Opts, bound: usize) -> String {
++    let mut whys = Vec::new();
+     'attempts: for _ in 0..attempts_of_a_call() {
++        why(0);
+         let mut attempt = Attempt::new(bound, opts);
+         // DESIGN 033: the paths that the attempt walks first, so that the links of the scan
+         // itself come after them.
+         for pre in PRE.get().map(Vec::as_slice).unwrap_or(&[]) {
+             match attempt.path(pre.as_bytes()) {
+                 Ok(_) => {}
+-                Err(Halt::OutOfDate) => continue 'attempts,
++                Err(Halt::OutOfDate) => {
++                    whys.push(WHY.load(Ordering::Relaxed) + 100);
++                    continue 'attempts;
++                }
+                 Err(Halt::Io(error)) => return format!("PRE:{:?}", error.kind()),
+                 Err(Halt::Full) => return "FULL".to_owned(),
+             }
+@@ -1056,11 +1145,21 @@ fn scan(space: &[u8], opts: Opts, bound: usize) -> String {
+             Ok(result) => result,
+             Err(Halt::Io(error)) => format!("ERR:{:?}", error.kind()),
+             Err(Halt::Full) => "FULL".to_owned(),
+-            Err(Halt::OutOfDate) => continue,
++            Err(Halt::OutOfDate) => {
++                whys.push(WHY.load(Ordering::Relaxed));
++                continue;
++            }
+         };
+         if attempt.holds() {
+             return result;
+         }
++        whys.push(WHY.load(Ordering::Relaxed));
++    }
++    // DESIGN 033, iteration 2: also for a call of one attempt, whose second reason is 0.
++    if !whys.is_empty() && whys.len() == attempts_of_a_call() {
++        if let Ok(mut by) = REFUSED_BY.lock() {
++            *by.entry((whys[0], whys.get(1).copied().unwrap_or(0))).or_default() += 1;
++        }
+     }
+     "REFUSED".to_owned()
+ }
+@@ -1609,6 +1708,31 @@ fn swap(base: &str, layout_name: &str, reader_name: &str, calls: u64, paced: boo
+     let stop = Arc::new(AtomicBool::new(false));
+     let done = Arc::new(AtomicU64::new(0));
+     let moved = Arc::new(AtomicU64::new(0));
++    // DESIGN REVIEW 1 OF 033: with `PROBE_LOAD=<n>`, n threads keep the volume busy while the
++    // swap runs: each writes one small file of its own in the base folder again and again and
++    // asks for it to be on disk.
++    let load: u64 = std::env::var("PROBE_LOAD")
++        .ok()
++        .and_then(|text| text.parse().ok())
++        .unwrap_or(0);
++    let loaders: Vec<_> = (0..load)
++        .map(|i| {
++            let stop = stop.clone();
++            let path = format!("{base}/.load{i}");
++            std::thread::spawn(move || {
++                let mut written = 0u64;
++                while !stop.load(Ordering::Relaxed) {
++                    if let Ok(mut file) = fs::File::create(&path) {
++                        use std::io::Write as _;
++                        let _ = file.write_all(&[0u8; 4096]);
++                        let _ = file.sync_all();
++                        written += 1;
++                    }
++                }
++                written
++            })
++        })
++        .collect();
+     let swapper = {
+         let (stop, done, moved) = (stop.clone(), done.clone(), moved.clone());
+         let moves = layout.moves.clone();
+@@ -1653,14 +1777,28 @@ fn swap(base: &str, layout_name: &str, reader_name: &str, calls: u64, paced: boo
+     };
+     let mut counts: BTreeMap<String, u64> = BTreeMap::new();
+     let started = Instant::now();
++    // DESIGN 033, iteration 2: the calls that were refused right after a refused call. With
++    // one attempt for a call that is "two calls in a row that are out of date", which case 24
++    // of the design does not allow under the paced swapper.
++    let mut refused_before = false;
++    let mut refused_in_a_row = 0u64;
+     for _ in 0..calls {
+         let answer = read(layout.call.as_bytes());
++        let refused_now = answer == "REFUSED";
++        if refused_now && refused_before {
++            refused_in_a_row += 1;
++        }
++        refused_before = refused_now;
+         *counts.entry(answer).or_default() += 1;
+         done.fetch_add(1, Ordering::Relaxed);
+     }
+     let elapsed = started.elapsed();
+     stop.store(true, Ordering::Relaxed);
+     swapper.join().unwrap();
++    let written: u64 = loaders.into_iter().map(|one| one.join().unwrap_or(0)).sum();
++    if load > 0 {
++        println!("load: {load} threads wrote a file and asked for it to be on disk {written} times");
++    }
+     let mut wrong = 0;
+     let mut refused = 0;
+     let mut line = String::new();
+@@ -1682,16 +1820,22 @@ fn swap(base: &str, layout_name: &str, reader_name: &str, calls: u64, paced: boo
+         line.push_str(&format!("\n    {count:>9}  {shown:?}{mark}"));
+     }
+     println!(
+-        "swap {layout_name} {reader_name} paced={} burst={} attempts={} gone_rule={} holds_of_a_link_without_a_name={} calls={calls} moves={} wrong={wrong} refused={refused} no_text={} seconds={:.1}{line}",
++        "swap {layout_name} {reader_name} paced={} burst={} attempts={} gone_rule={} holds_of_a_link_without_a_name={} late_holds_taken={} tick_ns={} calls={calls} moves={} wrong={wrong} refused={refused} no_text={} seconds={:.1}{line}",
+         paced as u8,
+         std::env::var("PROBE_BURST").unwrap_or_else(|_| "0".to_owned()),
+         attempts_of_a_call(),
+-        gone_rule() as u8,
++        rule_mode(),
+         GONE.load(Ordering::Relaxed),
++        LATE_TAKEN.load(Ordering::Relaxed),
++        std::env::var("PROBE_TICK_NS").unwrap_or_else(|_| "0".to_owned()),
+         moved.load(Ordering::Relaxed),
+         NO_TEXT.load(Ordering::Relaxed),
+         elapsed.as_secs_f64()
+     );
++    println!("    refused calls right after a refused call: {refused_in_a_row}");
++    if let Ok(by) = REFUSED_BY.lock() {
++        println!("    refused calls by the reasons of their two attempts: {:?}", *by);
++    }
+ }
+ 
+ // ---------------------------------------------------------------- DESIGN 2: the premises
+@@ -2047,7 +2191,7 @@ fn premise_back(base: &str, pairs: u64) {
+                 }
+             }
+             let text = text_of(&handle).ok()?;
+-            return Some((id_of(&about), text, (about.ctime(), about.ctime_nsec())));
++            return Some((id_of(&about), text, coarse((about.ctime(), about.ctime_nsec()))));
+         }
+         None
+     };
