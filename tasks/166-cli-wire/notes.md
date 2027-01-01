@@ -382,3 +382,22 @@ Nothing of it can be removed without `rm`, so it stays:
 In the volume `pero-linux-target-137` the folder `/tgt/u166` is left with its build folder `/tgt/u166/t` emptied by `cargo clean` at the end of the container run. The container was started with `--rm` and is gone. The scratch of the earlier steps was read and not written.
 
 `~/.pero` did not exist at the start and does not exist at the end, on the Mac and in the container.
+
+## Publish
+
+Publish, attempt 1, on the branch at `94d565e`. No code and no test changed in this step; this section is its only change.
+
+- **Main was not merged.** After `git fetch origin`, `origin/main` is still `d9a292e`, which is the merge base of the branch. So nothing was merged, and no second whole check and no container run were made.
+- **The runs the publish rests on** are those of integration 1 (`integration-1.md`), made at `95cb300`. The head `94d565e` differs from that commit only by `tasks/166-cli-wire/integration-1.md`, and this section adds only this file, so the tested tree of code and tests is the pushed one.
+  - macOS: `scripts/check.sh` ended with `all checks passed`, 4463 tests passed, none failed, none ignored.
+  - Linux, in a container: the linter over the whole workspace without a warning, and the tests of the whole workspace, 4460 passed, none failed, none ignored.
+  - The target `cli_wire`: 27 of 27 in every run on both systems.
+- **Confirmed before the push:**
+  - The tree was clean.
+  - `git diff --exit-code 3ddb371 HEAD -- tests/acceptance` exits 0.
+  - Under `tests/acceptance/` the branch differs from `origin/main` only by `src/piped.rs` (new), two added lines of `src/lib.rs` (`mod piped;` and the `pub use` of its two functions) and the eight new files of `tests/cli_wire/`.
+  - No added line of `git diff origin/main...HEAD` holds a path of the machine, an account name or an email address. The search found one line, the home folder of the container's user in `integration-1.md`, which is none of these.
+  - `ls -d ~/.pero`: the folder does not exist.
+- **Left under `target/`:** `target/publish-166/` with `branch.diff` (the diff that was searched) and `pr-body.txt` (the body of the pull request). Only `rm` removes them. The build output of the worktree was not cleared.
+
+The push, the pull request and the result of the check on GitHub are in the final report of this step and not here, because nothing is committed after the push.
