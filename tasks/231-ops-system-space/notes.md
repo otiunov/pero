@@ -561,3 +561,20 @@ The rulings and what ran are in `code-review-2.md`. Verdict: approved. F1 to F4 
 - The empty folder `u231` at the top of the Docker volume `pero-linux-target-137`, cleared again with `cargo clean` inside the container. The volume `pero-linux-cargo` was used with `--offline`.
 
 No source file of the worktree was changed, and the worktree's own build folders were not written. Nothing was removed with `rm`, nothing was refused, no container is left, and nothing that I started still runs. `ls -d ~/.pero` at the start and at the end: the folder does not exist.
+
+## Publish
+
+Attempt 1. No code and no test was changed.
+
+- **Merge.** `origin/main` at `d19ed58` (task 152, pull request #68) was merged into the task branch at `7da820f` with an ordinary merge commit, `1c0c040`. No conflict; `docs/open-questions.md` merged by itself.
+- **Case 67, alone and first.** `cargo test -p pero-acceptance --test ops_wire_prune case_67` on the merged tree: 1 passed, 46 filtered out.
+- **`scripts/check.sh`, macOS, merged tree.** Ended with `==> all checks passed`: the dashboard check, formatting, the linter, the build and the tests. 106 `test result` lines, 4426 passed, 0 failed, 0 ignored. The output is `target/publish-231/check.log`.
+- **Linux lint, merged tree.** Container `pero-linux-publish-231` (`docker run --rm --init`, `ubuntu:26.04`, rustc 1.101.0, the worktree read-only at `/src`): `cargo clippy --workspace --all-targets --locked -- -D warnings` ended with exit code 0 and no warning. The output is `target/publish-231/clippy-linux.log`, the script `target/publish-231/lint.sh`.
+- **Frozen acceptance tests.** `git diff --exit-code 71f92c8 HEAD -- tests/acceptance/tests/ops_system_space` exits 0. Under `tests/acceptance/` the branch differs from `origin/main` only by the nine added files of `tests/acceptance/tests/ops_system_space/`.
+- **Added lines.** A search of the added lines of `git diff origin/main...HEAD` for machine paths, account names and email addresses found three lines, none of them a finding: the invented path of test data in `crates/pero-ops/src/system/tests.rs` that F7 of code review 2 describes, the text of F7 itself, and the home folder of the test user inside the containers of integration 1.
+- `ls -d ~/.pero` before the check: the folder does not exist.
+
+### Leftovers
+
+- `target/publish-231/` in the worktree, ignored by git: `check.log`, `clippy-linux.log`, `lint.sh`, `branch.diff` and the text of the pull request. It can only be removed with `rm`, so it stays and goes with the worktree.
+- In the Docker volume `pero-linux-target-137`: the empty folder `/tgt/u231i`; `cargo clean` inside the container cleared its build folder `/tgt/u231i/t`. The volume `pero-linux-cargo` was used as it was. No container is left.
