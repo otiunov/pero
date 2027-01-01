@@ -486,3 +486,15 @@ Nothing was refused.
 
 - `target/dev1-231/` in the worktree, ignored by git: the output files `fmt.txt`, `unit-1.txt`, `case67.txt`, `acc-1.txt` to `acc-3.txt`, `check-1.txt`, `check-2.txt`, `clippy-ops.txt` and `clippy-linux.txt`. They can only be removed with `rm`, so they stay and go with the worktree.
 - The build output of the worktree in `target/debug/` and `target/x86_64-unknown-linux-gnu/`.
+
+## Code review 1
+
+The findings, the seeded faults and what ran are in `code-review-1.md`. Verdict: changes requested, for four P2 findings on the unit tests (F1 to F4), each a seeded fault that breaks a statement and passes every test; three P3 findings for the backlog. The product code has no finding above P3.
+
+### Leftovers
+
+- `target/cr1-231/` in the worktree, ignored by git, 58 MB: `src.tar` (the archive of the head commit), `copy/` (the scratch copy, whose `crates/pero-ops/src/system.rs` holds the 18 faults as branches that a variable turns on), `out/` (the output of the check, of the test runs, of each fault and of the Linux run) and `linux/` (the two scripts of the container). The build folder `target/cr1-231/build/` was cleared with `cargo clean` and is gone. The rest can only be removed with `rm`, so it stays and goes with the worktree.
+- The build output of the worktree itself, in `target/debug/` and `target/x86_64-unknown-linux-gnu/`, as `scripts/check.sh` and the lint for the Linux target write it.
+- The empty folder `u231` at the top of the Docker volume `pero-linux-target-137`: the build folder of the Linux run, cleared with `cargo clean` inside the container. The volume `pero-linux-cargo` was used with `--offline`: nothing was downloaded into it.
+
+No source file of the worktree was changed: the faults lived in the scratch copy alone. Nothing was removed with `rm`, nothing was refused, no container is left, and nothing that I started still runs. `ls -d ~/.pero` at the start and at the end: the folder does not exist.
