@@ -426,3 +426,34 @@ Nothing was removed with `rm`. The scratch build folder on macOS and the one in 
 
 - `target/dev1-201/` in the worktree, ignored by git: `ws/` (the scratch copy, sources only), `head.tar` (the archive it was made from), `linux-root.sh` and `linux-user.sh` (the scripts of the container run), and `out/` with the output files of the runs.
 - In the shared Docker volumes: the folder `u201` in `pero-linux-target-137`, empty after `cargo clean`, and the folder `dev1-201` with an empty `tmp` in `pero-linux-ext4`.
+
+## Publish
+
+Attempt 1. No code and no test changed.
+
+### What was merged
+
+`origin/main` at `2535fd8` (the tasks 037 and 036, both in `pero-platform` and its acceptance targets, with their documents) was merged into the branch at `294271c`, without a conflict, as the merge commit `ccce947`. `docs/open-questions.md` merged by itself.
+
+### What ran, on macOS, in the worktree, at `ccce947`
+
+| What | Result |
+| --- | --- |
+| `ls -d ~/.pero` | It does not exist |
+| `df -h /System/Volumes/Data` | 91 GiB free before the check, 86 GiB before the Linux lint |
+| `cargo test -p pero-acceptance --locked --test ops_wire_prune case_67`, alone and first | 1 passed |
+| `scripts/check.sh`, whole, once | Exit 0, “all checks passed”: 89 test programs, 4 308 tests passed, none failed, none ignored. In it `engine_core` 72, `engine_core_real` 8, `engine_retries` 27, `engine_retries_real` 2 |
+| `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | Exit 0, no warning and no error line |
+
+The swap case 23 of `platform_walk` answered `Changed` 3 times in 100 000 calls and passed, which the case allows; case 24 answered it 0 times. The lines “did not run” are the known ones on macOS: `config_sources` case 26, `platform_walk` cases 13 and 14, one unit test of `pero-config` and case 43 (f). No test was rerun.
+
+### What was confirmed before the push
+
+- The tree was clean after the merge and after the runs.
+- `git diff --exit-code 66ab84a HEAD` over the two target folders exits 0. The freeze commit holds no file `engine_retries.rs` or `engine_retries_real.rs` next to them.
+- `git diff --name-status origin/main...HEAD -- tests/acceptance` names the eleven files listed under “Acceptance tests” above, all added, and nothing else.
+- The added lines of `git diff origin/main...HEAD` hold no machine path, no account name, no email address and no `@` at all.
+
+### Leftovers
+
+Nothing was removed with `rm`. `target/publish-201/` in the worktree, ignored by git, holds the logs of the runs, the diff that was searched and the text of the pull request. The build output in `target/` was not cleared.
