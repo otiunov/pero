@@ -588,3 +588,126 @@ Slips of the rules of the loop:
 - To read the load after the two rounds that the watchdog ended, `uptime` was run three times and `ps` once over the processes of the whole machine. Nothing of another session was touched.
 
 Nothing was pushed, no pull request was opened, no GitHub workflow was started, no `rm` was run, nothing ran as root on the Mac, and the `pero` binary was never started.
+
+## Development 1
+
+Development, iteration 1, on 2027-01-01. The branch was first merged with main 1b86457 (tasks 166 and 202); the merge was clean. No frozen test failed at any point, so nothing is handed to the specification review.
+
+### The files
+
+- `crates/pero-platform/src/attempt.rs`, new, 2506 lines, the unit tests from line 825 on: `WalkAttempt`, `Place`, `Found`, `Listing`, `AttemptError`, as section 4 of the specification writes them. It holds none of the texts `unsafe`, `target_os` and `libc::` (K2).
+- `crates/pero-platform/src/sys/mod.rs`: `HeldLink` got the two fields of the change date, `changed_seconds` and `changed_nanoseconds`, filled in `hold_link` from the answer it already has. Nothing else (K1).
+- `crates/pero-platform/src/lib.rs`: `mod attempt;`, the `pub use` of the five names, and the sentence of the crate comment (K3).
+- `crates/pero-platform/src/walk.rs`: the machinery of the walk is shared and not copied (K4). What the attempt uses became `pub(crate)`; `About` and `Seen` carry the size and the dates; `Ask` got the listing of a folder; a new private trait `Links` stands between `step` and the book of links, with the walk's own `Kept` as its first implementation; the tail of `step` is the function `cross`; `hold` takes a condition that says which answer is made again. The unit cases of 028 and 036 keep their names and their assertions.
+- No manifest changed and no dependency was added (K5).
+
+### The readings taken where the specification leaves room
+
+- **A hold that is made again.** `hold` of the walk is called with the condition “the link count is 0 and the number is not that of a held record of this attempt”. So a late hold is the answer for a held record and is made again, up to 16 times, for a number that is not held and for a new link. For a new link while the attempt has fewer than 40 records the late hold is also used as it is: the condition is the one of R2 and D19, read by the count of records before the hold. The link count of a question (`symlink_metadata`) is never read.
+- **The bound before the link is opened (R6).** The bound is compared with the count of kept paths before the hold, so a full attempt opens nothing.
+- **The order of the end check (C4).** Every kept path carries a running number; the end check sorts by it. A second walked path of a held link is a kept path of its own and is asked on its own (C2), and nothing is asked twice.
+- **The map by number.** The records are also found by (device, file number) in a `BTreeMap`, so a walk of many links does not search the list.
+- **`holds` clears the book** after the check, so the 40 handles are closed when it returns, also when the value is dropped later.
+- **A hold that is no symbolic link** (`Halt::NotRegular` of the shared machinery, which the walk of one path reports as “not a regular file”) makes the attempt out of date: the entry was a link when it was asked and is none now.
+- **Q5 for `entry`, `list` and `enter`.** The order is the state, then the mark of the place, then the checks that ask nothing (the name), then the questions. A place of another attempt is refused before anything is asked (case 64).
+- **Case 42 counts the target twice**: once as the last part of the text of the link and once as the look at what was found. That is the count of the shared machinery, unchanged from 028.
+- **The test double is shared.** `walk::tests` is `pub(crate)` in test builds, and `attempt::tests` builds its worlds on the same `Double`, with a script per path whose last answer repeats. A path that no script names fails the test at once, so a broken rule cannot make a unit test wait.
+
+### The unit tests
+
+27 tests in `attempt::tests`, `case_40_…` to `case_66_…`, one per unit case of `test-cases.md`. On every system the whole crate has 154 unit tests, all green.
+
+Each fault of the author's list was seeded in a scratch copy of the tree (`target/dev1-033/copy/`, never in a tracked file) and the 27 tests were run against it. Every fault fails at least the cases that the task names, and none hangs (each run under 0.1 s):
+
+| Fault | Cases asked for | Cases that fail |
+| --- | --- | --- |
+| none | | 27 pass |
+| `late-used` | 60 | 51, 60, 65, 66 |
+| `old-condition` | 49, 60, 65, 66 | 49, 60, 65, 66 |
+| `end-late-ok` | 49 | 49 |
+| `unheld-number-only` | 49 | 49 |
+| `no-ctime` | 46, 49 | 46, 49, 60 |
+| `r3-skip` | 46, 51 | 46, 51, 60 |
+| `hold-41` | 44, 65 | 43, 44, 46, 49, 51, 60, 65, 66 |
+| `second-path-unkept` | 45, 50 | 45, 50, 65 |
+| `x1-not-sticky` | 51 | 46, 51, 54, 56, 60, 66 |
+| `item-error-dropped` | 56 | 56 |
+| `hold-all` | | 43, 44, 46, 49, 51, 59, 60, 65, 66 |
+| `late-all` | | 65, 66 |
+
+### What was run
+
+`cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone and before any other run of the acceptance crate: 1 passed.
+
+**macOS** (27.3.1, build 26C91, APFS, 12 processors; load average 15 before the first run). `platform_attempt` three times alone, each 21 passed and 0 failed, in 69.5 s, 78.9 s and 68.0 s, and a fourth time inside `scripts/check.sh`. The only extra line of every run: `case 5 did not check: the volume takes no name that is not UTF-8`. No `did not run`, no watchdog, and no mix is named (none is allowed there). Every swap case passed 5 of 5 rounds. Calls; moves; the answers in the order of the test's line; out of date:
+
+| Case | Run 1 | Run 2 | Run 3 | In the check |
+| --- | --- | --- | --- | --- |
+| 20 | 50000; 27747; 19918, 19981; 10101 | 50000; 27277; 20316, 20638; 9046 | 50000; 27658; 19890, 19770; 10340 | 50000; 29295; 18242, 18377; 13381 |
+| 21 | 50000; 45283; 4306, 13710, 9428; 22556 | 50000; 46651; 4409, 14092, 9632; 21867 | 50000; 45590; 4033, 13658, 9490; 22819 | 50000; 47216; 3371, 13472, 9829; 23328 |
+| 22 | 50000; 59001; 3796, 3780; 42424 | 50000; 61199; 3131, 3130; 43739 | 50000; 59255; 3345, 3375; 43280 | 50000; 59403; 2787, 2859; 44354 |
+| 23 | 50000; 60033; 2927, 3109; 43964 | 50000; 60020; 3223, 3310; 43467 | 50000; 60379; 3071, 3029; 43900 | 50000; 59619; 2747, 2729; 44524 |
+| 24 | 50000; 17466; 11476, 23419, 11950; 3155 | 50000; 17439; 11531, 23397, 11948; 3124 | 50000; 17323; 11619, 23642, 12041; 2698 | 50000; 17249; 11810, 23872, 12046; 2272 |
+| 25 | 10000; 104142; 47, 947, 98; 8908 | 10000; 107773; 179, 1112, 286; 8423 | 10000; 104767; 48, 927, 86; 8939 | 10000; 103402; 45, 1025, 80; 8850 |
+| 26 | 10000; 106510; 94, 104; 9802 | 10000; 109030; 173, 194; 9633 | 10000; 106468; 87, 104; 9809 | 10000; 104947; 94, 94; 9812 |
+
+`scripts/check.sh` on the Mac: green, 95 test programs. A first run stopped at the formatting step, because two places of `attempt.rs` had been edited after the last `cargo fmt`; after `cargo fmt --all` the second run passed whole. The frozen targets `platform`, `platform_walk`, `platform_open` and `platform_mode` are green in it, unchanged.
+
+**Linux** (container of `ubuntu:26.04`, kernel 7.0.12-linuxkit, 12 processors, rustc 1.101.0, as an ordinary user, descriptor limit 1024, load average about 2). One container run did all of this:
+
+- `cargo fmt --all -- --check`: exit 0. `cargo clippy --workspace --all-targets --locked --offline -- -D warnings`: exit 0.
+- The unit tests of `pero-platform`: 154 passed on ext4 and 154 on tmpfs.
+- `platform_attempt` three times with the temporary folder on ext4 (the volume at `/e`, mounted a second time at `/e2`; options `rw,relatime`) and three times on tmpfs. Each of the six runs: 21 passed, 0 failed; 63 to 69 s on ext4 and about 31 s on tmpfs. Every swap case that ran passed 20 of 20 rounds.
+- `platform_walk` 25 passed, `platform` 64, `platform_open` 31, `platform_mode` 27, on ext4 and again on tmpfs.
+- Nothing was left in either temporary folder.
+
+The lines on ext4, the same in the three runs: cases 9 and 22 `did not run: the volume of the temporary folder tells case apart`; cases 13, 25 and 26 `did not check: the volume gives a file number again, so a link after the fortieth that went there and back can pass`. Calls; moves; answers; the mix where the case counts it; out of date:
+
+| Case | Run 1 | Run 2 | Run 3 |
+| --- | --- | --- | --- |
+| 20 | 200000; 579281; 1380, 1335; 197285 | 200000; 560443; 1082, 1015; 197903 | 200000; 577164; 1517, 1545; 196938 |
+| 21 | 200000; 1032021; 273, 1496, 402; 197829 | 200000; 1010111; 310, 1533, 467; 197690 | 200000; 1037492; 284, 1564, 387; 197765 |
+| 23 | 200000; 1373996; 2177, 2129; 195694 | 200000; 1359814; 767, 777; 198456 | 200000; 1383414; 779, 772; 198449 |
+| 24 | 200000; 99967; 25045, 75034, 50016; 49905 | 200000; 99988; 25063, 75043, 50002; 49892 | 200000; 97377; 26276, 76337, 49872; 47515 |
+| 25 | 40000; 2828764; 1621, 3220, 1596; mix 0; 33563 | 40000; 2848594; 1339, 2742, 1370; mix 0; 34549 | 40000; 2799001; 1633, 3293, 1674; mix 0; 33400 |
+| 26 | 40000; 2936707; 2693, 2728; mix 0; 34579 | 40000; 2956010; 2581, 2560; mix 0; 34859 | 40000; 2929068; 3576, 3608; mix 0; 32816 |
+
+The mix of cases 25 and 26, which ext4 allows, was seen 0 times in 240 000 calls.
+
+The lines on tmpfs, the same in the three runs: cases 9 and 22 `did not run: the volume of the temporary folder tells case apart`; cases 10, 13, 23 and 26 `did not run: the temporary folder has no second path`. Case 25 is checked there and names no mix.
+
+| Case | Run 1 | Run 2 | Run 3 |
+| --- | --- | --- | --- |
+| 20 | 200000; 1127288; 1065, 972; 197963 | 200000; 1123270; 842, 862; 198296 | 200000; 1107859; 872, 832; 198296 |
+| 21 | 200000; 2065761; 749, 1632, 727; 196892 | 200000; 2059231; 592, 1295, 662; 197451 | 200000; 2051764; 594, 1313, 650; 197443 |
+| 24 | 200000; 99465; 41245, 90786, 49935; 18034 | 200000; 100016; 42657, 91778, 49991; 15574 | 200000; 99987; 43171, 91998, 50020; 14811 |
+| 25 | 40000; 5674958; 2738, 5487, 2748; 29027 | 40000; 5672000; 2622, 5314, 2646; 29418 | 40000; 5661723; 2605, 5263, 2648; 29484 |
+
+No case named `OutOfDate` where it should not (cases 4, 8, 12, 13), no run named a wrong answer, and the watchdog ended no round on any system.
+
+The freeze check `git diff --exit-code b8d2526 HEAD -- tests/acceptance/tests/platform_attempt` is empty, and this step changed no file under `tests/acceptance/`.
+
+### What was not run
+
+- Case 22 ran only on macOS, and cases 9 and 22 on no Linux volume here, because both Linux volumes tell case apart. Cases 10, 13, 23 and 26 did not run on tmpfs, and 13, 25 and 26 ran on ext4 without their check of the mix: the test's own lines say so, and that is what the specification expects of these volumes.
+- Case 5 was not checked on APFS, which takes no name that is not UTF-8.
+- `hold-all` against the frozen case 12 under a low descriptor limit, and `late-all` against the frozen case 24 on Linux, were not tried with the acceptance crate: both faults were seeded only for the unit tests.
+- A file system whose links count 0 at rest (G4) was not at hand; case 66 covers the rule with the double.
+- The whole `scripts/check.sh` was not run on Linux, only the lint, the unit tests of the crate and the five platform targets. The workflow `check-macos` was not started: it belongs to the publish step.
+
+### Leftovers
+
+Left in place, because only `rm` removes it:
+
+- `target/dev1-033/` in the task worktree, 32 MB, which git ignores: `logs/`, `linux/` (the two scripts of the container) and `copy/` (the scratch copy of the tree with the seeded faults; its build folder was cleared with `cargo clean`).
+- `target/dev1-033-case67.log` in the task worktree, one log file, beside the scratch folder and not inside it (see the slips).
+- In the Docker volume `pero-linux-ext4` the empty folders `dev1-033/` and `dev1-033/tmp/`. In the volume `pero-linux-target-137` the folder `u033d/`, whose build folder was cleared with `cargo clean` (1.4 GiB removed). The builds in the container ran offline, so nothing was added to `pero-linux-cargo`.
+- No container, image, volume or network was made or left, and no process of this step is running. `~/.pero` did not exist at the start and does not exist at the end.
+
+### Slips of the rules of the loop
+
+- One edit of the tracked file `crates/pero-platform/src/walk.rs` (the wider visibility of the test double and its listing) was made by a Python program given in a heredoc, against “edit files with the file tools, not with a heredoc”. The result is what was meant: the build, the tests and the lint are green on it.
+- The log of case 67 was written to `target/dev1-033-case67.log`, beside the scratch folder and not under it, because the folder did not exist yet.
+- The first whole check on the Mac was started before the last `cargo fmt`, and stopped at the formatting step; it cost one run.
+
+Nothing was pushed, no pull request was opened, no GitHub workflow was started, no `rm` was run, nothing ran as root on the Mac, nothing was killed, and the `pero` binary was never started.
