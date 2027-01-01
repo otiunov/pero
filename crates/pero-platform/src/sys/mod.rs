@@ -1150,9 +1150,9 @@ mod tests {
     }
 
     // P8 of 036 (P1, P5, P6, D8): the rule of case 86 for one hold, given built answers. On
-    // a runner with macOS 26 sixteen holds in a row gave nothing and failed the case as it
-    // was; here sixteen, seventeen and forty in a row fail nothing and are counted, on every
-    // machine.
+    // a runner with macOS 26 the case as it was failed at sixteen holds in a row without an
+    // answer; here sixteen, seventeen and forty in a row fail nothing and are counted, on
+    // every machine.
     #[test]
     fn a_run_of_holds_without_an_answer_is_counted_and_fails_nothing() {
         let dir = tempfile::tempdir().unwrap();
