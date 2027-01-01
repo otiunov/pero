@@ -346,9 +346,11 @@ On the Mac, in the scratch copy with the stand-in, in this order:
 | `cargo test -p pero-acceptance --test engine_rerun` | 73 passed, in every run without a fault; the last runs with the tests as they are committed |
 | `cargo test -p pero-acceptance --test engine_adopt`, with the eight lines | 117 passed |
 | the five other frozen in-process engine targets | `engine_check` 48, `engine_core` 72, `engine_hooks` 64, `engine_notice` 56, `engine_retries` 27: all passed |
-| `cargo test -p pero-acceptance --test engine_rerun_real`, after the in-process target was green, as a command of its own under a limit below ten minutes, not interrupted | 1 passed, in each of its two runs; `pgrep -fl "pero wrapper"` found nothing after each. Both runs were made before the second series of fault switches was written into the stand-in; on the Mac it was not run again on the last state of the copy (on Linux it was, run 2 below) |
-| `cargo fmt --all -- --check` | passes; on the last state of the copy it was shown on Linux (run 2) |
-| `cargo clippy -p pero-acceptance --all-targets -- -D warnings` | exit 0, no warning, before the second series of fault switches and before the assertions E16 and E17; on the last state of the copy it was shown on Linux (run 2), not again on the Mac |
+| `cargo test -p pero-acceptance --test engine_rerun_real`, after the in-process targets were green, as a command of its own under a limit just below ten minutes (570 s and 590 s, the longest the tool allows), not interrupted | 1 passed, in each of its three runs; `pgrep -fl "pero wrapper"` found nothing after each |
+| `cargo clippy -p pero-acceptance --all-targets -- -D warnings` | exit 0, no warning |
+| `cargo fmt --all -- --check` | passes |
+
+The last round of this table ran on the last state of the copy, which holds the tests exactly as they are committed (the two trees of `tests/acceptance` were compared and do not differ): `case_67` alone, then `engine_rerun`, then `engine_adopt` and the five other frozen in-process targets, then the real target, then the linter and the format check.
 
 On the Mac, in the worktree itself, with the merged engine and without the stand-in (the frozen change; the new targets do not build there and were not asked for):
 
@@ -360,6 +362,8 @@ On the Mac, in the worktree itself, with the merged engine and without the stand
 | `cargo fmt --all -- --check` | passes, on the tree as committed |
 | `git diff --numstat origin/main -- tests/acceptance/tests/engine_adopt/take_up.rs` | `8 0` |
 | `git diff --stat origin/main -- tests/acceptance/` | `engine_adopt/take_up.rs` with 8 lines and the 13 files of the two new folders; nothing else |
+
+These six were made twice, the second time on the tree of the commit that holds the tests.
 
 On Linux, in a container of the image `ubuntu:26.04` (aarch64, the pinned toolchain from the volume of the loop), the scratch copy mounted read-only, the build in a folder of its own in the volume, the tests as an ordinary user with their temporary folders on a tmpfs. The setup of the container installs a linker with `apt-get`, which uses the network; no test does. Two runs:
 
@@ -505,20 +509,15 @@ No command was refused.
 In the worktree, under `target/acc-207/` (ignored by git; nothing there can be removed without `rm`):
 
 - `copy/`: the scratch copy with the stand-in, and `copy/acc207/` with the scripts of the container runs.
-- `build/`: the build folder of the scratch copy. It is not cleaned yet (see “Paused”); `cargo clean` with `CARGO_TARGET_DIR` set to it empties it.
+- `build/`: the build folder of the scratch copy, emptied with `cargo clean` at the end (18340 files, 3.0 GiB removed).
 - `faults.sh`, `wait-lines.sh`, the folder `faults/` with one log per fault, the summaries `faults-known.txt`, `faults-all.txt`, `faults-batch2.txt`, `faults-batch3.txt` and `faults-final.txt`, and the logs of the runs (`run-*.log`, `clippy-*.log`, `wt-*.log`, `linux-run-1.log`, `linux-run-2.log`).
 
 The build output of the worktree’s own `target/` grew by the runs in the worktree and was not cleaned, as the task asks.
 
-In the volumes of the loop: the empty folders `u207a` in the build volume (`/tgt/u207a`) and in the ext4 volume (`/e/u207a`); their contents were removed with `cargo clean` and by the tests themselves. No container of this step is left.
+In the volumes of the loop: the empty folders `u207a` in the build volume (`/tgt/u207a`) and in the ext4 volume (`/e/u207a`); their contents were removed with `cargo clean` and by the tests themselves. No container of this step is left, and `pgrep -fl "pero wrapper"` found nothing at the end.
 
-The folder `.pero` in the home folder did not exist at the start of this step and did not exist when the step was paused.
+The folder `.pero` in the home folder did not exist at the start of this step and does not exist at its end.
 
-### Paused
+### The pause and the two commits
 
-The person paused the loop before this step was closed. The commit that holds these notes begins with “WIP, not frozen:” and freezes nothing.
-
-- **Written:** all 73 tests of `engine_rerun` and the one test of `engine_rerun_real`, and the eight lines of the ruling in `engine_adopt/take_up.rs`, which is changed in full as the ruling gives it. The sections above are complete as far as the work went. Nothing under `crates/` is changed.
-- **Not done:** on the Mac, on the last state of the scratch copy, the linter over all targets and the real target were not run again (both were shown on Linux on that state, and on the Mac on an earlier state; the test files of the real target did not change in between). The build folder of the scratch copy was not cleaned. The commit of the finished tests, which the freeze will name, was not made.
-- **Ran last:** on the Mac, in the scratch copy with the tests as they are committed here: `ops_wire_prune case_67` first and alone, 1 passed; `engine_rerun`, 73 passed; the series of the 79 faults, 74 caught. On Linux, run 2: everything green. At the pause no test ran, `pgrep -fl "pero wrapper"` found nothing and no container of this step existed.
-- **The exact next step:** in `target/acc-207/copy`, with `CARGO_TARGET_DIR` set to `target/acc-207/build` and `--locked --offline`: `cargo clippy -p pero-acceptance --all-targets -- -D warnings`; then `cargo test -p pero-acceptance --test engine_rerun_real` as a command of its own under its time limit, not interrupted, and `pgrep -fl "pero wrapper"` after it. Then `cargo clean` of that build folder, `ls -d ~/.pero`, this section and the lines that refer to it taken out of the notes, and the commit of the finished tests. No test file is expected to change.
+The person paused the loop before this step was closed, and resumed it later. At the pause the work was committed as `e1320c2`, “WIP, not frozen: …”. That commit already holds every file under `tests/acceptance/` in its last form: after the pause no test file changed, only these notes. What was still open at the pause was run after it, on the Mac: the linter over all targets and the real target on the last state of the scratch copy, and once more the checks of the frozen change on the tree of the commit; they are in “What was run”. No container ran after the pause. The commit that closes the step follows `e1320c2` and changes this file alone, so the files of the two new folders and `engine_adopt/take_up.rs` are the same in both.
