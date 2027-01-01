@@ -16,9 +16,10 @@ use crate::sys;
 /// The twelve permission bits of a mode.
 const PERMISSION_BITS: u32 = 0o7777;
 
-/// The text of the error that [`open_regular`] makes itself, for a path that asks for a
-/// folder when the system opened something that is not one.
-const NOT_A_FOLDER: &str = "the path asks for a folder and the entry is not a folder";
+/// The text of the error that [`open_regular`] and [`crate::set_socket_mode`] make
+/// themselves, for a path that asks for a folder when what the system opened or named is not
+/// one.
+pub(crate) const NOT_A_FOLDER: &str = "the path asks for a folder and the entry is not a folder";
 
 /// What [`open_regular`] does with a symbolic link at the last component of the path.
 ///
@@ -246,7 +247,7 @@ pub fn open_regular(path: &Path, last_link: LastLink) -> Result<OpenedFile, Open
 /// Whether the text of a path asks for a folder: it ends in `/`, or its last part, which is
 /// the bytes behind its last `/` or the whole path when it has none, is `.` or `..`. The
 /// empty path asks for none. Asks the system nothing.
-fn asks_for_a_folder(path: &Path) -> bool {
+pub(crate) fn asks_for_a_folder(path: &Path) -> bool {
     let bytes = path.as_os_str().as_bytes();
     match bytes.rsplit(|byte| *byte == b'/').next() {
         Some(last) => (last.is_empty() && !bytes.is_empty()) || last == b"." || last == b"..",

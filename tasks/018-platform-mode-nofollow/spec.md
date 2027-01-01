@@ -6,6 +6,8 @@ What changed against iteration 2, in short: nothing of the function, of its inte
 
 What iteration 2 changed against iteration 1: on macOS the mode is no longer changed by the path but by the number of the entry that the look saw (D6, S3); the limit that stays on macOS is stated in full, with who could use it (S4, section 6); the error has a sixth value, `NoVol`; both swap cases check the file on both systems, and one acceptance case and three unit cases are new. The Linux way is unchanged.
 
+Task 037-platform-mode-slash-macos-26 changed statements of this specification after a runner with macOS 26 had answered a question about the path of a symbolic link to a regular file followed by `/` with that file (run 53061345296 of the workflow `check-macos`, the lines of the target `platform_open_slash`). On macOS `set_socket_mode` judged its path by that question, so by reading it would have changed the mode of a socket behind a link for such a path; nothing of that was seen for a socket, and no code of the product called the function. The function changed: a path that asks for a folder changes no mode, whatever the system answers. No type and no signature changed. Changed: the comment of the variant `Io` and of its field `source` in section 4; M5; L2 and a new point L5; E2; W5; one new point in section 6; R1 and R6; and one new point in section 14. The old and the new text of each stand in section 11 of `tasks/037-platform-mode-slash-macos-26/spec.md`. This file holds the new text, and it holds from the merge of 037.
+
 The statements of section 5 carry letters: M (the call), K (kinds), L (links), P (the path), B (the mode), E (errors), S (a path that changes during the call) and W (the workspace). T is section 7, C section 8, R section 9, D section 3 and Q section 2. `test-cases.md` refers to them.
 
 ## 1. Scope
@@ -250,12 +252,14 @@ pub enum SocketModeError {
         #[source]
         source: std::io::Error,
     },
-    /// The system refused the look at the entry or the change of its mode.
+    /// The system refused the look at the entry or the change of its mode, or the path asks
+    /// for a folder and names something that is not one (L5). (Text of 037: the second half.)
     #[error("cannot change the mode of the socket {}", path.display())]
     Io {
         /// The path that was given, unchanged.
         path: PathBuf,
-        /// The error of the call that failed.
+        /// The error of the call that failed, or the error that the function makes for a
+        /// path that asks for a folder and names something that is not one. (Text of 037.)
         #[source]
         source: std::io::Error,
     },
@@ -291,7 +295,7 @@ Nothing else of the crate changes for a caller. `EntryKind`, `LastLink`, `Opened
 - M2. When the entry is a socket and the system allows the change, the mode of the entry becomes exactly `mode`, and the function returns `Ok(())`. The three bits above the nine (set-user-id, set-group-id and sticky) are cleared with it.
 - M3. Nothing else is changed: not the owner or the group of the entry, not another entry of the folder, not the folder. The socket is not opened and nothing is connected to it. A listener of the socket is not disturbed: the connections it has go on, and a new connection is judged by the new mode.
 - M4. An `Err` means that the call changed no mode, on both systems and whatever happens to the path meanwhile: every way to an `Err` ends before the change or is a change that the system refused.
-- M5. The function does not wait for another process and makes a fixed number of calls to the system: on Linux an open that opens nothing, one question, one change and the close; on macOS one question and one change, and one more question when the change found nothing (E5, E6). It takes the time of the file system, so on a volume that hangs the call hangs with it. It starts no thread and no process, and it may be called on the thread of the daemon.
+- M5. The function does not wait for another process and makes a fixed number of calls to the system: on Linux an open that opens nothing, one question, one change and the close; on macOS one question and one change, and one more question when the change found nothing (E5, E6); and for a path that asks for a folder (L5), on both systems, the one question about the path and nothing else. (Text of 037: the clause on a path that asks for a folder.) It takes the time of the file system, so on a volume that hangs the call hangs with it. It starts no thread and no process, and it may be called on the thread of the daemon.
 - M6. No descriptor of the call outlives it, also after an error.
 
 ### Kinds
@@ -305,9 +309,10 @@ Nothing else of the crate changes for a caller. `EntryKind`, `LastLink`, `Opened
 ### Links
 
 - L1. A symbolic link at the last component is not followed: `Err(NotASocket { path, kind: EntryKind::Link })`, whatever the link leads to: a socket, a regular file, a folder, nothing, itself or another link. The mode of the link itself, its text and what it leads to are unchanged.
-- L2. A path that ends in `/` or in `/.` does not have the link as its last component; the system resolves it, as for `LastLink::Refuse` of `open_regular`. So a link to a folder, written with `/` or `/.` at its end, is `NotASocket` with `EntryKind::Folder`, as a folder written so is. A socket, or a link to a socket, written with `/` or `/.` at its end, is `Io` with the kind `NotADirectory`.
+- L2. A path that ends in `/` or in `/.` does not have the link as its last component; the system resolves it, as for `LastLink::Refuse` of `open_regular`. So a link to a folder, written with `/` or `/.` at its end, is `NotASocket` with `EntryKind::Folder`, as a folder written so is. A socket, or a link to a socket, written with `/` or `/.` at its end, is `Io` with the kind `NotADirectory`: the function holds that itself and does not leave it to the system (L5). (Text of 037: the words after the colon.)
 - L3. Symbolic links in the folders above the last component are followed by the system, and `.` and `..` are resolved by it. The path is given to the system as it is: it is not made canonical and not shortened by its text.
 - L4. A folder above that is a circle of links: `Io` with the error of the system for it, with its number (40 on Linux, 62 on macOS).
+- L5. A path that asks for a folder changes no mode. A path asks for a folder when its bytes end with `/`, or when its last part, which is the bytes behind its last `/` or the whole path when it has none, is `.` or `..`; the empty path asks for none (135, O10: the same rule and the same private function). For such a path, when the mode is accepted (B1), the function asks the system one question, `std::fs::symlink_metadata` of the path as it was given, on both systems, and changes nothing: what the question names as a folder is `NotASocket` with `EntryKind::Folder`; a question that fails is `Io` with its error; and everything else that the question names, a socket and a regular file included, is `Io` with an error that the function makes itself, of the kind `NotADirectory`, without a number of the system, with the text `the path asks for a folder and the entry is not a folder`. So such a path is never `Ok`, `RegularFile`, `NoProc` or `NoVol`, and `NotASocket` only with `Folder`, whatever the system answers for it. (Text of 037: the point.)
 
 ### The path
 
@@ -327,7 +332,7 @@ Nothing else of the crate changes for a caller. `EntryKind`, `LastLink`, `Opened
 ### Errors
 
 - E1. The `path` of every error is the path that was given, byte for byte.
-- E2. `Io` holds the error of the call of the system that failed, unchanged, with its number: on Linux that of the open of the handle, of the question to the handle or of the change; on macOS that of the question to the path or of the change by number.
+- E2. `Io` holds the error of the call of the system that failed, unchanged, with its number: on Linux that of the open of the handle, of the question to the handle or of the change; on macOS that of the question to the path or of the change by number. For a path that asks for a folder (L5) it holds the error of the one question, or, when the question named something that is not a folder, the error that the function makes: the kind `NotADirectory`, no number of the system. (Text of 037: the last sentence.)
 - E3. `NoProc` is returned on Linux, when the entry is a socket and the change through `/proc/self/fd` fails with the kind `NotFound` or `NotADirectory`: the process sees no `/proc`. Nothing is changed, and `source` is that error. An entry that is not a socket is refused by its kind before, with or without `/proc`. On macOS the function never returns `NoProc`.
 - E4. The texts and the sources are those of the table of section 4.
 - E5. `NoVol` is returned on macOS, when the entry is a socket, the change by number fails with the kind `NotFound`, and the root of the volume is not found by number either: the system does not answer by number for that volume. Nothing is changed, and `source` is the error of the change. Of the volumes that were tried, none that could hold a socket did this (Q22); a network volume was not tried (section 16), and a later macOS that drops such paths would do it everywhere (section 2.4, point 6). The way out is another place for the socket (section 13). On Linux the function never returns `NoVol`.
@@ -347,11 +352,12 @@ Nothing else of the crate changes for a caller. `EntryKind`, `LastLink`, `Opened
 - W2. `src/mode.rs` holds the public function and its error and contains none of the three texts `unsafe`, `target_os` and `libc::`, in a comment either. `src/lib.rs` holds the line `mod mode;` and gives both names at the root of the crate.
 - W3. `unsafe` and every choice by system stay in `src/sys/` (014, L1 and L2). The task adds exactly one `unsafe` block, in `src/sys/macos.rs`, for the one call `fchmodat`. The Linux way has none.
 - W4. `scripts/check.sh` passes, and so does the lint for the other system (014, W5). The frozen targets `platform`, `platform_group_members` and `platform_open` pass unchanged.
-- W5. Every new public item has a documentation comment with the meaning of sections 4 and 5. That of `set_socket_mode` says in words of its own: that a symbolic link at the last component is refused and never followed; that links above are followed; that only a socket is changed and what each other kind gets; that the mode is the nine permission bits; that on Linux the kind and the change are those of one entry and that `/proc` is needed; that on macOS the change goes to the number of the entry that was judged; that this holds by measurement and not by a promise of the system (S3, S4); that the function does not look at where the socket lies, and that on macOS it depends on that place, which is the caller’s, whether another user could use what the measurement leaves open (section 6); and what `NoVol` means. No comment says that the function, a condition of 140 or the place of the socket closes S4, and none says of macOS that the promise holds by construction. The sentence of the crate documentation in `src/lib.rs` that lists what the crate offers names the function.
+- W5. Every new public item has a documentation comment with the meaning of sections 4 and 5. That of `set_socket_mode` says in words of its own: that a symbolic link at the last component is refused and never followed; that links above are followed; that only a socket is changed and what each other kind gets; that the mode is the nine permission bits; that on Linux the kind and the change are those of one entry and that `/proc` is needed; that on macOS the change goes to the number of the entry that was judged; that this holds by measurement and not by a promise of the system (S3, S4); that the function does not look at where the socket lies, and that on macOS it depends on that place, which is the caller’s, whether another user could use what the measurement leaves open (section 6); what `NoVol` means; and that a path that asks for a folder changes no mode, whatever the system answers for it (L5). (Text of 037: the last clause.) No comment says that the function, a condition of 140 or the place of the socket closes S4, and none says of macOS that the promise holds by construction. The sentence of the crate documentation in `src/lib.rs` that lists what the crate offers names the function.
 
 ## 6. What a caller may rely on
 
 - On both systems: a link in the place of the socket never leads the change to its target (S1), and a path that names anything but a socket when it is looked at is refused by name (K2, K3, L1). After an `Err` nothing was changed (M4), so the caller has nothing to undo.
+- On both systems: a path that asks for a folder, which ends in `/` or whose last part is `.` or `..`, changes no mode and is never `Ok`, whatever the system answers for it (L5). So a caller may give the function the path of an operator unchanged: a `/` at its end cannot lead the change through a link. (Text of 037: the point.)
 - On Linux: nothing but a socket gets the mode, also when other processes replace the entry during the call (S2). This holds by construction. One limit stays, L-8 of section 14.
 - On macOS: nothing but the socket that the look saw gets the mode. This is a measurement (S3) and not a promise of the system (S4), and nothing that the function does makes it more. Where the socket lies can: “The place of the socket” below says where it does, on what that rests, and where it does not.
 - After `Ok(())` a caller that needs to know what the path names now looks itself (S5). `Listener::bind` does, in its step 6.
@@ -501,7 +507,7 @@ The new text takes its place, exactly as it stands in section 8.5 of `tasks/136-
 
 These statements are for the developer and the code reviewer. They are not behaviour, and no acceptance test rests on them. The prototype of section 2.3 has this shape.
 
-- R1. `src/mode.rs` holds `SocketModeError` and `set_socket_mode`. The function checks the mode (B1), calls `crate::sys::set_socket_mode(path, mode)` and turns its failure into the error: it adds the path, keeps the source of `Io`, `NoProc` and `NoVol`, and turns a file type that is a regular file into `RegularFile` and every other file type into `NotASocket` with `EntryKind::of`.
+- R1. `src/mode.rs` holds `SocketModeError` and `set_socket_mode`. The function checks the mode (B1); for a path that asks for a folder it answers by itself and does not call the system part (L5), through the private functions `set_with` and `folder_answer` that section 7.3 of `tasks/037-platform-mode-slash-macos-26/spec.md` binds (text of 037: this clause); for every other path it calls `crate::sys::set_socket_mode(path, mode)` and turns its failure into the error: it adds the path, keeps the source of `Io`, `NoProc` and `NoVol`, and turns a file type that is a regular file into `RegularFile` and every other file type into `NotASocket` with `EntryKind::of`.
 - R2. `src/sys/mod.rs` gets the private type of the failure and the function that chooses by system:
 
   ```rust
@@ -549,7 +555,7 @@ These statements are for the developer and the code reviewer. They are not behav
   3. That path as a `CString` and the mode as `libc::mode_t`, each with a conversion whose failure is `Io` with the kind `InvalidInput`; neither can fail after step 1 and B1, and neither is unwrapped.
   4. The one foreign call, `libc::fchmodat(libc::AT_FDCWD, path, mode, libc::AT_SYMLINK_NOFOLLOW)`, repeated while its error has the kind `Interrupted`. The error is taken from `errno` directly after the call.
   5. An error of the kind `NotFound`: one more look, `std::fs::symlink_metadata` of `<vol_root>/<device>/@`. When it succeeds, the answer is `Io` with the error of the change (E6); when it fails, whatever its error, the answer is `NoVol` with the error of the change (E5). Any other error of the change is `Io`.
-- R6. `EntryKind::of` in `src/open.rs` becomes `pub(crate)`. Nothing else of that file changes but the comment of section 8.
+- R6. `EntryKind::of` in `src/open.rs` becomes `pub(crate)`. Nothing else of that file changes but the comment of section 8. From 037 on `asks_for_a_folder` and `NOT_A_FOLDER` of that file are `pub(crate)` as well, and `src/mode.rs` uses them. (Text of 037: the last sentence.)
 - R7. No number of a flag is written anywhere: the four constants are named through `libc`. The text `/.vol` is written once, as a constant.
 
 ### What makes the foreign call sound
@@ -630,6 +636,7 @@ What that task must call and what it must check:
 - **L-9. Links above are followed** (D4).
 - **L-10. The function sets the mode and nothing else.** It sets no owner and no group and looks at no access control list. A socket file that is to be open to a group needs more than this function; nothing in the first version asks for it.
 - **L-11. `Ok` is a statement about a moment** (S5).
+- **L-12. The `Io` of L5 has no number.** For a path that asks for a folder and names something that is not one, a caller that reads `raw_os_error()` to know `ENOTDIR` gets `None` where the system named the entry, and the number where the system refused. Callers compare kinds. The question of L5 is asked once and nothing is held: its answer is used to say `Folder` and for nothing else, so a system that answers it wrongly can change the name of a refusal and no mode. (Text of 037: the point.)
 
 ## 15. Assumptions, and what is for the person
 
