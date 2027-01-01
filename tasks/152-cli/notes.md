@@ -252,3 +252,75 @@ Under `target/acc-152/`, which git ignores. The build folder `target/acc-152/bui
 - `target/acc-152/copy/`: the scratch copy with the stand-in, and in it the symbolic link `target/acc-152/copy/tests/acceptance/tests/cli`, which points to the target in the worktree.
 - `target/acc-152/fault.txt`, `target/acc-152/failed-all.txt`, `target/acc-152/failed-uniq.txt`.
 - `target/acc-152/out/`: the output of the builds, of the runs and of every fault run.
+
+## Development 1
+
+Development, iteration 1, on the frozen head `1f4546d`, which holds main `e354354`. The stand-in of the acceptance test author under `target/acc-152/` was not read: the code is written from `spec.md`.
+
+### What was built, file by file
+
+- `crates/pero-api/src/cli.rs` became `crates/pero-api/src/cli/mod.rs` (`git mv`; git shows a deletion and an addition, because most of the file is new). It holds `VERSION`, `OutputArgs`, `RunArgs` with the new field `output`, `run` with `--json`, `CliError` with the four new variants as 5.2 gives them, and three private functions: `ask` (one request of a command), `explain` (the one place that calls `Client::daemon_version`, V2 to V4) and `emit` (the one `write_all` of a command; an empty text is not written). It re-exports the items of the two modules below, so every public name is `pero_api::cli::…` as 5.1 says.
+- `crates/pero-api/src/cli/text.rs`, new: `safe_text` (`S`), `json_line` (`J`) and `table` (5.4). The two last are `pub(crate)`; the module is `pub(crate)` so that the unit tests reach them.
+- `crates/pero-api/src/cli/daemon.rs`, new, private: `StatusArgs`, `ReloadArgs`, `SecretsArgs`, `VarsArgs` and `status`, `reload`, `secrets`, `vars` (5.5 to 5.7).
+- `crates/pero-api/src/client.rs`: `Client::daemon_version` (5.3). The diff of the file has added lines only; the function names the two contract items by their full path so that no `use` line changes.
+- `crates/pero-api/src/lib.rs`: the text of the crate.
+- `crates/pero-api/src/tests.rs`: the module line `mod cli_commands;`, `OutputArgs` in one `use` line, and the field `output` in the literal of `RunArgs`.
+- `crates/pero-api/src/tests/cli_commands.rs`, new: seven unit tests (below).
+- `docs/open-questions.md`: one assumption, under `## 152-cli` (below).
+- `crates/pero-api/Cargo.toml` is unchanged: `json_line` is generic over the command, whose answer type the contract already bounds with `Serialize`, so `serde` is not listed. `Cargo.lock` is unchanged by this step.
+
+### The unit tests
+
+In `crates/pero-api/src/tests/cli_commands.rs`:
+
+- `safe_text_escapes_the_unsafe_characters_and_no_other`: unit case 53.
+- `the_json_line_holds_no_unsafe_character_and_reads_back`: unit case 54.
+- `a_table_counts_characters_and_ends_no_line_with_a_space`: unit case 55.
+- `a_writer_that_fails_gives_the_output_error_of_every_command` and `every_command_writes_once_or_not_at_all`: unit case 56. The second also holds the tail `version <n> stays` of an entry with a version and without a workflow (design review 1, P3-7, first corner).
+- `daemon_version_reads_the_version_of_a_200_answer_and_nothing_else`: unit case 57.
+- `an_unreadable_answer_names_another_version_only_when_the_daemon_has_one`: not in the list; it holds that `Unreadable` and `OtherVersion` have no source and that the text of the cause stands once in the line.
+
+The three faults that survived the acceptance tests were seeded into the product code together, once, and the unit tests run: the column width counted in bytes fails the test of case 55, `pero run` writing in two writes fails `every_command_writes_once_or_not_at_all`, and `daemon_version` accepting every status fails the test of case 57; the other four tests passed. The faults were then taken out again, and `git diff` against the staged state was empty before the whole check ran.
+
+### Departures from the specification
+
+None in behaviour or in the interface. Three points for the reviewer:
+
+- **Design review 1, P3-2.** `Unreadable` and `OtherVersion` are built as 5.2 says: the cause is the field `error`, part of the text, and not a `#[source]`. Each variant has a comment with the reason. This is outside the letter of `CLAUDE.md`, “Errors” (“the cause kept as `#[source]`”), and inside the approved specification; it can change when the contracts take the cause out of one of the two places of `ResponseError::Malformed`.
+- **Design review 1, P3-6.** The specification says that a cell is never empty, and nothing makes it so. The code writes an empty version or time zone as it is. Recorded as an assumption in `docs/open-questions.md`, under `## 152-cli`.
+- **Design review 1, P3-4 and P3-7.** `Transport` passes through a command unchanged (`explain` returns `CliError::Client` for it and asks no version); no unit test of a command reaches it, as no acceptance case does. Case 39 (b) and (c) are met by the rule of 5.7 as written: only the named space can be in `R`.
+
+The layout of the module (`cli/mod.rs` with `text.rs` and `daemon.rs`) is the one that section 9 allows.
+
+### Acceptance test defects
+
+None. No frozen test was changed, and none made me stop. The three assertions of the author that go beyond `test-cases.md` (`-j` refused, case 39 (c), the version through `S`) pass.
+
+### For other tasks
+
+- **166:** the version text of the daemon in `OtherVersion` (`daemon`) is written as the daemon gave it, inside the text of the error. It reaches the terminal through the error line of the binary, which 166 puts through `safe_text` (section 13 of the specification). Nothing outside `crates/pero-api` had to change.
+
+### What ran
+
+All on macOS, in the worktree, each with its output under `target/dev1-152/`:
+
+- `ls -d ~/.pero` at the start and at the end: the folder does not exist. `df -h /System/Volumes/Data`: 82 GB free at the start, 83 GB before the whole check.
+- `cargo test -p pero-api --locked cli_commands`: 7 tests, green; once more with the three faults (3 red, 4 green).
+- `cargo test -p pero-acceptance --locked --test ops_wire_prune case_67`, alone, before the whole check: green.
+- `cargo test -p pero-acceptance --locked --test cli`: three runs, each 54 passed.
+- `scripts/check.sh`, once, whole: green, 117 test programs, 4371 tests passed, none failed, none ignored. In `platform_walk`, swap case 23 answered `Changed` once in 100000 calls, which that case allows; case 24 never.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: clean.
+- `git diff --exit-code 1f4546d HEAD -- tests/acceptance`, after the commit: exit code 0.
+
+One slip of the session: the command that started the whole check was chained with `;` behind a `git diff --stat` and in front of an `echo`, against the rule of one command after `cd`. Nothing else ran in that chain.
+
+### Not verified
+
+- Nothing ran on Linux: the Linux lint checks that the code compiles and is clean for that target, and no test ran there.
+- The four new commands were never run as processes: the binary does not have them before 166. `pero run --json` ran as a process in the cases 47 to 52.
+- The seeded faults 65 to 67 of `test-cases.md` are the code reviewer's; only the three survivors were seeded here.
+- The three runs of the target `cli` and the whole check ran once each against the final code; the unit tests of the crate ran inside the whole check after the faults were taken out.
+
+### Leftovers
+
+Under `target/dev1-152/`, which git ignores; only `rm` removes them: `fmt.txt`, `unit-1.txt`, `case67.txt`, `cli-1.txt`, `cli-2.txt`, `cli-3.txt`, `faults.txt`, `check-1.txt`, `clippy-linux.txt`. The build output of the worktree's `target` (the `debug` folder and the folder of the Linux target, `target/x86_64-unknown-linux-gnu`) stays as the build folder; `cargo clean` was not run.

@@ -10,6 +10,7 @@
 //! socket is in a temporary folder of its test. No test prints: a test that cannot run as the
 //! user id 0 reports that through `skipped_for_root` (156, UT2).
 
+mod cli_commands;
 mod limits;
 mod server;
 mod socket;
@@ -45,7 +46,7 @@ use pero_contracts::{
 use tokio::net::{UnixListener, UnixStream};
 use tokio::task::JoinHandle;
 
-use crate::cli::{CliError, RunArgs, run};
+use crate::cli::{CliError, OutputArgs, RunArgs, run};
 use crate::client::{Client, ClientError};
 use crate::server::{Dispatch, Limits, Listener, SocketAccess, answer, serve};
 
@@ -744,6 +745,7 @@ async fn run_prints_the_run_id_alone_and_does_not_hide_a_failure() {
     let args = || RunArgs {
         space: space(),
         workflow: workflow(),
+        output: OutputArgs::default(),
     };
 
     let backend = Fixed::new(Ok(run_response()));
