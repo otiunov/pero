@@ -274,3 +274,317 @@ Of iteration 3, on top of the above, which is as it was:
 - On the Docker volume `pero-linux-ext4`: the folder `design3-033` with `r7`, which holds one symbolic link, `l`. It can only be removed with `rm` inside a container, so it stays.
 - The volumes `pero-linux-cargo` and `pero-linux-target-137` were not mounted in this iteration. The link on the tmpfs and the one on the overlayfs of the container went with the container.
 - No container, image, volume or network was made or left. No process of this session is running.
+
+## Acceptance tests
+
+Step 2a, written from `spec.md` and `test-cases.md` as approved in design review 3, before any code of the task exists. The task branch was first updated with main by an ordinary merge, which was clean: the merge commit is `ddf2bb7`. The merge base was `07828a7`, so the merge brought six tasks of main (036, 037, 201, 027, 152 and 231), with changes of `crates/pero-platform` by 036 among them; the main session had named `e354354` as the base.
+
+### The files
+
+All of them are new, and all are in `tests/acceptance/tests/platform_attempt/`. No other file under `tests/acceptance/` changed: no file of another target, not `tests/acceptance/Cargo.toml` (Cargo finds the target by its `main.rs`; the manifest lists no target), and nothing under `tests/acceptance/src/`.
+
+| File | Tests | What it holds |
+| --- | --- | --- |
+| `main.rs` | 0 | The comment of the target with the rules T1 to T9, and the modules |
+| `support.rs` | 0 | The conventions of `test-cases.md`: the folder with its two texts, `dir`, `file`, `link`, `put`, `remove`, the guard of a mode, the fill, the question whether the volume gives a number again, the lines `did not run` and `did not check`, and the checks of an answer (`Place(p; n)`, `File`, `Folder`, `Io(K)`, `IoAs(q)` and one for each variant that a case names) |
+| `support/mounts.rs` | 0 | A copy of the one of `platform_walk`: `/proc/self/mountinfo` and the second path of a folder |
+| `support/swap.rs` | 0 | The two swappers of T5, the reader and its verdicts (T6), the rounds, the floors, the lock and the lines (T7) |
+| `at_rest.rs` | 2 | The cases 1 and 2 |
+| `places.rs` | 3 | The cases 3, 4 and 14 |
+| `folders.rs` | 2 | The cases 5 and 6 |
+| `end_check.rs` | 2 | The cases 7 and 8 |
+| `two_paths.rs` | 3 | The cases 9, 10 and 13 |
+| `bounds.rs` | 2 | The cases 11 and 12 |
+| `swapped.rs` | 7 | The cases 20 to 26 |
+
+The target has 21 tests, one for each case of kind A:
+
+| Case | Test |
+| --- | --- |
+| 1 | `at_rest::case_01_a_walk_of_a_text_and_what_it_gives` |
+| 2 | `at_rest::case_02_texts_that_are_refused_and_errors_that_are_answers` |
+| 3 | `places::case_03_the_entry_of_a_folder_at_a_place` |
+| 4 | `places::case_04_the_count_of_links_goes_on_below_a_place` |
+| 5 | `folders::case_05_the_listing` |
+| 6 | `folders::case_06_whether_a_folder_may_be_entered` |
+| 7 | `end_check::case_07_the_end_check_of_links_that_are_held` |
+| 8 | `end_check::case_08_the_end_check_of_a_link_that_is_not_held` |
+| 9 | `two_paths::case_09_one_link_under_two_spellings` |
+| 10 | `two_paths::case_10_one_link_under_a_second_path_of_its_folder` |
+| 11 | `bounds::case_11_the_bound` |
+| 12 | `bounds::case_12_ten_thousand_links_in_one_attempt` |
+| 13 | `two_paths::case_13_one_link_under_a_second_path_of_its_folder_after_the_fortieth_link` |
+| 14 | `places::case_14_a_place_of_another_attempt` |
+| 20 | `swapped::case_20_one_link_above_a_tree` |
+| 21 | `swapped::case_21_two_links_that_each_go_there_and_back` |
+| 22 | `swapped::case_22_one_link_under_two_spellings_replaced` |
+| 23 | `swapped::case_23_one_link_under_a_second_path_replaced` |
+| 24 | `swapped::case_24_one_move_costs_at_most_one_attempt` |
+| 25 | `swapped::case_25_two_links_that_each_go_there_and_back_after_the_fortieth_link` |
+| 26 | `swapped::case_26_one_link_under_a_second_path_replaced_after_the_fortieth_link` |
+
+The cases 40 to 66 (unit), 70 to 72 (review) and 73 to 75 (integration and publish) are not in the target.
+
+### What the tests use of the interface
+
+The names and signatures of section 4 of the specification, and nothing beside them: `WalkAttempt::new`, `walk`, `entry`, `list`, `enter`, `holds`; `Place::path`, `Place::links`, `Clone`, `==` and `Debug` of a place; the ten public fields of `Found`, `is_file`, `is_folder` and `Debug`; `Listing` as an iterator whose item is written out as `Result<OsString, AttemptError>`; and of `AttemptError` the variants `NotAbsolute`, `Io`, `TooManyLinks`, `OutOfDate`, `TooManyKept`, `NotAName` and `OtherAttempt` with their fields, `Debug` and `Display`. No test matches the error exhaustively, and none names `ForeignLink`, `UnreadableLink` or `NoFollowMount`. Of what is on main the target uses `pero_platform::walk_path` (case 1), `current_uid`, `EntryKind`, `Platform::current()` and `pero_acceptance::wait_for`.
+
+The target does not compile on the branch until the type exists. `cargo fmt --all -- --check` passes on the branch with the new files.
+
+### How the tests read the specification
+
+- *The verdict of a call* (T6, and the paragraph above case 20). A step that answered `OutOfDate` makes the call out of date. After any other step that failed, by an error or by an entry that is not what it must be, the attempt is still ended with `holds()`: false is out of date, and true is not allowed, with the text of the step. `holds()` is called in every call, whatever came before.
+- *The folder that a case asks about* before its first round or part (the cases 9, 10, 13, 22, 23, 25 and 26) is the folder of that first round or part, and it is then used for it. Case 22 leaves the empty file `casecheck` in it, and the cases 13, 25 and 26 the folder `number-again`; no answer reads either.
+- *The second path* of a folder in `t` (the cases 23 and 26) is found from the folder without its links, `c`, as in the cases 10 and 13.
+- *The line of the system* on Linux ends with `its mount <mount point>, type <file system type>, options <options>`. T7 names these three values and no source, so the source that the line of `platform_walk` has is left out. The folder in the line is the folder without its links.
+- *The mix* is named in the lists of every case that can give one (21 to 26), so that a failure says “the mix”. It is an allowed answer in the cases 25 and 26 alone, where the volume gives a number again, and only there the line has `K times the mix`.
+- *The reader thread is never joined* (T7): a call that never returned would hold the join. On every path but the watchdog it has handed over its result before the round ends, which is the last thing it does. The swapper is joined in every round, after `wait_for` saw its mark. So one thread of a round can be alive for a moment after its round, and after a watchdog until the process ends; no other thread and no process is left.
+- *As the user id 0* the cases 5 and 6 write their line of T9 and skip the one step that a mode cannot close. Nothing was run as the user id 0.
+
+Nothing was written to `docs/open-questions.md`: the points above are readings of sentences that the specification has, and none decides something that the concept leaves open.
+
+### The stand-in
+
+The target was run against a stand-in of the design, in a scratch copy of the tree at the merge commit under `target/acc-033/src/`, which git ignores: a module of some 760 lines in the scratch copy of `pero-platform` with the five public types of section 4, the questions Q1 to Q8, the records R1 to R7, the states and the end check, on top of the parts, the link rules and `hold_link` that main has; `HeldLink` got the change date there (K1). It is not the implementation of the task, it has no unit test, and nothing of it is committed. The developer does not get it and does not need it.
+
+A variable of the environment switched deliberate faults on in the stand-in, one or more at a time, without a new build. The faults, each by what it breaks:
+
+| Fault | What the stand-in does wrong |
+| --- | --- |
+| `no-end-check` | The end check is left out: `holds()` is true unless the attempt is out of date |
+| `held-unchecked` | The end check skips the held records |
+| `unheld-unchecked` | The end check skips the records that are not held |
+| `unheld-number-only` | The end check of a record that is not held compares the number alone, not the text and the change date |
+| `no-ctime` | The change date is compared nowhere, in the walk (R3) and at the end check (C2) |
+| `end-late-ok` | The end check takes a late hold of a link that is not held |
+| `late-used` | A late hold of a link that is not held is used in the walk (R2, case 3, left out) |
+| `late-all` | Every late hold is made again, also of a held link: the rule of iteration 1 |
+| `old-condition` | A hold is late only when the question about the entry had counted above 0: the condition of iteration 2 |
+| `hold-41` | The first 41 records are held |
+| `hold-all` | Every record is held |
+| `r3-skip` | R3, case 3, is left out: a number of a record that is not held answers from the record, whatever the text and the date |
+| `second-path-unkept` | The second walked path of a held record is not kept (R3, case 1) |
+| `kept-refused` | A kept path that is crossed again is refused when the attempt keeps as many paths as its bound |
+| `bound+1` | The bound is off by one: `bound + 1` kept paths are no error |
+| `full-not-sticky` | A full attempt answers the next call as an open one |
+| `x1-not-sticky` | An attempt that is out of date answers the next call as an open one, and its end check is made |
+| `error-records-dropped` | The records of a walk that failed are dropped |
+| `other-place` | A place of another attempt is taken |
+| `eq-no-mark` | Two places are equal by path and count alone |
+| `place-after-name` | `entry` judges the name before the place (Q5) |
+| `state-after-place` | The place is judged before the state (Q5) |
+| `names-ok` | `entry` refuses no name |
+| `entry-count-0` | `entry` starts its count of links at 0 |
+| `enter-ok` | `enter` asks nothing and is `Ok` |
+| `list-dots` | A listing gives `.` and `..` too |
+| `list-path` | The error of `list` has another `path` |
+| `item-error-dropped` | An error of an item of a listing is dropped |
+| `path-wrong` | The field `path` of an error of a walk is not what the call asked |
+| `mode-raw` | `Found::mode` is the whole mode |
+| `size-0` | `Found::size` is 0 |
+| `astray` | The place of a `walk` has the text that was given as its path, so later questions let the system follow its links (H6) |
+| `sticky-next` | The attempt after one that did not hold is out of date from its start |
+
+### What was run against the stand-in without a fault
+
+Every run below is the whole target with `--nocapture`, 21 tests, against the stand-in with no fault. Every one of them passed: no test failed in any run, and no round was ended by the watchdog.
+
+**macOS 27.3.1 (build 26C91), APFS, 12 processors: 9 runs, each `21 passed`.** Five runs one after the other, 65 to 95 seconds each, and four runs side by side as four test programs, 164 to 165 seconds each. Lines beside those of the swap cases: `platform_attempt: case 5 did not check: the volume takes no name that is not UTF-8` in every run, and no other: the cases 9, 10, 13, 22, 23 and 26 ran, and the cases 13, 25 and 26 wrote no `did not check`, because APFS gives no number again. The line of the system, with the folder written here as `<c>`: `platform_attempt: the system: macos, version 27.3.1, build 26C91; processors 12; the folder of a round <c>`.
+
+The lines of the swap cases of the first run, which ran alone:
+
+```
+platform_attempt: case 20: 5 of 5 rounds passed; the numbers of the reader: 50000 calls returned, 27332 moves, 20806 times a.yaml=1,b.yaml=1, 20811 times a.yaml=2,b.yaml=2, 8383 times out of date
+platform_attempt: case 21: 5 of 5 rounds passed; the numbers of the reader: 50000 calls returned, 45087 moves, 4393 times m.yaml=1,w.yaml=1, 13920 times m.yaml=2,w.yaml=1, 9018 times m.yaml=2,w.yaml=2, 22669 times out of date
+platform_attempt: case 22: 5 of 5 rounds passed; the numbers of the reader: 50000 calls returned, 59323 moves, 2635 times x.yaml=1,y.yaml=1, 2740 times x.yaml=2,y.yaml=2, 44625 times out of date
+platform_attempt: case 23: 5 of 5 rounds passed; the numbers of the reader: 50000 calls returned, 59474 moves, 2664 times x.yaml=1,y.yaml=1, 2576 times x.yaml=2,y.yaml=2, 44760 times out of date
+platform_attempt: case 24: 5 of 5 rounds passed; the numbers of the reader: 50000 calls returned, 17490 moves, 11683 times m.yaml=1,w.yaml=1, 23665 times m.yaml=2,w.yaml=1, 11972 times m.yaml=2,w.yaml=2, 2680 times out of date
+platform_attempt: case 25: 5 of 5 rounds passed; the numbers of the reader: 10000 calls returned, 103881 moves, 46 times m.yaml=1,w.yaml=1, 855 times m.yaml=2,w.yaml=1, 52 times m.yaml=2,w.yaml=2, 9047 times out of date
+platform_attempt: case 26: 5 of 5 rounds passed; the numbers of the reader: 10000 calls returned, 106025 moves, 92 times x.yaml=1,y.yaml=1, 99 times x.yaml=2,y.yaml=2, 9809 times out of date
+```
+
+Over the nine runs, the moves and the calls that were out of date, as the least and the most of a run (the calls are the floor times the rounds in every run: 50 000, and 10 000 in the cases 25 and 26):
+
+| Case | Moves | Out of date | Out of date, of the four runs side by side |
+| --- | --- | --- | --- |
+| 20 | 27 252 to 36 830 | 8 196 to 21 316 | 20 598 to 21 316 |
+| 21 | 44 904 to 58 868 | 22 141 to 23 436 | 22 141 to 22 567 |
+| 22 | 58 759 to 85 880 | 43 988 to 47 718 | 43 988 to 47 116 |
+| 23 | 59 382 to 83 450 | 43 970 to 48 306 | 43 970 to 45 455 |
+| 24 | 16 838 to 20 226 | 2 312 to 9 875 | 7 663 to 9 268 |
+| 25 | 103 881 to 142 354 | 9 047 to 9 452 | 9 163 to 9 183 |
+| 26 | 105 933 to 145 309 | 9 619 to 9 811 | 9 619 to 9 650 |
+
+In case 24 the share of calls that were out of date rose from 5 to 20 of 100 under the load of other test programs, and no two followed each other in any of the 450 000 calls.
+
+Later in the step, beside three programs that ran with a fault, the swap cases ran once more without one (`7 passed`, 174 seconds), and case 26 ran once alone (`1 passed`, 16.9 seconds for its five rounds, under a load average of 35 to 44 from other sessions).
+
+**Linux 7.0.12-linuxkit, in a container of `ubuntu:26.04`, as the user id 1001, 12 processors, 1 024 descriptors.** One container made all runs: one run on ext4 and one on tmpfs side by side, then twice two runs on ext4 and two on tmpfs side by side as four test programs, and then the swap cases alone on ext4 in four test programs side by side.
+
+*ext4, with the temporary folder below `/e` and the same volume at `/e2`: 5 runs of the whole target, each `21 passed`, 62 to 73 seconds each.* The line of the system: `platform_attempt: the system: linux, kernel 7.0.12-linuxkit; processors 12; the folder of a round /e/acc-033/tmp/<folder>; its mount /e, type ext4, options rw,relatime`. Lines beside those of the swap cases, in every run: `did not run: the volume of the temporary folder tells case apart` for the cases 9 and 22, and `did not check: the volume gives a file number again, so a link after the fortieth that went there and back can pass` for the cases 13, 25 and 26. The cases 10, 13, 23 and 26 ran, and case 5 checked the name that is no UTF-8. The lines of the swap cases of the first run:
+
+```
+platform_attempt: case 20: 20 of 20 rounds passed; the numbers of the reader: 200000 calls returned, 542698 moves, 955 times a.yaml=1,b.yaml=1, 863 times a.yaml=2,b.yaml=2, 198182 times out of date
+platform_attempt: case 21: 20 of 20 rounds passed; the numbers of the reader: 200000 calls returned, 977170 moves, 278 times m.yaml=1,w.yaml=1, 1517 times m.yaml=2,w.yaml=1, 389 times m.yaml=2,w.yaml=2, 197816 times out of date
+platform_attempt: case 23: 20 of 20 rounds passed; the numbers of the reader: 200000 calls returned, 1386390 moves, 781 times x.yaml=1,y.yaml=1, 807 times x.yaml=2,y.yaml=2, 198412 times out of date
+platform_attempt: case 24: 20 of 20 rounds passed; the numbers of the reader: 200000 calls returned, 99929 moves, 25109 times m.yaml=1,w.yaml=1, 75087 times m.yaml=2,w.yaml=1, 49969 times m.yaml=2,w.yaml=2, 49835 times out of date
+platform_attempt: case 25: 20 of 20 rounds passed; the numbers of the reader: 40000 calls returned, 2872614 moves, 1282 times m.yaml=1,w.yaml=1, 2612 times m.yaml=2,w.yaml=1, 1319 times m.yaml=2,w.yaml=2, 0 times the mix, 34787 times out of date
+platform_attempt: case 26: 20 of 20 rounds passed; the numbers of the reader: 40000 calls returned, 3050197 moves, 2654 times x.yaml=1,y.yaml=1, 2644 times x.yaml=2,y.yaml=2, 0 times the mix, 34702 times out of date
+```
+
+The four other runs, which ran two and two beside two runs on tmpfs:
+
+| Case | Moves | Out of date | The mix |
+| --- | --- | --- | --- |
+| 20 | 395 502 to 416 653 | 163 708 to 172 282 of 200 000 | |
+| 21 | 713 028 to 744 412 | 168 658 to 173 813 of 200 000 | |
+| 23 | 1 036 408 to 1 142 510 | 175 345 to 198 792 of 200 000 | |
+| 24 | 98 639 to 99 576 | 46 843 to 48 372 of 200 000 | |
+| 25 | 1 994 857 to 2 170 074 | 35 828 to 36 115 of 40 000 | 0 in every run |
+| 26 | 2 110 531 to 2 164 208 | 34 771 to 36 186 of 40 000 | 0 in every run |
+
+*The mix was counted 0 times in the cases 25 and 26 in every run on ext4.* That is the count of this kernel, 7.0.12, against a stand-in, and it does not say that the first limit of section 13 of the specification is empty there or on another kernel: the layout of case 25 is the one that shows it least (specification, section 7).
+
+*The swap cases alone on ext4, four test programs side by side, each `7 passed`, 94 to 96 seconds each,* while the container of another session worked on the same ext4 device. The mix was counted 0 times in the cases 25 and 26 in each of the four. Out of date: 85 520 to 147 599 of 200 000 in case 20, 152 569 to 158 733 in case 21, 164 562 to 186 719 in case 23, 33 538 to 47 868 in case 24 (for 68 542 to 95 816 moves), 27 935 to 33 219 of 40 000 in case 25 and 28 115 to 33 580 in case 26.
+
+In case 24 on ext4 about every second move cost one attempt (some 47 000 to 50 000 calls out of date for some 99 000 moves in the whole runs), and no two calls that were out of date followed each other in the 1 800 000 calls of the nine programs. In the cases 20 to 23 the swapper in bursts makes several moves in the time of one call on Linux, so most calls are out of date there (43 to 99 of 100, by the load), and the answers come mostly from the rests; every round still saw both answers and ended by its floors, as D14 of the specification says it must.
+
+*tmpfs, with the temporary folder below `/t`: 5 runs of the whole target, each `21 passed`, 31 to 36 seconds each.* The line of the system: `platform_attempt: the system: linux, kernel 7.0.12-linuxkit; processors 12; the folder of a round /t/tmp/<folder>; its mount /t, type tmpfs, options rw,nosuid,nodev,relatime`. Lines beside those of the swap cases, in every run: `did not run: the volume of the temporary folder tells case apart` for the cases 9 and 22, and `did not run: the temporary folder has no second path` for the cases 10, 13, 23 and 26. Case 25 wrote no `did not check`: tmpfs gives no number again, so the mix is not allowed there. The lines of the swap cases of the first run:
+
+```
+platform_attempt: case 20: 20 of 20 rounds passed; the numbers of the reader: 200000 calls returned, 1064636 moves, 1011 times a.yaml=1,b.yaml=1, 1085 times a.yaml=2,b.yaml=2, 197904 times out of date
+platform_attempt: case 21: 20 of 20 rounds passed; the numbers of the reader: 200000 calls returned, 1987335 moves, 562 times m.yaml=1,w.yaml=1, 1247 times m.yaml=2,w.yaml=1, 640 times m.yaml=2,w.yaml=2, 197551 times out of date
+platform_attempt: case 24: 20 of 20 rounds passed; the numbers of the reader: 200000 calls returned, 100011 moves, 45659 times m.yaml=1,w.yaml=1, 95094 times m.yaml=2,w.yaml=1, 49990 times m.yaml=2,w.yaml=2, 9257 times out of date
+platform_attempt: case 25: 20 of 20 rounds passed; the numbers of the reader: 40000 calls returned, 5702541 moves, 2575 times m.yaml=1,w.yaml=1, 5220 times m.yaml=2,w.yaml=1, 2597 times m.yaml=2,w.yaml=2, 29608 times out of date
+```
+
+In the four other runs the calls that were out of date were 185 232 to 194 777 of 200 000 in case 20, 191 813 to 195 853 in case 21, 12 837 to 14 840 in case 24 and 30 996 to 31 297 of 40 000 in case 25.
+
+After every run in the container the temporary folders of the runs, `/e/acc-033/tmp` and `/t/tmp`, were empty: every test removed what it made, also the tests that failed under a fault.
+
+### What the faults showed
+
+33 faults were switched on one at a time, and one pair, `astray` with `no-end-check`: an attempt that went astray gives an answer that no state has only when nothing refuses it afterwards. The fixed cases ran under 32 of them, all but `sticky-next`, on macOS, on ext4 and on tmpfs. The swap cases ran under the faults that touch what they hold, and under every fault that no fixed case had failed by, on each of the three.
+
+**23 of the 33 faults failed at least one test; 10 failed none.** The cases that failed, by their numbers:
+
+| Fault | Fixed cases, macOS | Fixed cases, ext4 | Fixed cases, tmpfs | Swap cases |
+| --- | --- | --- | --- | --- |
+| `mode-raw` | 1 | 1 | 1 | |
+| `size-0` | 1, 3 | 1, 3 | 1, 3 | macOS: 20 to 26. ext4: 20, 21, 23 to 26 |
+| `path-wrong` | 1, 2, 3, 4, 6, 7, 9, 11, 12, 14 | 1, 2, 3, 4, 6, 7, 11, 12, 14 | as ext4 | |
+| `names-ok` | 3 | 3 | 3 | |
+| `entry-count-0` | 4 | 4 | 4 | |
+| `list-dots` | 5, 12 | 5, 12 | 5, 12 | |
+| `list-path` | 5 | 5 | 5 | |
+| `enter-ok` | 6 | 6 | 6 | |
+| `no-end-check` | 7, 8, 9, 10, 11, 13 | 7, 8, 10, 11, 13 | 7, 8, 11 | macOS: 22, 23 and 26 at the first calls, 21 and 25 in some programs. ext4: 21, 23. tmpfs: 21, 25 |
+| `held-unchecked` | 7, 8, 9, 10, 11 | 7, 8, 10, 11 | 7, 8, 11 | macOS: 22, 23. ext4: 21, 23. tmpfs: 21 |
+| `unheld-unchecked` | 8, 13 | 8, 13 | 8 | macOS: 26. ext4: none. tmpfs: 25 |
+| `astray` | 1, 4, 5, 7, 8, 9, 10, 11, 13 | 1, 4, 5, 7, 8, 10, 11, 13 | 1, 4, 5, 7, 8, 11 | With `no-end-check`, macOS: 20, 21, 22, 23, 26. ext4: 20, 21, 23, 26 |
+| `kept-refused` | 11 | 11 | 11 | |
+| `bound+1` | 9, 11, 12, 14 | 11, 12, 14 | 11, 12, 14 | |
+| `full-not-sticky` | 11, 14 | 11, 14 | 11, 14 | |
+| `other-place` | 14 | 14 | 14 | |
+| `eq-no-mark` | 14 | 14 | 14 | |
+| `place-after-name` | 14 | 14 | 14 | |
+| `state-after-place` | 14 | 14 | 14 | |
+| `error-records-dropped` | 7 | 7 | 7 | |
+| `hold-all` | none | 12 | 12 | |
+| `late-all` | none | none | none | ext4: 24, in 5 of 6 programs. tmpfs: 24, in 2 of 5. macOS: none, in 4 |
+| `sticky-next` | | | | 24 on each of the three, at call 2 on macOS and at call 8 on Linux |
+
+The differences between the systems are the cases that do not run everywhere: case 9 on macOS alone, and the cases 10 and 13 not on tmpfs.
+
+**Every test fails under at least one fault, wherever it runs.** One fault for each, with where the failure came when it is not the first call:
+
+| Case | A fault that fails it |
+| --- | --- |
+| 1 | `mode-raw` |
+| 2 | `path-wrong` |
+| 3 | `names-ok` |
+| 4 | `entry-count-0` |
+| 5 | `list-path`, `list-dots` |
+| 6 | `enter-ok` |
+| 7 | `error-records-dropped`, `held-unchecked` |
+| 8 | `unheld-unchecked` |
+| 9 | `held-unchecked` (macOS; the case does not run on the two Linux volumes) |
+| 10 | `held-unchecked` |
+| 11 | `kept-refused`, `full-not-sticky` |
+| 12 | `list-dots`, `bound+1`; and `hold-all` where the process may open 1 024 descriptors: `entry` of the link number 1 022 then answers `Io` with “Too many open files” |
+| 13 | `unheld-unchecked` |
+| 14 | `other-place`, `eq-no-mark`, `place-after-name`, `state-after-place` |
+| 20 | `astray` with `no-end-check`: `a.yaml=2,b.yaml=1` at call 16 on macOS, `a.yaml=1,b.yaml=2` at call 229 on ext4 |
+| 21 | `no-end-check`, by the mix. On Linux in each of the five programs that ran without the end check of the held links, at the calls 12 to 147 of the first round. On macOS in 5 of 8 such programs: a mix comes there about once in 10 000 to 25 000 calls |
+| 22 | `no-end-check`, at the first calls (macOS; the case does not run on the two Linux volumes) |
+| 23 | `no-end-check`, at the first calls on macOS and at the calls 4 to 133 on ext4 |
+| 24 | `sticky-next`; and `late-all` on Linux, as the table above says |
+| 25 | `no-end-check` and `unheld-unchecked` on tmpfs, at the calls 21 and 3; on macOS `no-end-check` in 4 of 6 programs; on ext4 `size-0` alone, see below |
+| 26 | `unheld-unchecked` and `no-end-check` on macOS, at the first calls; on ext4 `astray` with `no-end-check`, by an error `NotFound` in an attempt that held, in the fifth round, and `size-0` |
+
+**On ext4 no swap case fails when the end check of the links that are not held is left out.** The volume gives a number again, so the cases 25 and 26 count the mix and allow it, as the specification says, and the cases 20 to 24 keep fewer than 41 links. What such a fault changes there is the count: with the correct stand-in the mix was counted 0 times in every one of the programs on ext4; with `unheld-unchecked` 1 501 times in case 25 and 20 629 times in case 26, of 40 000 calls each; with `no-end-check` 1 351 and 18 570 times; with `unheld-number-only` 5 and 570 times; with `no-ctime` 0 and 494 times. The fixed cases 8 and 13 fail under `unheld-unchecked` and `no-end-check` on ext4 too, and the cases 25 and 26 fail under them on tmpfs and on macOS.
+
+**The cases 20 and 24 do not see a missing end check, by what they hold.** Case 20 moves one link above the whole tree, so every answer of one walk is an answer of one state; it fails when an attempt goes astray. Case 24 holds that one move costs at most one attempt, and without an end check no call is out of date at all.
+
+### What no acceptance test catches
+
+Ten faults passed all 21 tests on macOS, on ext4 and on tmpfs; on macOS the first program of `unheld-number-only` and the first of `no-ctime` lost a round of case 26 to the watchdog, which the last part of this section describes, and both passed when they ran again. Each breaks a rule that needs the double of the unit tests: a hold that is late, a link count that the test chooses, a number that comes back with another text or another change date, the count of the handles that are alive, a listing whose item fails. The unit cases of `test-cases.md` that hold each:
+
+| Fault | Unit case |
+| --- | --- |
+| `late-used` | 60 |
+| `old-condition` | 49, 60, 65, 66 |
+| `end-late-ok` | 49 |
+| `unheld-number-only` | 49 |
+| `no-ctime` | 46, 49 |
+| `r3-skip` | 46, 51 |
+| `hold-41` | 44, 65 |
+| `second-path-unkept` | 45, 50 |
+| `x1-not-sticky` | 51 |
+| `item-error-dropped` | 56 |
+
+Two more are caught only in part. `hold-all` fails case 12 where the process may open fewer descriptors than the case has links, as in the container (1 024), and passed on the Mac of this step (1 048 576); unit case 44 holds it everywhere. `late-all`, the rule of iteration 1, fails case 24 on Linux in most programs and in none of four on macOS; unit case 65 holds it everywhere.
+
+The two faults `unheld-number-only` and `no-ctime` show on ext4 as a count of the mix above 0 in the cases 25 and 26, as written above, and as nothing else.
+
+### Two rounds that the watchdog ended
+
+In one batch of four test programs side by side on macOS, which ran the swap cases under four of the faults that no test catches (`unheld-number-only`, `no-ctime`, `end-late-ok` and `second-path-unkept`), a round of case 26 was ended by the watchdog of 60 seconds in two of the four programs: round 3 with `1924 calls returned, 34843 moves, 47 times x.yaml=1,y.yaml=1, 38 times x.yaml=2,y.yaml=2, 1839 times out of date`, and round 4 with `299 calls returned, 13533 moves, 9 times x.yaml=1,y.yaml=1, 10 times x.yaml=2,y.yaml=2, 280 times out of date`, against the floors of 2 000 calls and 1 000 moves. No answer was named. The load average of the machine was 57 on its 12 processors right after that batch: other sessions were building, and the event daemon of the file system used more than four processors. The two other programs of the batch passed, and the two faults passed when they ran again in a batch of four.
+
+This is the sentence of T4 and the row of the table of section 7, “a swap case was ended by the watchdog and names no answer, with calls and moves that still rise and with answers among them: a runner too slow for the floors”. A round of case 26 takes about 3.4 seconds on this Mac when the case runs alone (16.9 seconds for its five rounds, under a load average of 35 to 44), so the watchdog leaves it a factor of some 17; in those two rounds the calls returned 18 and some 120 times more slowly over the minute. It happened in two programs of that one batch and in no other run of this step, on macOS or in the container. The cases 25 and 26 are the ones with the least room, because one call of theirs crosses 41 links and more. Nothing in the tests was changed for it: the floors and the wait are those of T7.
+
+### What a later step must know
+
+*The developer.*
+
+- The target compiles once `pero_platform` exports `WalkAttempt`, `Place`, `Found`, `Listing` and `AttemptError` from the root of the crate with the names, the fields and the signatures of section 4. It needs no new dependency: `tempfile` is in the manifest of the acceptance crate already.
+- The files are frozen at the last commit of this step. A test that fails names its case, its step and the answer it got; a swap case that fails names the round, the call and the answer, and says `This failure names an answer: it is never flaky and is never run again`.
+- Case 12 makes one attempt over 10 000 links. An implementation that keeps a descriptor for every link fails it wherever the process may open fewer descriptors than that, which is so in the container of this step (1 024); it passes where the limit is higher, as in the shell of the Mac of this step (1 048 576). The fortieth and the forty-first link themselves are told apart only by the unit cases 44 and 65.
+- What the target does not hold, and the unit cases of `test-cases.md` do, is listed under “What no acceptance test catches” above. Those rows are the only check of their rules.
+- A run of the whole target in a debug build took 65 seconds on macOS when it ran alone, and 62 to 73 seconds on ext4 and 31 to 36 on tmpfs beside one to three other test programs, against the stand-in. The swap cases take turns under one lock, and the fixed cases run beside them.
+
+*The code reviewer.* The rules that only unit cases hold: the late hold of a link that is not held (R2, case 3; the unit case 60), the condition of a late hold (49, 60, 65, 66), the text and the change date of a link that is not held, in the walk and at the end check (R3, case 3, and C2; 46, 49, 51), the forty-first link (44, 65), the second path of a held link (45, 50), X1 (51) and the error of an item of a listing (56). A green acceptance target says nothing about them. That a late hold of a held link is used and not made again (65) is held by case 24 on Linux, in most runs and not in every one.
+
+*The integration tester.*
+
+- The lines to report are the line of the system, the seven lines of the swap cases and every line `did not run` and `did not check`. Against the stand-in they were: on macOS on APFS only `case 5 did not check`; on ext4 with its volume mounted twice `did not run` for the cases 9 and 22 and `did not check` for the cases 13, 25 and 26; on tmpfs `did not run` for the cases 9, 22, 10, 13, 23 and 26. So the cases 9 and 22 run on macOS alone, and the cases 10, 13, 23 and 26 run on Linux only where the temporary folder has a second path (row 74: `TMPDIR` below a volume that is mounted a second time).
+- Where the volume gives a number again (ext4), the cases 25 and 26 count the mix and allow it, as the specification says. The count was 0 in every run of the correct stand-in on kernel 7.0.12, and it was 1 036 to 20 629 of 40 000 calls when the end check of the links that are not held was left out, and 0 to 570 when it compared the number alone or no change date. So on such a volume a missing end check after the fortieth link does not fail the cases 25 and 26; it shows in their count, and it fails the fixed cases 8 and 13 and, on tmpfs and on macOS, the cases 25 and 26 themselves. A count of 0 does not say that the first limit of section 13 is empty, and a count above 0 is not a failure by itself; a count in the thousands is worth a sentence in the report.
+- Case 24 is the one case whose rule is about a count: no two calls in a row are out of date. It held in 450 000 calls on macOS, 1 800 000 on ext4 and 1 000 000 on tmpfs against the stand-in, alone and beside three other test programs, and while the container of another session worked on the same ext4 device.
+- A round that the watchdog ends names no answer and writes `the watchdog of 60 seconds has passed while waiting for case N, round R: the reader of the swap to end`, and then the numbers of the reader. It happened twice in this step, in case 26 on macOS under a load average above 50 (“Two rounds that the watchdog ended”); section 7 of the specification says how such a line is read. On a loaded Mac the cases 25 and 26 are the first to meet it.
+- The reader thread of a round is never joined (T7); see “How the tests read the specification”.
+
+### What this step left, and its slips
+
+Left in place, because only `rm` removes it:
+
+- `target/acc-033/` in the task worktree, 31 MB, which git ignores: `src/` (the scratch copy of the tree at the merge commit with the stand-in and the two scripts of the container), the logs of the builds and of the runs, `faults/` and `runs/`. Its build folder `target/acc-033/build/` was cleared with `cargo clean` and is gone.
+- In the Docker volume `pero-linux-ext4` the empty folders `acc-033/` and `acc-033/tmp/`. In the volume `pero-linux-target-137` the empty folder `u033a/`: its build folder was cleared with `cargo clean`. The builds in the container ran offline, so nothing was added to `pero-linux-cargo`.
+- No container, image, volume or network was made or left, and no process of this step is running. `~/.pero` did not exist at the start and does not exist at the end.
+- The tests on the Mac worked in the temporary folder of the system. It was not looked at, because it lies outside what this step may read; in the container the same tests left nothing, also after failures.
+
+Slips of the rules of the loop:
+
+- One command that only read logs was a pipe into `sed`, `sort` and `awk` with a `;` inside the `awk` program, against “one command per call, no `;`”. It changed nothing.
+- To read the load after the two rounds that the watchdog ended, `uptime` was run three times and `ps` once over the processes of the whole machine. Nothing of another session was touched.
+
+Nothing was pushed, no pull request was opened, no GitHub workflow was started, no `rm` was run, nothing ran as root on the Mac, and the `pero` binary was never started.
