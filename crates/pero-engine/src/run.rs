@@ -6,6 +6,11 @@
 //! at a time, and waits only for the gate, for the ends of attempts and for the moments at
 //! which a retry is due, all at once. A step that waits for its retry holds one sleep of
 //! the clock, and no permit, no task and no thread.
+//!
+//! When nothing of the steps runs or waits any more, the task closes the run (the module
+//! `close`): the hooks and the notification, one command after the other, in place.
+
+mod close;
 
 use std::process::ExitStatus;
 use std::rc::Rc;
@@ -13,17 +18,17 @@ use std::rc::Rc;
 use pero_config::SecretProvider;
 use pero_contracts::api::RunRef;
 use pero_contracts::state::{
-    Invocation, NotRunReason, RunContext, RunState, RunStatus, StepKey, StepResult, StepState,
-    StepStatus,
+    CommandList, Invocation, NotRunReason, RunContext, RunState, RunStatus, StepKey, StepResult,
+    StepState, StepStatus,
 };
-use pero_contracts::workflow::{Step, Workflow};
-use pero_contracts::{StepId, Timestamp};
-use pero_state::{RunStore, WorkflowStore};
+use pero_contracts::workflow::{SecretName, Workflow};
+use pero_contracts::{Duration, StepId, Timestamp};
+use pero_state::{HistoryStore, RunStore, WorkflowStore};
 use pero_wrapper::WaitError;
 
 use crate::attempt::{ensure_output_dir, open, record_lost, record_result, record_start_failure};
 use crate::engine::Engine;
-use crate::environment::{error_line, is_reserved, step_environment};
+use crate::environment::{close_environment, error_line, is_reserved, step_environment};
 use crate::error::{DETAIL_BAD_RESULT, DETAIL_NO_RESULT, RunError, StepStartError};
 use crate::gate::Gate;
 use crate::launch::{StartedAttempt, StepLaunch, StepLauncher};
@@ -111,13 +116,39 @@ impl Graph {
     }
 }
 
-struct Driver<S, P, L, G: Gate> {
-    engine: Engine<S, P, L, G>,
+/// One command as the start sequence takes it: a step, or an entry of a close.
+struct Command<'a> {
+    key: &'a StepKey,
+    /// The text for `sh -c`.
+    run: &'a str,
+    workdir: Option<&'a str>,
+    secrets: &'a [SecretName],
+    /// `None`: the command does not start.
+    timeout: Option<Duration>,
+    grace: Duration,
+    /// What an entry of a close is told about its run. `None` for a step.
+    told: Option<&'a Told>,
+}
+
+/// What the entries of one close are told about their run.
+struct Told {
+    /// The list of the entry.
+    list: CommandList,
+    /// The verdict of the run, or `needs_attention`.
+    status: RunStatus,
+    failed_step: Option<StepId>,
+}
+
+struct Driver<S, P, L, G: Gate, H> {
+    engine: Engine<S, P, L, G, H>,
     run: RunRef,
     workflow: Workflow,
     context: RunContext,
     state: RunState,
     steps: Vec<StepState>,
+    /// The states of the entries that this run task has started, in the order of their
+    /// first start.
+    entries: Vec<StepState>,
     graph: Graph,
     pending: Pending<Arrival<G::StepPermit>>,
     /// A step of the run is lost: nothing new starts.
@@ -128,8 +159,8 @@ struct Driver<S, P, L, G: Gate> {
 
 /// Drives one run to the moment the engine stops driving it, and answers with the status
 /// that it left.
-pub(crate) async fn drive<S, P, L, G>(
-    engine: Engine<S, P, L, G>,
+pub(crate) async fn drive<S, P, L, G, H>(
+    engine: Engine<S, P, L, G, H>,
     plan: Plan,
 ) -> Result<RunStatus, RunError>
 where
@@ -137,6 +168,7 @@ where
     P: SecretProvider + 'static,
     L: StepLauncher + 'static,
     G: Gate + 'static,
+    H: HistoryStore + 'static,
 {
     let graph = Graph::new(&plan.workflow);
     let driver = Driver {
@@ -146,6 +178,7 @@ where
         context: plan.context,
         state: plan.state,
         steps: plan.steps,
+        entries: Vec::new(),
         graph,
         pending: Pending::new(),
         needs_attention: false,
@@ -157,12 +190,13 @@ where
     driver.run_admitted().await
 }
 
-impl<S, P, L, G> Driver<S, P, L, G>
+impl<S, P, L, G, H> Driver<S, P, L, G, H>
 where
     S: RunStore + WorkflowStore + 'static,
     P: SecretProvider + 'static,
     L: StepLauncher + 'static,
     G: Gate + 'static,
+    H: HistoryStore + 'static,
 {
     async fn run_admitted(mut self) -> Result<RunStatus, RunError> {
         self.state.status = RunStatus::Running;
@@ -308,7 +342,17 @@ where
         let number = self.attempts_so_far(index) + 1;
         let started_at = self.engine.clock.now();
 
-        let (launch, invocation) = match self.prepare(&step, &key, number).await {
+        let settings = self.workflow.step_settings(&step);
+        let command = Command {
+            key: &key,
+            run: &step.run,
+            workdir: step.workdir.as_deref(),
+            secrets: &step.secrets,
+            timeout: settings.timeout,
+            grace: settings.grace,
+            told: None,
+        };
+        let (launch, invocation) = match self.prepare(&command, number).await {
             Ok(prepared) => prepared,
             Err(error) => {
                 // No invocation is written: the attempt never came to a launch.
@@ -380,23 +424,27 @@ where
     }
 
     /// The five checks of a start, in their order, and what a launch needs when all pass.
+    /// The command is a step or an entry of a close: the sequence is the same.
     async fn prepare(
         &self,
-        step: &Step,
-        key: &StepKey,
+        command: &Command<'_>,
         number: u32,
     ) -> Result<(StepLaunch, Invocation), StepStartError> {
-        let settings = self.workflow.step_settings(step);
-        let Some(timeout) = settings.timeout else {
+        let key = command.key;
+        let Some(timeout) = command.timeout else {
             return Err(StepStartError::NoTimeout { step: key.clone() });
         };
-        if let Some(name) = step.secrets.iter().find(|name| is_reserved(name.as_str())) {
+        if let Some(name) = command
+            .secrets
+            .iter()
+            .find(|name| is_reserved(name.as_str()))
+        {
             return Err(StepStartError::ReservedSecret { name: name.clone() });
         }
 
         // The lookup blocks its thread, so it never runs on the thread of the runtime. The
         // source root is that of the run's own document, at every start.
-        let workdir = step.workdir.clone();
+        let workdir = command.workdir.map(str::to_owned);
         let apps_roots: Vec<String> = self
             .engine
             .spaces
@@ -417,26 +465,34 @@ where
         let step_files = store.step_files(&self.run, key);
         ensure_output_dir(&step_files.output_dir)?;
 
+        let path = &self.engine.settings.path;
+        let run_files = store.run_files(&self.run);
         let invocation = Invocation {
-            command: step.run.clone(),
+            command: command.run.to_owned(),
             workdir: workdir.clone(),
             machine: self.engine.settings.machine.clone(),
-            env: step_environment(
-                &self.engine.settings.path,
-                &self.context,
-                &store.run_files(&self.run),
-                &step_files,
-            ),
+            env: match command.told {
+                None => step_environment(path, &self.context, &run_files, &step_files),
+                Some(told) => close_environment(
+                    path,
+                    &self.context,
+                    &run_files,
+                    &step_files,
+                    told.list,
+                    told.status,
+                    told.failed_step.as_ref(),
+                ),
+            },
         };
 
         // The secrets come last, and their values go into the launch and nowhere else.
         let mut env = invocation.env.clone();
         let mut mask = Vec::new();
-        if !step.secrets.is_empty() {
+        if !command.secrets.is_empty() {
             let fetched = self
                 .engine
                 .secrets
-                .fetch(&self.run.space, &step.secrets)
+                .fetch(&self.run.space, command.secrets)
                 .await
                 .map_err(|error| StepStartError::Secrets(Box::new(error)))?;
             for (name, value) in &fetched {
@@ -450,11 +506,11 @@ where
             run_id: self.run.run_id.clone(),
             step: key.clone(),
             attempt: number,
-            command: step.run.clone(),
+            command: command.run.to_owned(),
             workdir,
             env,
             timeout: Some(timeout),
-            grace: settings.grace,
+            grace: command.grace,
             result_file: files.result_file,
             log_file: files.log_file,
             mask,
@@ -488,8 +544,8 @@ where
 
         let read = self.engine.store.step_result(&self.run, &key, number).await;
         let found_at = self.engine.clock.now();
-        let status = self.record_end(
-            index,
+        let status = record_end(
+            self.steps.get_mut(index),
             number,
             read.map_err(|error| error_line(&error)),
             found_at,
@@ -577,36 +633,6 @@ where
         });
     }
 
-    /// Writes the end of the last attempt of a step into its record and answers with the
-    /// status of the step. `read` is the answer of the store, with the line of its error.
-    fn record_end(
-        &mut self,
-        index: usize,
-        number: u32,
-        read: Result<Option<StepResult>, String>,
-        found_at: Timestamp,
-    ) -> StepStatus {
-        let attempt = self
-            .steps
-            .get_mut(index)
-            .and_then(|state| state.attempts.last_mut())
-            .filter(|attempt| attempt.number == number);
-        let Some(attempt) = attempt else {
-            return StepStatus::Lost;
-        };
-        match read {
-            Ok(Some(result)) => record_result(attempt, &result),
-            Ok(None) => {
-                record_lost(attempt, found_at, DETAIL_NO_RESULT.to_owned());
-                StepStatus::Lost
-            }
-            Err(line) => {
-                record_lost(attempt, found_at, format!("{DETAIL_BAD_RESULT}{line}"));
-                StepStatus::Lost
-            }
-        }
-    }
-
     /// After the end of a successful step is written: the steps that are ready now are
     /// asked for, unless the run starts nothing more.
     fn step_succeeded(&mut self, index: usize) {
@@ -667,12 +693,18 @@ where
 
     // ------------------------------------------------------------ the end of the run
 
-    /// Nothing runs and nothing waits for the gate: the answer of the run task.
+    /// Nothing runs and nothing waits for the gate: the close of the run, and the answer
+    /// of the run task. A broken run has no close.
     async fn finish(mut self) -> Result<RunStatus, RunError> {
         if let Some(error) = self.broken.take() {
             return Err(error);
         }
         if self.needs_attention {
+            // The status is on disk since the step was lost. Nothing is finished here.
+            self.close(RunStatus::NeedsAttention).await;
+            if let Some(error) = self.broken.take() {
+                return Err(error);
+            }
             return Ok(RunStatus::NeedsAttention);
         }
         let stuck = self.steps.iter().any(|state| {
@@ -690,13 +722,19 @@ where
                 .steps
                 .iter()
                 .any(|state| state.status == StepStatus::Failed);
-            self.state.status = if failed {
+            let verdict = if failed {
                 RunStatus::Failed
             } else {
                 RunStatus::Success
             };
-            self.state.ended_at = Some(self.engine.clock.now());
-            self.write_run().await;
+            // The close comes between the verdict and the finished write, which stays the
+            // last write of the run and reads the clock after the last entry.
+            self.close(verdict).await;
+            if self.broken.is_none() {
+                self.state.status = verdict;
+                self.state.ended_at = Some(self.engine.clock.now());
+                self.write_run().await;
+            }
         }
         if let Some(error) = self.broken.take() {
             return Err(error);
@@ -709,5 +747,33 @@ where
             self.state.status
         );
         Ok(self.state.status)
+    }
+}
+
+/// Writes the end of the last attempt of a command into its record and answers with the
+/// status of the command: `success` or `failed` by the result, `lost` without a usable
+/// one. `read` is the answer of the store, with the line of its error.
+fn record_end(
+    state: Option<&mut StepState>,
+    number: u32,
+    read: Result<Option<StepResult>, String>,
+    found_at: Timestamp,
+) -> StepStatus {
+    let attempt = state
+        .and_then(|state| state.attempts.last_mut())
+        .filter(|attempt| attempt.number == number);
+    let Some(attempt) = attempt else {
+        return StepStatus::Lost;
+    };
+    match read {
+        Ok(Some(result)) => record_result(attempt, &result),
+        Ok(None) => {
+            record_lost(attempt, found_at, DETAIL_NO_RESULT.to_owned());
+            StepStatus::Lost
+        }
+        Err(line) => {
+            record_lost(attempt, found_at, format!("{DETAIL_BAD_RESULT}{line}"));
+            StepStatus::Lost
+        }
     }
 }
