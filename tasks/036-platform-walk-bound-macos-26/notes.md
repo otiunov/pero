@@ -433,3 +433,34 @@ All under `target/`, which git ignores, or on the volumes of the loop. What can 
 - On the volume `pero-linux-ext4`: the empty folder `dev1-036/tmp`.
 - On the volume `pero-linux-target-137`: the folder `u036`, whose build folder was cleared with `cargo clean` in a second container (4 478 files, 1.5 GiB).
 - No container is left, and no new volume or image was made.
+
+## Publish
+
+Attempt 1, by a developer session whose only job is the publish. No code and no test was changed. Everything below was done before the push; this section is the last commit of the branch.
+
+### What was merged
+
+The head 7186eeb stood on main 07828a7. `git fetch origin`, then `git merge origin/main`, which is 21fb0f5 (task 037: `crates/pero-platform/src/mode.rs`, `fs.rs` and `open.rs`, documents, and the new test target `platform_mode_slash`). The merge was clean, with `docs/open-questions.md` merged by git itself, and made the commit ba56967.
+
+### What ran, on the merged tree
+
+macOS 27 on the Mac of the loop, which other sessions loaded at the same time. Every output went to a file under `target/publish-036/`.
+
+| Command | Result |
+| --- | --- |
+| `ls -d ~/.pero`, before and after | The folder does not exist |
+| `df -h /System/Volumes/Data` | 89 GiB free |
+| `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone, first | `test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 46 filtered out` |
+| `scripts/check.sh`, whole, once | Exit 0, `==> all checks passed`. 87 `test result:` lines, all `ok`; 4264 tests passed and 0 failed, summed over those lines: the 4252 of integration 1, the 6 new unit tests of 037 and the 6 tests of its target `platform_mode_slash`. The unit tests of `pero-platform`: `ok. 130 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 20.87s`. `platform_walk`: `ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 76.82s`, with `0 times Changed` in the cases 23 and 24 and 4 to 6 waits of the swapper. The premise lines 1, 2 and 4 each end with `the runs by their length: none` |
+| `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | Clean: no warning, `Finished` |
+
+### What was confirmed before the push
+
+- The tree is clean: `git status --short` prints nothing.
+- `git diff --exit-code 4ce89be HEAD -- tests/acceptance/tests/platform_walk/support/swap.rs tests/acceptance/tests/platform_walk/swapped.rs`: exit 0, no output.
+- `git diff --stat origin/main...HEAD -- tests/acceptance`: the two files `tests/acceptance/tests/platform_walk/support/swap.rs` and `tests/acceptance/tests/platform_walk/swapped.rs`, 279 insertions and 29 deletions, and no other.
+- The added lines of `git diff origin/main...HEAD` hold no machine path, no account name and no email address. The only added lines with the sign of an address are the hunk headers inside `frozen-change.diff` and one sentence of these notes that names that marker.
+
+### Leftovers
+
+Under `target/publish-036/`, which git ignores, and removable only with `rm`: the outputs of the runs above, the diff against main, the body of the pull request and the logs of the runs on GitHub.
