@@ -1,6 +1,29 @@
 # 210-scheduler-schedule: specification
 
-Design iteration 1.
+Design iteration 2.
+
+## Changes in iteration 2
+
+Against `design-review-1.md`. No statement and no case changed its number. The structure is as it was.
+
+| Finding | What changed | Where |
+| --- | --- | --- |
+| 1 (P1), a creation that was interrupted after the context was written | A context counts only for a run that exists: `load` reads `run_state` first, and a run whose state is `None` is not counted and its context is not read. An `Err` of `run_state` is a run that exists. Row K2 is the whole window between the marker and the run state. The windows are listed in words, in the order of the writes | D3, D4, S19 (the paragraph before the table, rows K2 and K3, the list after it), S20, S21, S22; cases 18, 21 and 24 (call counts), new cases 75 and 76 |
+| 2 (P2), `ManualIntervalError` and the lint `result_large_err` | The source of the variant `Read` is `Box<ReadWorkflowError>`, as `pero_engine::StartRunError` has it. No `allow` and no `expect` | 4.4; case 44 is unchanged, it names the variant only |
+| 3 (P2), statements without a case that can fail | The seven cases of the review are taken with their values: 77 (turns do not overlap, and the order of S13), 78 (a `changed` during a turn is not lost), 79 (a `changed` while held is kept), 80 (a change of `timezone` only), 81 (the start of the range: S9 without a mark, S18, S26, S38 second half). Case 7 and case 15 pin the entropy; case 22 names the interval of its manual run. Cases 16 and 74 are removed: 16 could not be built, and 81 covers both as an acceptance case | `test-cases.md`, sections 2 and 4 to 11; 4.2 says what `next_fire_of` answers for an entry without a mark |
+| 4 (P3), K5 is not narrow, and when a failed write is tried again | S23 says when the next turn comes. K5 states the window plainly, and it is an entry for the person with A2. Nothing is called narrow | S23, K5, section 15, A2 |
+| 5 (P3), a first file that could not be written | Listed as a limit | K14 |
+| 6 (P3), the file of a workflow that the first pass of a start removed | The assembly calls `changed` for every workflow that the first pass removed, after `load`. The limit is listed for the case that it does not | Section 9 (222 and 300), K15 |
+| 7 (P3), 222 cannot call `changed` | The note says that 222 hands the names on and the assembly makes the call | Section 9 (222 and 300) |
+| 8 (P3), "is replaced by this" | Removed. The ruling that exists is cited: 134 design review 1, finding 4, and 023, section 12, point 1 | Section 9 (222), `notes.md`, `docs/open-questions.md` |
+| 9 (P3), the follow-up in `pero-api` | Struck from all four places. What stands: the stub keeps 159 D6 | Section 9 ("The stub of 159"), section 10, A6, `docs/open-questions.md` |
+| 10 (P3), D7 and K8 differ by an accident of the mechanism | The behaviour is unchanged. K8 and A4 name the rule that would hold both ways and what it costs, for the person | K8, A4 in section 15 |
+| 11 (P3), the answer of 304 for an unknown zone | Left to 304 | Section 9 (304) |
+| 12 (P3), a name lost with a dropped turn | A name is forgotten only when its take-up completed | S40 |
+| 13 (P3), a space that could not be listed | Listed with K6 | K6 |
+| 14 (P3), 102 R1 | Corrected to 102 R2 | D10, `docs/open-questions.md` A8 |
+
+Also changed, from the answers of the review: A1 and A2 are no longer questions for the person (section 15); the numbers of section 12 are those that the review measured; section 14 says what the review has shown.
 
 ## 1. Scope
 
@@ -30,20 +53,20 @@ Each decision names what it follows from. A decision that the concept does not c
 
 - D1. **A run is due by one rule.** A workflow that is on the schedule has a *mark*: the latest fire time that is settled. A run is due when the latest fire time at or before the present time is later than the mark. The same rule gives the ordinary run at a fire time, the most recent missed run at startup, one run after a jump of the clock far forward and no run after a step backwards. Reason: the concept, "the most recent missed run of a workflow still fires at startup, even with catch-up off. Older missed intervals run only with catch-up"; 102, note for 210, third point.
 - D2. **The interval is a function of the schedule in force and of the fire time**: `Timetable::last_interval(fire time)`. It is never joined to the last interval on file, neither after a change of the schedule nor after a time without runs. Reason: 102 D14 and A13; joining after a downtime would be catch-up under another name. The last interval file is the mark of the scheduler and nothing else reads it. **Assumption A1.**
-- D3. **The run first, the file second.** At a fire time the scheduler has the run created and then writes the last interval file. A crash between the two leaves an active run whose context names the fire time, and the next start reads that and starts no second run (D4). The other order would lose the run with nothing left to show it. Reason: the brief of the task, "neither loses the run silently nor starts it twice"; the concept, "It is needed from the first version". **Assumption A2.**
-- D4. **At the start the mark is the later of the file and of the active scheduled runs.** `load` reads the markers of the active runs once and, only for a workflow whose mark is behind, the contexts of its active runs. Reason: `CLAUDE.md`, "After a restart the daemon reads only the active run markers, never the whole history". It runs before the first adoption, because an adoption can finish a run and remove its marker (203, A13).
+- D3. **The run first, the file second.** At a fire time the scheduler has the run created and then writes the last interval file. A crash between the two leaves a run that exists and whose context names the fire time, and the next start reads that and starts no second run (D4). The other order would lose the run of a daemon that died at the scheduled moment, which the concept promises ("the most recent missed run of a workflow still fires at startup"). Reason: that sentence of the concept; the brief of the task, "neither loses the run silently nor starts it twice". **Assumption A2.**
+- D4. **At the start the mark is the later of the file and of the scheduled runs that exist and are active.** `load` reads the markers of the active runs once and, only for a workflow whose mark is behind, for each of its active runs first whether the run exists, and then its context. A marker alone, or a marker with a context, is no run: the engine writes the run state last (110, N5), and a creation that died before it never started anything (110, K1). Reason: `CLAUDE.md`, "After a restart the daemon reads only the active run markers, never the whole history". `load` runs before the first adoption, because an adoption can finish a run and remove its marker (203, A13).
 - D5. **A workflow that comes onto the schedule is owed nothing.** When the scheduler finds a workflow on the schedule that it did not have there, it writes the interval that the latest scheduled run would have had as the last interval, and starts nothing. That covers a workflow that is new, one that is resumed, one whose `enabled` became true, and one that returned after a removal. Reason: the concept promises the missed run for a daemon that "was down at a scheduled moment", and a pause "stops only the schedule"; nothing says that a resume makes up for the pause. **Assumption A3.**
 - D6. **A workflow that leaves the schedule loses its last interval file.** The file exists for the workflows that were on the schedule when the daemon last looked. So a workflow that was paused or switched off while the daemon was down at a fire time starts nothing at the next start, and a space whose schedule default is turned on does not start one run of every workflow at once. Reason: D5 across a restart; 016 B34, "the daemon starts runs on schedule exactly while `active` is true". 111 leaves the decision to this task (111, section 12). **Assumption A3.**
 - D7. **A change of the schedule starts nothing by itself.** When a new version of a workflow that is on the schedule has another `cron` or `timezone`, the mark moves forward to the latest fire time of the new schedule that has passed; it never moves back. A new version with the same two fields keeps the mark, so a fire time that is due at that moment is not lost. Reason: D5; 102 A13. **Assumption A4.**
 - D8. **The scheduler is told, it does not look.** `Scheduler::changed(space, workflow)` is a synchronous call without a payload. The scheduler reads the workflow again from the store before its next decision. Reason: `CLAUDE.md`, "No file system event subscriptions"; the store is the one source, so the caller cannot hand over a stale value, and 016 B34 holds to the letter: a pause that was written before a turn begins stops the run of that turn. **Assumption A10.**
 - D9. **A failed start is logged and not tried again in the same process.** The last interval file is not written for it, so the next start of the daemon sees the fire time as missed and tries once. Reason: the concept defines no retry of a start; a retry loop would be a second timer. **Assumption A5.**
-- D10. **A workflow that cannot be read or whose zone is unknown is not scheduled**, is logged at `error`, and keeps its last interval file. It never falls back to UTC. Reason: 102 R1. **Assumption A8.**
+- D10. **A workflow that cannot be read or whose zone is unknown is not scheduled**, is logged at `error`, and keeps its last interval file. It never falls back to UTC. Reason: 102 R2. **Assumption A8.**
 - D11. **The scheduler keeps no workflow.** Per workflow on the schedule it keeps the two names, the `Timetable`, the text of `cron` and `timezone`, the mark, `max_runs` and `on_overlap`. A workflow is parsed, looked at and dropped. Reason: the lightness budget; 100 design review 1, finding 12; 102 R9.
 - D12. **One timer.** The scheduler sleeps until the earliest next fire time of all workflows. It wakes for that, for `changed` and for `release`, and for nothing else. Reason: the lightness budget, "close to zero CPU".
 - D13. **The crate starts no task.** `Scheduler::run` is a future that the assembly starts with `tokio::task::spawn_local`. `Scheduler::turn` is one pass of it, which the tests call directly. Reason: `CLAUDE.md`, "Async runtime"; a test then needs no task and no waiting.
 - D14. **A manual run without dates of a workflow without a schedule covers the empty interval at the present time.** With a schedule it covers `Timetable::last_interval(now)`, also when the workflow is paused or switched off. Reason: the concept, "the same one the latest scheduled run had or would have had"; 020 A9, which this task owns and confirms. **Assumption A6.**
 - D15. **The spaces are fixed while the daemon runs.** The scheduler holds the `Spaces` it was given. Reason: 131 D21, every change of the configuration takes a restart.
-- D16. **The timetable is built again whenever a workflow is read**: at `load` and at every `changed`. There is no rebuild on a timer. Reason: D12; 102 R8 asks for a rebuild "at each reload and periodic check", and 222 calls `changed` only for a workflow that changed. So an update of the zone database is followed at the next start of the daemon or the next change of the workflow. **Assumption A7.**
+- D16. **The timetable is built again whenever a workflow is read**: at `load` and at every `changed`. There is no rebuild on a timer. Reason: D12; 102 R8 asks for a rebuild "at each reload and periodic check", and `changed` is called only for a workflow that changed. So an update of the zone database is followed at the next start of the daemon or the next change of the workflow. **Assumption A7.**
 - D17. **The schedule is held until it is released.** `Scheduler::load` answers with a scheduler that starts nothing, and `Scheduler::release` lets it start runs. 212 calls `release` after the last adoption. Reason: the row of 212, "after the engine is built and before the schedule starts a run"; D4 for why `load` comes before the adoption. **Assumption A11.**
 - D18. **The mark is trusted also when it is later than the present time.** Nothing is started for a workflow before a fire time later than its mark. Reason: that is what keeps a clock that steps backwards from starting a run twice. **Assumption A9.**
 
@@ -165,8 +188,9 @@ where
     /// The earliest value of `next_fire_of` over all entries.
     pub fn next_fire(&self) -> Option<Timestamp>;
 
-    /// The earliest fire time of the workflow that is later than its mark. `None` when
-    /// the workflow has no entry, and when its timetable has no such fire time.
+    /// The earliest fire time of the workflow that is later than its mark; for an entry
+    /// without a mark, the first fire time of its timetable. `None` when the workflow has
+    /// no entry, and when its timetable has no such fire time.
     pub fn next_fire_of(&self, space: &SpaceName, workflow: &WorkflowName) -> Option<Timestamp>;
 
     /// The number of entries.
@@ -209,7 +233,7 @@ pub enum ManualIntervalError {
     #[error("the workflow {workflow} has no accepted version in the space {space}")]
     NoWorkflow { space: SpaceName, workflow: WorkflowName },
     #[error("cannot read the accepted copy of the workflow {workflow} in the space {space}")]
-    Read { space: SpaceName, workflow: WorkflowName, #[source] source: ReadWorkflowError },
+    Read { space: SpaceName, workflow: WorkflowName, #[source] source: Box<ReadWorkflowError> },
     #[error("the accepted copy of the workflow {workflow} in the space {space} is not a workflow")]
     Parse { space: SpaceName, workflow: WorkflowName, #[source] source: ParseError },
     #[error("the schedule of the workflow {workflow} in the space {space} gives no fire times")]
@@ -221,7 +245,7 @@ pub enum ManualIntervalError {
 }
 ```
 
-If `IntervalError` or `ParseError` is exported under another path, the developer uses that path. Neither enum is `#[non_exhaustive]`.
+Neither enum is `#[non_exhaustive]`. The source of `Read` is boxed because the enum is otherwise larger than the 128 bytes that the lint `clippy::result_large_err` allows, and `scripts/check.sh` runs the linter with `-D warnings`; `pero_engine::StartRunError` keeps the same source in the same way. The crate has no `allow` and no `expect` for that lint. Design review 1 showed that the linter passes with this one box; should a source of another variant grow past the limit later, it is boxed in the same way.
 
 ### 4.5 Types of other crates that appear
 
@@ -270,19 +294,21 @@ Every statement can be shown by a test or, where marked (reading), by reading th
 
 ### 5.4 What a crash leaves
 
-- S19. The states that a crash or a stop can leave at a fire time `F` of a workflow whose file ends at an earlier fire time `E`, and what the next `load` and the first turn after `release` make of each:
+- S19. At a fire time `F` the engine creates the run in this order (110, N5): the marker, the copy of the workflow, the context, one state for every step, and the run state last. The run exists from the run state on (110, K1). The scheduler writes the file after `start_scheduled` has answered. So a crash or a stop at a fire time `F` of a workflow whose file ends at an earlier fire time `E` leaves one of four states, and the next `load` and the first turn after `release` make of each:
 
   | # | Left on disk | At the next start |
   | --- | --- | --- |
-  | K1 | The file ends at `E`. No run for `F` | `F` is later than the mark: one run is started for the latest fire time that has passed |
-  | K2 | The file ends at `E`. A marker of a creation that did not complete: `run_context` answers `None` | As K1. The marker is 212's to handle |
-  | K3 | The file ends at `E`. An active run whose context has `trigger: schedule` with `scheduled_for: F` | The mark becomes `F`, the file is written with the interval of that context, and no run is started for `F`. If a later fire time has passed, one run is started for the latest |
+  | K1 | The file ends at `E`. No marker and no run for `F` | `F` is later than the mark: one run is started for the latest fire time that has passed |
+  | K2 | The file ends at `E`. A marker whose run does not exist: `run_state` answers `None`. The context may be there or not | As K1: the run never existed, so it counts for nothing, and its context is not read. The marker is 212's: `take_run` answers `Leftover` and removes it |
+  | K3 | The file ends at `E`. A run that exists, with its marker, whose context has `trigger: schedule` with `scheduled_for: F` | The mark becomes `F`, the file is written with the interval of that context, and no run is started for `F`. If a later fire time has passed, one run is started for the latest |
   | K4 | The file ends at `F`. The run for `F` exists, active or finished | Nothing is started for `F` |
 
-- S20. `load` calls `RunStore::active_runs` once. For an entry whose mark comes from the file and is earlier than its base at `now`, it calls `run_context` for every active run of that space and workflow. For each context whose trigger is `Trigger::Schedule { scheduled_for }` with `scheduled_for` later than the mark, the mark becomes `scheduled_for`. When that raised the mark, the file is written with the `interval` of the context that gave the final mark.
-- S21. `load` reads no run that has no marker and lists no run folder. It calls `run_context` for no run of a workflow whose mark is not behind, and for no run of a workflow that has no entry.
-- S22. A context that cannot be read (`run_context` answers `Err`), or that is `None`, raises no mark. The first is logged at `warn`.
-- S23. When the write of the file fails, the mark stays as it is in memory, the failure is logged at `error`, and the write is tried again in every later turn (S14) until it succeeds, until a later write of the file of the same workflow replaces it, or until the workflow loses its entry. No sleep is added for it.
+  The same in the order of the writes. A death before the marker leaves K1: one run at the next start. A death after the marker and before the run state, whether the copy, the context or some step states were written or not, leaves K2: one run at the next start, and the leftover marker goes when 212 takes it. A death after the run state and before the file leaves K3: the run that exists is adopted by 212, alive or dead, and no second run is started for `F`. A death after the file leaves K4. A run that finished and still has its marker, which a death between the last state and the removal of the marker leaves, exists and counts as in K3. In no order is a run lost. A fire time is started twice only in the case of K5 (section 13) and, for a run that exists and whose context cannot be read, of S22.
+
+- S20. `load` calls `RunStore::active_runs` once. For an entry whose mark comes from the file and is earlier than its base at `now`, it looks at every active run of that space and workflow with two reads, in this order. First `run_state`: when it answers `Ok(None)`, the run does not exist, it raises no mark, and its context is not read. Then, for a run that exists, `run_context`: a context whose trigger is `Trigger::Schedule { scheduled_for }` with `scheduled_for` later than the mark raises the mark to `scheduled_for`. A context with any other trigger raises nothing, whatever its interval is. When the mark was raised, the file is written with the `interval` of the context that gave the final mark.
+- S21. `load` reads no run that has no marker and lists no run folder. It calls neither `run_state` nor `run_context` for a run of a workflow whose mark is not behind or of a workflow that has no entry, and it calls `run_context` for no run whose `run_state` answered `Ok(None)`.
+- S22. When `run_state` answers `Err`, the state file is there and damaged (110, section 12, the note for 212), so the run existed: it is taken as a run that exists, its context is read as S20 says, and the failure is logged at `warn`. That is the reading that never starts a fire time twice. When `run_context` answers `Err` or `None` for a run that exists, the run raises no mark; an `Err` is logged at `warn`.
+- S23. When the write of the file fails, the mark stays as it is in memory, the failure is logged at `error`, and the write is tried again in every later turn (S14) until it succeeds, until a later write of the file of the same workflow replaces it, or until the workflow loses its entry. No sleep is added for it: under `run` the next turn comes at the next fire time of any workflow or at the next `changed`, whichever is first, and not before. K5 says what that costs.
 
 ### 5.5 The start of the daemon
 
@@ -308,7 +334,7 @@ Every statement can be shown by a test or, where marked (reading), by reading th
 
 ### 5.7 Changes while the daemon runs
 
-- S40. `changed` reads nothing and writes nothing. It records the two names and wakes `run`. Several calls for one workflow before a turn are one. A call for a space that is not in the `Spaces` of the scheduler is logged at `warn` when the turn takes it up, and changes nothing.
+- S40. `changed` reads nothing and writes nothing. It records the two names and wakes `run`. Several calls for one workflow before a turn are one. A name is forgotten only when a turn has completed its take-up (S41): a turn that is dropped before that leaves the name for the next turn. A call for a space that is not in the `Spaces` of the scheduler is logged at `warn` when the turn takes it up, and changes nothing.
 - S41. A turn takes up a named workflow by reading it as S5 and S8 say. Then:
 
   | What the store says | Entry before | What the turn does |
@@ -328,7 +354,7 @@ Every statement can be shown by a test or, where marked (reading), by reading th
 
 ### 5.8 Failures
 
-- S48. When `start_scheduled` answers `Err`, the failure is logged at `error`, the mark stays at the fire time, and the file is left as it was. Nothing is tried again for that fire time in this process. After a restart S9 finds the fire time later than the end of the file and starts one run, for the latest fire time that has passed.
+- S48. When `start_scheduled` answers `Err`, the failure is logged at `error`, the mark stays at the fire time, and the file is left as it was. No notification is sent: there is no run, and the `stalled` event is second wave. Nothing is tried again for that fire time in this process. After a restart S9 finds the fire time later than the end of the file and starts one run, for the latest fire time that has passed.
 - S49. A failure for one workflow, in `load` or in a turn, leaves every other workflow as if the failure had not happened: their entries are made, their changes are taken up and their due runs are started in the same `load` or turn.
 - S50. A workflow whose accepted copy or paused state cannot be read, whose copy does not parse, or for which `Timetable::of` fails has no entry, and starts nothing until a later `changed` or the next start of the daemon reads it well. Its file is neither written nor removed. The log line names the space, the workflow and the cause.
 - S51. An entry whose timetable has no fire time later than its mark answers `None` from `next_fire_of` and asks for no sleep. It is not an error and logs nothing.
@@ -344,7 +370,7 @@ Every statement can be shown by a test or, where marked (reading), by reading th
   | A workflow cannot be scheduled (S50): the error with its sources | `error` |
   | The workflows of a space cannot be listed (S33) | `error` |
   | A removal of the file failed | `warn` |
-  | The file cannot be read (S27); the file ends in the future (S34); a context cannot be read (S22); `changed` names an unknown space (S40) | `warn` |
+  | The file cannot be read (S27); the file ends in the future (S34); a run state or a context of an active run cannot be read (S22); `changed` names an unknown space (S40) | `warn` |
 
   The scheduler reads no secret, no parameter value and no environment, and a log line holds no text of a workflow file other than its name, so no line can hold a secret value. (reading)
 
@@ -371,7 +397,7 @@ Every statement can be shown by a test or, where marked (reading), by reading th
 
 ## 7. How it is tested
 
-- The acceptance tests are one target, `tests/acceptance/tests/scheduler_schedule/`, in process: `pero_state::FileStore` in a temporary folder, `pero_contracts::ManualClock`, `Spaces` read from configuration files in a temporary folder, and a stand-in for `StartRuns` that records every `DueRun` with its entropy and answers what the case tells it to. No case starts a `pero` process.
+- The acceptance tests are one target, `tests/acceptance/tests/scheduler_schedule/`, in process: `pero_state::FileStore` in a temporary folder, `pero_contracts::ManualClock`, `Spaces` read from configuration files in a temporary folder, and a stand-in for `StartRuns` that records every `DueRun` with its entropy, answers what the case tells it to, and can be told to wait inside `start_scheduled` until the case lets it go. No case starts a `pero` process.
 - Most cases drive the scheduler with `turn`, after setting the clock. The cases about the one timer and about waking drive `run` on the local runtime and wait with `ManualClock::wait_for_pending`.
 - A crash is shown by building on disk what it leaves and calling `load` on a new scheduler. An active scheduled run is made through `RunStore::create_run` or through the real `Engine::start_run` with a launcher that never ends an attempt.
 - Failures of the store are shown with a wrapper around `FileStore` that fails chosen calls. The case with the real engine (S57) uses `pero_engine::Engine` with stand-ins for the launcher and the secrets.
@@ -403,29 +429,41 @@ Development dependencies: `tokio` with `macros` and `rt`, and `tempfile`.
 
 ## 9. Notes for other tasks
 
+For each task, first the paragraph that its row of the board gets, in board form, as design review 1 confirmed or corrected it; then what the designer of that task may want to know beyond it.
+
 ### 211 (limits and pools), in this crate
 
-A scheduled start goes through `StartRuns`. 211 adds a type that implements it around the engine: it reads `max_runs` and `on_overlap` from the `DueRun`, which are those of the copy the scheduler read last and may be one version behind the copy the run gets (200, R9); it reserves a place or answers `Started::Skipped` before it calls `Engine::start_run`; after the call it binds the reservation to `StartedRun::run_ref()` before its next `await` and answers `Started::Run`. The assembly then gives that type to `Scheduler::load` in place of the engine. Nothing of 210 changes: `Scheduler` is generic over `StartRuns`, and a `Skipped` fire time is settled like a started one (S13). A run that waits in a queue of one is a run that exists and waits at `Gate::run`, so its answer is `Started::Run`. 211 logs why it skipped; 210 logs that a fire time was skipped. The command `run_start` of 304 does not go through `StartRuns`; what it shares with 211 is 211's to offer.
+For the row: From 210: a scheduled start reaches 211 through the trait StartRuns of pero-scheduler, which 211 implements around the engine and 300 hands to Scheduler::load in place of the engine. The DueRun carries max_runs and on_overlap of the copy the scheduler read last. 211 answers Started::Skipped before it calls Engine::start_run, and Started::Run for a run that waits in the queue of one. A skipped fire time is settled by the scheduler like a started one and is not offered again. 210 itself does not change.
+
+Beyond the row. The values of the `DueRun` may be one version behind the copy the run gets (200, R9). 211 reserves a place before `Engine::start_run` and binds the reservation to `StartedRun::run_ref()` before its next `await` (200, section 8). A run that waits in the queue of one exists and waits at `Gate::run`. 211 logs why it skipped; 210 logs that a fire time was skipped (S52). The command `run_start` of 304 does not go through `StartRuns`; what it shares with 211 is 211's to offer.
 
 ### 212 (recovery), in this crate
 
-The order at the start of the daemon is: build the engine; `Scheduler::load`; adopt every active run; `Scheduler::release`. `load` has to complete before the first `Engine::adopt`, because it reads the contexts of active runs to see which fire time already has a run (S20), and an adoption can finish a run and remove its marker. `release` is the one call by which 212 says that every marker was handled; until then no turn starts a run, and the missed run of each workflow is started by the first turn after it (S24, S25). 212 calls `release` also when an adoption failed: what it does with that run is its own decision, and the schedule does not wait for it. `active_runs` is read by both tasks; 210 reads it once, in `load`.
+For the row: From 210: Scheduler::load must have completed before the first Engine::adopt, because load reads which fire time already has an active run and an adoption can remove a marker. After the last adoption, also when one failed, 212 calls Scheduler::release, and no turn starts a run before that. Its tests show that a scheduled run that was created before a crash and whose last interval file was not written is not started a second time, whether the adoption finds it alive or dead, and that a marker whose creation was interrupted leads to one run for its fire time.
 
-### 222 (the reload gate and the periodic check)
+Beyond the row. `load` reads `active_runs` once and, for a workflow whose file is behind, `run_state` and `run_context` of its active runs (S20); it takes no run and removes no marker, so "reads no run folder itself" of the row of 212 binds 212 only. A marker whose run does not exist is left for `take_run`, which answers `Leftover` (S19, K2). What 212 does with a run whose adoption failed is its own decision, and the schedule does not wait for it.
 
-After every call of the store that accepts a version of a workflow or removes a workflow, 222 calls `Scheduler::changed(space, workflow)` for that workflow, before its next `await`: then no turn can run between the two. It hands over no workflow and no schedule. It calls `changed` only for a workflow whose accepted version changed or that was removed or returned; a call for an unchanged workflow is harmless and costs one read. 210 has no timer for the periodic check and does not decide when it runs: that is 222's, which waits on the clock by itself (the line of 134, section 10, that gives the timing to 210 is replaced by this). A workflow that returns after a removal is an entry like a new one and is owed nothing (S45), which answers finding 9 of 111 design review 1. The paused state of a removed workflow is not touched by the scheduler (S46).
+### 222 (the reload gate and the periodic check), in `pero-preflight`
+
+For the row: From 210: after every acceptance of a new version, every removal and every return of a workflow, by the reload command or by the periodic check, the name reaches Scheduler::changed before the next await. 222 lives in pero-preflight, which does not depend on pero-scheduler, so it hands the names to a callback or returns them, and the assembly makes the call. It hands over no workflow and no schedule. The periodic check waits on the clock by itself; 210 has no timer for it. The first pass at the start runs before Scheduler::load and reports the workflows it removed.
+
+Beyond the row. That the periodic check is built by 222 and not by 210 is already ruled: 134 design review 1, finding 4, and 023, section 12, the notes for 210, point 1. A workflow that a reload keeps because its file cannot be read is a workflow like every other for the scheduler (023, the same notes, points 2 and 3): S5 reads only the accepted copy. A name that reaches `changed` for a workflow that did not change is harmless and costs one read. A workflow that returns after a removal is an entry like a new one and is owed nothing (S45), which answers finding 9 of 111 design review 1. The scheduler does not touch the paused state of a removed workflow (S46).
 
 ### 300 (the assembly)
 
-It holds one `Rc<Scheduler<FileStore, R>>`, where `R` is the engine or, after 211, the type of 211. The order at the start: spaces with the system space; the store; the engine; the first pass of 222 and the acceptance of the system workflow by 231, so that the accepted copies are current; `Scheduler::load`, whose error ends the start of the daemon; the adoption of 212 and `release`; `tokio::task::spawn_local` of `scheduler.run()`; then the socket. The handlers of `workflow_pause`, `workflow_resume`, `workflow_apply` and `workflow_delete` call `changed` right after their call of the store or of `pero_preflight` returns, also after a `DeleteError` whose `removed()` is true (221, section 13). The entropy source is `getrandom::u32` with a fallback of the assembly's choice when it fails, for example the low bits of the clock: the engine tries other ids when one is taken. On a stop the task of `run` is dropped; that is safe at any point (S4). The scheduler is the only writer of the last interval file while the daemon runs, apart from the removals of 221.
+For the row: From 210: one Rc of the Scheduler over the file store and the starter, which is the engine or the type of 211. The order at the start: the spaces with the system space, the store, the engine, the first pass of 222 and the system workflow of 231, Scheduler::load, whose error ends the start, Scheduler::changed for every workflow the first pass removed, the adoption of 212 and Scheduler::release, spawn_local of Scheduler::run, then the socket. The handlers of workflow_pause, workflow_resume, workflow_apply and workflow_delete call Scheduler::changed right after their call of the store or of pero-preflight returns, also after a delete that failed after it removed the workflow. The acceptance tests of 300 show for each of these commands and for a reload that the schedule follows without a restart. The entropy comes from getrandom with a fallback. On a stop the task of run is dropped.
+
+Beyond the row. A call of `changed` that is forgotten lasts until the next start of the daemon: a paused workflow would go on running, which is why the row asks for the tests. The calls of `changed` for the workflows that the first pass removed close K15: `load` sees only the names that exist, and the file of a removed workflow would otherwise stay. A call made before `release` is kept (S24). The delete that failed after it removed the workflow is the `DeleteError` whose `removed()` is true (221, section 13). The fallback of the entropy is the assembly's choice, for example the low bits of the clock: the engine tries other ids when one is taken. Dropping the task of `run` is safe at any point (S4). The scheduler is the only writer of the last interval file while the daemon runs, apart from the removals of 221.
 
 ### 304 (the run commands of the daemon)
 
-`run_start` without dates takes its interval from `pero_scheduler::manual_interval(store, spaces, space, workflow, now)` and hands it to `RunStart::manual`. It maps `UnknownSpace` and `NoWorkflow` to `not_found`, as the engine's errors of the same name, and the rest to `internal`; a workflow whose zone is unknown cannot be started by hand until the zone is fixed (A8). The copy is read once here and once by the engine; a version accepted between the two gives the run the interval of the older schedule, which is the same allowance as in 200, R9. A manual run does not move the mark and does not write the last interval file.
+For the row: From 210: run_start without dates takes its interval from pero_scheduler::manual_interval and hands it to RunStart::manual. UnknownSpace and NoWorkflow map to not_found. 304 decides the answer for a schedule whose zone the machine does not know. A manual run does not move the schedule and writes no last interval file.
+
+Beyond the row. Which answer of the API the variants `Read`, `Parse` and `Schedule` get is 304's to decide; an unknown zone is a state that the user repairs (A8). The copy is read once by `manual_interval` and once by the engine; a version accepted between the two gives the run the interval of the older schedule, the same allowance as in 200, R9.
 
 ### The stub of 159, in `pero-api`
 
-The stub gives every manual run the empty interval at the time of creation (159, D6). That agrees with D14 for a workflow without a schedule and differs for a workflow with one. A small task in `pero-api` follows (section 10).
+Nothing follows for it. 159 D6 decides that the stub has no scheduler, evaluates no cron expression and looks no time zone up, gives every manual run the empty interval at the time of creation, and says so. That stands. The stub is a stand-in for the clients, which show the interval they are given; that the daemon gives a workflow with a schedule another interval (D14) is the difference between a stand-in and the daemon, and 159 leaves its own door for it, a way for a seed to state an interval, which nothing in 210 needs.
 
 ### The contracts
 
@@ -433,12 +471,9 @@ None is needed. One gap is recorded for the person (A8): `ScheduleStatus::active
 
 ## 10. Split
 
-The task is not split: it is one state machine with one public type, and its parts cannot be reviewed apart. If the design review finds it too large, the one part that can leave is `manual_interval` (4.3, 5.6), which only 304 uses.
+The task is not split: it is one state machine with one public type, and its parts cannot be reviewed apart. Design review 1 confirmed that it fits one pull request, with `manual_interval` in it.
 
-Tasks that follow, for the main session:
-
-- `2NN-scheduler-manual-interval` (only if the review asks for the split): the function `manual_interval` with its error enum and the statements S35 to S39. Crate `pero-scheduler`. Depends on 102 and 111. It is not on the critical path for 211; the rest of 210 is.
-- `1NN-api-stub-manual-interval`: the stub engine of `pero-api` gives a manual run of a workflow with a schedule the interval `Timetable::last_interval(now)` in the zone of the schedule or of the stub's space, and keeps the empty interval for a workflow without a schedule, so that the stub and the daemon agree (210, D14). Crate `pero-api`. Depends on 102 and 159. It changes frozen tests of 159, so it goes through the specification review of that task.
+No task follows from this design. The two proposals of iteration 1 are struck: `2NN-scheduler-manual-interval`, because there is no split, and `1NN-api-stub-manual-interval`, because it would reverse 159 D6 and change frozen tests of 159 (section 9, "The stub of 159").
 
 ## 11. Later features
 
@@ -446,39 +481,50 @@ Nothing of `docs/later.md` is built. The design leaves room for it in these ways
 
 ## 12. Cost
 
-- Memory. An entry is under 1 KB without the zone rules: a `Timetable` is 440 bytes (102, integration 1), the names and the two texts are short strings, the rest is a few words. 102 measured 100 timetables in 100 zones at 0.4 to 0.5 MB, most of it zone rules, which one zone shares among its workflows. So 100 workflows cost about 0.1 MB in one zone and about 0.6 MB in 100 zones, against the 30 MB of the whole idle daemon. During `load` one accepted copy and its parsed `Workflow` are alive at a time: about 0.5 MB for a workflow at both limits (100 design review 1, finding 12), freed before the next.
+- Memory. Design review 1 measured its prototype of this design with a counting allocator: the entry type is 536 bytes, and 1,280 bytes are kept per workflow, which is 128,092 bytes for 100 workflows in one zone and 130,602 bytes with 20 zones, against the 30 MB of the whole idle daemon. The number is the same for workflow texts of 152 and of 14,463 bytes, so no text is kept. The peak during `load` was 146,576 bytes above the start for small texts and 273,855 bytes for texts of 200 steps: one accepted copy and its parsed `Workflow` are alive at a time. For 100 different zones nothing was measured; 102 measured 100 timetables in 100 zones at 0.4 to 0.5 MB, most of it zone rules.
 - CPU. Idle, the scheduler is one pending sleep. A turn costs one search in the timetable per due entry and one file write.
-- Start. Per workflow `load` reads the accepted copy, checks its hash, parses it, builds the timetable and reads two small files. A workflow that is new to the schedule costs one write, once.
-- None of these was measured for the scheduler (section 14). The developer adds a unit test that bounds the size of the entry type at 1024 bytes, so that a later change cannot grow it unseen.
+- Start. Per workflow `load` reads the accepted copy, checks its hash, parses it, builds the timetable and reads two small files. A workflow that is new to the schedule costs one write, once. A workflow whose file is behind costs two small reads for each of its active runs.
+- The time and the CPU of a turn were measured by nobody (section 14). The developer adds a unit test that bounds the size of the entry type at 1024 bytes, so that a later change cannot grow it unseen.
 
 ## 13. Known limits
 
-- K5. When the write of the file fails after a run was created (S23), and the daemon stops before a later write succeeds, and the run has finished by then, the next start finds no sign of the run and starts a second run for the same interval.
-- K6. A failed start is not tried again before the next start of the daemon (S48). A workflow that cannot be read stays off the schedule until a `changed` or a restart (S50), also when the cause was passing.
+- K5. A fire time can be started twice. When the write of the file fails after a run was created (S23), the write is tried again only in the next turn, and under `run` that turn comes at the next fire time of any workflow or at the next `changed`. For a daemon whose one workflow runs once a day that is up to a day. When the daemon stops or dies in that time and the run has finished by then, the next start finds the old file and no marker, takes the fire time as missed, and starts a second run for the same interval. The failed write is logged at `error`. This task does not shorten the window: a write that waits could ask for an earlier turn through the same sleep, at the price of a wake that is not a fire time. It is an entry for the person, with A2 (section 15).
+- K6. A failed start is not tried again before the next start of the daemon (S48). A workflow that cannot be read stays off the schedule until a `changed` or a restart (S50), also when the cause was passing. A space whose workflows could not be listed at a start (S33) has no schedule until the next start, behind one `error` line, also when the cause was passing.
 - K7. Between a command and the turn that takes it up lie milliseconds. A daemon that stops in them leaves: after a resume, no file, so the workflow is taken up at the next start as one that is owed nothing; after a pause, a removal or a switch-off, a file, which is removed at the next start unless the workflow is back on the schedule by then, in which case one run may be started for a fire time that passed.
-- K8. A schedule that was changed while the daemon was down is compared with the mark of the old schedule (S29): if the new schedule has a fire time between that mark and the start, one run is started. The same change while the daemon runs starts nothing (D7).
+- K8. A schedule that was changed while the daemon was down is compared with the mark of the old schedule (S29): if the new schedule has a fire time between that mark and the start, one run is started. The same change while the daemon runs starts nothing (D7). The difference comes from the mechanism and not from a wish: the file does not say under which schedule it was written. A rule that holds both ways needs no change of a contract: at `load`, when the interval on file is not `timetable.last_interval(end of the file)` of the schedule in force, the schedule changed, and the third row of S41 applies. It is not taken here because it also gives up the run of a daemon that was down at a fire time and finds a changed schedule at its start, which is a missed run by the words of the concept. The choice is the person's, with A4.
 - K9. A file that ends in the future, which a clock that was wrong can leave, holds the schedule of that workflow until that moment (S34). A pause and a resume reset it.
 - K10. The guard against a clock that moves backwards is the mark, and a workflow that leaves the schedule loses it (D6). A clock that steps back over a fire time, with a pause and a resume of the workflow after it, can start the run of that fire time again.
 - K11. A space that is taken out of the configuration keeps its files in the data root. When it is configured again, each of its workflows is compared with the old file and may start one run at that start.
 - K12. An update of the zone database is followed at the next start of the daemon or the next change of the workflow (D16).
 - K13. How soon a real sleep notices a step of the system time is the property of the clock of `pero-platform`, which reads the time again at least every `SystemClock::MAX_TIMER_WAIT`; the scheduler adds nothing to it.
+- K14. A first file that could not be written. When the write of S26 or of the first row of S41 fails, the workflow has its mark in memory only. When the daemon is then down at the next fire time, the next start finds no file, takes the workflow as one that is owed nothing (S26), and the missed run is not started. It is the mirror of K5: the same cause and the same `error` line, a run too few where K5 has one too many.
+- K15. The file of a workflow that the first pass of a start removed. `load` looks only at the names of `workflow_names`, so such a file stays on disk unless the assembly calls `changed` for the workflow after `load`, as the note for 300 asks (section 9). Where that call is missing and the workflow returns during another downtime, the old file makes one run due at that start, against D5.
 
 ## 14. Unverified
 
-The designer built nothing and ran nothing: no prototype, no test, nothing on Linux. The design rests on reading the merged code of `pero-engine`, `pero-state`, `pero-workflow`, `pero-config` and the clocks, and the specifications named in the text. The exact fire times of the test cases are the fixtures UTC-1 and WAW-1 to WAW-4 of 102, which the acceptance tests of 102 hold on Linux and macOS. Not shown by anything: that the implementation of `StartRuns` for `Engine` compiles with the bounds of 4.1 as written; that `tokio::sync::Notify` and `select!` give S4 without the feature `rt`; the numbers of section 12.
+The designer built nothing and ran nothing, in either iteration: no prototype, no test, nothing on Linux. The design rests on reading the merged code of `pero-engine`, `pero-state`, `pero-workflow`, `pero-config` and the clocks, and the specifications named in the text.
+
+Shown by design review 1, with a prototype of sections 4 and 5 (its section "What was run"): section 4 builds against main as written; `tokio` with `sync` and `macros` only gives the wake of S4; the 66 acceptance cases of iteration 1 pass on macOS and on Linux, so their fire times, intervals and file values are right; the remedy of finding 1 and the boxed source of finding 2; the cases 75 and 77 to 81 and the additions to the cases 7, 15 and 22, each as a probe; the memory numbers of section 12.
+
+Not shown by anything: case 76, which follows the words of the remedy for an `Err` of `run_state` and was no probe; the call counts of the cases 18, 21 and 24 as they are written now, of which the review names only that case 18 changes; the time and the CPU of a turn, and the 30 MB of the whole daemon with the scheduler in it; behaviour over a store whose calls give way to other tasks, which `FileStore` never does; the log lines of S52; memory with 100 different zones.
 
 ## 15. For the person
 
-The assumptions that change what a user sees, each with its default. All are in `docs/open-questions.md`.
+Each with the default that holds meanwhile. All are in `docs/open-questions.md`.
 
-- A1. The interval of a run is never joined to the last interval on file. After a change of the schedule or a time without runs there can be a gap or an overlap between two intervals. Default: as stated.
-- A2. At a fire time the run is created before the last interval file is written. A crash between the two never loses a run and, with one narrow exception (K5), never starts one twice. Default: as stated. The other choice is the file first: never twice, but a crash in the window loses the run silently.
-- A3. A resume, a switch of `enabled` to true, a return after a removal and a first acceptance start nothing for the time before; only a daemon that was down at a fire time of a workflow that was on the schedule owes a run. Default: as stated.
-- A4. A change of `cron` or `timezone` while the daemon runs starts nothing by itself. Default: as stated. See K8 for the same change made while the daemon is down.
-- A5. A scheduled start that fails is logged and is tried again only at the next start of the daemon. Default: as stated.
-- A6. A manual run without dates of a workflow without a schedule covers the empty interval at the present time (020, A9, confirmed). Default: as stated.
-- A7. The zone database is read again for a workflow only when the workflow is read again. Default: as stated.
-- A8. A workflow whose zone the system does not know is not scheduled and cannot be started by hand without dates, while the API shows its schedule as active. Default: as stated; a contract task could add the reason to the answer of `workflow_show`.
-- A9. A last interval file that ends in the future holds the schedule until then. Default: as stated.
+Questions:
 
-A10 (the scheduler is told of a change with `Scheduler::changed`) and A11 (the schedule is held by `load` and let go by `release`) are decisions about the interface that no user sees; they are recorded in the same place.
+- A3. What is owed to a workflow that comes onto the schedule: one that is resumed, switched on, accepted for the first time or returned after a removal. Default: nothing; its next run is at its next fire time, and only a daemon that was down at a fire time of a workflow that was on the schedule owes a run. The other choice is one run of the latest interval at a resume.
+- A4. Does a change of `cron` or `timezone` start a run. Default: not while the daemon runs; the same change found at a start may start one run (K8). A rule that is the same both ways is possible without a change of a contract, and K8 says what it gives up.
+- A5. A scheduled start that fails. Default: logged at `error`, not tried again before the next start of the daemon, and no notification, because the `stalled` event is second wave.
+- A8. A workflow whose zone the machine does not know. Default: not scheduled, a manual run without dates is refused, and the API still shows the schedule as active. A contract task could add the reason to `workflow_show`; none is opened.
+- K5, with A2. After a failed write of the last interval file, a restart before the next turn starts a fire time a second time if its run has finished. The window lasts until the next fire time of any workflow, up to a day for a lone daily one. Default: accepted, and the failed write is logged at `error`.
+
+For information, no decision is asked:
+
+- A1. The interval of a run is never joined to the last interval on file, so a changed schedule can leave a gap or an overlap between two intervals. It follows from the concept and from 102 D14.
+- A2. At a fire time the run is created before the last interval file is written. It follows from the concept: the other order loses the run of a daemon that died at the scheduled moment. No run is lost; K5 above is where one can be started twice.
+- A6. A manual run without dates of a workflow without a schedule covers the empty interval at the present time (020, A9, confirmed).
+- A9. A last interval file that ends in the future holds the schedule until then.
+
+A7 (the zone database is read again for a workflow only when the workflow is read again), A10 (the scheduler is told of a change with `Scheduler::changed`) and A11 (the schedule is held by `load` and let go by `release`) are the simplest decisions and are recorded in the same place.
