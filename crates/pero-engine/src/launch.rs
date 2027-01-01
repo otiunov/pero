@@ -6,7 +6,9 @@ use std::process::ExitStatus;
 
 use pero_contracts::state::{ProcessRef, StepKey};
 use pero_contracts::{Duration, RunId};
-use pero_wrapper::{StartError, StartedStep, StepStart, StopError, StopRequest, WaitError};
+use pero_wrapper::{
+    ProcessRefError, StartError, StartedStep, StepStart, StopError, StopRequest, WaitError,
+};
 
 /// One attempt of one command of a run, as the engine hands it to the launcher.
 /// `Debug` shows `run_id`, `step`, `attempt`, `workdir`, the names of `env` and the number
@@ -62,6 +64,12 @@ pub trait StepLauncher {
 
     /// Starts the wrapper for one attempt. Returns when the wrapper process has the attempt.
     async fn start(&self, launch: StepLaunch) -> Result<Self::Started, StartError>;
+
+    /// Whether the wrapper process that a step state names still runs. An error means
+    /// "unknown", never "gone".
+    fn is_alive(&self, process: &ProcessRef) -> Result<bool, ProcessRefError> {
+        pero_wrapper::wrapper_is_alive(process)
+    }
 }
 
 /// A started attempt.
