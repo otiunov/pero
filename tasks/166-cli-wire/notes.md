@@ -303,3 +303,82 @@ Nothing of it can be removed without `rm`, so it stays:
 The build folder `target/acc-166/build/` is gone: `cargo clean` removed it, 5.1 GiB. In the volume `pero-linux-target-137` the folder `/tgt/u166` is left with an emptied build folder `/tgt/u166/t`: `cargo clean` ran there at the end of the container run. The container was started with `--rm` and is gone. `target/design1-166/` and `target/design2-166/` were read and not written; `target/dr2-166/` was not opened.
 
 `~/.pero` did not exist at the start and does not exist at the end, on the Mac and in the container. No process of the scratch copy is left.
+
+## Development 1
+
+Development, iteration 1, on the branch at `3ddb371` (main `d9a292e`). There is no code review and no integration report yet, so no finding was to close.
+
+### What was done
+
+The diff touches `crates/pero/src/main.rs`, `crates/pero/src/tests.rs` and this file, and nothing else (WK1). No dependency, `Cargo.toml` or `Cargo.lock` changed, and no file under `tests/acceptance/`.
+
+`crates/pero/src/main.rs`:
+
+- The variants `Status`, `Reload`, `Secrets` and `Vars` of `Commands`, with the argument types of `pero_api::cli` and the doc comments of section 5.1, in the order of CM6. The types of the enum are written with their paths, as section 5.1 shows them, so the imports of `RunArgs` and `WrapperArgs` went.
+- The new help line of `pero run` (D7).
+- `error_line`: `pero: `, `safe_text` of `chain`, a line feed. `main` writes it with one call. The text `"pero: ` stands once in the file.
+- The private function `client`, which builds every `Client` of the binary. The text `settings::client(` stands once in the file (CM7). The arm of `Run` takes its client from it too.
+- Four arms of `command`, each two statements: the client, and the function of `pero_api::cli` with the locked standard output, followed by `?`. The arm of `Run` has the same form now.
+- Four arms of `reads_config`, all `false`; the `match` still has no wildcard.
+- The module documentation names the four commands, the one place of the error line and the one place of the client (WK3).
+
+The file was written against the specification line by line. It was then compared with the prototype of design 2: the code is the same but for the documentation, which the prototype did not have. The stand-in of step 2a was not used.
+
+`crates/pero/src/tests.rs`, seven tests at the end of the file:
+
+| Case | Test |
+| --- | --- |
+| 31 | `the_four_client_commands_parse_into_their_variants` |
+| 32 | `a_wrong_usage_of_the_four_shows_the_usage_of_its_command` |
+| 33 | `the_four_read_no_configuration_and_refuse_the_option_config` |
+| 34 | `the_option_config_twice_with_one_of_the_four_is_refused_with_its_usage` |
+| 35 | `the_helps_name_the_four_and_run_with_their_lines` |
+| 36 | `the_error_line_is_one_line_that_a_terminal_may_show` |
+| 37 | `the_commands_stand_in_the_order_of_the_help_and_only_the_wrapper_is_hidden` |
+
+- Case 37 (design review 1, P3-4): the expected list is the constant `COMMAND_NAMES`, one text literal with one name to a line. The test also asserts that no command has an alias (CM1).
+- Case 33 was checked with the fault seeded in the tracked file and taken out again: `reads_config` answering `true` for `Status` fails case 33 and no other of the 40 unit tests (command case 49), and `true` for `Vars`, the last round of the loop of the test, fails it as well. `Reload` and `Secrets` go through the same loop and were not seeded.
+- Case 36 holds “the line feed is the only unsafe character” by comparing each line without its line feed with `safe_text` of itself, which returns a text unchanged only when it holds no unsafe character, and by looking for the three characters that the errors carry.
+- None of the seven reads a variable of its process, starts a process, opens a socket or calls `command` with a client command (WK4).
+
+### Departures from the specification
+
+None.
+
+### What a frozen test asks that the specification does not
+
+Nothing. No acceptance test defect was found.
+
+### What was run
+
+On macOS 27.3 (arm64) with the pinned toolchain, in the task worktree. Every `pero` process was started by the harness.
+
+| What | Result |
+| --- | --- |
+| `cargo test -p pero-acceptance --locked --test ops_wire_prune case_67`, alone and first | Passed |
+| `cargo test -p pero --locked` | 40 of 40: the 33 of before and the 7 new |
+| `cargo test -p pero-acceptance --locked --test cli_wire`, three times, and once with `--test-threads=1` | 27 of 27 each time |
+| `cargo test -p pero-acceptance --locked --lib` | 13 of 13 |
+| The targets `skeleton`, `ops_wire_prune`, `api_server`, `cli`, `ops_system_space` | 42, 47, 48, 54 and 41, all `ok` |
+| `scripts/check.sh` | The first run stopped at the formatter, on two places of the new tests; after `cargo fmt --all` the second run ended with `all checks passed`, with 4 463 Rust tests `ok`, none failed and none ignored |
+| Linux: one container of `ubuntu:26.04` (kernel 7.0.12, arm64), the worktree mounted read-only, as an ordinary user: case 67 alone and first, `cargo clippy --workspace --all-targets --locked --offline -- -D warnings`, the unit tests of `pero`, the unit tests of the harness, `cli_wire` | Passed; clean; 40 of 40; 13 of 13; 27 of 27 |
+
+### Not run
+
+- The whole test suite on Linux: only the lint and the three test programs above ran there.
+- The seeded faults of the command cases 47, 48 and 50, which belong to the code reviewer.
+
+### Slips of the rules
+
+- The output of the first command, case 67, was written to `target/dev1-166-case67.log`, beside the scratch folder and not in it, because the folder did not exist yet. The file was moved to `target/dev1-166/case67.log` with `mv` right after.
+
+### What is left under `target/` and in the container volume
+
+Nothing of it can be removed without `rm`, so it stays:
+
+- `target/dev1-166/`: the outputs of the runs (`case67.log`, `unit.log`, `seed-vars.log`, `seed-status.log`, `cli-wire-1.log` to `cli-wire-3.log`, `cli-wire-serial.log`, `harness-lib.log`, `frozen-five.log`, `check.log`, `linux.log`) and the two scripts of the Linux run, `linux-root.sh` and `linux-user.sh`. The outputs hold paths of the machine and are not for a commit.
+- The build output of the worktree in `target/` was left for the code reviewer.
+
+In the volume `pero-linux-target-137` the folder `/tgt/u166` is left with its build folder `/tgt/u166/t` emptied by `cargo clean` at the end of the container run. The container was started with `--rm` and is gone. The scratch of the earlier steps was read and not written.
+
+`~/.pero` did not exist at the start and does not exist at the end, on the Mac and in the container.
