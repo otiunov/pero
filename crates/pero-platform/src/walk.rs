@@ -27,10 +27,10 @@ const MAX_LINKS: usize = 40;
 
 /// The most times that one question about an entry is asked, that one entry is held in one
 /// step of a walk, and that an attempt opens its file, while the system gives no answer.
-const MAX_ASKS: usize = 16;
+pub(crate) const MAX_ASKS: usize = 16;
 
 /// The twelve permission bits of a mode.
-const PERMISSION_BITS: u32 = 0o7777;
+pub(crate) const PERMISSION_BITS: u32 = 0o7777;
 /// The sticky bit of a folder.
 const STICKY: u32 = 0o1000;
 /// The write bit for others.
@@ -286,11 +286,14 @@ pub enum WalkError {
 }
 
 /// The device and the file number of an entry.
-type Id = (u64, u64);
+pub(crate) type Id = (u64, u64);
+
+/// A date of an entry: the seconds and the nanoseconds, as the system gives them.
+pub(crate) type Date = (i64, i64);
 
 /// What the system calls an entry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Kind {
+pub(crate) enum Kind {
     /// A regular file.
     File,
     /// A symbolic link.
@@ -301,18 +304,24 @@ enum Kind {
 
 /// The answer of the question about an entry itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct About {
-    kind: Kind,
+pub(crate) struct About {
+    pub(crate) kind: Kind,
     /// The whole mode, as the system gives it.
-    mode: u32,
-    owner: u32,
-    id: Id,
+    pub(crate) mode: u32,
+    pub(crate) owner: u32,
+    pub(crate) id: Id,
     /// The link count: above 1 when the entry has a second name.
-    names: u64,
+    pub(crate) names: u64,
+    /// The size in bytes.
+    pub(crate) size: u64,
+    /// The date of the last change of the content.
+    pub(crate) modified: Date,
+    /// The date of the last change of the entry itself.
+    pub(crate) changed: Date,
 }
 
 impl About {
-    fn of(metadata: &Metadata) -> About {
+    pub(crate) fn of(metadata: &Metadata) -> About {
         let file_type = metadata.file_type();
         let kind = if file_type.is_file() {
             Kind::File
@@ -327,6 +336,9 @@ impl About {
             owner: metadata.uid(),
             id: (metadata.dev(), metadata.ino()),
             names: metadata.nlink(),
+            size: metadata.size(),
+            modified: (metadata.mtime(), metadata.mtime_nsec()),
+            changed: (metadata.ctime(), metadata.ctime_nsec()),
         }
     }
 }
@@ -334,19 +346,22 @@ impl About {
 /// What the handle of a hold said about its symbolic link, with the handle. Dropping the
 /// handle closes it.
 #[derive(Debug)]
-struct Seen<H> {
-    handle: H,
-    id: Id,
-    owner: u32,
-    names: u64,
-    text: Vec<u8>,
+pub(crate) struct Seen<H> {
+    pub(crate) handle: H,
+    pub(crate) id: Id,
+    pub(crate) owner: u32,
+    /// The link count that the handle gave: 0 when the replacement of the link had begun.
+    pub(crate) names: u64,
+    pub(crate) text: Vec<u8>,
     /// Whether the mount of the link has the option `nosymfollow`.
-    no_follow: bool,
+    pub(crate) no_follow: bool,
+    /// The date of the last change of the link itself, from the same answer of the handle.
+    pub(crate) changed: Date,
 }
 
 /// What one hold of an entry gave.
 #[derive(Debug)]
-enum Held<H> {
+pub(crate) enum Held<H> {
     /// The handle is a symbolic link and gave its text.
     Link(Seen<H>),
     /// The handle is no symbolic link.
@@ -360,10 +375,13 @@ enum Held<H> {
 /// The questions that the walk takes to the system. There is no question for a text by a
 /// path. Every path that a question is given is a walked path, in which no part was a link
 /// when it was asked, with at most one part more, and no question follows a link at the last
-/// part.
-trait Ask {
+/// part but the listing, whose path is a walked path.
+pub(crate) trait Ask {
     /// What keeps a link held. Dropping it lets the link go.
     type Handle;
+
+    /// The names of a folder, as they are read.
+    type Listing: Iterator<Item = io::Result<OsString>>;
 
     /// The question about the entry itself: `std::fs::symlink_metadata`.
     fn about(&mut self, path: &Path) -> io::Result<About>;
@@ -375,8 +393,26 @@ trait Ask {
     /// The open of a walked path: `open_regular` with `LastLink::Refuse`.
     fn open(&mut self, path: &Path) -> Result<OpenedFile, OpenError>;
 
+    /// The listing of the folder at a walked path: `std::fs::read_dir`. Only an attempt of
+    /// many walks asks it.
+    fn list(&mut self, path: &Path) -> io::Result<Self::Listing>;
+
     /// The effective user id of the process.
     fn user(&mut self) -> u32;
+}
+
+/// The names that `std::fs::read_dir` gives, in its order and without `.` and `..`.
+#[derive(Debug)]
+pub(crate) struct Names(std::fs::ReadDir);
+
+impl Iterator for Names {
+    type Item = io::Result<OsString>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.0
+            .next()
+            .map(|entry| entry.map(|entry| entry.file_name()))
+    }
 }
 
 /// What a hold of the system gave, as the walk reads it. Whichever call of a hold gave no
@@ -390,6 +426,7 @@ fn held(hold: sys::Hold) -> Held<std::fs::File> {
             names: link.names,
             text: link.text,
             no_follow: link.no_follow_mount,
+            changed: (link.changed_seconds, link.changed_nanoseconds),
         }),
         sys::Hold::NotALink => Held::NotALink,
         sys::Hold::Nothing(_) => Held::Nothing,
@@ -398,10 +435,11 @@ fn held(hold: sys::Hold) -> Held<std::fs::File> {
 }
 
 /// The one implementation that asks the system.
-struct System;
+pub(crate) struct System;
 
 impl Ask for System {
     type Handle = std::fs::File;
+    type Listing = Names;
 
     fn about(&mut self, path: &Path) -> io::Result<About> {
         std::fs::symlink_metadata(path).map(|metadata| About::of(&metadata))
@@ -415,6 +453,10 @@ impl Ask for System {
         open_regular(path, LastLink::Refuse)
     }
 
+    fn list(&mut self, path: &Path) -> io::Result<Names> {
+        std::fs::read_dir(path).map(Names)
+    }
+
     fn user(&mut self) -> u32 {
         crate::current_uid()
     }
@@ -422,7 +464,7 @@ impl Ask for System {
 
 /// One part of a text.
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum Part {
+pub(crate) enum Part {
     /// A name of an entry.
     Name(Vec<u8>),
     /// The part `..`.
@@ -434,7 +476,7 @@ enum Part {
 /// The parts of a text: what stands between its `/` characters, without the empty parts and
 /// without the parts `.`. A text that ends with `/`, or whose last part is `.`, has the
 /// folder mark as its last part.
-fn parts(text: &[u8]) -> Vec<Part> {
+pub(crate) fn parts(text: &[u8]) -> Vec<Part> {
     let mut parts = Vec::new();
     let mut marked = false;
     for piece in text.split(|byte| *byte == b'/') {
@@ -457,7 +499,7 @@ fn parts(text: &[u8]) -> Vec<Part> {
 
 /// Why an attempt, or its walk, ended without an answer.
 #[derive(Debug)]
-enum Halt {
+pub(crate) enum Halt {
     /// The attempt saw the path change in a way that it cannot answer for, or the system gave
     /// no answer sixteen times in a row.
     OutOfDate,
@@ -554,7 +596,7 @@ fn call<T>(path: &str, mut attempt: impl FnMut() -> Result<T, Stopped>) -> Resul
 }
 
 /// `open_walked` with the questions of `ask`: an attempt is the walk, the look and the open.
-fn open_with<A: Ask>(ask: &mut A, path: &str) -> Result<OpenedFile, WalkError> {
+pub(crate) fn open_with<A: Ask>(ask: &mut A, path: &str) -> Result<OpenedFile, WalkError> {
     call(path, || {
         let (walked, links) = walk(ask, path.as_bytes())?;
         let stopped = |halt| Stopped { halt, links };
@@ -567,7 +609,7 @@ fn open_with<A: Ask>(ask: &mut A, path: &str) -> Result<OpenedFile, WalkError> {
 }
 
 /// `walk_path` with the questions of `ask`: an attempt is the walk and the look.
-fn walk_with<A: Ask>(ask: &mut A, path: &str) -> Result<WalkedPath, WalkError> {
+pub(crate) fn walk_with<A: Ask>(ask: &mut A, path: &str) -> Result<WalkedPath, WalkError> {
     call(path, || {
         let (walked, links) = walk(ask, path.as_bytes())?;
         let (kind, about) = look(ask, &walked).map_err(|halt| Stopped { halt, links })?;
@@ -581,16 +623,16 @@ fn walk_with<A: Ask>(ask: &mut A, path: &str) -> Result<WalkedPath, WalkError> {
     })
 }
 
-fn as_path(bytes: &[u8]) -> &Path {
+pub(crate) fn as_path(bytes: &[u8]) -> &Path {
     Path::new(OsStr::from_bytes(bytes))
 }
 
-fn owned_path(bytes: Vec<u8>) -> PathBuf {
+pub(crate) fn owned_path(bytes: Vec<u8>) -> PathBuf {
     PathBuf::from(OsString::from_vec(bytes))
 }
 
 /// The walked path with one name added.
-fn with_name(walked: &[u8], name: &[u8]) -> Vec<u8> {
+pub(crate) fn with_name(walked: &[u8], name: &[u8]) -> Vec<u8> {
     let mut entry = Vec::with_capacity(walked.len() + 1 + name.len());
     entry.extend_from_slice(walked);
     if walked != b"/" {
@@ -613,7 +655,7 @@ fn without_last_name(walked: &mut Vec<u8>) {
 /// The question about an entry itself. An error of the kind `InvalidInput` is no answer: it
 /// says nothing about the entry, and the same question is asked again at once, at most
 /// [`MAX_ASKS`] times; then the attempt is out of date. Any other error is `Halt::Io`.
-fn question<A: Ask>(ask: &mut A, path: &[u8]) -> Result<About, Halt> {
+pub(crate) fn question<A: Ask>(ask: &mut A, path: &[u8]) -> Result<About, Halt> {
     for _ in 0..MAX_ASKS {
         match ask.about(as_path(path)) {
             Ok(about) => return Ok(about),
@@ -649,6 +691,56 @@ struct Kept<H> {
     by_path: BTreeMap<Vec<u8>, usize>,
 }
 
+/// What a walk asks of the records of its links. The walk of one path keeps them for one
+/// walk, with the folder rule; an attempt of many walks keeps them for all its walks, with
+/// rules of its own.
+pub(crate) trait Links<A: Ask> {
+    /// Why a walk with these records ends without an answer: what a walk itself can say,
+    /// and what the records add.
+    type Stop: From<Halt>;
+
+    /// The record that is kept under the walked path `entry`.
+    fn kept(&self, entry: &[u8]) -> Option<usize>;
+
+    /// The record of the link at `entry`, which the system has just called a symbolic link:
+    /// `walked` is the folder that holds it and `name` its name there. The answer is the
+    /// index of the record, which is kept under the walked path `entry` from now on.
+    fn record(
+        &mut self,
+        ask: &mut A,
+        walked: &[u8],
+        name: &[u8],
+        entry: &[u8],
+    ) -> Result<usize, Self::Stop>;
+
+    /// The owner and the text of a record.
+    fn link(&self, index: usize) -> Option<(u32, &[u8])>;
+}
+
+impl<A: Ask> Links<A> for Kept<A::Handle> {
+    type Stop = Halt;
+
+    fn kept(&self, entry: &[u8]) -> Option<usize> {
+        self.by_path.get(entry).copied()
+    }
+
+    fn record(
+        &mut self,
+        ask: &mut A,
+        walked: &[u8],
+        name: &[u8],
+        entry: &[u8],
+    ) -> Result<usize, Halt> {
+        record(ask, self, walked, name, entry)
+    }
+
+    fn link(&self, index: usize) -> Option<(u32, &[u8])> {
+        self.records
+            .get(index)
+            .map(|record| (record.owner, record.text.as_slice()))
+    }
+}
+
 /// The walk of one attempt: the walked path of the text, and the count of links. Every handle
 /// on a link is closed when it returns, by its last part or by an error.
 fn walk<A: Ask>(ask: &mut A, text: &[u8]) -> Result<(Vec<u8>, usize), Stopped> {
@@ -668,14 +760,14 @@ fn walk<A: Ask>(ask: &mut A, text: &[u8]) -> Result<(Vec<u8>, usize), Stopped> {
 }
 
 /// One part of a walk.
-fn step<A: Ask>(
+pub(crate) fn step<A: Ask, L: Links<A>>(
     ask: &mut A,
-    kept: &mut Kept<A::Handle>,
+    kept: &mut L,
     walked: &mut Vec<u8>,
     rest: &mut VecDeque<Part>,
     links: &mut usize,
     part: Part,
-) -> Result<(), Halt> {
+) -> Result<(), L::Stop> {
     let name = match part {
         Part::Name(name) => name,
         Part::Up | Part::Mark => {
@@ -690,9 +782,9 @@ fn step<A: Ask>(
         }
     };
     let entry = with_name(walked, &name);
-    let index = match kept.by_path.get(&entry) {
+    let index = match kept.kept(&entry) {
         // The record answers, and the system is not asked.
-        Some(index) => *index,
+        Some(index) => index,
         None => {
             // Whether an entry is a link is asked of the entry itself, and nothing else
             // decides it: no failed question is ever read as "no link".
@@ -700,22 +792,35 @@ fn step<A: Ask>(
                 *walked = entry;
                 return Ok(());
             }
-            record(ask, kept, walked, &name, &entry)?
+            kept.record(ask, walked, &name, &entry)?
         }
     };
-    let Some(link) = kept.records.get(index) else {
-        // Every index of `by_path` is one of `records`; an attempt that finds otherwise
-        // cannot answer.
+    cross(ask, kept, walked, rest, links, entry, index)?;
+    Ok(())
+}
+
+/// The walk crosses the link at `entry`, whose record has the index `index`: the rule for a
+/// link at the last part, the count of links, and the text of the link in the place of the
+/// part. `walked` is the folder that holds the link.
+pub(crate) fn cross<A: Ask, L: Links<A>>(
+    ask: &mut A,
+    kept: &L,
+    walked: &mut Vec<u8>,
+    rest: &mut VecDeque<Part>,
+    links: &mut usize,
+    entry: Vec<u8>,
+    index: usize,
+) -> Result<(), Halt> {
+    let Some((owner, text)) = kept.link(index) else {
+        // Every index that the records give is one of theirs; an attempt that finds
+        // otherwise cannot answer.
         return Err(Halt::OutOfDate);
     };
 
     if at_last_part(rest) {
         let folder = question(ask, walked)?;
-        if shared(folder.mode) && !followed(folder.mode, folder.owner, link.owner, ask.user()) {
-            return Err(Halt::Foreign {
-                link: entry,
-                owner: link.owner,
-            });
+        if shared(folder.mode) && !followed(folder.mode, folder.owner, owner, ask.user()) {
+            return Err(Halt::Foreign { link: entry, owner });
         }
     }
 
@@ -723,17 +828,17 @@ fn step<A: Ask>(
     if *links > MAX_LINKS {
         return Err(Halt::TooManyLinks);
     }
-    if link.text.is_empty() {
+    if text.is_empty() {
         return Err(Halt::Io(io::Error::new(
             io::ErrorKind::NotFound,
             "a symbolic link with an empty text leads nowhere",
         )));
     }
-    if link.text.starts_with(b"/") {
+    if text.starts_with(b"/") {
         walked.clear();
         walked.push(b'/');
     }
-    for part in parts(&link.text).into_iter().rev() {
+    for part in parts(text).into_iter().rev() {
         rest.push_front(part);
     }
     Ok(())
@@ -758,10 +863,18 @@ fn followed(folder_mode: u32, folder_owner: u32, link_owner: u32, me: u32) -> bo
 }
 
 /// The holds of one step: the entry is held, and a hold that gave nothing is made again by
-/// the name, at most [`MAX_ASKS`] holds; then the attempt is out of date.
-fn hold<A: Ask>(ask: &mut A, entry: &[u8]) -> Result<Seen<A::Handle>, Halt> {
+/// the name, at most [`MAX_ASKS`] holds; then the attempt is out of date. `nothing` says of a
+/// hold that gave a link and its text whether it counts as one that gave nothing: the walk of
+/// one path takes every such hold as its answer, and an attempt of many walks has a rule.
+pub(crate) fn hold<A: Ask>(
+    ask: &mut A,
+    entry: &[u8],
+    nothing: impl Fn(&Seen<A::Handle>) -> bool,
+) -> Result<Seen<A::Handle>, Halt> {
     for _ in 0..MAX_ASKS {
         match ask.hold(as_path(entry)) {
+            // The handle is closed, and the entry is opened again.
+            Ok(Held::Link(seen)) if nothing(&seen) => {}
             Ok(Held::Link(seen)) => return Ok(seen),
             // Another entry took the name since the walk asked.
             Ok(Held::NotALink) => return Err(Halt::OutOfDate),
@@ -794,7 +907,9 @@ fn record<A: Ask>(
     name: &[u8],
     entry: &[u8],
 ) -> Result<usize, Halt> {
-    let seen = hold(ask, entry)?;
+    // In a read of one path every hold that gave a link and its text is the answer, whatever
+    // link count its handle gave.
+    let seen = hold(ask, entry, |_| false)?;
     // The mount is judged for every hold that gave a text, before a record is looked up: a
     // link that is reached through a second mount is judged by that mount.
     if seen.no_follow {
@@ -891,7 +1006,7 @@ fn same_entry<A: Ask>(
 /// The look: the walked path is asked once what it names, and that one answer is the answer
 /// of the look. `None` is a regular file. A symbolic link there ends the attempt out of date.
 /// Nothing is opened.
-fn look<A: Ask>(ask: &mut A, walked: &[u8]) -> Result<(Option<EntryKind>, About), Halt> {
+pub(crate) fn look<A: Ask>(ask: &mut A, walked: &[u8]) -> Result<(Option<EntryKind>, About), Halt> {
     let about = question(ask, walked)?;
     match about.kind {
         Kind::File => Ok((None, about)),
@@ -920,7 +1035,7 @@ fn open<A: Ask>(ask: &mut A, walked: &[u8]) -> Result<OpenedFile, Halt> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::cell::Cell;
     use std::collections::HashMap;
     use std::fs;
@@ -936,31 +1051,32 @@ mod tests {
 
     /// The kind of a question.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-    enum Q {
+    pub(crate) enum Q {
         About,
         Hold,
         Open,
+        List,
     }
 
     /// The tokens of the holds of a double: how many are alive, the most that were alive at
     /// one moment, and how many were made.
     #[derive(Debug, Default)]
-    struct Tokens {
-        alive: Cell<usize>,
-        most: Cell<usize>,
-        made: Cell<usize>,
+    pub(crate) struct Tokens {
+        pub(crate) alive: Cell<usize>,
+        pub(crate) most: Cell<usize>,
+        pub(crate) made: Cell<usize>,
     }
 
     /// What a double hands out as the handle of a hold. It counts when it is made and when
     /// it is dropped, and keeps the real handle when the hold was one of the system.
     #[derive(Debug)]
-    struct Token {
+    pub(crate) struct Token {
         _file: Option<fs::File>,
         tokens: Rc<Tokens>,
     }
 
     impl Token {
-        fn new(tokens: &Rc<Tokens>, file: Option<fs::File>) -> Token {
+        pub(crate) fn new(tokens: &Rc<Tokens>, file: Option<fs::File>) -> Token {
             tokens.alive.set(tokens.alive.get() + 1);
             tokens.most.set(tokens.most.get().max(tokens.alive.get()));
             tokens.made.set(tokens.made.get() + 1);
@@ -979,34 +1095,39 @@ mod tests {
 
     /// A built answer for the question with this path that is asked for the n-th time, from
     /// 1; `None` passes the question on to the system.
-    type Built<T> = Box<dyn FnMut(&[u8], usize) -> Option<T>>;
+    pub(crate) type Built<T> = Box<dyn FnMut(&[u8], usize) -> Option<T>>;
 
     /// What a double runs directly after a question: its kind, its path, and how often it
     /// was asked with this path, this time included.
-    type Hook = Box<dyn FnMut(Q, &[u8], usize)>;
+    pub(crate) type Hook = Box<dyn FnMut(Q, &[u8], usize)>;
 
     /// The double. Every question is counted by its kind and its path. A built answer takes
     /// the place of the system; `after` runs directly after a question was answered.
-    struct Double {
-        asked: Vec<(Q, Vec<u8>)>,
-        users: usize,
-        about: Built<io::Result<About>>,
-        hold: Built<io::Result<Held<Token>>>,
-        open: Built<Result<OpenedFile, OpenError>>,
-        after: Hook,
-        me: Option<u32>,
-        tokens: Rc<Tokens>,
+    pub(crate) struct Double {
+        pub(crate) asked: Vec<(Q, Vec<u8>)>,
+        pub(crate) users: usize,
+        pub(crate) about: Built<io::Result<About>>,
+        pub(crate) hold: Built<io::Result<Held<Token>>>,
+        pub(crate) open: Built<Result<OpenedFile, OpenError>>,
+        pub(crate) list: Built<io::Result<Listed>>,
+        pub(crate) after: Hook,
+        pub(crate) me: Option<u32>,
+        pub(crate) tokens: Rc<Tokens>,
     }
+
+    /// The listing that a double hands out.
+    pub(crate) type Listed = Box<dyn Iterator<Item = io::Result<OsString>>>;
 
     impl Double {
         /// A counting double: every question goes to the system.
-        fn counting() -> Double {
+        pub(crate) fn counting() -> Double {
             Double {
                 asked: Vec::new(),
                 users: 0,
                 about: Box::new(|_, _| None),
                 hold: Box::new(|_, _| None),
                 open: Box::new(|_, _| None),
+                list: Box::new(|_, _| None),
                 after: Box::new(|_, _, _| {}),
                 me: None,
                 tokens: Rc::default(),
@@ -1014,7 +1135,7 @@ mod tests {
         }
 
         /// A double that runs `hook` directly after every question.
-        fn hooked(hook: impl FnMut(Q, &[u8], usize) + 'static) -> Double {
+        pub(crate) fn hooked(hook: impl FnMut(Q, &[u8], usize) + 'static) -> Double {
             Double {
                 after: Box::new(hook),
                 ..Double::counting()
@@ -1029,7 +1150,7 @@ mod tests {
         }
 
         /// How often the question of this kind was asked with this path.
-        fn count(&self, q: Q, path: impl AsRef<[u8]>) -> usize {
+        pub(crate) fn count(&self, q: Q, path: impl AsRef<[u8]>) -> usize {
             self.asked
                 .iter()
                 .filter(|(kind, asked)| *kind == q && asked.as_slice() == path.as_ref())
@@ -1037,12 +1158,12 @@ mod tests {
         }
 
         /// How often a question of this kind was asked at all.
-        fn total(&self, q: Q) -> usize {
+        pub(crate) fn total(&self, q: Q) -> usize {
             self.asked.iter().filter(|(kind, _)| *kind == q).count()
         }
 
         /// Every question with how often it was asked.
-        fn tally(&self) -> BTreeMap<(Q, Vec<u8>), usize> {
+        pub(crate) fn tally(&self) -> BTreeMap<(Q, Vec<u8>), usize> {
             let mut tally = BTreeMap::new();
             for asked in &self.asked {
                 *tally.entry(asked.clone()).or_insert(0) += 1;
@@ -1053,6 +1174,7 @@ mod tests {
 
     impl Ask for Double {
         type Handle = Token;
+        type Listing = Listed;
 
         fn about(&mut self, path: &Path) -> io::Result<About> {
             let (bytes, n) = self.note(Q::About, path);
@@ -1072,6 +1194,7 @@ mod tests {
                         names: seen.names,
                         text: seen.text,
                         no_follow: seen.no_follow,
+                        changed: seen.changed,
                     }),
                     Held::NotALink => Held::NotALink,
                     Held::Nothing => Held::Nothing,
@@ -1089,13 +1212,21 @@ mod tests {
             answer
         }
 
+        fn list(&mut self, path: &Path) -> io::Result<Listed> {
+            let (bytes, n) = self.note(Q::List, path);
+            let answer = (self.list)(&bytes, n)
+                .unwrap_or_else(|| System.list(path).map(|names| Box::new(names) as Listed));
+            (self.after)(Q::List, &bytes, n);
+            answer
+        }
+
         fn user(&mut self) -> u32 {
             self.users += 1;
             self.me.unwrap_or_else(|| System.user())
         }
     }
 
-    fn no_answer() -> io::Error {
+    pub(crate) fn no_answer() -> io::Error {
         io::Error::from(io::ErrorKind::InvalidInput)
     }
 
@@ -1134,6 +1265,9 @@ mod tests {
             owner: ME,
             id: (1, id),
             names: 1,
+            size: 0,
+            modified: (0, 0),
+            changed: (0, 0),
         }
     }
 
@@ -1225,6 +1359,7 @@ mod tests {
                             names: *names,
                             text: text.clone(),
                             no_follow: *no_follow,
+                            changed: (0, 0),
                         })),
                         Plan::NotALink => Ok(Held::NotALink),
                         Plan::Nothing => Ok(Held::Nothing),
@@ -1559,6 +1694,7 @@ mod tests {
                         names: seen.names,
                         text: seen.text,
                         no_follow: seen.no_follow,
+                        changed: seen.changed,
                     }),
                     other => panic!("the hold of the link is {other:?}"),
                 })
@@ -1942,6 +2078,7 @@ mod tests {
                         names: seen.names,
                         text: seen.text,
                         no_follow: seen.no_follow,
+                        changed: seen.changed,
                     }),
                     other => panic!("the hold of the link is {other:?}"),
                 }))

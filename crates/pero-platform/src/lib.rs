@@ -10,14 +10,16 @@
 //! write through a temporary file and a rename ([`write_atomic`]), an open for reading that
 //! never waits and hands out only a regular file ([`open_regular`]), a walk of a path that reads
 //! every symbolic link itself, with the open behind it ([`open_walked`], [`walk_path`],
-//! [`WalkedPath`], [`WalkError`]), and a change of the mode of a socket file that follows no
-//! symbolic link ([`set_socket_mode`]).
+//! [`WalkedPath`], [`WalkError`]), one attempt to read many paths as they were together at one
+//! moment ([`WalkAttempt`], [`Place`], [`Found`], [`Listing`], [`AttemptError`]), and a change
+//! of the mode of a socket file that follows no symbolic link ([`set_socket_mode`]).
 //!
 //! `unsafe` and every choice by system live only in the private folder `src/sys/`. What that
 //! folder gives to the rest of the crate is safe, and everything public is at the crate root.
 
 #![deny(clippy::undocumented_unsafe_blocks)]
 
+mod attempt;
 mod clock;
 mod fs;
 mod group;
@@ -31,6 +33,7 @@ mod sys;
 mod user;
 mod walk;
 
+pub use attempt::{AttemptError, Found, Listing, Place, WalkAttempt};
 pub use clock::{ClockError, FileClock, SystemClock, TEST_CLOCK_ENV, clock_from_env};
 pub use fs::{AtomicWriteError, write_atomic};
 pub use group::{ProcessGroupError, process_group_has_members};

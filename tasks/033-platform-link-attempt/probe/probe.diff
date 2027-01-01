@@ -1,0 +1,719 @@
+diff --git a/tasks/028-platform-link-walk/probe/src/main.rs b/target/design1-033/probe/src/main.rs
+index 6986b8f..b36ddeb 100644
+--- a/tasks/028-platform-link-walk/probe/src/main.rs
++++ b/target/design1-033/probe/src/main.rs
+@@ -171,6 +171,17 @@ struct Opts {
+     /// judged for every hold; step 2 of the folder rule looks at the link count and asks the
+     /// entry once more.
+     gate2: bool,
++    /// DESIGN 033: a link that is not held is known by its number as well. A hold that gives
++    /// the number of such a record must give its text too (or its file handle, with `fh`),
++    /// else the attempt is out of date; and the end check of such a record is a new hold of
++    /// its walked path, compared by number and text (or file handle).
++    late: bool,
++    /// DESIGN 033, Linux: a link that is not held is known by the bytes of its file handle
++    /// (`name_to_handle_at`), where the file system gives one.
++    fh: bool,
++    /// DESIGN 033: a link that is not held is known by its number, its text and its change
++    /// date, all of one handle.
++    ct: bool,
+ }
+ 
+ const OLD: Opts = Opts {
+@@ -180,8 +191,75 @@ const OLD: Opts = Opts {
+     strict: false,
+     by_path: false,
+     gate2: false,
++    late: false,
++    fh: false,
++    ct: false,
+ };
+ 
++/// DESIGN 033: the paths that every attempt of a scan walks before the scan itself.
++static PRE: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
++
++/// DESIGN 033: the most descriptors that were open at an end check, when `PROBE_FDS` is set.
++static MOST_FDS: AtomicU64 = AtomicU64::new(0);
++
++/// DESIGN 033: the bytes of the file handle of an open handle, with the type of the handle in
++/// front, or the error number of the call. Linux only.
++#[cfg(target_os = "linux")]
++fn handle_bytes(link: &File) -> Result<Vec<u8>, i32> {
++    #[repr(C)]
++    struct Fh {
++        handle_bytes: u32,
++        handle_type: i32,
++        f_handle: [u8; 128],
++    }
++    let mut fh = Fh {
++        handle_bytes: 128,
++        handle_type: 0,
++        f_handle: [0; 128],
++    };
++    let mut mount_id: i32 = 0;
++    let mut r = unsafe {
++        libc::syscall(
++            libc::SYS_name_to_handle_at,
++            link.as_raw_fd(),
++            c"".as_ptr(),
++            &mut fh as *mut Fh,
++            &mut mount_id as *mut i32,
++            libc::AT_EMPTY_PATH,
++        )
++    };
++    let mut errno = io::Error::last_os_error().raw_os_error().unwrap_or(-1);
++    let mut marked = 0;
++    if r != 0 && errno == libc::EOPNOTSUPP && std::env::var_os("PROBE_FID").is_some() {
++        // AT_HANDLE_FID, from Linux 6.5: a handle that identifies and cannot be opened.
++        fh.handle_bytes = 128;
++        r = unsafe {
++            libc::syscall(
++                libc::SYS_name_to_handle_at,
++                link.as_raw_fd(),
++                c"".as_ptr(),
++                &mut fh as *mut Fh,
++                &mut mount_id as *mut i32,
++                libc::AT_EMPTY_PATH | 0x200,
++            )
++        };
++        errno = io::Error::last_os_error().raw_os_error().unwrap_or(-1);
++        marked = 1_000_000;
++    }
++    if r != 0 {
++        return Err(errno);
++    }
++    fh.handle_type += marked;
++    let mut bytes = fh.handle_type.to_le_bytes().to_vec();
++    bytes.extend_from_slice(&fh.f_handle[..fh.handle_bytes as usize]);
++    Ok(bytes)
++}
++
++#[cfg(target_os = "macos")]
++fn handle_bytes(_link: &File) -> Result<Vec<u8>, i32> {
++    Err(-1)
++}
++
+ /// DESIGN 2: the most holds of one entry in one step of a walk.
+ const MAX_HOLDS: usize = 16;
+ 
+@@ -198,6 +276,8 @@ enum Hold2 {
+         flags: u64,
+         /// The link count that the handle gave of itself.
+         nlink: u64,
++        /// DESIGN 033: the change date that the handle gave of itself.
++        date: (i64, i64),
+     },
+     /// The handle is no symbolic link.
+     NotALink,
+@@ -254,23 +334,40 @@ fn hold_once(entry: &[u8], by_path: bool) -> io::Result<Hold2> {
+         text,
+         flags,
+         nlink: about.nlink(),
++        date: (about.ctime(), about.ctime_nsec()),
+     })
+ }
+ 
++/// DESIGN 033: with `PROBE_NLINK=1` a reader with the change date takes a hold whose handle
++/// says that its link has no name any more (the link count 0) for a hold that gave nothing:
++/// the link was replaced between the open and the question, and the change date that such a
++/// handle gives is the date of the removal, which later links of the same tick can share.
++fn gone_rule() -> bool {
++    static RULE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *RULE.get_or_init(|| std::env::var_os("PROBE_NLINK").is_some())
++}
++
++/// DESIGN 033: the holds that gave a link without a name, over the whole run, under that rule.
++static GONE: AtomicU64 = AtomicU64::new(0);
++
+ /// DESIGN 2: the record of the link at `entry`, of which the system has just said that it is
+ /// a symbolic link.
+ fn record2(kept: &mut Kept, walked: &[u8], name: &[u8], entry: &[u8]) -> Result<usize, Halt> {
+     let mut held = None;
+     for _ in 0..MAX_HOLDS {
+         match hold_once(entry, kept.opts.by_path) {
++            Ok(Hold2::Link { nlink: 0, .. }) if kept.opts.ct && gone_rule() => {
++                GONE.fetch_add(1, Ordering::Relaxed);
++            }
+             Ok(Hold2::Link {
+                 handle,
+                 id,
+                 text,
+                 flags,
+                 nlink,
++                date,
+             }) => {
+-                held = Some((handle, id, text, flags, nlink));
++                held = Some((handle, id, text, flags, nlink, date));
+                 break;
+             }
+             Ok(Hold2::NotALink) => return Err(Halt::OutOfDate),
+@@ -289,13 +386,33 @@ fn record2(kept: &mut Kept, walked: &[u8], name: &[u8], entry: &[u8]) -> Result<
+             }
+         }
+     }
+-    let Some((handle, id, text, flags, held_nlink)) = held else {
++    let Some((handle, id, text, flags, held_nlink, date)) = held else {
+         return Err(Halt::OutOfDate);
+     };
+     if flags & ST_NOSYMFOLLOW != 0 {
+         return Err(Halt::Io(io::Error::other("nosymfollow")));
+     }
++    let fh = if kept.opts.fh {
++        q();
++        handle_bytes(&handle).ok()
++    } else {
++        None
++    };
+     if let Some(index) = kept.by_id.get(&id).copied() {
++        if kept.recs[index].handle.is_none() {
++            // DESIGN 033: the number of a link that is not held can be the number of another
++            // link by now.
++            let same = if kept.opts.fh {
++                fh.is_some() && kept.recs[index].fh == fh
++            } else if kept.opts.ct {
++                kept.recs[index].text == text && kept.recs[index].date == date
++            } else {
++                kept.recs[index].text == text
++            };
++            if !same {
++                return Err(Halt::OutOfDate);
++            }
++        }
+         kept.by_path.insert(entry.to_vec(), index);
+         return Ok(index);
+     }
+@@ -354,6 +471,13 @@ fn record2(kept: &mut Kept, walked: &[u8], name: &[u8], entry: &[u8]) -> Result<
+     }
+     let hold = kept.recs.len() < kept.opts.held;
+     let index = kept.recs.len();
++    // DESIGN 033: a record keeps its text at the length of the text. The buffer that the text
++    // was read into has 4 097 bytes on Linux and 1 025 on macOS here; kept for 10 000 records
++    // it was most of the memory of an attempt. `PROBE_KEEP_BUFFER` keeps it, to show that.
++    let mut text = text;
++    if kept.opts.late && std::env::var_os("PROBE_KEEP_BUFFER").is_none() {
++        text.shrink_to_fit();
++    }
+     kept.recs.push(Rec {
+         path: entry.to_vec(),
+         id,
+@@ -362,8 +486,10 @@ fn record2(kept: &mut Kept, walked: &[u8], name: &[u8], entry: &[u8]) -> Result<
+         folder_path: walked.to_vec(),
+         name: name.to_vec(),
+         folder: here,
++        fh,
++        date,
+     });
+-    if hold {
++    if hold || kept.opts.late {
+         kept.by_id.insert(id, index);
+     }
+     kept.by_path.insert(entry.to_vec(), index);
+@@ -410,6 +536,10 @@ struct Rec {
+     folder_path: Vec<u8>,
+     name: Vec<u8>,
+     folder: Option<(u64, u64)>,
++    /// DESIGN 033: the bytes of the file handle of the link, when they were asked and given.
++    fh: Option<Vec<u8>>,
++    /// DESIGN 033: the change date that the handle of the link gave of itself.
++    date: (i64, i64),
+ }
+ 
+ struct Kept {
+@@ -457,6 +587,8 @@ fn record(
+             folder_path: walked.to_vec(),
+             name: name.to_vec(),
+             folder: None,
++            fh: None,
++            date: (0, 0),
+         });
+         let index = kept.recs.len() - 1;
+         kept.by_path.insert(entry.to_vec(), index);
+@@ -567,6 +699,8 @@ fn record(
+         folder_path: walked.to_vec(),
+         name: name.to_vec(),
+         folder: here,
++        fh: None,
++        date: (0, 0),
+     });
+     if hold {
+         kept.by_id.insert(id, index);
+@@ -804,11 +938,49 @@ impl Attempt {
+     /// asked for its text too.
+     fn holds(&mut self) -> bool {
+         let ids = self.kept.opts.ids;
++        let (late, with_fh, with_ct) =
++            (self.kept.opts.late, self.kept.opts.fh, self.kept.opts.ct);
++        if std::env::var_os("PROBE_FDS").is_some() {
++            let open = fs::read_dir("/dev/fd").map(|d| d.count() as u64).unwrap_or(0);
++            MOST_FDS.fetch_max(open, Ordering::Relaxed);
++        }
+         self.kept.recs.iter().all(|rec| {
+             if !ids {
+                 q();
+                 return matches!(fs::read_link(p(&rec.path)), Ok(now) if now.as_os_str().as_bytes() == rec.text);
+             }
++            if late && rec.handle.is_none() {
++                // DESIGN 033: a link that is not held is held anew, and the one handle gives
++                // the number and the text (or the file handle) together.
++                for _ in 0..MAX_HOLDS {
++                    match hold_once(&rec.path, false) {
++                        Ok(Hold2::Link { nlink: 0, .. }) if with_ct && gone_rule() => {
++                            // The link of this handle has left its name already.
++                            GONE.fetch_add(1, Ordering::Relaxed);
++                            return false;
++                        }
++                        Ok(Hold2::Link { handle, id, text, date, .. }) => {
++                            if id != rec.id {
++                                return false;
++                            }
++                            if with_fh {
++                                q();
++                                let now = handle_bytes(&handle).ok();
++                                return now.is_some() && now == rec.fh;
++                            }
++                            if with_ct && date != rec.date {
++                                return false;
++                            }
++                            return text == rec.text;
++                        }
++                        Ok(Hold2::NoText) => {
++                            NO_TEXT.fetch_add(1, Ordering::Relaxed);
++                        }
++                        Ok(Hold2::NotALink) | Err(_) => return false,
++                    }
++                }
++                return false;
++            }
+             q();
+             match fs::symlink_metadata(p(&rec.path)) {
+                 Ok(now) if id_of(&now) == rec.id => {
+@@ -855,9 +1027,31 @@ fn scan_once(attempt: &mut Attempt, space: &[u8]) -> Result<String, Halt> {
+     Ok(found.join(","))
+ }
+ 
++/// DESIGN 033: the attempts of one call: two, as 137 makes them, or `PROBE_ATTEMPTS`. With 1 a
++/// call is one attempt, as a call of the swap cases of the design is.
++fn attempts_of_a_call() -> usize {
++    static ATTEMPTS: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
++    *ATTEMPTS.get_or_init(|| {
++        std::env::var("PROBE_ATTEMPTS")
++            .ok()
++            .and_then(|text| text.parse().ok())
++            .unwrap_or(2)
++    })
++}
++
+ fn scan(space: &[u8], opts: Opts, bound: usize) -> String {
+-    for _ in 0..2 {
++    'attempts: for _ in 0..attempts_of_a_call() {
+         let mut attempt = Attempt::new(bound, opts);
++        // DESIGN 033: the paths that the attempt walks first, so that the links of the scan
++        // itself come after them.
++        for pre in PRE.get().map(Vec::as_slice).unwrap_or(&[]) {
++            match attempt.path(pre.as_bytes()) {
++                Ok(_) => {}
++                Err(Halt::OutOfDate) => continue 'attempts,
++                Err(Halt::Io(error)) => return format!("PRE:{:?}", error.kind()),
++                Err(Halt::Full) => return "FULL".to_owned(),
++            }
++        }
+         let result = match scan_once(&mut attempt, space) {
+             Ok(result) => result,
+             Err(Halt::Io(error)) => format!("ERR:{:?}", error.kind()),
+@@ -1224,6 +1418,92 @@ fn layout(base: &str, name: &str) -> Layout {
+                 allowed: vec![],
+             }
+         }
++        // DESIGN 033: a scan behind 41 links that every attempt walks first, so that no link
++        // of the scan itself is among the first 40 of the attempt.
++        "late-two" | "late-alt" | "late-plain" => {
++            let mut pre = Vec::new();
++            put(&b("fill/target"), b"#");
++            for i in 0..41 {
++                link(&b(&format!("fill/f{i:02}")), "target");
++                pre.push(b(&format!("fill/f{i:02}")));
++            }
++            let _ = PRE.set(pre);
++            let inner = match name {
++                "late-two" => "scan-two",
++                "late-alt" => "scan-alt",
++                _ => "scan-plain",
++            };
++            layout(base, inner)
++        }
++        // DESIGN 033: the two moving links of `scan-two` with `PROBE_WIDE` links at rest
++        // between them in the order of the records, behind 41 links that every attempt walks
++        // first. The space folder is reached through `outer`, then the workflow files
++        // `a000.yaml` and so on, which are links at rest, and last `w.yaml` through `inner`.
++        "late-wide" => {
++            let wide: usize = std::env::var("PROBE_WIDE")
++                .ok()
++                .and_then(|n| n.parse().ok())
++                .unwrap_or(60);
++            let mut pre = Vec::new();
++            put(&b("fill/target"), b"#");
++            for i in 0..41 {
++                link(&b(&format!("fill/f{i:02}")), "target");
++                pre.push(b(&format!("fill/f{i:02}")));
++            }
++            let _ = PRE.set(pre);
++            let mut at_rest = String::new();
++            for (tree, size) in [("oa", 1), ("ob", 2)] {
++                put(&b(&format!("{tree}/space/pero/m.yaml")), &vec![b'#'; size]);
++                link(&b(&format!("{tree}/space/pero/w.yaml")), &b("inner/w"));
++                for i in 0..wide {
++                    link(
++                        &b(&format!("{tree}/space/pero/a{i:03}.yaml")),
++                        &b("fill/target"),
++                    );
++                }
++            }
++            for i in 0..wide {
++                at_rest.push_str(&format!("a{i:03}.yaml=1,"));
++            }
++            put(&b("ia/w"), b"#");
++            put(&b("ib/w"), b"##");
++            link(&b("outer"), "oa");
++            link(&b("inner"), "ia");
++            Layout {
++                call: b("outer/space"),
++                moves: vec![
++                    (b("outer"), "ob".into()),
++                    (b("inner"), "ib".into()),
++                    (b("inner"), "ia".into()),
++                    (b("outer"), "oa".into()),
++                ],
++                allowed: vec![
++                    format!("{at_rest}m.yaml=1,w.yaml=1"),
++                    format!("{at_rest}m.yaml=2,w.yaml=2"),
++                    format!("{at_rest}m.yaml=2,w.yaml=1"),
++                ],
++            }
++        }
++        // DESIGN 033: a scan of `PROBE_N` workflow files that are all links, for the cost.
++        "scan-n" => {
++            let n: usize = std::env::var("PROBE_N")
++                .ok()
++                .and_then(|n| n.parse().ok())
++                .unwrap_or(1000);
++            put(&b("r1/files/sub/w"), b"#");
++            for i in 0..n {
++                link(
++                    &b(&format!("r1/space/pero/w{i:05}.yaml")),
++                    "../../files/sub/w",
++                );
++            }
++            link(&b("cur"), "r1");
++            Layout {
++                call: b("cur/space"),
++                moves: vec![],
++                allowed: vec![],
++            }
++        }
+         other => panic!("no layout {other}"),
+     }
+ }
+@@ -1236,6 +1516,9 @@ fn reader(name: &str) -> Box<dyn Fn(&[u8]) -> String> {
+         strict: true,
+         by_path: false,
+         gate2: false,
++        late: false,
++        fh: false,
++        ct: false,
+     };
+     let by_path = Opts {
+         by_path: true,
+@@ -1278,6 +1561,42 @@ fn reader(name: &str) -> Box<dyn Fn(&[u8]) -> String> {
+         "new2-open" => Box::new(move |path| open_file(path, new2)),
+         "path2-open" => Box::new(move |path| open_file(path, path2)),
+         "new2-scan" => Box::new(move |path| scan(path, scan2, 10_000)),
++        // DESIGN 033: the attempt of this design: 40 links held, no folder rule, a link that
++        // is not held known by number and text.
++        "late-scan" => {
++            let late = Opts {
++                late: true,
++                ..scan2
++            };
++            Box::new(move |path| scan(path, late, 10_000))
++        }
++        // The same with the file handle in the place of the text.
++        "latefh-scan" => {
++            let late = Opts {
++                late: true,
++                fh: true,
++                ..scan2
++            };
++            Box::new(move |path| scan(path, late, 10_000))
++        }
++        // The same with the change date of the link beside its number and its text.
++        "latect-scan" => {
++            let late = Opts {
++                late: true,
++                ct: true,
++                ..scan2
++            };
++            Box::new(move |path| scan(path, late, 10_000))
++        }
++        // The same with the folder rule of 028 (L4) as well, for its cost.
++        "l4-scan" => {
++            let l4 = Opts {
++                late: true,
++                spelling: true,
++                ..scan2
++            };
++            Box::new(move |path| scan(path, l4, 10_000))
++        }
+         other => panic!("no reader {other}"),
+     }
+ }
+@@ -1294,9 +1613,22 @@ fn swap(base: &str, layout_name: &str, reader_name: &str, calls: u64, paced: boo
+         let (stop, done, moved) = (stop.clone(), done.clone(), moved.clone());
+         let moves = layout.moves.clone();
+         let spare = format!("{base}/.spare");
++        // DESIGN 033: a swapper in bursts: `PROBE_BURST` moves as fast as it can, then a rest
++        // until two calls more have returned.
++        let burst: u64 = std::env::var("PROBE_BURST")
++            .ok()
++            .and_then(|text| text.parse().ok())
++            .unwrap_or(0);
+         std::thread::spawn(move || {
+             let mut next = 0;
+             while !stop.load(Ordering::Relaxed) {
++                if burst > 0 && next > 0 && next as u64 % burst == 0 {
++                    let seen = done.load(Ordering::Relaxed);
++                    while done.load(Ordering::Relaxed) < seen + 2 && !stop.load(Ordering::Relaxed)
++                    {
++                        std::thread::yield_now();
++                    }
++                }
+                 let (link_path, text) = &moves[next % moves.len()];
+                 next += 1;
+                 if let Some(one) = link_path.strip_prefix("EXCHANGE:") {
+@@ -1342,11 +1674,20 @@ fn swap(base: &str, layout_name: &str, reader_name: &str, calls: u64, paced: boo
+             wrong += count;
+             " <-- NOT ALLOWED"
+         };
+-        line.push_str(&format!("\n    {count:>9}  {answer:?}{mark}"));
++        let shown = if answer.len() > 80 {
++            format!("...{}", &answer[answer.len() - 40..])
++        } else {
++            answer.clone()
++        };
++        line.push_str(&format!("\n    {count:>9}  {shown:?}{mark}"));
+     }
+     println!(
+-        "swap {layout_name} {reader_name} paced={} calls={calls} moves={} wrong={wrong} refused={refused} no_text={} seconds={:.1}{line}",
++        "swap {layout_name} {reader_name} paced={} burst={} attempts={} gone_rule={} holds_of_a_link_without_a_name={} calls={calls} moves={} wrong={wrong} refused={refused} no_text={} seconds={:.1}{line}",
+         paced as u8,
++        std::env::var("PROBE_BURST").unwrap_or_else(|_| "0".to_owned()),
++        attempts_of_a_call(),
++        gone_rule() as u8,
++        GONE.load(Ordering::Relaxed),
+         moved.load(Ordering::Relaxed),
+         NO_TEXT.load(Ordering::Relaxed),
+         elapsed.as_secs_f64()
+@@ -1559,15 +1900,193 @@ fn cost(base: &str, layout_name: &str, reader_name: &str, calls: u64) {
+     let first = read(layout.call.as_bytes());
+     QUESTIONS.store(0, Ordering::Relaxed);
+     let started = Instant::now();
++    let mut other = 0u64;
+     for _ in 0..calls {
+-        std::hint::black_box(read(layout.call.as_bytes()));
++        if std::hint::black_box(read(layout.call.as_bytes())) != first {
++            other += 1;
++        }
+     }
+     let elapsed = started.elapsed();
+     let shown: String = first.chars().take(60).collect();
+     println!(
+-        "cost {layout_name} {reader_name} calls={calls} microseconds_per_call={:.2} questions_per_call={:.1} answer={shown:?}",
++        "cost {layout_name} {reader_name} calls={calls} microseconds_per_call={:.2} questions_per_call={:.1} answer={shown:?} calls_with_another_answer={other} most_descriptors_at_an_end_check={} max_rss={} (kilobytes on Linux, bytes on macOS)",
+         elapsed.as_secs_f64() * 1e6 / calls as f64,
+         QUESTIONS.load(Ordering::Relaxed) as f64 / calls as f64,
++        MOST_FDS.load(Ordering::Relaxed),
++        max_rss(),
++    );
++}
++
++/// DESIGN 033: the largest resident set of the process so far.
++fn max_rss() -> i64 {
++    let mut usage = std::mem::MaybeUninit::<libc::rusage>::zeroed();
++    let r = unsafe { libc::getrusage(libc::RUSAGE_SELF, usage.as_mut_ptr()) };
++    if r != 0 {
++        return -1;
++    }
++    unsafe { usage.assume_init() }.ru_maxrss as i64
++}
++
++/// DESIGN 033, the premise of a file handle: a link is replaced `replacements` times by a
++/// rename of a new link over its name, with two texts in turn, and nothing is held. After
++/// every replacement the link is opened, asked and closed. Counted: how often the link had a
++/// number that an earlier link of the run had; and among those, how often it also had the
++/// text, the change date, and the bytes of the file handle of that earlier link.
++fn premise_handle(base: &str, replacements: u64) {
++    let b = |rest: &str| format!("{base}/{rest}");
++    put(&b("a"), b"a");
++    link(&b("l"), "a");
++    // number -> (text, change date, file handle) of the link that had it last
++    let mut seen: BTreeMap<(u64, u64), (Vec<u8>, (i64, i64), Result<Vec<u8>, i32>)> = BTreeMap::new();
++    let (mut again, mut same_text, mut same_date, mut same_text_and_date, mut same_fh) =
++        (0u64, 0u64, 0u64, 0u64, 0u64);
++    let mut fh_failed: BTreeMap<i32, u64> = BTreeMap::new();
++    let mut kinds: BTreeMap<String, u64> = BTreeMap::new();
++    // With `PROBE_ASK_EVERY=k` only every k-th link is opened and asked: the links between
++    // them come and go without a question, as under an attempt that asks a link at its hold
++    // and at its end check.
++    let every: u64 = std::env::var("PROBE_ASK_EVERY")
++        .ok()
++        .and_then(|value| value.parse().ok())
++        .unwrap_or(1);
++    for i in 0..=replacements {
++        if i > 0 {
++            replace(&b("l"), &b(".spare"), if i % 2 == 0 { "a" } else { "b" });
++        }
++        if i % every != 0 {
++            continue;
++        }
++        let handle = open_link(b("l").as_bytes()).unwrap();
++        let about = handle.metadata().unwrap();
++        let id = id_of(&about);
++        let text = text_of(&handle).unwrap();
++        let date = (about.ctime(), about.ctime_nsec());
++        let fh = handle_bytes(&handle);
++        match &fh {
++            Ok(bytes) => {
++                let kind = i32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
++                *kinds
++                    .entry(format!("type {kind}, {} bytes", bytes.len() - 4))
++                    .or_default() += 1;
++            }
++            Err(errno) => *fh_failed.entry(*errno).or_default() += 1,
++        }
++        drop(handle);
++        if let Some((old_text, old_date, old_fh)) = seen.get(&id) {
++            again += 1;
++            if *old_text == text {
++                same_text += 1;
++            }
++            if *old_date == date {
++                same_date += 1;
++            }
++            if *old_text == text && *old_date == date {
++                same_text_and_date += 1;
++            }
++            if fh.is_ok() && *old_fh == fh {
++                same_fh += 1;
++            }
++        }
++        seen.insert(id, (text, date, fh));
++    }
++    println!(
++        "premise handle: asked_every={every} replacements={replacements} numbers={} a_number_again={again} with_the_same_text={same_text} with_the_same_change_date={same_date} with_the_same_text_and_change_date={same_text_and_date} with_the_same_file_handle={same_fh} file_handles={kinds:?} no_file_handle_by_errno={fh_failed:?}",
++        seen.len()
++    );
++}
++
++/// DESIGN 033: the change date under a swapper that never rests. One link is replaced again
++/// and again, by a second thread, with two texts in turn. The reader holds the link once
++/// (opens it, asks the handle about itself and for its text, closes it), waits until the
++/// swapper has counted three replacements more, so that at least two were made wholly after
++/// the first hold, and holds the link again. Counted: how often the second hold gave the
++/// number, the text and the change date of the first, although the link of the first hold
++/// was certainly replaced at least twice in between. With `PROBE_ASK_FOLDER=1` the reader
++/// also asks the folder of the link before every hold, as a walk that comes through the
++/// folder does.
++fn premise_back(base: &str, pairs: u64) {
++    let b = |rest: &str| format!("{base}/{rest}");
++    put(&b("a"), b"a");
++    put(&b("b"), b"b");
++    link(&b("l"), "a");
++    let ask_folder = std::env::var("PROBE_ASK_FOLDER").is_ok();
++    let stop = Arc::new(AtomicBool::new(false));
++    let moved = Arc::new(AtomicU64::new(0));
++    let swapper = {
++        let (stop, moved) = (stop.clone(), moved.clone());
++        let (l, spare) = (b("l"), b(".spare"));
++        std::thread::spawn(move || {
++            let mut next = 0u64;
++            while !stop.load(Ordering::Relaxed) {
++                next += 1;
++                replace(&l, &spare, if next % 2 == 0 { "a" } else { "b" });
++                moved.fetch_add(1, Ordering::SeqCst);
++            }
++        })
++    };
++    let l = b("l");
++    // With `PROBE_NLINK=1` a hold whose handle says that its link has no name any more (the
++    // link count 0: the link was replaced between the open and the question) is made again,
++    // at most 16 times, as a hold that gave nothing is.
++    let again_when_gone = std::env::var("PROBE_NLINK").is_ok();
++    let gone = std::cell::Cell::new(0u64);
++    let hold = || -> Option<((u64, u64), Vec<u8>, (i64, i64))> {
++        for _ in 0..16 {
++            if ask_folder {
++                let _ = fs::symlink_metadata(base);
++            }
++            let handle = open_link(l.as_bytes()).ok()?;
++            let about = handle.metadata().ok()?;
++            if !about.file_type().is_symlink() {
++                return None;
++            }
++            if about.nlink() == 0 {
++                gone.set(gone.get() + 1);
++                if again_when_gone {
++                    continue;
++                }
++            }
++            let text = text_of(&handle).ok()?;
++            return Some((id_of(&about), text, (about.ctime(), about.ctime_nsec())));
++        }
++        None
++    };
++    let (mut number, mut number_text, mut number_date, mut all_three, mut none) =
++        (0u64, 0u64, 0u64, 0u64, 0u64);
++    for _ in 0..pairs {
++        let Some(first) = hold() else {
++            none += 1;
++            continue;
++        };
++        let after = moved.load(Ordering::SeqCst);
++        while moved.load(Ordering::SeqCst) < after + 3 {
++            std::hint::spin_loop();
++        }
++        let Some(second) = hold() else {
++            none += 1;
++            continue;
++        };
++        if first.0 == second.0 {
++            number += 1;
++            if first.1 == second.1 {
++                number_text += 1;
++            }
++            if first.2 == second.2 {
++                number_date += 1;
++            }
++            if first.1 == second.1 && first.2 == second.2 {
++                all_three += 1;
++            }
++        }
++    }
++    stop.store(true, Ordering::Relaxed);
++    swapper.join().unwrap();
++    println!(
++        "premise back: pairs={pairs} folder_asked={} again_when_gone={} moves={} holds_of_a_link_without_a_name={} the_number_again={number} with_the_text={number_text} with_the_change_date={number_date} with_the_text_and_the_change_date={all_three} no_hold={none}",
++        ask_folder as u8,
++        again_when_gone as u8,
++        moved.load(Ordering::SeqCst),
++        gone.get()
+     );
+ }
+ 
+@@ -1858,6 +2377,8 @@ fn main() {
+         "premise-hold" => premise_hold(&arg(2), arg(3).parse().unwrap(), false),
+         "premise-hold-path" => premise_hold(&arg(2), arg(3).parse().unwrap(), true),
+         "premise-number" => premise_number(&arg(2), arg(3).parse().unwrap()),
++        "premise-handle" => premise_handle(&arg(2), arg(3).parse().unwrap()),
++        "premise-back" => premise_back(&arg(2), arg(3).parse().unwrap()),
+         "premise-file" => premise_file(&arg(2), arg(3).parse().unwrap()),
+         other => panic!("no command {other}"),
+     }
