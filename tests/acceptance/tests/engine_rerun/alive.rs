@@ -8,7 +8,7 @@
 use pero_contracts::state::{RunStatus, StepStatus};
 use pero_engine::RerunError;
 
-use crate::kit::{Kit, Liveness, exit_attempt, p1, p2, with_process};
+use crate::kit::{Kit, Liveness, exit_attempt, lost_attempt, p1, p2, with_process};
 use crate::rig::{
     Base, ONLY_AB, PARAMS3, assert_steps, not_run_cancelled, refused_and_nothing_written,
     region_us, rerun,
@@ -130,6 +130,35 @@ async fn case_25_an_attempt_that_ended_with_an_exit_code_is_not_asked_about() {
     rerun(&engine, &base, "b").await;
 
     assert_eq!(kit.launcher.questions(&p1()), 0);
+}
+
+/// Form (c) of case 25. Its text is part B of the ruling on the acceptance tests in
+/// `tasks/207-engine-rerun-reuse/design-review-2.md`, not `test-cases.md`.
+#[tokio::test(flavor = "local")]
+async fn case_25_an_earlier_attempt_that_was_lost_is_not_asked_about() {
+    let kit = Kit::accepted(CHAIN).await;
+    // `b: failed` with two attempts: the first ended with the reason `lost` and has the
+    // process P1, the last ended with the exit code 1 and has the process P2.
+    let b = kit.state(
+        "b",
+        StepStatus::Failed,
+        vec![
+            with_process(lost_attempt(1, 0, 1), &p1()),
+            with_process(exit_attempt(2, 1, 2, 1), &p2()),
+        ],
+    );
+    let base = Base::new(60, CHAIN, RunStatus::Failed)
+        .states(vec![kit.success("a", 1), b])
+        .seed(&kit)
+        .await;
+    kit.launcher.script(&p1(), Liveness::Alive);
+    kit.launcher.script(&p2(), Liveness::Alive);
+    let engine = kit.engine();
+
+    rerun(&engine, &base, "b").await;
+
+    // BA6: the last attempt of the state decides, and it ended with an exit code.
+    assert_eq!(kit.launcher.all_questions(), 0);
 }
 
 #[tokio::test(flavor = "local")]

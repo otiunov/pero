@@ -37,6 +37,34 @@ async fn case_36_a_value_that_the_caller_gave_the_base_is_carried() {
     assert_eq!(context.overridden, overridden(&["region"]));
 }
 
+/// The second form of case 36. Its text is part B of the ruling on the acceptance tests in
+/// `tasks/207-engine-rerun-reuse/design-review-2.md`, not `test-cases.md`.
+#[tokio::test(flavor = "local")]
+async fn case_36_a_carried_value_that_equals_the_current_default_stays_overridden() {
+    let kit = Kit::accepted(PARAMS).await;
+    // The context of the base has the three defaults of `PARAMS`, and `overridden` with
+    // `limit` alone: the caller of the base gave `limit` the value that is also its default.
+    let base = Base::new(60, PARAMS, RunStatus::Failed)
+        .states(vec![kit.failed("a", 1)])
+        .context(|context| {
+            context.params = params(r#"{"region":"eu","limit":3,"full":false}"#);
+            context.overridden = overridden(&["limit"]);
+        })
+        .seed(&kit)
+        .await;
+    let engine = kit.engine();
+
+    let run = rerun(&engine, &base, "a").await;
+
+    // NR4: the value is carried, and its name stays in `overridden`.
+    let context = kit.fx.stored_context(&run.run_ref()).await;
+    assert_eq!(
+        context.params,
+        params(r#"{"region":"eu","limit":3,"full":false}"#)
+    );
+    assert_eq!(context.overridden, overridden(&["limit"]));
+}
+
 #[tokio::test(flavor = "local")]
 async fn case_37_the_defaults_are_the_current_ones_and_a_dropped_name_is_dropped() {
     let kit = Kit::accepted(PARAMS).await;

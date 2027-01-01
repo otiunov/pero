@@ -6,9 +6,9 @@
 //!
 //! The number in a test name is the number of the test case it covers. This target holds the
 //! cases 1 to 57 and 59 to 65. A case with several forms has one test for every form, so that
-//! a failure names it: the cases 14, 20, 25, 31 and 43 have two tests each, and the cases 15
-//! and 18 three. Case 61 is one test, because its second call is made with the engine of the
-//! first. Case 58, with a real wrapper, is the target `engine_rerun_real`.
+//! a failure names it: the cases 14, 20, 31, 36 and 43 have two tests each, and the cases 15,
+//! 18 and 25 three. Case 61 is one test, because its second call is made with the engine of
+//! the first. Case 58, with a real wrapper, is the target `engine_rerun_real`.
 //!
 //! **What runs here.** The engine runs in the test process, on the thread of the test, with
 //! the stand-ins of the tasks 200, 203 and 205 and a `ManualClock`. Three frozen files are

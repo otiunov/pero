@@ -128,15 +128,15 @@ The branch was first updated from main: `git merge --no-ff origin/main` made the
 
 ### Files
 
-Added, the in-process target `engine_rerun` (73 tests for the 64 cases 1 to 57 and 59 to 65):
+Added, the in-process target `engine_rerun` (75 tests for the 64 cases 1 to 57 and 59 to 65; 73 before the ruling of the design reviewer, which added two, see “After the ruling of the design reviewer”):
 
 - `tests/acceptance/tests/engine_rerun/main.rs`: the description of the target and the modules. It takes in three frozen files with `#[path]` and `#[allow(dead_code)]`, unchanged and never as a copy: `../engine_core/support.rs` as `support`, `../engine_adopt/kit.rs` as `kit`, `../engine_check/kit.rs` as `check_kit`.
 - `tests/acceptance/tests/engine_rerun/rig.rs`: what the three frozen files lack (no test): the bodies `PARAMS2`, `PARAMS3`, `ONLY_AB` and `NEEDS_SECRET`; the base of TR2 (`Base`, `base`, `base_id`); the call of TR3 (`rerun_of`, `rerun`, `refused`, `refused_and_nothing_written`), generic over the gate, the history and the checker; the documents of a rerun that an earlier daemon left (`rerun_context`, `rerun_on_disk`); the looks at the place of an output (`out`, `out_new`, `link_text`, `nothing_at`, `folder_at`, `assert_link`); `assert_steps`; `head_lk3` and `start_failure`.
 - `tests/acceptance/tests/engine_rerun/call.rs`: 8 tests.
 - `tests/acceptance/tests/engine_rerun/refusals.rs`: 18 tests.
-- `tests/acceptance/tests/engine_rerun/alive.rs`: 8 tests.
+- `tests/acceptance/tests/engine_rerun/alive.rs`: 9 tests.
 - `tests/acceptance/tests/engine_rerun/reuse.rs`: 11 tests.
-- `tests/acceptance/tests/engine_rerun/params.rs`: 4 tests.
+- `tests/acceptance/tests/engine_rerun/params.rs`: 5 tests.
 - `tests/acceptance/tests/engine_rerun/output.rs`: 12 tests.
 - `tests/acceptance/tests/engine_rerun/restart.rs`: 5 tests.
 - `tests/acceptance/tests/engine_rerun/closes.rs`: 4 tests.
@@ -157,7 +157,7 @@ None of the names `pero_exe`, `get_program`, `get_envs` and `current_exe` stands
 
 ### The tests and the cases
 
-One test per case and per form. A case with several forms: 14, 20, 25, 31 and 43 have two tests each, 15 and 18 three each; case 61 is one test (decision D9).
+One test per case and per form. A case with several forms: 14, 20, 31, 36 and 43 have two tests each, 15, 18 and 25 three each; case 61 is one test (decision D9). That is 64 cases and 11 further forms, 75 tests. Form (c) of case 25 and the second form of case 36 are not in `test-cases.md`: their text is part B of the ruling on the acceptance tests in `design-review-2.md`.
 
 `call.rs`:
 
@@ -205,6 +205,7 @@ One test per case and per form. A case with several forms: 14, 20, 25, 31 and 43
 | `case_24_a_lost_attempt_whose_wrapper_lives_refuses_the_rerun` | 24 |
 | `case_25_a_state_that_is_no_step_of_the_current_version_is_not_asked_about` | 25 (a) |
 | `case_25_an_attempt_that_ended_with_an_exit_code_is_not_asked_about` | 25 (b) |
+| `case_25_an_earlier_attempt_that_was_lost_is_not_asked_about` | 25 (c), of the ruling |
 | `case_60_of_two_living_wrappers_the_first_in_the_file_is_named` | 60 |
 | `case_61_a_living_wrapper_is_answered_before_a_refused_value` | 61, (a) and then (b) with the same engine |
 
@@ -229,6 +230,7 @@ One test per case and per form. A case with several forms: 14, 20, 25, 31 and 43
 | Test | Case |
 | --- | --- |
 | `case_36_a_value_that_the_caller_gave_the_base_is_carried` | 36 |
+| `case_36_a_carried_value_that_equals_the_current_default_stays_overridden` | 36, the second form, of the ruling |
 | `case_37_the_defaults_are_the_current_ones_and_a_dropped_name_is_dropped` | 37 |
 | `case_38_a_carried_value_that_the_current_version_refuses` | 38 |
 | `case_39_the_version_the_hash_the_copy_and_the_source_root_of_the_moment` | 39 |
@@ -343,7 +345,7 @@ On the Mac, in the scratch copy with the stand-in, in this order:
 | Command | Result |
 | --- | --- |
 | `cargo test -p pero-acceptance --test ops_wire_prune case_67`, first and alone | 1 passed |
-| `cargo test -p pero-acceptance --test engine_rerun` | 73 passed, in every run without a fault; the last runs with the tests as they are committed |
+| `cargo test -p pero-acceptance --test engine_rerun` | 73 passed, in every run without a fault, with the 73 tests that the design reviewer ruled on. With the two tests of the ruling, which are the tests as they are committed: 75 passed (“After the ruling of the design reviewer”) |
 | `cargo test -p pero-acceptance --test engine_adopt`, with the eight lines | 117 passed |
 | the five other frozen in-process engine targets | `engine_check` 48, `engine_core` 72, `engine_hooks` 64, `engine_notice` 56, `engine_retries` 27: all passed |
 | `cargo test -p pero-acceptance --test engine_rerun_real`, after the in-process targets were green, as a command of its own under a limit just below ten minutes (570 s and 590 s, the longest the tool allows), not interrupted | 1 passed, in each of its three runs; `pgrep -fl "pero wrapper"` found nothing after each |
@@ -382,7 +384,7 @@ So the links of reused outputs behave on Linux as on the Mac, on a tmpfs and on 
 
 Seeded in the stand-in, against `engine_rerun` only; no fault was seeded against the real target. The stand-in reads the number of one fault from an environment variable, so one build serves every fault run: the test program is started once for each fault, under a time limit. The run without a fault passed before and after (73 passed). The known fault 1 was shown to fail first. The table is the last series, which ran every fault once more against the tests as they are committed. A test is named by its case.
 
-79 faults seeded, 74 caught, 5 survivors.
+79 faults seeded. With the 73 tests that the design reviewer ruled on: 74 caught, 5 survivors. With the 75 tests as they are committed: 76 caught, 3 survivors (S1 to S3, which stay with the unit cases). The two tables show the series with the 73 tests, and the rows of the faults 94 and 98 also what the two added tests do.
 
 In `rerun` (the statements RR, BA, RU and NR):
 
@@ -440,9 +442,9 @@ In `rerun` (the statements RR, BA, RU and NR):
 | 51. a `reused` state with `reused_from` is a usable result without a look at the folder | 33 |
 | 82. the look of RU1 is made in the folder of the base and not of the origin | 32 |
 | 93. `NotFinished` always names the status `running` | 15 (`queued` and `needs_attention`) |
-| 94. a carried name is put into `overridden` only when its value differs from the current default | none: **survivor S4** |
+| 94. a carried name is put into `overridden` only when its value differs from the current default | none of the 73 (**survivor S4**); since the ruling 36 (the second form) |
 | 96. the trigger names the first step of the file that runs again | 29 |
-| 98. BA6 looks at the first attempt that has a process and is open or lost, not at the last attempt | none: **survivor S5** |
+| 98. BA6 looks at the first attempt that has a process and is open or lost, not at the last attempt | none of the 73 (**survivor S5**); since the ruling 25 (c) |
 
 In the run task (the statements LK and NR8):
 
@@ -477,13 +479,13 @@ Every fault run ended with the exit code of a failed test or with success; none 
 
 The faults 85 and 96 had passed every test in their first series. They are caught by the assertions E16 and E17, which were added for them, and the table shows the series after that.
 
-The five survivors, each with what is proposed for it. None of them is closed by an assertion that a statement gives to an existing case, so nothing was added for them.
+The five survivors of the 73 tests, each with what was proposed for it. None of them is closed by an assertion that a statement gives to an existing case, so nothing was added for them before the ruling. The design reviewer then ruled: S1 to S3 stay with the unit cases U12, U1 and U2 of the developer, and S4 and S5 are closed by one added test each.
 
 - **S1 (fault 4), RR1 and RR2.** When the workflow has no accepted version and the run does not exist either, `NoRun` is answered in place of `NoWorkflow`. Case 10 has a base, so the two answers do not meet in it. The unit case U12 (the counting store: the four reads in their order, none after a refusal) covers it: this fault reads the run state before the accepted workflow. So a unit test of the developer is owed and is already in `test-cases.md`; it was not run here. A further form of case 10 with no run `B(60)` would show it in the acceptance tests too; it is not owed.
 - **S2 (fault 18), RU2.** Case 30 has the state of `b` as `reused` without `reused_from`, and TR2 makes an output folder only for a `success` state, so nothing stands at `OUT(B(60), b)`: a stand-in that takes the base as the origin of such a state finds no folder there and lets `b` run again all the same. The unit case U1 (the table with and without `reused_from`, with and without a folder) covers it and is in `test-cases.md`. A further form of case 30 would close it in the acceptance tests: the same base with a folder at `OUT(B(60), b)`, `rerun(B, c)`, and `b` is `waiting`.
 - **S3 (fault 21), RU3.** One pass in the order of the file gives the same plan as the fixed point whenever every step stands after the steps it needs, and every body of the frozen files is written so. The unit case U2 is exactly this and is in `test-cases.md`. An acceptance form would need a body of its own with a step before a step it needs; it is not proposed.
-- **S4 (fault 94), NR4.** No case carries a value that equals the current default. Proposed: a further form of case 36, in which the context of the base has `limit` 3 and `overridden` with `limit`, and the new context has `overridden` with `limit` alone; or a row of U4.
-- **S5 (fault 98), BA6 (“the last attempt of its state”).** No case has a state with more than one attempt. Proposed: a further form of case 25, (c): the state of `b` has two attempts, the first `lost` with the process P1 and the last ended with an exit code; P1 is alive; `rerun(B, b)` answers `Ok` and P1 was asked 0 times. Or a unit test of the developer.
+- **S4 (fault 94), NR4.** No case carries a value that equals the current default. Proposed: a further form of case 36, in which the context of the base has `limit` 3 and `overridden` with `limit`, and the new context has `overridden` with `limit` alone; or a row of U4. **Closed by the ruling:** the test `case_36_a_carried_value_that_equals_the_current_default_stays_overridden` fails under fault 94.
+- **S5 (fault 98), BA6 (“the last attempt of its state”).** No case has a state with more than one attempt. Proposed: a further form of case 25, (c): the state of `b` has two attempts, the first `lost` with the process P1 and the last ended with an exit code; P1 is alive; `rerun(B, b)` answers `Ok` and P1 was asked 0 times. Or a unit test of the developer. **Closed by the ruling:** the test `case_25_an_earlier_attempt_that_was_lost_is_not_asked_about` fails under fault 98.
 
 ### Not run
 
@@ -509,8 +511,8 @@ No command was refused.
 In the worktree, under `target/acc-207/` (ignored by git; nothing there can be removed without `rm`):
 
 - `copy/`: the scratch copy with the stand-in, and `copy/acc207/` with the scripts of the container runs.
-- `build/`: the build folder of the scratch copy, emptied with `cargo clean` at the end (18340 files, 3.0 GiB removed).
-- `faults.sh`, `wait-lines.sh`, the folder `faults/` with one log per fault, the summaries `faults-known.txt`, `faults-all.txt`, `faults-batch2.txt`, `faults-batch3.txt` and `faults-final.txt`, and the logs of the runs (`run-*.log`, `clippy-*.log`, `wt-*.log`, `linux-run-1.log`, `linux-run-2.log`).
+- `build/`: the build folder of the scratch copy, emptied with `cargo clean` at the end of the step (18340 files, 3.0 GiB removed) and again after the runs for the ruling (8663 files, 1.7 GiB removed).
+- `faults.sh`, `wait-lines.sh`, the folder `faults/` with one log per fault, the summaries `faults-known.txt`, `faults-all.txt`, `faults-batch2.txt`, `faults-batch3.txt`, `faults-final.txt` and `faults-ruling.txt`, and the logs of the runs (`run-*.log`, `clippy-*.log`, `wt-*.log`, `linux-run-1.log`, `linux-run-2.log`).
 
 The build output of the worktree’s own `target/` grew by the runs in the worktree and was not cleaned, as the task asks.
 
@@ -520,4 +522,37 @@ The folder `.pero` in the home folder did not exist at the start of this step an
 
 ### The pause and the two commits
 
-The person paused the loop before this step was closed, and resumed it later. At the pause the work was committed as `e1320c2`, “WIP, not frozen: …”. That commit already holds every file under `tests/acceptance/` in its last form: after the pause no test file changed, only these notes. What was still open at the pause was run after it, on the Mac: the linter over all targets and the real target on the last state of the scratch copy, and once more the checks of the frozen change on the tree of the commit; they are in “What was run”. No container ran after the pause. The commit that closes the step follows `e1320c2` and changes this file alone, so the files of the two new folders and `engine_adopt/take_up.rs` are the same in both.
+The person paused the loop before this step was closed, and resumed it later. At the pause the work was committed as `e1320c2`, “WIP, not frozen: …”. That commit already holds every file under `tests/acceptance/` in the form that the design reviewer then ruled on: between the pause and the ruling no test file changed, only these notes. What was still open at the pause was run after it, on the Mac: the linter over all targets and the real target on the last state of the scratch copy, and once more the checks of the frozen change on the tree of the commit; they are in “What was run”. No container ran after the pause. The commit that closes the step, `3c8647d`, follows `e1320c2` and changes this file alone, so the files of the two new folders and `engine_adopt/take_up.rs` are the same in both.
+
+### After the ruling of the design reviewer
+
+The design reviewer ruled on `3c8647d` in the section “Ruling on the acceptance tests of step 2a” of `design-review-2.md` (commit `507c9cd`): changes requested. The point on case 1, E1 to E17, D1 to D14 and the eight lines of `take_up.rs` stand; S1 to S3 stay with the unit cases U12, U1 and U2; two tests are added for S4 and S5. Exactly that change was made, and nothing else:
+
+- `tests/acceptance/tests/engine_rerun/alive.rs`: the new test `case_25_an_earlier_attempt_that_was_lost_is_not_asked_about`, form (c) of case 25 as part B of the ruling gives it (BA6). The `use` line of the kit comes back with one more name, `lost_attempt`. No other line changed.
+- `tests/acceptance/tests/engine_rerun/params.rs`: the new test `case_36_a_carried_value_that_equals_the_current_default_stays_overridden`, the second form of case 36 as part B gives it (NR4). No existing line changed.
+- `tests/acceptance/tests/engine_rerun/main.rs`: the sentence of the head that counts the forms, three `//!` lines; no line of code.
+- No existing test changed or was renamed, and no other file under `tests/acceptance/` changed. `engine_adopt/take_up.rs` is as in `3c8647d`. Nothing under `crates/` differs from main.
+
+Both forms could be written as the ruling gives them; nothing was chosen. One thing beyond its words: each of the two tests has a doc comment of two lines that says where the text of its form stands.
+
+`engine_rerun` now has 75 tests, and `engine_rerun_real` 1, for the same 65 cases.
+
+What ran for this change, on the Mac only, in the scratch copy with the stand-in, which holds the tests exactly as they are committed (the two trees of `tests/acceptance` were compared and do not differ), from an empty build folder, with `--locked --offline` and a time limit on every test run, all in the test process:
+
+| Command | Result |
+| --- | --- |
+| `cargo test -p pero-acceptance --test ops_wire_prune case_67`, first and alone | 1 passed |
+| `cargo test -p pero-acceptance --test engine_rerun` | 75 passed, the two new tests among them |
+| the same with fault 94 | 74 passed, 1 failed: `case_36_a_carried_value_that_equals_the_current_default_stays_overridden` |
+| the same with fault 98 | 74 passed, 1 failed: `case_25_an_earlier_attempt_that_was_lost_is_not_asked_about` |
+| the same with no fault, after the two | 75 passed |
+| `cargo clippy -p pero-acceptance --all-targets -- -D warnings` | exit 0, no warning |
+| `cargo fmt --all -- --check`, in the scratch copy and in the worktree | passes |
+
+So all 75 tests pass against the stand-in with the tests as they are committed, fault 94 now fails the new test of case 36 and fault 98 the new test of case 25, and the linter and the format check of the acceptance crate pass. Of the 79 faults 76 are now caught; the three that are left are S1 to S3.
+
+A fault of the stand-in is switched on by an environment variable of the test process, so the sources of the stand-in were not touched for the two fault runs: their checksums before and after are the same.
+
+Not run for this change: `engine_rerun_real` and the other engine targets (no file of them changed, and the ruling asks for none); anything on Linux (the ruling asks for none, and no container was started); the other 77 faults again. The two new tests have run on no Linux system.
+
+No slip that I know of in this round, and no command was refused. At its end `pgrep -fl "pero wrapper"` found nothing, and the folder `.pero` in the home folder does not exist.
