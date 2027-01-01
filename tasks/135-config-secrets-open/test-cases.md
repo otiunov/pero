@@ -8,6 +8,8 @@ Task 136-config-open changed one row of this file, the row of K5 in the section 
 
 Task 034-platform-open-macos-26 changed cases of this file after the first failure of the target `platform_open` on a runner with macOS 26: the short form of T4, one sentence of the convention “The swap”, the paragraph under “A path that is given to another entry while it is opened”, the cases 24 and 25, and the sections “What only one system can check”, “Coverage” and “Count”. The old and the new text of each stand in section 9 of `tasks/034-platform-open-macos-26/spec.md`. This file holds the new text, and it holds from the merge of 034.
 
+Task 035-platform-open-slash-macos-26 changed two rows of this file, after the frozen case 15 failed on a runner with macOS 26 and the function was changed: the reading case 30, and one new row in the section “Coverage”. No case of kind A changed. The old and the new text stand in section 11 of `tasks/035-platform-open-slash-macos-26/spec.md`. This file holds the new text, and it holds from the merge of 035.
+
 These are the cases of the task 135, the open in `pero-platform`, and of no other task. They keep the numbers of iteration 1. Case 43 was added in iteration 2 and case 44 by 026, and both are of kind A, so the cases of kind A are 1 to 26, 43 and 44. The cases that iteration 1 wrote for the callers in `pero-config`, 101 to 116, are not here: they are in `draft-136.md`, which is a draft for the designer of 136 and no source of tests.
 
 Kinds, as 017 and 134 use them:
@@ -135,7 +137,7 @@ These four cases cannot fail for a correct function, apart from the one answer o
 
 | # | Start | Action | Expected | Checks | Kind |
 | --- | --- | --- | --- | --- | --- |
-| 30 | The diff | Read `open_regular` and `look` | `open_regular` is the open and then `look`. `look` asks `file.metadata()` once and nothing else, and uses its path only in an error. The only question about a path is the one of O7, after an open that failed, and nothing of its answer reaches an `OpenedFile`. Nothing is asked before the open, and nothing stands between the open and the question to the handle. The two functions start no thread, take no clock and keep nothing between two calls | O3, O4, O7, O8, V4, H5, N2, R3, R4, R5 | R |
+| 30 | The diff | Read `open_regular` and `look` | `open_regular` is the open and then `opened_answer`, which is `look` and then the rule of O10 and asks the system nothing else (text of 035; R6). `look` asks `file.metadata()` once and nothing else, and uses its path only in an error. The only question about a path is the one of O7, after an open that failed, and nothing of its answer reaches an `OpenedFile`. Nothing is asked before the open, and nothing stands between the open and the question to the handle. The two functions start no thread, take no clock and keep nothing between two calls | O3, O4, O7, O8, V4, H5, N2, R3, R4, R5 | R |
 | 31 | The diff | Read how the file is opened | `OpenOptions::new().read(true)` and no other setting of `OpenOptions`: no write, create, truncate or append. `custom_flags` gets `sys::open_flags`, with `true` exactly for `LastLink::Refuse` | O2, O9, L2 | R |
 | 32 | The diff | Read every path through the two functions | No byte is read outside the tests. Every error path drops the handle. Nothing keeps a handle alive: no `mem::forget`, no `ManuallyDrop`, no raw descriptor. `into_file` returns the stored file and does nothing else; the three other methods return stored numbers | O6, O9, H1, H3, V5 | R |
 | 33 | The diff | Read how a kind is found | Each type of the system gets the kind of K2, both device types give `Device`, and what none of the questions names is `Other`. With `Follow` the question of O7 follows links, so `Link` cannot be its answer | K2, K3 | R |
@@ -204,6 +206,7 @@ Two answers: (c) of the cases 24 and 25 is allowed on Linux only, so only a run 
 | W5 | 36 |
 | C1, C2 | 7, 8, 24, 44 |
 | R1 to R5 | 26, 29, 30 |
+| O10, R6 (text of 035) | the cases of `tasks/035-platform-open-slash-macos-26/test-cases.md` |
 | Section 14 | 42 |
 | T5 | 6, 11, 12, 22, 23 |
 
