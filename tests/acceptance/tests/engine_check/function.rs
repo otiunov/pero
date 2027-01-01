@@ -180,6 +180,8 @@ fn case_27_the_texts_of_the_check() {
         ("", Rule::EmptyPath),
         ("a\u{7}b", Rule::ControlCharacter),
         ("a\u{7f}b", Rule::ControlCharacter),
+        // A control character outside ASCII (the ruling on these tests, B1; CR2).
+        ("a\u{85}b", Rule::ControlCharacter),
         ("/etc/x.json", Rule::AbsolutePath),
         ("../x.json", Rule::ParentComponent),
         ("a/../x.json", Rule::ParentComponent),
@@ -478,6 +480,23 @@ fn case_29_files_that_cannot_be_opened_and_links() {
             }
             assert_opened(answer, field, expected, &row);
         }
+    }
+
+    // A link at the place of the result to a file that does not match (the ruling on these
+    // tests, B3; 5.2, CR3, CR4, CR8). The error names `R`, the path of the link, and not the
+    // path of the file behind it.
+    {
+        let row = "a link to a file that does not match at the place of the result";
+        let dir = Dir::empty();
+        dir.schema(S.as_bytes());
+        let elsewhere = dir.folder("elsewhere");
+        let target = format!("{elsewhere}/bad.json");
+        put(&target, br#"{"rows":0}"#);
+        let link = dir.r();
+        if let Err(error) = symlink(&target, &link) {
+            panic!("{row}: cannot link {link} to {target}: {error}");
+        }
+        assert_judged(&dir, dir.judge(), Mismatch, row);
     }
 
     // A link to the output folder as the first argument.

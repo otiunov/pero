@@ -229,9 +229,9 @@ The target is new, `tests/acceptance/tests/engine_check/`. No existing file unde
 | 24 | `scripted::case_24_the_line_of_a_check_that_could_not_be_made` (5 rows) |
 | 25 | `scripted::case_25_a_failed_check_fails_the_run_for_its_hooks_and_an_entry_is_never_checked`, `scripted::case_25_a_passed_check_and_the_hook_of_a_success` |
 | 26 | `function::case_26_what_is_judged` (10 rows) |
-| 27 | `function::case_27_the_texts_of_the_check` (9 rows, each as `check.file` and as `check.schema`) |
+| 27 | `function::case_27_the_texts_of_the_check` (10 rows, each as `check.file` and as `check.schema`: the 9 of the case and the row of the ruling, B1) |
 | 28 | `function::case_28_which_fault_is_named` (10 rows) |
-| 29 | `function::case_29_files_that_cannot_be_opened_and_links` (5 rows for each of the two files, and the two forms of the first argument) |
+| 29 | `function::case_29_files_that_cannot_be_opened_and_links` (5 rows for each of the two files, the row of the ruling, B3, for the result file, and the two forms of the first argument) |
 | 30 | `function::case_30_the_two_bounds_on_the_size` (6 rows) |
 | 31 | `function::case_31_texts_that_are_no_json` (the 11 rows that are not deep), `function::case_31_the_depth` (the six rows with 127, 128 or 200 levels, on a thread with a stack of 8 MiB) |
 | 32 | `function::case_32_documents_that_are_no_schema` (7 rows) |
@@ -287,6 +287,10 @@ Every assertion that goes beyond the words of its case, with the statement that 
 12. **“Dropped without an answer”** is counted by the scripted checker as “the future was dropped before it returned its answer”. A check that got its answer from the test in the same turn in which the engine drops it (case 17 with a wrong engine) therefore counts as a drop, which is what the case wants to catch.
 13. **Checks of what a test built itself**, which say nothing of the product: the byte lengths of the built documents (cases 3, 30, 42), the number of characters of the expected texts of case 24 where the row names one, that the tree of case 9 holds the result file that the test planted.
 
+14. **Two rows that `test-cases.md` does not have**, added after the first commit of these tests. Their source is the section “Ruling on the acceptance tests of step 2a” of `design-review-2.md`, which is the specification review of both rows (its backlog entry H1 asks that they be written into `test-cases.md`):
+    - **Case 27, the row of B1**: the text `a`, U+0085, `b` is refused with `ControlCharacter`, driven as every row of the case: once as `check.file` with the schema text `schema.json`, once as `check.schema` with the file text `result.json`, with the `field` of the call and `text` equal to the text. Given by CR2, which names `char::is_control`, and by CR1 for the second call.
+    - **Case 29, the row of B3**, for the result file only: at the place of the result a symbolic link to a regular file in `D/elsewhere` that holds `{"rows":0}`, the schema `S`, the one call of the fixture; the answer is `Err(CheckError::Mismatch { file: R, schema: W })` with `R` the path of the link, `<D>/o/result.json`. Given by the last paragraph of 5.2, CR3, CR4 and CR8.
+
 Nothing else is asserted beyond the cases. Where a case gives a whole document (case 2) the test compares the whole value; where it names members (all others), the test compares those members only.
 
 ### What pins a value that the person may still change
@@ -315,7 +319,7 @@ Until those items exist the acceptance crate does not compile on this branch, so
 
 ### What was verified
 
-There is no implementation yet. The target was run against a stand-in of the items of section 5, in a scratch copy of the tree (`target/acc-205/tree/`: an export of the branch head, the stand-in in `crates/pero-engine/`, the new target copied in, and a build folder of its own). A fork of this session wrote the stand-in from the specification; the merged code of 200 to 202 in `crates/pero-engine/src/` was read for it. No expected value of a test comes from the stand-in or from that code. The tests of the cases 11 (second form), 13, 15 and 19 were changed after their first runs, each to assert no more than its case and the statements of the list above give; every number below is of the tests as they are committed. Before the commit `diff -r -q` found the target of the scratch copy and that of the worktree equal.
+There is no implementation yet. The target was run against a stand-in of the items of section 5, in a scratch copy of the tree (`target/acc-205/tree/`: an export of the branch head, the stand-in in `crates/pero-engine/`, the new target copied in, and a build folder of its own). A fork of this session wrote the stand-in from the specification; the merged code of 200 to 202 in `crates/pero-engine/src/` was read for it. No expected value of a test comes from the stand-in or from that code. The tests of the cases 11 (second form), 13, 15 and 19 were changed after their first runs, each to assert no more than its case and the statements of the list above give; every number below is of the tests as they were first committed (`97eebcd`); what ran again after the two rows of the ruling is under “After the ruling of design review 2”. Before the commit `diff -r -q` found the target of the scratch copy and that of the worktree equal.
 
 | # | Where | Command | Result |
 | --- | --- | --- | --- |
@@ -325,7 +329,7 @@ There is no implementation yet. The target was run against a stand-in of the ite
 | 4 | macOS | `cargo test -p pero-acceptance --offline --locked --test engine_check`, three times | 48 passed, 0 failed, each time |
 | 5 | macOS | The frozen targets `engine_core`, `engine_hooks`, `engine_retries` against the stand-in | 72, 64 and 27 passed, unchanged |
 | 6 | Linux: one container `pero-linux-acc-205` (`docker run --rm --init`, `ubuntu:26.04`, kernel `7.0.12-linuxkit aarch64`, `rustc 1.101.0`), the scratch copy read-only at `/src`, as the user `tester`, every `cargo` command under `timeout`, with `--offline --locked` | Case 67 of `ops_wire_prune` alone, then `engine_check` three times, then the three frozen targets | 1 passed; 48 passed, 0 failed, each time; 72, 64 and 27 passed |
-| 7 | The same container | `engine_check` under seven faults of the table below, one at a time | As on macOS: `skip_check` fails the same 25 tests, `no_checker_passes` fails the cases 14 and 41, `check_in_engine_value` fails case 67, `no_result_bound` fails the cases 3, 28 and 30; `canonical_paths`, `formats_asserted` and `ascii_control_only` pass all 48 |
+| 7 | The same container | `engine_check` under seven faults of the table below, one at a time | As on macOS: `skip_check` fails the same 25 tests, `no_checker_passes` fails the cases 14 and 41, `check_in_engine_value` fails case 67, `no_result_bound` fails the cases 3, 28 and 30; `canonical_paths`, `formats_asserted` and `ascii_control_only` pass all 48 (before the two rows of the ruling) |
 | 8 | The same container | `cargo clean`; `ls -d ~/.pero`; `pgrep -l pero` | Removed 4692 files, 2.3 GiB; no `.pero` in the home of the tester, before and after; no process named `pero` |
 
 That `skip_check` fails in the container shows that the programs there were built from this tree and not taken from another one.
@@ -334,7 +338,7 @@ Not run: `scripts/check.sh` (the worktree cannot compile the new target yet); an
 
 ### Faults
 
-87 faults were seeded in the stand-in, one at a time: the stand-in reads the name of one fault from an environment variable, and the target ran once for each name (`cargo test -p pero-acceptance --offline --locked --test engine_check`, under `timeout`). A first round of 81 faults ran against the tests as they were before the last changes; all 81 were caught. The numbers below are of the second round, with the tests as committed: the same 81 and six more, on macOS. **84 of 87 are caught, and three survive.** Every one of the 48 tests fails under at least one fault. A test that waits for an event that a fault takes away ends at the watchdog of the harness after 60 s, and its run still ends with a result line; no run hung.
+87 faults were seeded in the stand-in, one at a time: the stand-in reads the name of one fault from an environment variable, and the target ran once for each name (`cargo test -p pero-acceptance --offline --locked --test engine_check`, under `timeout`). A first round of 81 faults ran against the tests as they were before the last changes; all 81 were caught. The numbers below are of the second round, with the tests as they were first committed (`97eebcd`): the same 81 and six more, on macOS. There 84 of 87 were caught and three survived. Two of the three are caught since the two rows of the ruling were added, and their lines below say so: **86 of 87 are caught now, and one survives**, `formats_asserted`, which the ruling gives to a unit test of the developer. Every one of the 48 tests fails under at least one fault. A test that waits for an event that a fault takes away ends at the watchdog of the harness after 60 s, and its run still ends with a result line; no run hung.
 
 In the tables a number is a case, and it stands for the test of the case. Where a case has two tests, `a` is the first and `b` the second of the table of tests above (8, 11, 14, 25, 31), and `ab` is both.
 
@@ -426,7 +430,7 @@ The ten faults that the main session named: a check that is skipped is `skip_che
 | `field_texts_swapped` | `name` and `what` of the two `CheckField` values are exchanged | 3, 10, 11a, 27, 29, 30, 31a, 37, 40 |
 | `limits_swapped` | `limit` of the two `CheckField` values is exchanged | 3, 28, 30, 40 |
 
-**`check_result`: the texts and the paths**, 13 of 15:
+**`check_result`: the texts and the paths**, 15 of 15 (13 of 15 before the two rows of the ruling):
 
 | Fault | What the stand-in does under it | Cases whose test fails |
 | --- | --- | --- |
@@ -435,7 +439,7 @@ The ten faults that the main session named: a check that is skipped is `skip_che
 | `texts_lazy` | A text is judged only when its file is reached | 27, 28 |
 | `empty_ok` | An empty text is let through | 27, 28 |
 | `no_control_rule` | No rule on control characters | 27 |
-| **`ascii_control_only`** | The rule on control characters asks `char::is_ascii_control` | **none** |
+| `ascii_control_only` | The rule on control characters asks `char::is_ascii_control` | 27, at the row of the ruling (none before it) |
 | `no_absolute_rule` | No rule on a leading `/` | 27 |
 | `no_parent_rule` | No rule on `..` | 10, 27, 28 |
 | `absolute_before_control` | The rule on `/` is applied before the rule on control characters | 27 |
@@ -444,7 +448,7 @@ The ten faults that the main session named: a check that is skipped is `skip_che
 | `rest_raw` | The path is the folder, `/` and the text as it is | 8a, 39 |
 | `std_open` | The file is opened with `std::fs`, not with `open_walked` | 29, 39 |
 | `last_link_refused` | A symbolic link as the last part of the path is refused | 29 |
-| **`canonical_paths`** | An error names the path with every link resolved | **none** |
+| `canonical_paths` | An error names the path with every link resolved | 29, at the row of the ruling (none before it) |
 
 **`check_result`: the two sizes**, 6 of 6:
 
@@ -476,7 +480,7 @@ The ten faults that the main session named: a check that is skipped is `skip_che
 | `not_schema_is_reference` | A document that is no schema is reported as `SchemaReference` | 3, 28, 32, 36 |
 | `non_object_schema_true` | A schema that is neither an object nor a boolean passes everything | 32 |
 | `draft7_default` | A schema without `$schema` is read as draft 7 | 33, 34 |
-| **`formats_asserted`** | The validator is built with the assertion of `format` turned on | **none** |
+| **`formats_asserted`** | The validator is built with the assertion of `format` turned on | **none**; a unit test of the developer by the ruling, B2 |
 | `validator_cached` | A validator is kept for the path of its schema between two calls | 7, 38 |
 
 **Nothing of a file in an error**, 5 of 5:
@@ -488,19 +492,60 @@ The ten faults that the main session named: a check that is skipped is `skip_che
 | `leak_build_error` | `path` of `NotSchema` also holds the text of the library's error | 3, 9, 32, 36 |
 | `leak_reference` | `path` of `SchemaReference` also holds the text of the library's error, which names the reference | 3, 9, 33, 36 |
 
-The three survivors, each with what it would take to catch it, are the first three points of the next section. For each of them the probe of the stand-in shows that the fault changes an answer of `check_result`, so it is the cases that do not reach it, not a fault without effect.
+The three faults that survived the tests of `97eebcd` are the first three points of the next section, each with what the ruling made of it. For each of them the probe of the stand-in shows that the fault changes an answer of `check_result`, so it was the cases that did not reach it, not a fault without effect.
 
-Not seeded, and held by no acceptance case as far as reading the cases shows: a retry that comes due while a check of the same run is under way (CK8; point 5 of the next section). The branch of CK2 for an attempt without an invocation, the single read of CK7, the lines of the log and the retriever are unit, reading or command cases of other roles and were not seeded here.
+Not seeded, and held by no acceptance case as far as reading the cases shows: a retry that comes due while a check of the same run is under way (CK8; point 5 of the next section, a unit test of the developer by the ruling, B5). The branch of CK2 for an attempt without an invocation, the single read of CK7, the lines of the log and the retriever are unit, reading or command cases of other roles and were not seeded here.
 
 ### For the specification review
 
-Nothing here blocks the tests as they are; each point is a place where the cases hold less than a statement says. The first three are the survivors of the fault table.
+Nothing here blocks the tests as they are; each point is a place where the cases hold less than a statement says. The first three are the faults that survived the tests of `97eebcd`. The five points stand as they were handed in; what the ruling of `design-review-2.md` (its section B) made of each follows the list.
 
 1. **CR2, the rule on control characters.** The rows of case 27 with a control character hold U+0007 or U+007F, which are both ASCII. An implementation that asks `char::is_ascii_control` passes every test. CR2 names `char::is_control`. Proposal: one more row in case 27, the text `a`, U+0085, `b`, with the answer `ControlCharacter`. In the probe the stand-in gives `ControlCharacter` for it, and `Open` (no such file) under the fault.
 2. **CR7, “No other option of the library is set”, and K11.** No case has the keyword `format`, so an implementation that turns on the assertion of formats passes every test. Proposal: rows in case 34 with `{"format":"ipv4"}`. What the probe saw with `jsonschema` 0.67.0 and its defaults, on macOS (this also answers a part of U6): the result `"x"` passes under a schema without `$schema` and under one that names draft 2020-12, and is a `Mismatch` under one that names draft 7; `"127.0.0.1"` passes under all three. With the assertion turned on `"x"` is a `Mismatch` under all three. K11 says in words that the default of the library for the draft counts; a row for a schema without `$schema` and one for draft 7 would hold both halves.
 3. **CR3 and 5.2, the path in an error is the path as it was built.** No case has a `Mismatch`, a `NotJson` or a `TooLarge` for a file that is reached through a symbolic link, and the folders of the tests are canonical. An implementation that names the resolved path passes every test. Proposal: one more row in case 29, a symbolic link at the place of the result to a file elsewhere below `D` that holds `{"rows":0}`, with the answer `Mismatch { file: R, schema: W }`. In the probe the stand-in names `R`, and the file behind the link under the fault.
 4. **Case 16, its *Catches*.** It names “one that takes the limit from the end of the attempt and not from its clock”. In case 16 the attempt ends at T0 + 5 s and the check is called at T0 + 5 s, so both limits fall on the same moment, and the fault `limit_from_end` passes case 16. Case 19 catches it (the check of `b` is called at T0 + 12 s for an attempt that ended at T0 + 6 s). Only the sentence of case 16 is off; nothing is missing.
 5. **CK8, “no retry that came due”.** No acceptance case has a retry of one step that comes due while the check of another step of the same run is under way; the cases 19 and 20 hold the other end sequence and the start sequence. This fault was not seeded: the stand-in has no switch for it. Proposal: a case with two steps side by side that both have a `check`, one of them with `retries`: the retry of the one comes due while the check of the other is held, and the launch of its second attempt is expected only after the write of the other; or a unit test of the developer.
+
+What became of each, by the ruling:
+
+| Point | Ruling | Where it is now |
+| --- | --- | --- |
+| 1, `ascii_control_only` | B1: added to the frozen tests | The row `a`, U+0085, `b` of `function::case_27_the_texts_of_the_check`; the fault now fails that test |
+| 2, `formats_asserted` | B2: not added; a unit test of the developer | `check_result` with the schema `{"format":"ipv4"}` and the result `"x"` answers `Ok(())`, in `pero-engine` beside the cases 43 to 51; the code reviewer looks for it. The fault still passes all 48 acceptance tests |
+| 3, `canonical_paths` | B3: added to the frozen tests | The row with the link to a file that does not match in `function::case_29_files_that_cannot_be_opened_and_links`; the fault now fails that test |
+| 4, the *Catches* of case 16 | B4: the sentence of `test-cases.md` is off, no test changes | Backlog H2 (P3), in the designer's file |
+| 5, CK8, a retry that came due during a check | B5: not added; a unit test of the developer | The test that B5 describes, with the bench of the unit tests; the code reviewer looks for it |
+
+The two rows are not in `test-cases.md` yet: backlog H1 (P3) of the ruling.
+
+### After the ruling of design review 2
+
+The ruling let all thirteen groups of assertions stand and asked for two rows, and for nothing else under `tests/acceptance/`. They are item 14 of the list of assertions above.
+
+**What changed.** One file, `tests/acceptance/tests/engine_check/function.rs`: 19 lines added, none changed or removed (`git diff --numstat 97eebcd -- tests/acceptance` gives `19 0` for that file and no other line). Two lines are in `case_27_the_texts_of_the_check`: a comment and the row in the list of rows. Seventeen are in `case_29_files_that_cannot_be_opened_and_links`: a block after the loop over the rows of the case, which builds the fixture of the row and judges the answer with the helper `assert_judged`, as the other cases with a `Mismatch` do. No test was added; the count stays 48.
+
+**The stand-in did not change.** It passed both rows as it was.
+
+**What was run again**, in the scratch copy with the changed file copied in, its build folder built anew, everything under a time limit, offline and locked:
+
+| # | Where | Command | Result |
+| --- | --- | --- | --- |
+| 1 | macOS, arm64, `rustc 1.101.0` | `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone, first | 1 passed, 46 filtered out |
+| 2 | macOS | `cargo fmt --check -p pero-acceptance` | Clean |
+| 3 | macOS | `cargo clippy -p pero-acceptance --offline --locked --all-targets -- -D warnings` | Clean |
+| 4 | macOS | `cargo test -p pero-acceptance --offline --locked --test engine_check`, three times | 48 passed, 0 failed, each time |
+| 5 | macOS | The same under the fault `ascii_control_only` | 47 passed, 1 failed: `function::case_27_the_texts_of_the_check`, at the new row (the answer is `Open`, not `ControlCharacter`) |
+| 6 | macOS | The same under the fault `canonical_paths` | 47 passed, 1 failed: `function::case_29_files_that_cannot_be_opened_and_links`, at the new row (`file` is the path of `elsewhere/bad.json`, not `R`) |
+| 7 | macOS | The same under the fault `formats_asserted` | 48 passed: it survives, as the ruling expects |
+| 8 | Linux: one container `pero-linux-acc-205` (`docker run --rm --init` under an outer `timeout`, `ubuntu:26.04`, kernel `7.0.12-linuxkit aarch64`, `rustc 1.101.0`), the scratch copy read-only at `/src`, as the user `tester` | Case 67 of `ops_wire_prune` alone, then `engine_check` three times | 1 passed; 48 passed, 0 failed, each time |
+| 9 | The same container | `engine_check` under `ascii_control_only`, then under `canonical_paths` | 47 passed, 1 failed, each: the test of case 27 and the test of case 29, at the same places as on macOS |
+| 10 | The same container | `cargo clean`; `ls -d ~/.pero`; `pgrep -l pero` | Removed 3997 files, 1.6 GiB; no `.pero` in the home of the tester, before and after; no process named `pero` |
+
+Not run again: the 84 other faults, the frozen targets of 200 to 202 against the stand-in (neither the stand-in nor any other file changed), and what was not run before.
+
+**Rules, this round.** No command was refused. No `rm`, no push, no `kill`, no workflow; the `pero` binary was not started by hand; `~/.pero` did not exist at the start and does not at the end. `apt-get` at the start of the container ran under a time limit this time, and still uses the network. No slip is known.
+
+**On disk, added by this round**, all under `target/acc-205/`: `r2-prune-case-67.txt`, `r2-fmt.txt`, `r2-clippy.txt`, `r2-mac-1.txt` to `r2-mac-3.txt`, `r2-linux.txt`, `faults-6.txt`, `faults-d/`, and the two scripts `tree/acc-205-linux/root2.sh` and `user2.sh`. The build folder of the scratch copy was cleared again with `cargo clean`, and so was `/tgt/u205a/t` in the build volume.
 
 ### What the stand-in decided where the specification leaves room
 
