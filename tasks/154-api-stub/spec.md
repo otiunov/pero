@@ -329,7 +329,7 @@ In these statements a workflow *exists* in a space when the seed has a record fo
 | 013, B1 | Kept through the `Authenticator` interface, over a table of the seed in place of the user database. No caller is an owner of the daemon, no identity has a group, and a lookup never fails, so the `internal` answers of 140 do not occur |
 | 013, B2, B3, B5 | Kept, by `admit` and `AccessMap` (X3, G2) |
 | 013, B6 | Kept (G3) |
-| 013, B7 | Not kept: the stub never answers `internal` |
+| 013, B7 | Not kept: the stub never answers `internal` (Text of 159: from the merge of 159 the stub answers `internal` in one case, ID3 of 159: a command that creates a run finds `RUN_ID_TRIES` addresses taken.) |
 | 016, B21 | Kept for `workflow_list`, `workflow_schema` and `daemon_status` (X4). For `daemon_reload` and `run_list` it is owed by 155 and 151 |
 | 016, B22 | Kept (G4) |
 | 016, B23 | Kept. The properties hold by construction: S6 refuses a seed in which they would not (W4) |
