@@ -576,3 +576,134 @@ All of it is under `target/acc-205/` of the worktree, which git ignores, and goe
 - `tree/`: the scratch copy with the stand-in (`crates/pero-engine/`: `Cargo.toml`, `src/lib.rs`, `src/engine.rs`, `src/run.rs`, `src/run/close.rs` changed; `src/check.rs`, `src/checker.rs`, `src/fault.rs` and `examples/probe.rs` new), the copy of the target, and the two scripts of the container in `tree/acc-205-linux/`. Its build folder was cleared with `cargo clean`.
 - The scripts `faults.sh`, `probe.sh`, `table.sh`, `table-short.sh`, the lists `faults-1.txt` to `faults-5.txt`, and the output of the runs: `faults-a/` (the first round, with the tests before the last changes), `faults-b/` and `faults-c/` (the tests as committed), `table-a.txt`, `table-b.txt`, `table-c.txt`, `mac-1.txt` to `mac-3.txt`, `mac-frozen.txt`, `linux-1.txt`, the `probe-*.txt`, `fmt-*.txt`, `clippy-*.txt` and a few smaller files.
 - In the build volume `pero-linux-target-137` the empty folder `/tgt/u205a`; `cargo clean` ran there. No container is left, and no volume was made.
+
+## Development 1
+
+Development, iteration 1. The branch was first updated with main by an ordinary merge (`41a0955`, main at `5f5a608` with task 203); the merge was clean. The code is one commit on top of it, `860b55d`. Main was fetched again before the hand-back and had not moved, so `crates/pero-engine/src/notice.rs` of task 206 is not on this tree and nothing was done for it.
+
+Nothing under `target/design1-205/`, `target/design2-205/`, `target/dr1-205/`, `target/dr2-205/` or `target/acc-205/` was read. The source of the schema library in the registry was not read either: its interface was taken from the compiler.
+
+### What was built, file by file
+
+All of it in `crates/pero-engine`. No other crate and no file under `tests/acceptance/` changed.
+
+| File | Lines | What |
+| --- | --- | --- |
+| `src/check.rs` | 356, new | `check_result` (CR1 to CR11), `check_detail` and the cut (CR12, CR13), `CheckError`, `CheckField`, `JsonFault`, the three constants of 5.2, and the private retriever `Refusing`. The only module that names `jsonschema` |
+| `src/check/tests.rs` | 363, new | Its unit tests |
+| `src/checker.rs` | 165, new | The seam of 5.3: `CheckRequest`, `CheckFailure`, `CheckVerdict`, `ResultChecker`, `NoChecker`, `NoCheckerError`, the three constants, and the private `ask`, which creates the sleep, calls the checker once and awaits the two with the check polled first (CK3) |
+| `src/engine.rs` | +42 −9 | The sixth type parameter `C` with the default `NoChecker`, the member `checker`, `with_checker`; `Engine::new` keeps its six arguments |
+| `src/run.rs` | +110 −9 | `Driver` and `drive` get `C`; in `end_attempt`, between the read of the result and `record_end`, the method `check` (CK1, CK2, CK4) and `check_not_made` (LC1) |
+| `src/attempt.rs` | +8 | `record_check_failure`, the one place that writes `check_failed` (FR1) |
+| `src/adopt.rs`, `src/run/close.rs` | 4 each | The parameter `C` in the `impl` blocks |
+| `src/lib.rs` | +31 −8 | The two modules, the exports, and the text of the crate |
+| `src/tests/checks.rs` | 546, new | The unit tests of the check in a run |
+| `src/tests/retries.rs`, `src/tests/mod.rs` | +27 −25, +1 | The two tests of case 33 of 201 replaced by the two of case 44, in the commit that adds the check |
+| `Cargo.toml` | +2 | `jsonschema` and `pero-platform`, both `workspace = true`, no feature. No feature of `tokio` was added: the wait is written with `std::future::poll_fn` |
+
+`Cargo.lock`: the two names `jsonschema` and `pero-platform` in the entry of `pero-engine`, and nothing else. The root `Cargo.toml` is unchanged.
+
+### The dependency (NW2, command case 62)
+
+- `cargo tree -p pero-engine -e features --locked --offline` shows the library as the plain line `jsonschema v0.67.0`; no line of the tree holds `jsonschema feature`, so none of `default`, `resolve-http`, `resolve-file` and `tls-aws-lc-rs` is on. `serde_json` appears with `float_roundtrip` and `std`.
+- `cargo tree --workspace -e features -i jsonschema --locked --offline` names `pero-engine` and `pero-acceptance` as its users, again with no feature line.
+- The lock file holds no package named `reqwest`, `rustls`, `native-tls`, `openssl`, `aws-lc-rs`, `ureq`, `hyper-tls` or `hyper-rustls` (a count of 0 for all of them together): it gained no HTTP client and no TLS package.
+
+### Where the specification was read one way of two
+
+1. **CK3, the order of the sleep and the call.** “The engine creates one sleep, calls `ResultChecker::check` once”: the sleep is created first and the checker is called after it. The helper `held` of the frozen target waits in that order.
+2. **CK1, “the result is usable”.** Read as: `record_end` would record this result, that is, the last attempt of the state has the number of the result. With the exit `exited` 0 and no `stop` this is exactly “the attempt would otherwise be `success`”.
+3. **CK2, a state without an invocation.** The attempt gets the third row of CK4, so the line of LC1 is logged for it too, with `the step state names no working directory`. No sleep is created and the checker is not called. The text is the `Display` of a private error, `NotAsked::NoWorkdir`, so that it goes through `error_line` as LC4 asks; `CheckError` gets no variant for it (the last sentence of 5.2).
+4. **CK4, when the two futures are dropped.** Both live in the helper `ask` and are dropped when it returns, the check first: so in every row both are gone before `record_end` and before the write. The fourth row asks that for the check and the other rows for the sleep; the code does both in every row.
+5. **DC2, “two kinds of sleep”.** The specification was written before 203 was merged. With 203 the crate awaits three: the retry, the wait of `WATCH_POLL` of a watch, and the limit of a check. The text of the crate says three.
+6. **RS1 and CK7 for an attempt that a watch of 203 ends.** The watch reads the result to see that it is there, and the end sequence reads it once more, as 203 has it; the checker is called once, in the end sequence. “Read once” is held for an attempt that this run task started (unit case 46).
+7. **`with_checker` and the list of held runs.** It gives the new engine an empty list of its own, as `with_gate` and `with_history` of 203 do, and its comment says the same: call it before the engine starts or adopts a run.
+8. **CR5, a file that grows after the open.** `OpenedFile::size()` is asked first, and then at most the bound plus one byte is read; either gives `TooLarge`.
+9. **`jsonschema` “only in the module of `check_result`”.** The module is `check.rs` with its test file `check/tests.rs`; the unit test of the retriever (case 49) names the library there.
+
+### Departures
+
+None from the specification.
+
+One expectation of `test-cases.md` cannot hold as written, and it is not about this task's code: **command case 63** searches `crates/pero-engine/src` outside its tests for a list of names and expects nothing. It finds `tokio::task::spawn_blocking` once in `src/run.rs` (the lookup of the working directory of 200, W1) and `std::process::ExitStatus` in `src/run.rs` and `src/launch.rs` (200 and 203). Both predate this task. Nothing that this task added is found: no `.validate(`, `iter_errors`, `.evaluate(`, `.apply(`, `validator_for`, `jsonschema::is_valid`, `jsonschema::validate`, `std::net`, `tokio::net`, `tokio::time` or `tokio::process`, and no `static` or `OnceLock` outside the tests. A P3 for the designer's file.
+
+### Acceptance test defects
+
+None found. All 48 tests pass unchanged.
+
+### The unit tests
+
+17 tests were added and 2 removed; the crate has 113.
+
+| Case | Test |
+| --- | --- |
+| 43 | `check::tests::case_43_the_path_of_a_file_is_the_folder_and_the_rest_of_the_text` |
+| CR2 | `check::tests::the_first_rule_that_applies_to_a_text_is_its_error` |
+| 44 | `tests::retries::case_44_an_engine_without_a_checker_fails_the_check_and_the_step_is_retried`, `tests::retries::case_44_an_attempt_that_failed_anyway_is_not_checked`. They replace `case_33_a_step_with_a_check_succeeds_unchecked` and `case_33_a_failed_attempt_of_a_step_with_a_check_is_retried`, in the same commit that adds the check; no commit holds the check with one of the old tests |
+| 45, U8 | `check::tests::case_45_the_text_of_every_error` (also: `CheckError` is at most 128 bytes) |
+| CR13 | `check::tests::the_cut_keeps_the_first_characters_and_marks_what_it_cut` |
+| 46 | `tests::checks::case_46_the_result_of_an_attempt_is_read_once_when_a_check_follows` (no check, passed, failed, refused, out of time; also the request of CK2) |
+| 47 | `tests::checks::case_47_what_a_check_logs` |
+| 48 | `tests::checks::case_48_the_detail_of_a_check_out_of_time_names_the_limit` |
+| 49 | `check::tests::case_49_the_retriever_refuses_every_address` |
+| 50 | `tests::checks::case_50_a_state_without_an_invocation_fails_the_check_and_asks_nobody` (through an adoption of a run that a store value of its own left behind) |
+| 51 | `tests::checks::case_51_the_three_builders_give_the_same_engine_in_any_order` |
+| RS1 | `tests::checks::an_attempt_that_is_taken_up_with_its_result_is_checked_by_the_later_engine` |
+| CR9 | `check::tests::no_text_of_an_error_holds_a_token_of_either_file` |
+| **Owed, `format`** (ruling B2) | `check::tests::the_keyword_format_asserts_nothing_in_a_schema_without_a_draft`: `{"format":"ipv4"}` with `"x"` answers `Ok(())`. And `check::tests::under_draft_7_the_library_asserts_the_keyword_format_by_default`, with a comment that it pins a default of the library (reading case 58) |
+| **Owed, CK8** (ruling B5) | `tests::checks::no_retry_that_came_due_is_started_while_a_check_is_under_way`: the workflow and the moments of the ruling; while the check is held, no launch of attempt 2 of `a` and no event at all after the call; after `Passed` the events are `b success`, `a running`, `start a`, `a running` |
+
+No unit test builds a deep or a hostile document; the unit tests of `check_result` judge documents of one level. No test waits for real time. The unit tests have no watchdog of their own, so every run of them was under `timeout`.
+
+### What was run
+
+macOS, arm64, `rustc 1.101.0`; every command in the worktree, under `timeout`, with its output in `target/dev1-205/`.
+
+| Command | Result |
+| --- | --- |
+| `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone, before the first run of the crate | 1 passed, 46 filtered out |
+| `cargo test -p pero-engine --lib` (three runs, the last with `--locked`) | 113 passed each time |
+| `cargo test -p pero-acceptance --offline --locked --test engine_check`, three times, and once more inside the whole check | 48 passed, 0 failed, each time; no line `did not run` |
+| The eight older engine targets, one command | `engine_core` 72, `engine_core_real` 8, `engine_retries` 27, `engine_retries_real` 2, `engine_hooks` 64, `engine_hooks_real` 3, `engine_adopt` 117, `engine_adopt_real` 3; none failed |
+| `cargo clippy --workspace --all-targets --locked --offline -- -D warnings` | Clean (the first run found one borrow held across an `await` in a new unit test, which was fixed before the commit) |
+| `scripts/check.sh`, on the committed code `860b55d` | Green, `all checks passed`: 99 test programs, 4 850 tests, none failed. The four lines `did not run` are those of main on macOS (a name that is not UTF-8, three times; the two cases of `platform_walk` that need a prepared folder) |
+| The search of command case 60 over the eight older engine targets | One line, the text of a panic in `tests/acceptance/tests/engine_core/support.rs`; no key of a workflow |
+
+Linux: one container `pero-linux-dev1-205` (`docker run --rm --init`, `ubuntu:26.04`, kernel `7.0.12-linuxkit aarch64`, `rustc 1.101.0`), started under an outer time limit, on the committed code: the worktree read-only at `/src`, `pero-linux-cargo` at `/cargo`, the build in `/tgt/u205d/t` of `pero-linux-target-137`, a tmpfs at `/t`. The root of the container installed a C linker with `apt-get`, under `timeout`, and made the user `tester` (1001); everything else ran as that user with `--locked --offline`, each command under `timeout`.
+
+| Command | Result |
+| --- | --- |
+| `cargo fmt --all -- --check` | Clean |
+| `cargo clippy --workspace --all-targets --locked --offline -- -D warnings` | Clean |
+| `ops_wire_prune case_67`, alone | 1 passed |
+| `cargo test -p pero-engine --lib` | 113 passed |
+| `engine_check`, three rounds | 48 passed, 0 failed, each round |
+| `engine_core`, `engine_retries`, `engine_hooks`, `engine_adopt` | 72, 27, 64, 117 passed |
+| The four `_real` targets | 8, 2, 3, 3 passed |
+| `ls -d ~/.pero` before and after; `pgrep -l pero` at the end | No such folder; no process |
+| `cargo clean` of `/tgt/u205d/t` | Removed 10 480 files, 5.1 GiB |
+
+The run ended with `runner exit 0`. The log is `target/dev1-205/linux/run-1.log`; the scripts are `docker.sh`, `outer.sh` and `inner.sh` beside it.
+
+Not run: the whole of `scripts/check.sh` on Linux (only the parts above); anything on x86-64; a release build; no fault was seeded. The size of the binary was not measured: no binary links the schema library before 213.
+
+### For the reviewer
+
+- The check is awaited inside `end_attempt`, so the run task takes up no arrival until the one write (CK8): no code was added to the loop of the run task.
+- A check that is due holds the step permit: `permit` is a local of `end_attempt` and is dropped after the write, as before (CK11).
+- Nothing of the check is logged at `info`, and the line of 201 LG1 is unchanged: it names the reason and no `detail`.
+
+### Rules
+
+No command was refused by the permission check. No `rm`, no push, no pull request, no `kill`; no GitHub workflow was touched; the `pero` binary was never started by hand. `~/.pero` did not exist at the start and does not exist at the end. The slips:
+
+- The first three `cargo` commands (`cargo check`, the build and the first run of the unit tests) ran with `--offline` and without `--locked`, which is how `Cargo.lock` got its two names; every later command had `--locked`.
+- Two early listings used an absolute path with `ls` and `grep` and no `cd` into the worktree; they read tracked files and the crate sources only.
+- The start of the container installs `gcc` and `libc6-dev` with `apt-get` as the root of the container, which uses the network, as the container runs of the earlier tasks do.
+- Result lines of the whole check (about 130 lines) went to the session where a count would have done.
+
+### What stays on disk
+
+- `target/dev1-205/` of the worktree, which git ignores: the logs of the runs above and `linux/` with the three scripts and the log of the container. It goes with the worktree.
+- The build folder `target/` of the worktree itself, which was not cleared.
+- In the build volume `pero-linux-target-137` the empty folder `/tgt/u205d`; `cargo clean` ran there. No container is left (`--rm`), and no volume or image was made.
