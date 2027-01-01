@@ -146,3 +146,209 @@ Nowhere: no P2 is left open, and nothing of the review was refused. Three small 
 ### Left on disk, and slips
 
 Nothing of mine is left on disk beside the committed files; no scratch folder was created under `target/design2-203/`. No slip of the rules in this iteration.
+
+## Acceptance tests
+
+Step 2a, written from `spec.md` and `test-cases.md` after design review 2, before any code of this task exists. The branch was first updated with main 2cc2ba2; the merge was clean.
+
+### Files
+
+Two new targets, found by the acceptance crate from `tests/<name>/main.rs`; its manifest has no new line. No existing file under `tests/acceptance/` is changed, and nothing in `tests/acceptance/src/`.
+
+| File | What it holds |
+| --- | --- |
+| `tests/acceptance/tests/engine_adopt/main.rs` | The modules of the target |
+| `tests/acceptance/tests/engine_adopt/support.rs` | A copy, byte for byte, of the frozen `tests/acceptance/tests/engine_core/support.rs` (see “For the specification review”, 1) |
+| `tests/acceptance/tests/engine_adopt/kit.rs` | What the cases of this task need beside `support`: the workflows, the seeding of TA3, the launcher with `is_alive` and its script, the gate that records `run_again` and `step_again`, the recording history, the waits of TA6 |
+| `tests/acceptance/tests/engine_adopt/adopting.rs` | Cases 1 to 9 |
+| `tests/acceptance/tests/engine_adopt/take_up.rs` | Cases 10 to 21 |
+| `tests/acceptance/tests/engine_adopt/time_rule.rs` | Cases 22 to 25 |
+| `tests/acceptance/tests/engine_adopt/closes.rs` | Cases 26 to 36 |
+| `tests/acceptance/tests/engine_adopt/lost.rs` | Cases 37 to 43 |
+| `tests/acceptance/tests/engine_adopt/functions.rs` | Cases 44 and 45 |
+| `tests/acceptance/tests/engine_adopt/later.rs` | Cases 69 to 75 |
+| `tests/acceptance/tests/engine_adopt_real/main.rs` | The modules of the target |
+| `tests/acceptance/tests/engine_adopt_real/support.rs` | A copy, byte for byte, of the frozen `tests/acceptance/tests/engine_core_real/support.rs` |
+| `tests/acceptance/tests/engine_adopt_real/kit.rs` | The seeding with a real wrapper, through `pero_acceptance::launcher`, and the bounded commands |
+| `tests/acceptance/tests/engine_adopt_real/cases.rs` | Cases 46 to 48 |
+
+`engine_adopt` has 117 tests for 52 cases (1 to 45 and 69 to 75). `engine_adopt_real` has 3 tests for 3 cases (46 to 48). A case with several rows or forms is one test per row or form.
+
+### The tests
+
+`engine_adopt`, module `adopting`:
+
+| Case | Tests |
+| --- | --- |
+| 1 | `case_01_a_run_that_never_existed_is_not_active`, `case_01_a_finished_run_without_a_marker_is_not_active` |
+| 2 | `case_02_a_marker_that_a_creation_left` |
+| 3 | `case_03_a_run_found_as_success_with_its_marker`, `case_03_a_run_found_as_failed_with_its_marker`, `case_03_a_run_found_as_cancelled_with_its_marker`, `case_03_a_refused_write_of_the_finished_state` |
+| 4 | `case_04_a_run_that_the_engine_drives_is_held`, `case_04_a_run_that_the_engine_started_is_held`, `case_04_a_run_that_broke_is_adopted_again` |
+| 5 | `case_05_a_space_that_is_not_configured`, `case_05_a_finished_run_of_a_space_that_is_not_configured` |
+| 6 | `case_06_a_run_state_that_does_not_read`, `case_06_a_run_without_a_context`, `case_06_a_context_that_does_not_read`, `case_06_a_run_without_its_workflow_copy`, `case_06_a_workflow_copy_that_does_not_pass_the_check`, `case_06_a_step_state_that_does_not_read`, `case_06_a_step_without_a_state`, `case_06_a_running_step_without_an_attempt`, `case_06_a_waiting_step_with_an_open_attempt`, `case_06_the_first_state_in_the_order_of_the_file_is_named`, `case_06_an_entry_that_succeeded_with_an_open_attempt`, `case_06_a_run_that_lost_its_state_after_the_store_took_it` |
+| 7 | `case_07_a_run_with_a_cancel_request_is_not_adopted` |
+| 8 | `case_08_adopt_writes_and_asks_nothing_and_the_run_task_does` |
+| 9 | `case_09_the_documents_of_the_run_are_its_source` |
+
+Module `take_up`:
+
+| Case | Tests |
+| --- | --- |
+| 10 | `case_10_a_run_that_was_created_and_not_admitted` |
+| 11 | `case_11_a_run_that_was_admitted_under_a_gate_without_the_new_methods`, `case_11_a_run_that_was_admitted_under_the_gate_of_the_kit` |
+| 12 | `case_12_an_open_attempt_whose_result_is_there`, `case_12_a_result_that_failed_is_retried`, `case_12_a_result_that_failed_fails_the_run`, `case_12_a_result_that_does_not_read` |
+| 13 | `case_13_a_wrapper_that_still_runs_is_waited_for` |
+| 14 | `case_14_a_wrapper_that_is_gone` |
+| 15 | `case_15_a_wrapper_that_is_gone_and_a_step_that_is_safe_to_restart` |
+| 16 | `case_16_a_result_that_arrives_while_the_wrapper_is_asked_about` |
+| 17 | `case_17_a_chain_behind_a_failed_step`, `case_17_a_step_that_is_already_not_run`, `case_17_a_failed_step_beside_an_open_attempt`, `case_17_a_step_that_needs_two_failed_steps` |
+| 18 | `case_18_a_safe_step_that_was_recorded_as_lost_stays_lost`, `case_18_needs_attention_is_written_before_the_watch`, `case_18_a_lost_step_that_a_daemon_did_not_get_to_answer` |
+| 19 | `case_19_a_retry_in_a_run_that_needs_attention`, `case_19_a_retry_without_a_time`, `case_19_a_retry_whose_time_has_passed`, `case_19_a_retry_that_is_not_due_yet` |
+| 20 | `case_20_two_open_attempts_under_a_gate_by_hand`, `case_20_two_open_attempts_under_a_gate_at_once` |
+| 21 | `case_21_a_reused_step_and_a_state_that_the_workflow_does_not_know` |
+
+Module `time_rule`:
+
+| Case | Tests |
+| --- | --- |
+| 22 | `case_22_an_attempt_without_a_process_is_lost_after_its_time_and_not_before`, `case_22_a_result_that_arrives_within_the_time`, `case_22_a_safe_step_is_not_restarted_on_the_time_alone` |
+| 23 | `case_23_the_time_of_a_step_with_the_default_times`, `case_23_the_time_of_a_step_with_its_own_times`, `case_23_the_time_of_an_entry_with_its_own_timeout`, `case_23_the_time_of_an_entry_with_the_timeout_of_the_defaults`, `case_23_the_time_of_a_default_command_of_the_space` |
+| 24 | `case_24_a_clock_that_jumps_does_not_shorten_the_time` |
+| 25 | `case_25_a_process_that_can_never_be_asked`, `case_25_a_process_that_is_gone_when_it_can_be_asked`, `case_25_a_look_that_finds_the_process_alive_does_not_set_the_count_back`, `case_25_the_count_begins_at_the_first_look_that_cannot_ask`, `case_25_a_safe_step_is_not_restarted_after_its_wrapper_was_seen_alive` |
+
+Module `closes`:
+
+| Case | Tests |
+| --- | --- |
+| 26 | `case_26_an_entry_that_did_not_start` |
+| 27 | `case_27_a_finish_close_that_had_not_begun` |
+| 28 | `case_28_a_finish_close_between_two_entries` |
+| 29 | `case_29_an_open_attempt_of_an_entry_whose_result_is_there`, `case_29_an_open_attempt_of_an_entry_whose_wrapper_is_gone` |
+| 30 | `case_30_a_failure_after_a_failure_is_not_reported`, `case_30_a_failure_after_a_success_is_reported`, `case_30_a_success_after_a_failure_is_reported` |
+| 31 | `case_31_a_list_whose_first_command_has_run`, `case_31_a_notification_that_had_its_first_state`, `case_31_a_notification_of_an_attention_close_that_had_its_first_state` |
+| 32 | `case_32_a_run_that_is_found_at_rest_in_needs_attention`, `case_32_a_run_at_rest_is_not_decided_again` |
+| 33 | `case_33_the_hook_and_the_notification_of_an_attention_close`, `case_33_the_hook_of_an_attention_close_after_a_failure`, `case_33_the_hook_of_an_attention_close_that_had_its_first_state` |
+| 34 | `case_34_an_attention_close_after_an_attempt_that_this_daemon_saw_end`, `case_34_an_attention_close_after_a_watch_and_an_earlier_failure` |
+| 35 | `case_35_a_lost_entry_whose_wrapper_is_gone`, `case_35_a_lost_entry_whose_wrapper_is_seen_to_end`, `case_35_a_lost_entry_whose_process_cannot_be_asked`, `case_35_a_lost_entry_without_a_process`, `case_35_a_lost_entry_of_a_run_that_needs_attention_is_not_settled` |
+| 36 | `case_36_a_default_command_that_has_run`, `case_36_an_open_attempt_of_a_default_command_with_a_process`, `case_36_an_open_attempt_of_a_default_command_without_a_process` |
+
+Module `lost`:
+
+| Case | Tests |
+| --- | --- |
+| 37 | `case_37_a_lost_step_that_is_safe_to_restart_is_started_again` |
+| 38 | `case_38_a_second_loss_in_a_row_needs_attention`, `case_38_a_second_loss_after_a_wait_that_failed_is_not_asked_about` |
+| 39 | `case_39_a_lost_attempt_uses_up_the_retries`, `case_39_a_failure_after_a_restart_is_retried_while_attempts_are_left` |
+| 40 | `case_40_a_wait_that_failed_and_a_wrapper_that_is_gone`, `case_40_a_wait_that_failed_and_a_wrapper_that_lives`, `case_40_a_wait_that_failed_and_a_wrapper_that_cannot_be_asked`, `case_40_a_wait_that_failed_and_an_attempt_without_a_process` |
+| 41 | `case_41_a_step_that_is_not_safe_is_not_asked_about_after_a_failed_wait`, `case_41_a_step_that_is_not_safe_is_not_asked_about_after_a_wait` |
+| 42 | `case_42_a_safe_step_that_is_lost_in_a_run_that_needs_attention` |
+| 43 | `case_43_a_run_at_rest_keeps_its_run_permit` |
+
+Module `functions` (plain tests, no engine):
+
+| Case | Tests |
+| --- | --- |
+| 44 | `case_44_restart_after_loss` |
+| 45 | `case_45_lost_after_and_waits_until_lost_and_the_constants` |
+
+Module `later` (the cases that iteration 2 of the design added):
+
+| Case | Tests |
+| --- | --- |
+| 69 | `case_69_a_refused_read_beside_a_wrapper_that_lives`, `case_69_a_refused_read_and_an_attempt_without_a_process`, `case_69_a_refused_read_and_a_wrapper_that_is_gone` |
+| 70 | `case_70_a_second_loss_in_a_row_found_after_a_restart` |
+| 71 | `case_71_a_step_that_waits_for_its_restart_is_started`, `case_71_a_restart_that_is_lost_as_well_needs_attention` |
+| 72 | `case_72_a_result_that_does_not_read_for_a_step_that_is_safe_to_restart` |
+| 73 | `case_73_a_safe_step_that_is_lost_in_a_run_that_broke` |
+| 74 | `case_74_a_result_that_arrives_after_a_wait_that_failed` |
+| 75 | `case_75_an_adopted_run_takes_its_secrets_from_the_daemon_that_adopts` |
+
+`engine_adopt_real`, module `cases`:
+
+| Case | Tests |
+| --- | --- |
+| 46 | `case_46_a_result_that_was_written_while_no_daemon_watched` |
+| 47 | `case_47_a_wrapper_that_still_runs_when_the_run_is_adopted` |
+| 48 | `case_48_a_wrapper_that_is_gone_and_a_restart_with_a_real_wrapper` |
+
+### How the waits are written (TA6)
+
+The kit has three functions and the tests use no other way to move time. `looked()` is one `wait_for_pending(1)`: the engine has registered its next wait, so its last look is made. `waits_pass(n)` is n times `wait_for_pending(1)` followed by `advance(WATCH_POLL)`, and it does not end with a look. A test calls `looked()` (or `looked_and_settled()`, which also lets the tasks run out) after the waits and before it changes a file or a script and before it compares, and never after the wait whose look ends the watch: there it awaits the event or `end()`. Every await goes through `within` (TA1), directly or through the frozen support. No test sleeps or polls.
+
+### Assertions beyond the words of a case
+
+These are the places I know of where a test asserts more than the text of its case says. Each names the statement it rests on.
+
+| Case | The assertion | Statement |
+| --- | --- | --- |
+| 12, second row | Attempt 1 of the written `a waiting_for_retry` still holds the process P1 | 200 T3, which the case checks: the write of the end keeps what the attempt had; the first row of the same case states the `process` P1 of the ended attempt in words, and the start of this row seeds `open(P1)` as well |
+| 23, rows 1 and 2 | `end()` is `Ok(NeedsAttention)`; the case says “the run needs attention” | LS4, 200 L5 |
+| 23, rows 3 to 5 | `end()` is `Ok`, and the last event is `run success`, `run success` and `run failed`; the case says “the finished state of the run” | CT8 with 200 F1: the verdict follows the steps, `a` succeeded in the rows 3 and 4 and failed in the row 5 |
+| 24 | `end()` is `Ok(NeedsAttention)`; the case names `end()` in the action and the event `run needs_attention` | LS4, 200 L5 |
+| 25, rows 1 to 4 | `end()` is `Ok(NeedsAttention)`; the rows name only the writes | LS4, 200 L5 |
+| 40, rows 2 to 4 | The writes after the last `a running` are exactly `a lost`, `run needs_attention`. The last `a running` is the second one where the launcher gives a process and the first one where it gives none | LS2, LS4; 200 A6 for the number of `a running` |
+| 69, second and third form | `end()` is `Ok`; the forms name `end()` in the action and no answer. The test asserts no more than `Ok`, and needs the await to see the events | LS4, 200 L5 |
+
+Two places are a way of checking words of the case and not more than them: in case 3 “no state of an entry” is checked as “the stored step states are exactly the state of `a`”, and in case 20 “`drop a` follows `a success`” is checked by the order of the two events, not by their being neighbours.
+
+Case 10 asserts less than a reader may expect: of the run writes it compares only the first, `run running` with `started_at` T0 + 100 s as the case says, and not the `ended_at` of `run success`.
+
+### For the specification review
+
+1. **`#[path]` or a copy.** TA2 says that `support` is the frozen file of `engine_core`, “taken in unchanged with `#[path]`, as `engine_hooks` does”. The main session's instructions for this step say to use no `#[path]` into another target. I followed the instruction: both `support.rs` files are copies, and `cmp` finds no difference from their originals. For the same reason the kit does not take in `engine_hooks/kit.rs`; it has its own recording history. If TA2 is to hold to the letter, the change is two lines in each `main.rs` (`#[path = "../engine_core/support.rs"]` and `#[path = "../engine_core_real/support.rs"]`) and the removal of the two copies with `git rm`; no test changes. This needs a ruling; I did not decide it beyond following the instruction.
+2. Nothing was left out: every acceptance case of `test-cases.md` has its tests, and I found no row that is wrong for an engine that follows the specification.
+3. One order has no acceptance case: AD6 before AD7 and AD8. Case 7 seeds a cancel request beside documents that are good, so an engine that checks the request only after the step states passes it (the fault `cancel_late` below). A unit test of the developer should hold it: a run with a cancel request and without a context answers `CancelRequested`.
+
+### The stand-in, and what was read for it
+
+The tests cannot compile in the worktree until the developer adds the interface. To run them I made a scratch copy of the tree in `target/acc-203/tree/` (untracked) and wrote a stand-in for the interface of section 4 there, from the specification alone: a new `crates/pero-engine/src/adopt.rs`, and changes in `launch.rs`, `gate.rs`, `error.rs`, `lib.rs`, `engine.rs`, `run.rs` and `run/close.rs`. For that I read these merged files of `crates/pero-engine/src/`, which are code of 200, 201 and 202 and not of this task: `lib.rs`, `engine.rs`, `run.rs`, `run/close.rs`, `pending.rs`, `attempt.rs`, `retry.rs`, `notify.rs`, `launch.rs`, `gate.rs`, `error.rs`. No expected value of a test comes from them: every one is from a case text or a statement named above. The stand-in is not product code and is not committed.
+
+### What was run
+
+All against the stand-in, in the scratch copy, with the build folder `target/acc-203/t`, every run under `timeout`.
+
+- **Mac** (macOS 27, arm64): `cargo test -p pero-acceptance --test ops_wire_prune case_67` alone first: 1 passed. `engine_adopt`: the first run had 116 of 117 (the fourth row of case 40 expected two `a running` where a launcher without a process writes one, 200 A6; the test was corrected), then three runs with 117 of 117. `engine_adopt_real`: three runs, 3 of 3 each. `cargo fmt -p pero-acceptance --check` and `cargo clippy -p pero-acceptance --all-targets -- -D warnings` are clean on the scratch copy. After the runs `pgrep -fl "pero wrapper"` finds nothing.
+- **Linux**: one container `pero-linux-acc-203` (`docker run --rm --init`, `ubuntu:26.04`, kernel `7.0.12-linuxkit aarch64`, 12 processors, `rustc 1.101.0`), the scratch copy read-only at `/src`, the build in `/tgt/u203a/t` of the volume `pero-linux-target-137`, the temporary folders on the tmpfs `/t`, the build and the tests as the user `tester` (1001), with `--locked --offline` under `timeout`. `ops_wire_prune case_67` alone first: 1 passed. Then three rounds of both targets: `engine_adopt` 117 of 117 and `engine_adopt_real` 3 of 3 in each. Three of the faults ran there as well (`time_certain`, `storage_result`, `restart_twice`) and are caught by the same tests as on the Mac. After every round and at the end no `pero` process was left, and the home of the tester has no `.pero`. The output is `target/acc-203/logs/linux-1.log`, the scripts `target/acc-203/tree/acc-203-linux/outer.sh` and `inner.sh`; neither deletes anything but the build folder, with `cargo clean`.
+- **The search of task 027**: `git grep -n --untracked -E 'pero_exe|get_program|get_envs|current_exe'` over the two new folders finds nothing.
+- **Not run**: `scripts/check.sh` as a whole, which cannot pass before the interface exists; the tests in the worktree itself, for the same reason.
+
+### Faults
+
+The stand-in has 45 switches, each one fault, chosen by an environment variable that only the stand-in reads. Each ran once on the Mac against both targets. **44 of 45 are caught; 1 survives.** Several are caught by the watchdog and not by a comparison, because the faulty engine never reaches the event the test awaits; such a run takes 60 or 120 s.
+
+The faults the design reviews care about:
+
+| Fault | Caught by |
+| --- | --- |
+| A loss by the time rule counted as certain, so a safe step is restarted (`time_certain`) | Case 22, third form; case 25, the form with SAFE |
+| A storage error at a look taken as a result (`storage_result`) | Case 69, all three forms |
+| The look made one wait early (`look_early`) | 13 tests: cases 22, 23 (all rows), 24, 25, 35 and 69 |
+| The look made one wait late (`look_late`) | The same 13 tests |
+| A safe step restarted twice in a row (`restart_twice`) | Cases 38, 70, 71 |
+| A restart bounded by `retries.attempts` (`bounded_attempts`) | Cases 15, 37, 38, 40, 42, 72, 73, and case 48 with a real wrapper |
+| A run with a cancel request adopted (`adopt_cancel`) | Case 7 |
+| A run at rest in needs attention decided again (`decide_again`) | Case 32, both forms; case 35, the form of a run that needs attention |
+| A held run dropped from the list (`drop_held`) | Cases 14, 32, 43 |
+| The result not read again after the answer gone, after a wait that failed (`no_reread`) | Case 74 |
+| The same in a watch (`no_reread_watch`) | Cases 16 and 69 |
+
+The other faults, all caught: a step lost without waiting its time; the space looked up before the finished state; a finished run driven; a finished run written with a new `ended_at`; the run kept in the list after an error of `adopt`; the accepted record used in the place of the documents of the run; the check of AD8 skipped; `adopt` asking the gate itself; the time rule as one sleep for the sum; the process asked before the result is read; a live answer setting the count back; an unknown liveness taken as gone; another pace than `WATCH_POLL`; a reused step not counted as met; `run` in the place of `run_again`; `step` in the place of `step_again`; `running` written again at the take-up; TU2 skipped; TU3 skipped; the watch begun before the permit; a lost entry not settled; a retry started in a run that needs attention; an entry timed with the wrong timeout; a step that is not safe asked about; a failed wait counted as a certain loss; the restart rule counted over the run and not over the attempts in a row; a safe step never restarted; a restart that waits the retry delay; an entry that is not due run again; the look-back made for a list that has fired; a resting run giving its run permit back; `always` run at an attention close; an attention close that this run task brought not decided.
+
+The survivor:
+
+| Fault | Why it survives | Who should hold it |
+| --- | --- | --- |
+| The cancel request checked after the reads of AD7 and AD8 (`cancel_late`) | Case 7 has good documents, so the order does not show | A unit test of the developer (see “For the specification review”, 3) |
+
+### Left on disk
+
+- `target/acc-203/` in the worktree, untracked and ignored: `tree/` (the scratch copy with the stand-in and the two container scripts in `tree/acc-203-linux/`), `tree.tar`, `logs/`, and `t/`, the build folder, emptied with `cargo clean`; 62 MB in all. I cannot remove the rest without `rm`; the person deletes it by hand.
+- Docker: the empty folder `/tgt/u203a` in the volume `pero-linux-target-137` (its build folder `t` was removed with `cargo clean`, 2.4 GiB). No container is left: the one run was `docker run --rm`. No new volume and no new image.
+- `~/.pero` does not exist, at the start and at the end.
+
+### Slips of the rules
+
+- Twice a command was typed in a form the rules of this step forbid, both without effect on a tracked file: a `python3` heredoc that edited a file of the scratch copy, and a `cd <folder> && python3` heredoc that did nothing.
+- Several searches printed long output to the terminal where the rules ask for a file, and one typed command on the Mac used a pipe (`sort` and `uniq -c`, into a file).
+- A few read-only commands ended with a non-zero exit code for a file that did not exist (`wc`, `which`, two `grep`).
+- The four fault runs that were started at the same time ran one after the other, because `cargo` holds the lock of the build folder; no more than one test program ran at a time on the Mac.
