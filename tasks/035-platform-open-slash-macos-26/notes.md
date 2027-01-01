@@ -354,3 +354,37 @@ Only `rm` could remove these, and no session of the loop runs it. They are left 
 - In the worktree, the scratch folder `target/it1-035/`, which git ignores. It holds the two repeat scripts, the two container scripts under `linux/`, and the outputs of every run under `out/`. The outputs contain paths of temporary folders on this machine; none of them is committed.
 - On the Docker volume `pero-linux-ext4`: the folder `it1-035` with an empty folder `tmp`.
 - On the Docker volume `pero-linux-target-137`: the folder `u035`, empty, cleaned with `cargo clean` inside the container.
+
+## Publish
+
+Publish, attempt 1. No code and no test was changed. This section is the last commit before the push. What follows it (the push, the pull request, the check on Linux, the one run of `check-macos` by V2 of section 13) is in the report of the publish session to the main session and not in this file, because nothing is committed after the push.
+
+All on the Mac of the loop (macOS 27.3.1, build 26C91, 12 processors), in the worktree. The outputs are in `target/publish-035/` of the worktree, which git does not track.
+
+| Step | Command | Result |
+| --- | --- | --- |
+| 1 | `ls -d ~/.pero`; `df -h /System/Volumes/Data` | No such folder. 61 GiB free |
+| 2 | `git fetch origin`; `git merge --no-edit origin/main` | The branch was at `9707c30`, main at `3746d9f` (one commit ahead of the `630e6e6` that the branch held: task 159). The merge was clean, by the strategy `ort`, with one file merged by git itself (`docs/open-questions.md`). The merge commit is `b889754` |
+| 3 | `cargo test -p pero-acceptance --test ops_wire_prune --locked case_67`, alone and first (`case67.log`) | `test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 46 filtered out` |
+| 4 | `scripts/check.sh`, once, whole (`check.log`) | Exit code 0, `==> all checks passed`. 86 lines that start with `test result: `; in all 4249 passed, 0 failed, 0 ignored. The unit tests of `pero-platform`: `test result: ok. 122 passed; 0 failed`. The target `platform_open`: `test result: ok. 31 passed; 0 failed`. The target `platform_open_slash`: `test result: ok. 6 passed; 0 failed` |
+| 5 | `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` (`clippy-linux.log`) | Exit code 0, no line that starts with `warning` or `error` |
+| 6 | `git diff --exit-code 97d2a6281d60afacbefad72317f11784d9ef783e HEAD -- tests/acceptance/tests/platform_open_slash/` | Exit code 0. `git diff --name-status origin/main...HEAD -- tests/acceptance/` names the six added files of `tests/acceptance/tests/platform_open_slash/` and nothing else |
+| 7 | `git diff origin/main...HEAD`, written to `branch.diff` and searched | No added line holds a home folder, a path of the worktree or of the checkout, a temporary folder of a user of this machine, a user or account name, an `@` sign or an email address. So no file was changed for this step. What stays: `~/.pero` as the name of what was checked, and the names and paths inside the containers |
+
+The six lines of `platform_open_slash` in the check, in every staging (`plain`, `mode`, `name`) the same counts:
+
+```text
+platform_open_slash: case 1, staging <s>: 200 rounds; metadata(l/): 200 NotADirectory, 0 a regular file, 0 anything else; symlink_metadata(l/): 200 NotADirectory, 0 a regular file, 0 anything else; File::open(l/): 200 NotADirectory, 0 a regular file, 0 anything else; metadata(ls): 200 NotADirectory, 0 a regular file, 0 anything else; symlink_metadata(l/.): 200 NotADirectory, 0 a regular file, 0 anything else
+platform_open_slash: case 6, staging <s>: 200 rounds; open(l/, R): 200 refused by the system, 0 refused by the function; open(l/, F): 200 refused by the system, 0 refused by the function; open(l/., R): 200 refused by the system, 0 refused by the function
+```
+
+The head that is pushed is the commit of this section, on top of the merge `b889754`.
+
+### Said plainly
+
+- The three cargo calls (steps 3, 4 and 5) were given as `cd <worktree> && …`, as the role file asks, so each joined two commands.
+- Nothing ran on Linux locally in this step; the `pero` binary was never started by hand.
+
+### Leftovers of the publish
+
+In the worktree, not tracked by git and removable only with `rm`: `target/publish-035/` (`case67.log`, `check.log`, `clippy-linux.log`, `branch.diff`, and after the push the body of the pull request and the log of the macOS run).
