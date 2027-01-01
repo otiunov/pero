@@ -159,3 +159,15 @@ Nothing was removed with `rm`. No build was made, so there is no build output.
 
 - `target/design2-201/` in the worktree, ignored by git: two text files. `old-all.md` is the specification, the test cases and the open questions of iteration 1 as `git show` gave them, and `spec-diff.txt` is the list of the lines of the new specification that are not in them. They were used to check that `for-205.md` holds the moved text letter for letter and that the statements listed above did not change.
 - What iteration 1 and the review left is listed above and is still there.
+
+## Design review, iteration 2
+
+The findings are in `design-review-2.md`.
+
+### Leftovers
+
+Nothing was removed with `rm`.
+
+- `target/dr2-201/` in the worktree, ignored by git: `ws/` (a scratch copy of the tracked tree at `1826a33` with the retries-only prototype in `crates/pero-engine/src/` and the two prototype targets `tests/acceptance/tests/engine_retries/main.rs` and `tests/acceptance/tests/engine_retries_real/main.rs`), the specification and the test cases of iteration 1 with three diffs, a copy of the board for reading, and eleven small output files. Its one build folder was cleared with `cargo clean`.
+- **A correction to the note of iteration 1 above.** It says that both build folders of the review's scratch builds were cleared. A third was left: `target/dr1-201/ws/target`, about 0.8 GiB. The harness builds `pero` for a real-wrapper target with a cargo command of its own, which follows `CARGO_TARGET_DIR` and not the `--target-dir` of the command that started the test, so that build landed in `target/` of the scratch copy. It was found and cleared with `cargo clean` in iteration 2. `target/dr1-201/` now holds sources and five output files only.
+- For a later session that runs `engine_core_real` or `engine_retries_real` in a scratch copy: set `CARGO_TARGET_DIR` for the command, and look for `target/` inside the copy afterwards.
