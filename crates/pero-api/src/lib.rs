@@ -2,9 +2,11 @@
 //!
 //! [`server`] is the server of task 150-api-server: the socket file, one request per
 //! connection, the identity of the peer, the limits, the stop, and the dispatch of every
-//! command to a backend. [`client`] and [`cli`] are the smallest seams that the end-to-end
-//! path of task 020-skeleton needs; task 152 owns them, tasks 153 and 160 use the client
-//! too, and each grows by addition. [`stub`] is the stub engine of the tasks 154-api-stub,
+//! command to a backend. [`client`] is the client of that socket, which the tasks 153 and 160
+//! use too and which grows by addition. [`cli`] holds the client commands, each as a `clap`
+//! arguments type and an async function: the rules that all of them keep and the first of
+//! them (`run`, `status`, `reload`, `secrets`, `vars`) are of task 152-cli. [`stub`] is the
+//! stub engine of the tasks 154-api-stub,
 //! 156-api-stub-apply, 151-api-runs, 158-api-stub-run-log, 155-api-stub-reload and
 //! 159-api-stub-run-changes: a backend in memory for the tests of the clients, which nothing
 //! of the daemon names. It serves every command, among them the check, the apply and the
