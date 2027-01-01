@@ -257,3 +257,179 @@ All under `target/`, which git ignores, or on the volumes of the loop. What can 
 - On the volume `pero-linux-ext4`: the empty folder `acc-036/tmp`.
 - On the volume `pero-linux-target-137`: the folder `u036`, whose build folder was cleared with `cargo clean` in a second container (3 700 files, 1.3 GiB).
 - No container is left, and no new volume or image was made.
+
+## Development 1
+
+Step 3, iteration 1, on the head 2680ab8 of the task branch, on main 07828a7. There was no code review and no integration report to read: this is the first iteration.
+
+### What was done
+
+Three commits, all local, and a fourth with these notes:
+
+| Commit | What |
+| --- | --- |
+| b0a85b7 | `crates/pero-platform/src/sys/mod.rs` and `crates/pero-platform/src/walk.rs`: the support and the tests of 7.3, case 88, the four comments of 7.2 |
+| e6864fe | `tasks/028-platform-link-walk/spec.md` and `tasks/028-platform-link-walk/test-cases.md`: the amendments of section 10 |
+| e4626a9 | One comment of a test in `src/sys/mod.rs`, reworded (see “For the reviewer”, point 1) |
+
+By the statements of the specification:
+
+- **W1, W3.** No line of `crates/pero-platform/src/` changed outside documentation comments and `#[cfg(test)]` code. `MAX_ASKS`, `MAX_LINKS`, `hold_link`, `walk::hold`, `question`, `open`, `call` and `second_attempt` are untouched. No manifest and no lock file changed, and no dependency was added.
+- **K1 to K5.** The four comments of `src/walk.rs` have the new texts of 7.2, word for word, with the line breaks of the specification. None names a release of a system.
+- **P1.** The constant `IN_A_ROW` and the three failure texts are gone. A search of `crates/pero-platform/src/` for `IN_A_ROW`, `gave no answer sixteen times in a row` and `sixteen holds in a row gave nothing` has no match, in code or in a comment.
+- **P2, P3.** `premise::NoAnswers` with `none`, `answered` and `runs`, and `premise::paid`, with the names, the signatures and the text of 7.3.
+- **P4.** Each of the cases 85, 86 and 88 reads the moves, stops the second thread, takes the count that the stop returns (or the count read before when the stop failed), writes its line, and then fails in this order: the failure of the rounds, the failure of the second thread, the `Err` of `paid`.
+- **P5.** The three lines of 7.3. That of case 86 is `HoldTally::line`.
+- **P6.** `HoldTally` with `hold` and `line` in the module `tests` of `src/sys/mod.rs`; `hold` is the body of the closure that case 86 had on main, without the count in a row. Case 86 gives every hold to it.
+- **P8, P9.** The two new unit tests `sys::tests::a_run_of_holds_without_an_answer_is_counted_and_fails_nothing` and `sys::tests::calls_without_an_answer_are_paid_by_replacements`.
+- **AM1, AM2.** The twelve amendments of 10.1, (a) to (l), and the eight of 10.2, (a) to (h), each with the text of the specification and its mark. The file of the specification has 11 lines with a mark and the pointer paragraph of (a); the file of the test cases has 7 and the pointer paragraph of (a). The new paragraph of 10.1 (k) stands after the table of V5 with the indent of two spaces that the list item has, as the paragraph after the table of T9 does.
+
+### Departures from the specification
+
+None in what the code does, in a name, a signature or a text. Three things that a reader of the diff will see and that the specification does not name:
+
+- `cargo fmt` changed the layout of the closure of case 85. On main that closure held a string so long that the formatter left the whole call alone; with the string gone it is formatted like the rest of the file. No token of it changed beyond what P1 and P4 ask.
+- In case 86 the read of the moves before the stop has the name `read`, and `moves` is the count after the stop, which is what the line prints and what `paid` is given. On main the line printed the count that was read before the stop. P4 asks for this; the two counts differ by the few moves that the second thread made between the read and its end.
+- The new test of P8 also checks that the tally counted `2 times the text a` before it asks for the line. That is part of the line that P8 gives and no new expectation.
+
+### The texts of 028 that go stale and were not changed
+
+Finding 9 of the design review names three texts of 028 that are in neither amendment list. They were **not** changed, because section 10 does not list them:
+
+- `tasks/028-platform-link-walk/spec.md`, section 14, the point “macOS 26, and every macOS but 27”.
+- `tasks/028-platform-link-walk/test-cases.md`, the heading “**The swap** (the cases 20 to 28)”.
+- The indent of the new paragraph of 10.1 (k) was the developer’s to choose; it is two spaces, as said above.
+
+The header of `tests/acceptance/tests/platform_walk/main.rs` still names “the cases 20 to 28” (finding 5). It is a frozen file and was not touched.
+
+### What ran on the Mac
+
+macOS 27.3.1, build 26C91, 12 processors, an ordinary user. The machine was loaded by other sessions. Every output went to a file under `target/dev1-036/out/`.
+
+| Command | Result |
+| --- | --- |
+| `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone, before anything else | `test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 46 filtered out` |
+| `cargo test -p pero-platform --lib -- --nocapture`, run 1 | `test result: ok. 124 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 23.14s` |
+| `cargo test -p pero-platform -- --nocapture`, run 2 | `test result: ok. 124 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 20.98s`, and the documentation tests: 0 |
+| `cargo clippy -p pero-platform --all-targets -- -D warnings` | Clean |
+| `cargo doc -p pero-platform --no-deps` with `RUSTDOCFLAGS` set to `-D warnings` | Clean: no warning, the links of the changed comments resolve |
+| `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`, the Linux lint from the Mac in the form of 035 | Clean |
+| `scripts/check.sh`, run 1, at e6864fe | `==> all checks passed`. 86 test targets, 4 252 tests passed, 0 failed, 0 ignored. The unit tests of `pero-platform`: `ok. 124 passed`; `platform_walk`: `ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 161.15s` |
+| `scripts/check.sh`, run 2, at e4626a9, the final tree | `==> all checks passed`. 86 test targets, 4 252 tests passed, 0 failed, 0 ignored. The unit tests of `pero-platform`: `ok. 124 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 25.57s`; `platform_walk`: `ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 83.40s`, with no `Changed` in the cases 23 and 24 and 3 to 28 waits of the swapper |
+
+The lines of the changed unit cases, word for word, from run 1 of the unit tests:
+
+```
+pero-platform: system macos, version 27.3.1, build 26C91, 12 processors
+pero-platform: premise 1 (the question about an entry): 4 of 4 rounds passed; 1000000 calls, 11438 moves, 1000000 times a symbolic link, 0 times no answer, at most 0 in a row; the runs by their length: none
+pero-platform: premise 2 (one hold of a link): 4 of 4 rounds passed; 400000 holds, 50607 moves, 200487 times the text a, 199513 times the text b; no answer: 0 times the open, 0 times the handle about itself, 0 times the text, 0 times the flags, at most 0 holds in a row; the runs by their length: none
+pero-platform: premise 3 (a link that is held): 20000 replacements, 0 new links with the held number, 0 changes of the held link, 0 times no answer for its text
+pero-platform: premise 4 (a file whose name is replaced): 4 of 4 rounds passed; 400000 calls, 49291 moves; the question: 400000 times a regular file, 0 times no answer, at most 0 in a row, the runs by their length: none; the open: 199869 times the file x, 200131 times the file yy, 0 times no answer, at most 0 in a row, the runs by their length: none
+```
+
+Run 2 and the two runs of the check printed the same lines with other counts of moves (premise 2: 49 796, 51 239 and 50 244 moves), every count of no answer 0 and every `the runs by their length: none`. The runner printed `ok` for the five tests of V4 in every run.
+
+The lines of the swap cases in run 1 of the check (`platform_walk`, 25 passed):
+
+```
+platform_walk: case 20: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 60166 moves, 50230 times the mode 0600, the size 2 and the bytes r1, 49770 times the mode 0644, the size 9 and the bytes r2-longer; the swapper waited 21 times for a call to return
+platform_walk: case 21: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 60787 moves, 49838 times Bytes(x), 50162 times Bytes(y); the swapper waited 5 times for a call to return
+platform_walk: case 22: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 77949 moves, 50188 times Bytes(r1a), 49812 times Bytes(r2b); the swapper waited 17 times for a call to return
+platform_walk: case 23: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 101805 moves, 50044 times Bytes(r1a), 49921 times Bytes(r2b), 35 times Changed; the swapper waited 186 times for a call to return
+platform_walk: case 24: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 105037 moves, 50077 times Bytes(r1a), 49923 times Bytes(r2b), 0 times Changed; the swapper waited 6 times for a call to return
+platform_walk: case 25: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 103236 moves, 49718 times Bytes(sa), 50282 times Bytes(sb); the swapper waited 9 times for a call to return
+platform_walk: case 26: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 22594 moves, 51182 times Bytes(file), 48818 times Bytes(two)
+platform_walk: case 27: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 18764 moves, 50092 times Bytes(r1), 49908 times Bytes(r2)
+platform_walk: case 28: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 46262 moves, 49878 times an Ok with is_folder() whose path() is <c>/r1/app, 50122 times an Ok with is_folder() whose path() is <c>/r2/app; the swapper waited 4 times for a call to return
+```
+
+Case 23 answered `Changed` 35 times in that run, which the case allows (C5; 028 H3). The acceptance test author saw 4, 3 and 1 on this Mac under load, and the design 0.
+
+### What ran on Linux
+
+`ubuntu:26.04` in one container started with `docker run --rm` and the name `pero-linux-dev1-036`, kernel 7.0.12-linuxkit, 12 processors, rustc 1.101.0, the user 1001, the worktree read-only, the build folder `u036/t` on the volume `pero-linux-target-137`, the temporary folders in `dev1-036/tmp` on the volume `pero-linux-ext4` (the line of the system of `platform_walk`: `type ext4, source /dev/vda1`). The container read the tree while e6864fe was its head; e4626a9 changes a comment of a test only. Both commands ran with `--locked --offline` under `timeout 1500`.
+
+| Command | Result |
+| --- | --- |
+| `cargo test -p pero-platform -- --nocapture` | `test result: ok. 121 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.38s`: the 119 of main on Linux and the two new ones |
+| `cargo test -p pero-acceptance --test platform_walk -- --nocapture` | `test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 68.32s`. Case 29 passed with its limited swapper. No line of a swap case has a part about waits; the cases 23 and 24 `did not run`, as on main |
+
+The lines of the unit cases on Linux:
+
+```
+pero-platform: system linux, version 7.0.12-linuxkit, build -, 12 processors
+pero-platform: premise 1 (the question about an entry): 4 of 4 rounds passed; 1000000 calls, 66477 moves, 1000000 times a symbolic link, 0 times no answer, at most 0 in a row; the runs by their length: none
+pero-platform: premise 2 (one hold of a link): 4 of 4 rounds passed; 400000 holds, 270599 moves, 200065 times the text a, 199935 times the text b; no answer: 0 times the open, 0 times the handle about itself, 0 times the text, 0 times the flags, at most 0 holds in a row; the runs by their length: none
+pero-platform: premise 3 (a link that is held): 20000 replacements, 0 new links with the held number, 0 changes of the held link, 0 times no answer for its text
+pero-platform: premise 4 (a file whose name is replaced): 4 of 4 rounds passed; 400000 calls, 9513 moves; the question: 400000 times a regular file, 0 times no answer, at most 0 in a row, the runs by their length: none; the open: 199947 times the file x, 200053 times the file yy, 0 times no answer, at most 0 in a row, the runs by their length: none
+```
+
+The lines of the swap cases on Linux, on ext4:
+
+```
+platform_walk: case 20: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 949916 moves, 200164 times the mode 0600, the size 2 and the bytes r1, 199836 times the mode 0644, the size 9 and the bytes r2-longer
+platform_walk: case 21: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 928164 moves, 201244 times Bytes(x), 198756 times Bytes(y)
+platform_walk: case 22: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 1360456 moves, 200963 times Bytes(r1a), 199037 times Bytes(r2b)
+platform_walk: case 23 did not run: the volume of the temporary folder tells case apart
+platform_walk: case 24 did not run: no second path to the temporary folder
+platform_walk: case 25: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 1620062 moves, 204884 times Bytes(sa), 195116 times Bytes(sb)
+platform_walk: case 26: 20 of 20 rounds passed; the numbers of the reader: 1740914 calls returned, 40000 moves, 77503 times Bytes(file), 1663411 times Bytes(two)
+platform_walk: case 27: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 139951 moves, 206283 times Bytes(r1), 193717 times Bytes(r2)
+platform_walk: case 28: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 780398 moves, 200346 times an Ok with is_folder() whose path() is <c>/r1/app, 199654 times an Ok with is_folder() whose path() is <c>/r2/app
+```
+
+The temporary folder was empty when the runs had ended. The Mac ran `scripts/check.sh` beside the container, so the counts of moves say nothing about speed.
+
+### The seeded faults and the stand-ins
+
+All of it in a scratch copy of the tree at e6864fe, exported with `git archive` to `target/dev1-036/copy/` and built into `target/dev1-036/t/`. The faults are scratch code in the copy, each switched by the variable `PERO_SEED` of the environment, so that one build ran them all. No file of the worktree was changed by a run, and nothing of it is committed. macOS 27.3.1, as above.
+
+| Seed | What it is | Result |
+| --- | --- | --- |
+| none | The copy with every switch off | `ok. 124 passed` |
+| `a` (case 26 (a)) | `HoldTally::hold` fails a nothing when sixteen came in a row, with the text of main | Case 12 failed: `assertion left == right failed: the hold number 16 in a row that gave nothing`, left `Err("premise 2: sixteen holds in a row gave nothing")`, right `Ok(())`. The other new test passed |
+| `b` (case 26 (b)) | `paid` answers `Ok(())` always | Case 10 failed: left `Ok(())`, right the `Err` with the text of P3 |
+| `c` (case 26 (c)) | `NoAnswers::answered` does not end the run | Case 11 failed: left `(4, 4)`, right `(4, 2)`. Case 12 failed too: `most` 60 where 40 is expected |
+| `half` (case 27 (c)) | `hold_link` gives nothing for every second call, whatever the entry | Case 16 failed by the rule: `premise 2: 200000 calls gave no answer and the name was replaced 35188 times: a call gave no answer without a replacement of its own. This failure names an answer: it is never flaky and is never run again`. **Its line stands in front of the failure** (finding 7 of the design review): `… 4 of 4 rounds passed; 400000 holds, 35188 moves, … 200000 times the text, … at most 1 holds in a row; the runs by their length: 1: 200000` |
+| `unpaid` | In the cases 85 and 88 every question that answered is counted as no answer: a fault of the tests, to see their last step fail | Case 15 failed: `premise 1: 1000000 calls gave no answer and the name was replaced 13318 times: …`. Case 17 failed: `premise 4: 400000 calls gave no answer and the name was replaced 54954 times: …`. Each line stands in front of its failure |
+| `model` (case 27 (a)) | The stand-in for macOS 26: a hold whose handle has the link count 0 after the hold gives `Hold::Nothing(NoAnswer::Text)` | `ok. 124 passed`. Premise 2: `400000 holds, 66604 moves, 174469 times the text a, 176582 times the text b; no answer: 0 times the open, 0 times the handle about itself, 48949 times the text, 0 times the flags, at most 5 holds in a row; the runs by their length: 1: 46874, 2: 901, 3: 80, 4: 7, 5: 1`: 48 949 holds without a text, below the 66 604 moves |
+| `slow,a` | The stand-in with a reader that spins 20 000 turns after its open, and the old rule of seed `a` | Case 16 failed as run 53061345296 did: `round 1, call 16: premise 2: sixteen holds in a row gave nothing. This failure names an answer: it is never flaky and is never run again`, after 16 holds and 26 moves |
+| `slow` | The same stand-in and reader with the rule of this task | Case 16 passed, in 138 seconds: `4 of 4 rounds passed; 400000 holds, 668383 moves, 5389 times the text a, 5221 times the text b; no answer: 0 times the open, 0 times the handle about itself, 389390 times the text, 0 times the flags, at most 7156 holds in a row`, and 389 390 is below 668 383 |
+
+The stand-in of this session asks the handle for its link count after the whole hold, not directly after the text as case 27 of `test-cases.md` writes it; on macOS, where the hold asks nothing after the text, that is the same moment.
+
+### For the reviewer
+
+1. The first text of the comment above the new test of P8 held the words `sixteen holds in a row gave nothing`, which reading 22 searches for. e4626a9 rewords the comment; the search has no match now. The word “sixteen” stands in the crate where a comment describes the bound of the walk, in the comments of 7.2, and in that comment of the test of P8.
+2. The line of a case names every length that a run had. Under the slow reader of the last row above the line of case 86 had 455 lengths and was 3 994 characters long. That is the form that 7.3 gives; on macOS 26, with at most 16 in a row so far, the line stays short.
+3. The seeds (d), (e) and (f) of case 26 and part (b) of case 27 are about the frozen support and were not run here: the developer changes no file under `tests/acceptance/`, and the design and its review ran (d).
+4. Nothing in the changed code sleeps, reads the time or compares a count of calls in a row with a number.
+
+### How the commands were run
+
+- One simple command for each call. Every `cargo` command named the worktree or the scratch copy with `--manifest-path`; the scratch copy built into `target/dev1-036/t/` through `CARGO_TARGET_DIR`. Nothing was written in the main checkout.
+- The container was started once for the tests and once for `cargo clean`, each with `docker run --rm`, the volumes `pero-linux-cargo`, `pero-linux-ext4` and `pero-linux-target-137`, a tmpfs at `/t`, and the worktree read-only. Its two scripts are `target/dev1-036/dev1-036-linux.sh` and `target/dev1-036/dev1-036-linux-user.sh`, and neither deletes anything.
+- `ls -d ~/.pero` at the start and at the end: the folder does not exist. `df -h /System/Volumes/Data`: 104 GiB free at the start. After the runs `pgrep -fl "pero wrapper|pero daemon|platform_walk"` showed nothing, and `docker ps -a` showed no container of this session.
+- The two runs of `scripts/check.sh` ran in the background; the end of the second was waited for with `caffeinate -w` on the process of that check, which stops nothing.
+- No command was refused. Nothing was pushed, no pull request was opened, and no workflow was started.
+
+### What was not run
+
+- Anything on macOS 26.
+- On Linux: `scripts/check.sh` and every target but the tests of `pero-platform` and `platform_walk`; tmpfs.
+- `platform_walk` on the Mac as a command of its own: it ran twice inside `scripts/check.sh`.
+- The seeds (d), (e) and (f) of case 26, and part (b) of case 27.
+- The files of main on this Mac, for a count of `Changed` in case 23 to compare with.
+
+### Leftovers
+
+All under `target/`, which git ignores, or on the volumes of the loop. What can only be removed with `rm` stays:
+
+- `target/dev1-036/head.tar` and `target/dev1-036/copy/`: the scratch tree with the seeded faults and the stand-ins.
+- `target/dev1-036/t/`: the build folder of the scratch copy, cleared with `cargo clean` (1 521 files, 293 MiB).
+- `target/dev1-036/out/`: the outputs of the runs.
+- `target/dev1-036/dev1-036-linux.sh` and `target/dev1-036/dev1-036-linux-user.sh`.
+- `target/debug/`, `target/doc/` and `target/x86_64-unknown-linux-gnu/` of the worktree: the build output of the check, of the documentation and of the Linux lint. Not cleared, for the reason the acceptance test author gives above: `cargo clean` for the worktree would remove the scratch folders of the other sessions of this task.
+- On the volume `pero-linux-ext4`: the empty folder `dev1-036/tmp`.
+- On the volume `pero-linux-target-137`: the folder `u036`, whose build folder was cleared with `cargo clean` in a second container (4 478 files, 1.5 GiB).
+- No container is left, and no new volume or image was made.
