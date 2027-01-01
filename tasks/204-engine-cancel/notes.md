@@ -586,3 +586,106 @@ No command was refused by the permission check. What a reader may count as a sli
 - The stand-in and the fault run were done by two forks of this session, which share its context and its rules. The unit test that the first fork wrote for its own stand-in reached the bodies of `StepLauncher::is_alive` and `StepLauncher::request_stop` of the trait with a made-up process (pid 2147483647, a start time that no process has); no signal is sent unless a live process has that pid and that start time. That test is scratch, is not an acceptance case, and is on no branch. No acceptance case reaches those bodies.
 - The run of the known gross fault took five minutes, because 61 tests each waited for the watchdog of 60 seconds one after the other; the tool moved it to the background and it ended by itself. The later fault runs went through the scratch scripts with `--test-threads=64`, so that tests that wait for the watchdog wait together. The scripts hold pipes and loops and no deletion.
 - Two look-ups of the container list were cut off by the pause and did not run; one ran at the pause and showed no container of this step.
+
+## Development 1
+
+Development, iteration 1, on the frozen tests of `0ba1b90`. The code is commit `c89e3a2`; this section is the commit after it. Nothing under `tests/acceptance/` was touched, `Cargo.lock` is unchanged, and no dependency was added.
+
+### What was built, file by file
+
+All in `crates/pero-engine/`.
+
+- `Cargo.toml`: the `tokio` line under `[dependencies]` is `features = ["macros", "rt", "sync"]`, as section 7 says. The line under `[dev-dependencies]` is unchanged.
+- `src/cancel.rs`, new: `Cancel` with `summary()`; `Engine::cancel` in an `impl` block with the six type parameters and the bounds of `adopt`; `record` (the request of a driven run, under the order of the writes); `take` and `taken` (CA5, CA6, CA7); `documents` (the workflow copy and the step states, each read once) and `give_up` (GU2, GU3), both used by `adopt` too; the line of LG1.
+- `src/held.rs`, rewritten: `Shared` (the run state behind one `tokio::sync::Mutex`, the context, whether the request is there, what wakes the run task, whether the run task has taken its last look); the three places of an entry (being taken up, driven, resting); `Hold::take`, `Hold::take_back`, `Hold::drive`, `Hold::rest`; `HeldRuns::find` and `HeldRuns::changed`, which wakes at every change of the list.
+- `src/error.rs`: `CancelError` as section 4.4 gives it; `DETAIL_STOPPED_EARLY`; `AdoptError::CancelRequested` is removed.
+- `src/launch.rs`: the provided method `StepLauncher::request_stop`, the one place that names `pero_wrapper::request_stop` (ST4).
+- `src/adopt.rs`: the refusal of AD6 is gone. A run with the request is adopted without the look-up of its space (AP3), and is given up when its documents cannot be taken up (AP4). A run without the request goes the way of 203, unchanged.
+- `src/engine.rs`: `spawn` takes the run permit that a run kept at rest, without its type, and passes it to `drive`. **`Engine` got no member**, so the pattern of `Engine::notify_failed` in `notice.rs` and `bare` in `src/tests/notice.rs` are unchanged.
+- `src/watch.rs`: `Watch::settle` answers how the settle ended, so the run task knows a wrapper that is gone.
+- `src/run.rs`: the run state moved into `held::Shared`; the run task keeps only a copy of the status to decide by and never writes from it. `drive` notes the run as driven before it is first polled. New: the looks (`look`, `unless_requested`, the look under the lock before `running`, before the rest and before the finished write); `cancel_turn` with `stop`, `stop_through_process` and `mark_cancelled`; `cancel_queued`; `finish_cancelled` and `write_cancelled`; `write_needs_attention`, which writes nothing when the state holds the request; the stop handles kept from the launch to the recorded end; the inputs of EN1 to EN6 and EN9 in `end_attempt`, `attempt_failed` and `step_failed`; the look of TR2.4 in `start_attempt`; the two pure functions of the unit tables, `stopped_early` (EN4) and `must_be_settled` (HO2).
+- `src/run/close.rs`: `close_cancelled` (HK4, HK5); the four looks of an entry of a close that a cancel can cut short (HK2); the stop of an entry that runs, through the cancel turn (HK1); EN8; the condition of 202 CU1 as HK9 changes it.
+- `src/lib.rs`: `mod cancel`, the exports `Cancel`, `CancelError` and `DETAIL_STOPPED_EARLY`, and the paragraph of the crate documentation that said that nothing cancels.
+- `src/tests/cancel.rs`, new, and `src/tests/support.rs`, `src/tests/mod.rs`: the unit cases, below. The store of the bench can now hold a call until the test releases it, fail a read once, and it lists its reads; the launcher of the bench answers `request_stop` itself, so no unit test reaches a process, and can fail every stop request.
+
+`pending.rs` and `attempt.rs` are unchanged.
+
+What design review 2 asked to be read so:
+
+- **N1.** The look of TR2.4 and TR5 is made only in a start that can be cut short: every start of a step (none begins after the turn), and an entry of a close that is not the cancel close. An entry of the cancel close is never ended by the request.
+- **N2 and the ruling.** A run task that waited at `Gate::run_again` looks at the request when the gate has answered and before anything of the take-up: with it, the take-up writes nothing and only watches the open attempts. `needs_attention` is written under the order of the writes and not at all when the state holds the request.
+- **EN5, the two places.** With the request, `is_alive` is not asked after a wait that failed, and the restart is not decided after the loss is recorded.
+
+### The unit tests, by case
+
+| Case | Test | File |
+| --- | --- | --- |
+| 67 | `case_67_the_three_places_and_the_take_back`; beside it `a_shared_state_knows_its_request_and_wakes_the_run_task` | `src/held.rs` |
+| 68 | `case_68_two_writes_of_the_run_state_never_overlap` | `src/tests/cancel.rs` |
+| 69 | `case_69_a_cancel_during_the_finished_write_answers_finished`, `case_69_b_cancel_after_a_refused_finished_write_does_not_answer_finished`, `case_69_c_cancel_before_the_last_look_keeps_the_run_from_resting` | `src/tests/cancel.rs` |
+| 70 | `case_70_the_tie_at_the_gate_of_a_queued_run` | `src/tests/cancel.rs` |
+| 71 | `case_71_the_condition_of_an_attempt_that_was_stopped_early` (36 rows) | `src/tests/cancel.rs` |
+| 72 | `case_72_which_losses_must_be_settled` | `src/tests/cancel.rs` |
+| 73 | `case_73_the_texts_of_the_cancel_errors` | `src/tests/cancel.rs` |
+| 74 | `case_74_a_running_state_without_a_marker_answers_not_active`, `case_74_a_refused_take_answers_take_and_leaves_the_list`, `case_74_the_store_calls_of_a_cancel_that_takes_a_run`, `case_74_the_store_calls_of_a_cancel_of_a_driven_run` | `src/tests/cancel.rs` |
+| 75 | `case_75_a_run_with_a_cancel_request_and_no_context_answers_no_context`; `CancelRequested` is gone from `the_texts_of_the_adopt_errors_name_the_run` | `src/adopt.rs` |
+| 76 | `case_76_the_log_of_a_cancel_of_a_driven_run`, `case_76_the_log_of_a_run_that_is_given_up` | `src/tests/cancel.rs` |
+| 105 | `case_105_cancel_on_the_engine_of_the_daemon` | `src/tests/cancel.rs` |
+| 106 | `case_106_a_cancel_waits_for_an_adopt_that_is_under_way`, `case_106_b_cancel_waits_for_a_cancel_that_is_taking_the_run_up`, `case_106_c_cancel_takes_the_run_up_after_an_adopt_that_failed` | `src/tests/cancel.rs` |
+| RQ1, asked by design review 2 | `rq1_a_cancel_by_another_user_records_that_caller` | `src/tests/cancel.rs` |
+| MK3, first sentence, asked by design review 2 | `mk3_a_broken_run_makes_the_stops_and_no_mark` | `src/tests/cancel.rs` |
+
+The crate has 146 unit tests; it had 126.
+
+### Departures and questions
+
+No departure from the specification that I know of. Four readings and two points of shape, for the reviewer:
+
+1. **A step that waits for its restart after a loss.** Its last attempt has the reason `lost`, so HO2 and ST2.3 read to the letter would ask it to stop and settle it when the run task found it in the documents. Table 6.1 says for that row that nothing is asked and the step is marked `failed`, and the frozen case 30 allows no sleep there. The code follows the table: only a command whose *status* is `lost` is settled.
+2. **The end of a watch.** Every loss that the run task records at the end of a watch counts as one whose wrapper has ended (HO2 names the end of a watch, with 203 WA9), also when the time rule ended the watch.
+3. **The turn inside a close.** When the request is found while an entry of a finish or attention close runs, the cancel turn is made there and then, not after the entry: the stops go out in the order of ST2, the stop handle of the entry among them, the marks follow, and the wrapper of the entry is then awaited to its end (6.3, points 3 and 4).
+4. **A loss that is settled as gone** is noted as known to have ended, so nothing asks about it twice.
+5. `Documents::Usable` and the private `Taken::Usable` box their large member, because the linter refuses the size difference between the variants.
+6. `record_stopped_early` stands in `run.rs`, not beside the other record functions in `attempt.rs`, because section 14 does not list `attempt.rs`.
+
+### The runs
+
+Every engine run had a time limit and wrote to a file under `target/dev1-204/logs/`; the order of TN9 was kept.
+
+**Mac** (macOS, arm64), in the worktree:
+
+1. `~/.pero` does not exist; 141 GiB free at the start.
+2. `ops_wire_prune case_67`, first and alone: 1 passed.
+3. `cargo test -p pero-engine --lib --locked`: 146 passed (`lib-2.log`).
+4. The in-process targets, one command each: `engine_cancel` 109, `engine_adopt` 116, `engine_core` 72, `engine_retries` 27, `engine_hooks` 64, `engine_check` 48, `engine_notice` 56, all passed, at the first run of each (`*-1.log`) and again on the final code (`*-2.log`).
+5. Only then the real-wrapper targets, each its own command under `timeout 600`, none interrupted: `engine_cancel_real` 3, `engine_core_real` 8, `engine_retries_real` 2, `engine_hooks_real` 3, `engine_adopt_real` 3, `engine_notice_real` 2, all passed. `pgrep -fl "pero wrapper"` before the first and after each: nothing.
+6. `cargo fmt --all -- --check`: clean. `cargo clippy --workspace --all-targets --locked -- -D warnings`: clean (`clippy-1.log`).
+7. `scripts/check.sh` on the committed code `c89e3a2`, under `timeout 2400`: exit code 0, "all checks passed"; 103 lines `test result: ok`, 5052 tests passed, and no `test result: FAILED`, no `... FAILED`, no `panicked at` (`check-1.log`).
+
+**Linux**, one container `pero-linux-dev1-204` (`docker run --rm --init`, `ubuntu:26.04`, kernel `7.0.12-linuxkit aarch64`, `rustc 1.101.0`, `--memory 12g`), on the code of `c89e3a2`: the worktree read-only at `/src`, `pero-linux-cargo` at `/cargo`, `pero-linux-ext4` at `/e` (not used), `pero-linux-target-137` at `/tgt` with the build in `/tgt/u204d/t`, a tmpfs at `/t` for the temporary folders. The root of the container installed a C linker and `procps` with apt and made the user `tester` (1001); everything else ran as that user, with `--locked --offline`, each command under `timeout` and the `docker run` under `timeout 3300`:
+
+- `cargo fmt --all -- --check`: clean. `cargo clippy --workspace --all-targets --locked --offline -- -D warnings`: clean.
+- `ops_wire_prune case_67`, before any other test: 1 passed.
+- `cargo test -p pero-engine --lib`: 146 passed.
+- `engine_cancel`: 109 passed. `engine_adopt`: 116 passed. Then `engine_cancel_real`: 3 passed. So `case_16_a_start_sequence_after_its_open_attempt` and `case_57_an_entry_after_its_open_attempt` pass on Linux: the wait status of the signal reads there as on the Mac.
+- No `pero` process was left after the targets; the home of the user has no `.pero` at the start and at the end; `/t` is empty at the end.
+- The run ended with `failed 0` and `runner exit 0`. The log is `target/dev1-204/linux/run-1.log`, the scripts `outer.sh` and `inner.sh` beside it. `cargo clean` ran in `/tgt/u204d/t` at the end.
+
+A first, short container of the same name ran `probe.sh`, which lists the volumes and changes nothing.
+
+### What has not run, and what nobody has verified
+
+- On Linux: the whole workspace test, the other in-process engine targets and the other five real-wrapper targets. They ran on the Mac, alone and inside `scripts/check.sh`.
+- The branch of the run task for a run permit that is not of the gate of the engine (the failed downcast of section 7) is built and has no test: one engine cannot reach it.
+- No test shows the wait of a `cancel` for a write with the file store, because no write of the file store gives way (RQ3); cases 68 and 69 show it with a store that does. Reading case 80 is for the reviewer.
+
+### Left on disk
+
+- `target/dev1-204/` in the worktree: the logs and the three Linux scripts. It goes with the worktree's `target`.
+- In the volume `pero-linux-target-137`: the folder `/tgt/u204d`, empty of build output after `cargo clean`. It can only be removed with `rm`, so it stays.
+
+### Slips and refused commands
+
+- No command was refused.
+- One run of the linter was red before the commit (the size difference of point 5 above) and was fixed.
+- The check log was summed with one `awk` command, and the rest with `grep`; no pipe, no loop and no deletion was used on the Mac. The two scripts that ran inside the container hold a shell function and no deletion.
