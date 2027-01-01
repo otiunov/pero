@@ -465,3 +465,36 @@ Every run had a time limit (`timeout`), and its output went to a file under `tar
 - Four searches printed long output to the terminal where the rules ask for a file (two `grep` over the store and the task notes, and the first two listings of lint errors).
 - One `awk` program that summed the counts of a check log held a `;` inside the quoted program.
 - One `grep` named two files that do not exist and ended with an error; nothing followed from it.
+
+## Publish
+
+Publish, attempt 1. No code and no test changed in this step.
+
+### What is pushed
+
+The branch `task/203-engine-rerun-attention`, once and without force: the commit that holds this section, directly on top of f04a64a (integration 1 approved). That commit changes this file only. The pull request is opened against main after the push.
+
+### Main
+
+`git fetch origin` found `origin/main` still at c011f59, which is an ancestor of the head: the branch already holds it through the merge commit 4b72bd9. Nothing was merged in this step.
+
+### What ran, and where
+
+Nothing was built or tested in this step, because the tree is the one that integration 1 tested. Its runs, from `integration-1.md`:
+
+- The Mac (macOS 27, arm64), in the worktree: `scripts/check.sh` exit 0, “all checks passed”, 98 test programs, 4787 tests, none failed.
+- Linux, in a container (`ubuntu:26.04`, aarch64): the whole of `scripts/check.sh`, exit 0, 98 test programs, 4784 tests, none failed.
+- Nothing of this task ran on x86-64 before the check of the pull request.
+
+### Confirmed before the push
+
+- The tree is clean.
+- `git diff --exit-code 0d69635 HEAD -- tests/acceptance/tests/engine_adopt tests/acceptance/tests/engine_adopt_real` is empty.
+- `git diff --name-only origin/main...HEAD -- tests/acceptance/` names the twelve files of `engine_adopt/` and `engine_adopt_real/` and no other.
+- A search of the difference `origin/main...HEAD` for a user name, a home folder, a machine path and the sign of an address finds nothing.
+- No pull request of this branch exists, open or closed.
+- `~/.pero` does not exist.
+
+### Left on disk
+
+`target/publish-203/` in the worktree, ignored by git: the body of the pull request and the output of the watch. It goes with the worktree.
