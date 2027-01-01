@@ -168,3 +168,70 @@ In the worktree of the task, under `target/`, which git ignores:
 - `target/dr2-203/`: four diffs and five one-line text files of this review.
 
 They can only be removed with `rm`, so they stay for the person, or go with the worktree. This review changed no tracked file but itself, so they are recorded here and not in `notes.md`.
+
+## Ruling on the acceptance tests of step 2a
+Ruling: changes requested
+
+Ruled on: the tests of commit `d2acc2b`, the targets `engine_adopt` and `engine_adopt_real`. The verdict of this review, its first line, is unchanged: the design stays approved.
+
+One change is asked, and it touches no test: the two `support.rs` copies go and the frozen originals are taken in with `#[path]`, as TA2 says. Every assertion of B stands. **After the change of A the tests stand and can be recorded as frozen. I need not see them again**; what the main session checks with git is at the end of A.
+
+### A. `#[path]`, not a copy
+
+The tests follow TA2 as written.
+
+- TA2 of the approved specification says it in words: the module `support` is the frozen file `tests/acceptance/tests/engine_core/support.rs`, “taken in unchanged with `#[path]`, as `engine_hooks` does”. The acceptance tests are written from the approved specification, and no decision of anyone changed that statement.
+- It is the convention of the repository. `engine_retries` and `engine_hooks` take in `../engine_core/support.rs`, and `engine_retries_real` and `engine_hooks_real` take in `../engine_core_real/support.rs`, each with `#[path]`. TA2 names only `engine_adopt`; for `engine_adopt_real` the same holds by that convention and for the same reason.
+- A copy of a frozen file that can drift from its original is not acceptable here. The test cases define their fixture as “the fixture of `engine_core`”. A copy is a second frozen file of 1713 lines (and one of 400) that holds the stand-ins of the engine's seams; a reviewed change of the original, for example for a new method of a seam, would then have to be made and reviewed in three places, and a copy that was forgotten would still compile and would no longer be the fixture that the cases name.
+- Nothing stands in the way: both copies are identical to their originals (`cmp` finds no difference, run by me as well), and neither original declares a submodule or names an item of its own target, so it can be taken in from another folder as the four targets above already do.
+- The kit's own recording history stands. TA2 says that `engine_hooks/kit.rs` “may” be taken in; it does not have to be. The history of the kit does what 202 TK6 asks where a case counts the queries, and keeps the events at a query, which case 33 needs and the frozen kit of 202 does not have.
+
+**The changes asked of the author, exactly:**
+
+1. `tests/acceptance/tests/engine_adopt/main.rs`: the line `#[path = "../engine_core/support.rs"]` above `#[allow(dead_code)]` of `mod support;`, as `engine_hooks/main.rs` has it; and the sentence of the module comment that calls `support` “a copy, byte for byte” says that it is that frozen file, taken in unchanged (TA2).
+2. `tests/acceptance/tests/engine_adopt_real/main.rs`: the same with `#[path = "../engine_core_real/support.rs"]`, and the same sentence of its comment.
+3. `git rm` of `tests/acceptance/tests/engine_adopt/support.rs` and `tests/acceptance/tests/engine_adopt_real/support.rs`.
+4. No other file under `tests/acceptance/` changes: no test, no kit.
+5. Both targets run once more against the stand-in of the author, on the Mac, with the format check and the linter of the acceptance crate as before.
+6. `notes.md`: the table of files, point 1 of “For the specification review”, and the sentence on case 10 (see B, last row).
+
+**What the main session checks, with git alone:** the diff from `d2acc2b` under `tests/acceptance/` names exactly four paths, the two `main.rs` changed and the two `support.rs` deleted; and the diff of each `main.rs` is the one attribute line and the one sentence of the comment. The frozen files of 203 are then twelve: nine in `engine_adopt/` and three in `engine_adopt_real/`.
+
+### B. The assertions beyond the words of a case
+
+Every one is given by a statement, so an engine that follows the specification passes it. None has to go.
+
+| Case | The assertion | Given by | Ruling |
+| --- | --- | --- | --- |
+| 12, second row | Attempt 1 of the written `a waiting_for_retry` keeps the process P1 | 200 E6: “`invocation` and `process` stay as they were”, which holds for a watched attempt through WA7 (the end sequence of 200 5.7 from E2, one write). The author cites 200 T3, which is about `log_stop`; the statement is E6 | Stands |
+| 23, rows 1 and 2 | `end()` is `Ok(NeedsAttention)` | LS1 second clause and LS4; 200 L1 and L5; 202 CL2 and CL8 (neither workflow has an entry) | Stands |
+| 23, rows 3 to 5 | `end()` is `Ok`; the last event is `run success`, `run success`, `run failed` | CT8 (a watched entry is written `lost`, the close goes on and ends with the finished state); 202 CE7 (a lost entry changes neither the verdict nor the status); 202 CL1 with 200 F1 (the verdict follows the steps); 200 F3 | Stands |
+| 24; 25, rows 1 to 4 | `end()` is `Ok(NeedsAttention)` | LS4 (the step of ONE is not safe to restart, so also the certain loss of row 2 of case 25 is `lost`); 200 L1, L5 | Stands |
+| 40, rows 2 to 4 | The writes after the last `a running` are exactly `a lost`, `run needs_attention` | LS1 third clause, LS2, LS4; 200 L1 (the run state follows the step at once), L2 (nothing starts), L5; 202 CL8 (SAFE has no entry and the fixture no default command). The number of `a running`: 200 A5 and A6 | Stands |
+| 69, second and third form | `end()` is `Ok` | LS4, 200 L5, which give `Ok(NeedsAttention)`; the test asserts less | Stands |
+| 10 | Only the first run write is compared | Every word of the case is asserted. The test compares `run running` with the seeded state with the status changed, so `started_at` is T0, as the case says and 200 O1 gives. The sentence of `notes.md` that says “T0 + 100 s” is a slip of the notes, not of the test | Stands; the notes are corrected |
+
+**What I read.** Every line of the twelve files that are not copies: in `engine_adopt/`, `main.rs`, `kit.rs`, `adopting.rs`, `take_up.rs`, `time_rule.rs`, `closes.rs`, `lost.rs`, `functions.rs` and `later.rs`; in `engine_adopt_real/`, `main.rs`, `kit.rs` and `cases.rs`; about 5150 lines, each test against the text of its case. The two `support.rs` were not read again: they are their originals.
+
+**Further assertions of this kind that the author did not list.** All are given, and none has to go:
+
+- A whole document is compared where the case names one member of it: `run running` in case 10 (200 O1); the one run write of the cases 12 (first row), 13, 22 (second form) and 27 (the exact list of events and 200 F2); the whole attempt 1 in case 12, second row (the table of 200 E3, E6, T2).
+- An exact count where the case says that an event is there: one `drop a` in case 43 (200 A8), one `drop run` in case 20 (200 F3), one `a waiting_for_retry` in the first row of case 40 (LS3).
+- `pending_sleeps()` is 0 right after `adopt`, before the test awaits, in the cases 14, 19, 35, 36, 69 and 71: the cases say “at any moment the test looks”, and `adopt` creates no sleep (AD10, D3).
+- The cases 42 and 73 await `run needs_attention` and `a lost` between the two ends. That fixes the order that the action of the case gives and asserts an event that the case expects (200 O7, L1).
+- Every test that ends an attempt first waits until the engine awaits `StartedAttempt::wait` of it (`Kit::launched`). 200 A6 gives it: after the write of the process “the engine awaits `StartedAttempt::wait`”.
+
+I found no test that asserts something the specification does not give, and no row whose test differs from its case.
+
+### The account of the author
+
+Nothing in it changes the approval.
+
+- It found no row of `test-cases.md` wrong for an engine that follows the specification. That agrees with the hand count of this review.
+- **The fault that survives** (the cancel request checked after the reads of AD7 and AD8): a unit test of the developer is enough, and no case is owed. Whichever error such a run answers, the marker stays, nothing is written and the run is not held (AD11); only the variant differs, which 212 logs. AD6 lives only until 204 replaces it, and a frozen case on its order would be one more frozen test for 204 to change through a specification review. This is **N6 (P3)**: the developer adds a unit test, a run with a cancel request and without a context answers `CancelRequested`, and the code reviewer reads `adopt` for the order of 5.1, as the reading case 57 does for AD5 before AD3.
+
+### What was run for this ruling, and what was not
+
+- Run: `ls -d ~/.pero` at the start and at the end (it does not exist); `git log`, `git status` and `git diff --stat`; `cmp` of the two copies with their originals; searches and reads of tracked files.
+- Not run: no build and no test. My scratch copy of design review 1 holds only the probe of the three trait methods, and has no `Engine::adopt`, so the new targets cannot compile against it; I wrote no engine and did not run the stand-in of the author again. The ruling on B rests on reading each test against its case and the statements; the runs (117 of 117 and 3 of 3, three times on the Mac and three times on Linux, and the 45 faults) are those of the author, as `notes.md` reports them.
+- Nothing new is left on disk by this ruling.
