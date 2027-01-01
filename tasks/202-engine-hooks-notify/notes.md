@@ -322,3 +322,26 @@ Nothing of it is tracked; it can only be removed with `rm`, so it stays for the 
 - `target/dev1-202/`: the outputs named above, `fault-4.txt`, `fault-5.txt`, `fault-6.txt`, `fault-123.txt`, `unit-1.txt`, `linux.txt`, and the script of the Linux run, `linux.sh`.
 - The build output of the worktree in `target/`, left for the code reviewer.
 - In the Docker volume `pero-linux-target-137`: the empty folder `/tgt/u202`; `cargo clean` inside the container removed its build folder (3.0 GiB). The volume `pero-linux-cargo` was used as it was. No container is left.
+
+## Publish
+
+Attempt 1, on 2027-01-01. No code and no test was changed.
+
+### Main
+
+`git fetch origin` brought nothing: `origin/main` is still `457c1e9`, which the branch holds through the merge commit `204a8d5` of integration 1 (`git merge-base --is-ancestor origin/main HEAD` exits 0). So nothing was merged in this step, and no second whole check was run: the check of integration 1 on that merged tree stands (`scripts/check.sh` on macOS, `all checks passed`, 94 test programs, 4548 tests; on Linux in a container the lint and the whole workspace, 4545 tests).
+
+### What was checked
+
+| Check | Result |
+| --- | --- |
+| `git status --short --branch` | The tree is clean; the branch is 8 commits ahead of `origin/main` and none behind |
+| `git diff --exit-code a9bc4b4 HEAD -- tests/acceptance/tests/engine_hooks tests/acceptance/tests/engine_hooks_real` | Exit 0: the frozen tests are unchanged |
+| `git diff --name-status origin/main...HEAD -- tests/acceptance/` | The 14 added files of `tests/acceptance/tests/engine_hooks/` and `tests/acceptance/tests/engine_hooks_real/`, and nothing else |
+| A search of `git diff origin/main...HEAD` for a home folder, a user name, a machine path or a mail address | One line matches the pattern and is none of them: `integration-1.md` names `/home/tester/.pero`, the home of the test user inside the Linux container. Nothing of the loop machine is in the diff |
+
+### What is pushed
+
+The head before this section was `97a9508`. The head that is pushed is the one commit that adds this section on top of it; it changes this file only. The branch is pushed once, without force, and the pull request is opened against main. Nothing is committed after the push; the result of the check on GitHub is in the report of this session to the main session.
+
+`~/.pero` did not exist at the start of the session. The body of the pull request is the scratch file `target/publish-202/pr-body.txt`, which is not tracked and stays on disk for the person.
