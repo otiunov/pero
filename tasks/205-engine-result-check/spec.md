@@ -4,7 +4,7 @@ Design iteration 1. Crate `pero-engine`. The task adds to 200, 201 and 202 as ma
 
 The row of the board: “The result check of a step against a file and a JSON Schema, with the reason `check_failed`; it adds to 201 between E2 and E3 of 200, before the retry decision. It starts from `tasks/201-engine-retries-check/for-205.md` … and must resolve F1 (P0: a check with `Validator::validate` inside the daemon takes seconds and hundreds of MiB for small ordinary documents, and a ring of `$ref` overflows the stack of a blocking thread, which ends the daemon) and F2 (P2: the cost of a 256 KiB schema … and nothing bounds how many checks peak together).”
 
-**The design in one paragraph.** The result check never runs in the process of the daemon. The engine knows *when* a check is due, *what* is asked, *how long* it waits and *what is recorded*; it asks a collaborator, the *checker*, for the verdict and waits for it under a time limit of its own clock. The function that judges, `check_result`, is part of this task, and so is everything the engine does with a verdict. The checker of the daemon is a short-lived process of the same executable; it is the next task, `209-engine-check-process`, and the hidden command that it needs in the binary is `213-engine-wire-check` (section 12). An engine without a checker fails every check and never passes one.
+**The design in one paragraph.** The result check never runs in the process of the daemon. The engine knows *when* a check is due, *what* is asked, *how long* it waits and *what is recorded*; it asks a collaborator, the *checker*, for the verdict and waits for it under a time limit of its own clock. The function that judges, `check_result`, is part of this task, and so is everything the engine does with a verdict. The checker of the daemon is a short-lived process of the same executable; it is the next task, `214-engine-check-process`, and the hidden command that it needs in the binary is `213-engine-wire-check` (section 12). An engine without a checker fails every check and never passes one.
 
 A statement of this file is cited as “CK3”; a statement of another task with its number, as “200 E6” or “201 RT4”. `for-205.md` is the file of that name in `tasks/201-engine-retries-check/`; “design 1” is the text in its part 5, and “the review” is `tasks/201-engine-retries-check/design-review-1.md`.
 
@@ -16,11 +16,11 @@ In scope:
 - The seam: the trait `ResultChecker`, its request and its verdict, the default `NoChecker`, and `Engine::with_checker` (5.3, 5.4).
 - The end sequence: when a check is due, the time limit, what each answer records, the reason `check_failed` and its `detail` (6.1).
 - The bounds and what the step gets at each (6.3); what keeps a secret out of the state, the log and the errors (6.5); what keeps a schema from opening a connection (6.7).
-- What replaces NC1 and NC2 of 201, and what 203, 204, 209, 213 and 300 get (6.9, 7, 8, 9).
+- What replaces NC1 and NC2 of 201, and what 203, 204, 214, 213 and 300 get (6.9, 7, 8, 9).
 
 Out of scope:
 
-- The process that makes a check for the daemon, both of its ends, and its protocol: 209.
+- The process that makes a check for the daemon, both of its ends, and its protocol: 214.
 - The hidden command in the binary, the harness helper for it, and every test with a real check process: 213.
 - Building the engine of the daemon with a checker: 300.
 - Cancel: 204. Adoption after a restart: 203. This file says what each finds (7, 8).
@@ -112,13 +112,13 @@ The second column is what the review offered as its first way, with the words �
 - **The check runs in a process of its own: the same executable, started by the daemon with a hidden command, for one check, under a time limit.** It is the only way in which no document can end, hold or grow the daemon (criterion 1). The daemon at rest pays nothing, and a check costs it kilobytes (criterion 2). There is no service and no second program (criterion 3): the wrapper is built the same way (`CLAUDE.md`, “One binary and the wrapper”).
 - **The verdict is taken with `Validator::is_valid` only, also there.** `validate` takes 1.3 GiB in one second for a schema of 1 307 bytes that nobody wrote to hurt, and macOS gives a process no memory limit. With `is_valid` the worst that was found under the bounds of 6.3 is 28 MiB of heap for a moment, in a child (K1).
 - **So a failed check says which file does not match which schema, and not at which keyword** (criterion 4). The concept asks that “the file exists and matches a schema. If the check fails, the step counts as failed”, and the contract that `Attempt::detail` is “one line that says more about the failure, for example which check failed”. Both are met. A2 puts the keyword before the person.
-- **The engine holds the policy and a seam; the mechanism is behind it.** This task builds everything that does not depend on where the check runs, and tests it in the test process with stand-ins. 209 builds the process. A different answer of the person changes 209 and 213 and leaves this task as it is (2.4).
+- **The engine holds the policy and a seam; the mechanism is behind it.** This task builds everything that does not depend on where the check runs, and tests it in the test process with stand-ins. 214 builds the process. A different answer of the person changes 214 and 213 and leaves this task as it is (2.4).
 
 ### 2.4 What another answer would change
 
-- **“In the daemon after all.”** A checker that calls `check_result` in place is about thirty lines in the place of 209; 213 falls away; nothing of this task changes. The cases of 213 with the two hostile shapes (10.5) could not pass, and 2.1 says what such a daemon risks.
-- **“In the wrapper.”** Four tasks in the place of 209 and 213: a member for the verdict in `pero_contracts::state::StepResult` (contracts); `check_result` moved to a crate below `pero-wrapper` and `pero-engine`; the wrapper makes the check before it writes its result, with a deadline of its own; and CK3 of this file then reads the verdict from the result where it asks the checker. The statements CK1, CK4 to CK13 and everything of 6.2 stay.
-- **“With the keyword.”** A change inside the child (209): after `is_valid` has answered no, a second pass with `iter_errors` names the first keyword, and `CheckError::Mismatch` gets a member for it. It needs a memory limit for the child first, which only Linux can give (a task of `pero-platform`), and on macOS the second pass would stay off or unbounded.
+- **“In the daemon after all.”** A checker that calls `check_result` in place is about thirty lines in the place of 214; 213 falls away; nothing of this task changes. The cases of 213 with the two hostile shapes (10.5) could not pass, and 2.1 says what such a daemon risks.
+- **“In the wrapper.”** Four tasks in the place of 214 and 213: a member for the verdict in `pero_contracts::state::StepResult` (contracts); `check_result` moved to a crate below `pero-wrapper` and `pero-engine`; the wrapper makes the check before it writes its result, with a deadline of its own; and CK3 of this file then reads the verdict from the result where it asks the checker. The statements CK1, CK4 to CK13 and everything of 6.2 stay.
+- **“With the keyword.”** A change inside the child (214): after `is_valid` has answered no, a second pass with `iter_errors` names the first keyword, and `CheckError::Mismatch` gets a member for it. It needs a memory limit for the child first, which only Linux can give (a task of `pero-platform`), and on macOS the second pass would stay off or unbounded.
 - **“With the place of a fault in the schema file.”** Cheap: the build error of the library names a JSON pointer into the schema. It is left out because a pointer quotes member names of the schema file, and this design lets nothing that was read from either file into a `detail` (SC1). One member in `CheckError::NotSchema` if the person wants it.
 
 ## 3. Decisions
@@ -141,7 +141,7 @@ The second column is what the review offered as its first way, with the words �
 | D14 | The verdict is taken with `Validator::is_valid` and with nothing else of the library | 2.1, 2.3 |
 | D15 | A `detail` holds nothing that was read from either file: fixed texts, the two paths, the texts of the workflow, the line and column of a syntax error | `CLAUDE.md`, design rule on secrets; 012 `Attempt::detail` (“Never a secret value”). Assumption A2 |
 | D16 | A cancel does not interrupt a check that is under way; the check is bounded by D6, and its answer stands | 200 C4, C9; section 8. Proposed to 204 where it goes beyond that |
-| D17 | The process that makes a check, and the command that it runs, are the tasks 209 and 213 | `CLAUDE.md`, “Work inside the crate your task owns”; the precedent of 233 and 166 for a command in the binary; section 12 |
+| D17 | The process that makes a check, and the command that it runs, are the tasks 214 and 213 | `CLAUDE.md`, “Work inside the crate your task owns”; the precedent of 233 and 166 for a command in the binary; section 12 |
 | D18 | There is no cap of its own on the number of checks at once: a run makes one at a time, and a check runs while its attempt holds its step permit | 200 E6, G3; the limits are 211's. Assumption A7 |
 
 ## 4. The parts
@@ -165,7 +165,7 @@ The second column is what the review offered as its first way, with the words �
 ```
 
 ```
- pero-engine (this task)                      209                               213
+ pero-engine (this task)                      214                               213
  ┌───────────────────────────────┐   ┌──────────────────────────────┐   ┌──────────────────────┐
  │ the end sequence (CK)         │   │ a ResultChecker that starts  │   │ the hidden command   │
  │ trait ResultChecker ◀─────────┼───│ the executable and reads one │   │ in crates/pero,      │
@@ -462,9 +462,9 @@ where
 | BD2 | The schema file | `MAX_SCHEMA_BYTES`, 65 536 bytes | CR5 | The file is not read | `check_failed`, `the schema file <path> is larger than 65536 bytes` |
 | BD3 | The nesting of either document | 127 arrays and objects open at once | CR6, by the parser | The parse stops where the 128th opens | `check_failed`, `… is not JSON: a syntax error at line L, column C` |
 | BD4 | The time of one check | `CHECK_TIME_LIMIT`, 10 s on the clock of the engine | CK3, CK4 | The check is dropped; the checker leaves nothing working | `check_failed`, `DETAIL_CHECK_TIMED_OUT` |
-| BD5 | The recursion of building and judging | The stack of the thread that 209 gives the check: 1 MiB | 209 (9) | That thread overflows its stack, which ends the check process | `check_failed`, `DETAIL_CHECK_NOT_MADE` and the line of 209's error |
+| BD5 | The recursion of building and judging | The stack of the thread that 214 gives the check: 1 MiB | 214 (9) | That thread overflows its stack, which ends the check process | `check_failed`, `DETAIL_CHECK_NOT_MADE` and the line of 214's error |
 | BD6 | The length of a `detail` | `MAX_CHECK_DETAIL_CHARS`, 1 024 characters, and `...` | CR13, CK4 | The line is cut | |
-| BD7 | The answer that the daemon reads from a check process | A fixed number of bytes that 209 names | 209 (9) | The answer is an error of the checker | `check_failed`, `DETAIL_CHECK_NOT_MADE` and the line of 209's error |
+| BD7 | The answer that the daemon reads from a check process | A fixed number of bytes that 214 names | 214 (9) | The answer is an error of the checker | `check_failed`, `DETAIL_CHECK_NOT_MADE` and the line of 214's error |
 | BD8 | The checks of one run at once | One | CK8 | The end of another attempt of the run is recorded after the write | |
 | BD9 | The checks of the daemon at once | No bound of its own: every check belongs to an attempt that holds its step permit, so the limits and pools of 211 count it as that step | CK11 | | |
 
@@ -507,12 +507,12 @@ How the design shows it: NW2 and NW1, each alone. How a test shows it: case 33 g
 
 ### 6.8 Discipline of the code
 
-- DC1 (in the place of 200 Y3, 201 DS1 and 202 CD1). The crate touches the file system in three places: the output folder (200 A3), the lookup of `pero-config` (200 W1), and `check_result`, which opens two files for reading through `pero_platform::open_walked` and through nothing else. The third is reached by no code that runs for an engine (CK13): outside tests, `check_result` has no caller in this task, and from 209 on its one caller is the function of the hidden command.
+- DC1 (in the place of 200 Y3, 201 DS1 and 202 CD1). The crate touches the file system in three places: the output folder (200 A3), the lookup of `pero-config` (200 W1), and `check_result`, which opens two files for reading through `pero_platform::open_walked` and through nothing else. The third is reached by no code that runs for an engine (CK13): outside tests, `check_result` has no caller in this task, and from 214 on its one caller is the function of the hidden command.
 - DC2 (in the place of 200 Y4 and 201 DS2). Time comes from the clock that the engine was built with. The engine awaits two kinds of sleep: `Clock::sleep_until(retry_at)` of 201 WT1, and `Clock::sleep(CHECK_TIME_LIMIT)` of CK3. Nothing of `tokio::time` is named.
 - DC3 (added to 201 WT9 and DS3). A sleep of CK3 is alive only while its check is under way: it is created for a check and dropped before the write that records the attempt. A run of a workflow without `retries` and without `check` never holds a sleep. For a check under way a run task holds one sleep, the future of the checker and the step permit, and no thread.
 - DC4. `jsonschema` is named only in the module of `check_result`. A validator is built only as CR7 says and asked only through `Validator::is_valid`: `validate`, `iter_errors`, `evaluate` and `apply`, the free functions `jsonschema::is_valid`, `jsonschema::validate` and `jsonschema::validator_for`, and a build without `with_retriever`, are not used.
 - DC5. Between two checks the crate holds no schema, no validator and no result: no `static`, no `OnceLock` and no cache.
-- DC6. 200 Y1, Y2 and Y5 hold unchanged in this task: the crate starts no process and sends no signal, nothing calls a `StopFn`, and no secret value is held for a check. 209 amends Y1 for the process that it starts, and says so.
+- DC6. 200 Y1, Y2 and Y5 hold unchanged in this task: the crate starts no process and sends no signal, nothing calls a `StopFn`, and no secret value is held for a check. 214 amends Y1 for the process that it starts, and says so.
 - DC7 (added to 200 Y6). An engine that drives no run holds the checker as one more of the values it was built with, and no task, no timer and no thread for it.
 
 ### 6.9 The statements of 200, 201 and 202 that this task changes
@@ -526,7 +526,7 @@ How the design shows it: NW2 and NW1, each alone. How a test shows it: case 33 g
 | 201 WT9, DS3 | A sleep only for a step that waits for its retry | DC3 |
 | 201 NC1, NC2 | The engine makes no result check | CK1 to CK14 |
 | 201 FR1, and the row `check_failed` of its 5.7 | Nothing writes the reason | FR1 |
-| 201 K13, A19; 200 K3, A12 | The result check stays open until 205 | Closed by this task together with a checker: 209, 213 and 300 (section 9) |
+| 201 K13, A19; 200 K3, A12 | The result check stays open until 205 | Closed by this task together with a checker: 214, 213 and 300 (section 9) |
 | 200 4.4, 202 4.2 | `Engine<S, P, L, G, H>` | A sixth parameter with a default, and `with_checker` (5.4) |
 | 201, unit case 33 and reading cases 34 and 38; 202, reading case 38 | They hold NC1, NC2, DS1, DS2 and CD1 | Replaced by the cases 44, 52 and 53 of this task. None of them is frozen |
 | 202 CD2 | A close awaits no sleep “(201 DS2 holds)” | A close still awaits no sleep: no entry has a `check` (CK1). The statement it names is DC2 |
@@ -546,8 +546,8 @@ The check only reads, and it reads files that the engine never writes. Nothing i
 
 - RS1. **The same place.** An open attempt whose result a later daemon finds is ended by the end sequence of 200 5.7 with CK1 to CK14 at the same place: the request of CK2 is built from the state of the step and the workflow of the run, and the check is made by the checker of that daemon, with its own time limit, which counts from the moment that daemon starts the check.
 - RS2. **The verdict is that of the later moment.** The two files are judged as they are when the later daemon looks. A check only reads and keeps nothing (CR10), so making it again after a daemon died between the answer and the write is harmless.
-- RS3. **No daemon dies of a check, at no start.** The process of the daemon never judges (CK13). A check that overflows a stack, takes memory or does not end does so in the process that 209 starts for it; the daemon sees an end without an answer or the time limit, and writes `check_failed` in the one write. Once that is written the attempt is closed, and no start makes the check again. This is the answer to the review, F1, point 4, and to the note of 203.
-- RS4. **A check of a daemon that is gone.** The process of a check ends by itself when the daemon that started it is gone (9, “209”): it keeps nothing, writes nothing, and no later daemon looks for it.
+- RS3. **No daemon dies of a check, at no start.** The process of the daemon never judges (CK13). A check that overflows a stack, takes memory or does not end does so in the process that 214 starts for it; the daemon sees an end without an answer or the time limit, and writes `check_failed` in the one write. Once that is written the attempt is closed, and no start makes the check again. This is the answer to the review, F1, point 4, and to the note of 203.
+- RS4. **A check of a daemon that is gone.** The process of a check ends by itself when the daemon that started it is gone (9, “214”): it keeps nothing, writes nothing, and no later daemon looks for it.
 - RS5. **How many at once after a restart.** A run task makes one check at a time (CK8), so a daemon that adopts runs makes at most one check per adopted run at once. Whether an adopted attempt holds a permit while its end is recorded is 203's and 211's to say.
 
 ## 8. Cancel: what binds 204, and what is proposed to it
@@ -574,25 +574,25 @@ The four rules of 200 section 8 stay. This task uses rule 1 (the parameter `C`).
 
 **204.** Section 8.
 
-**209, `209-engine-check-process`.** It builds, in `pero-engine`, a `ResultChecker` that starts the executable of the daemon for one check, and the `clap` arguments type and the function of the hidden command, as `pero-wrapper` owns both ends of the wrapper. What passes between the two ends is private to the crate. These statements bind its design:
+**214, `214-engine-check-process`.** It builds, in `pero-engine`, a `ResultChecker` that starts the executable of the daemon for one check, and the `clap` arguments type and the function of the hidden command, as `pero-wrapper` owns both ends of the wrapper. What passes between the two ends is private to the crate. These statements bind its design:
 
 1. The child is started from the path of the daemon's own executable, which the checker is given when it is built. Nothing of the request is in the arguments; the request is one JSON line on the standard input of the child.
 2. The child gets an empty environment and reads no variable and no configuration.
 3. The standard error of the child is discarded: a text of the library may quote a value. Nothing that the child prints there reaches the log of the daemon or a `detail`.
 4. The answer is one line on the standard output, and the daemon reads no more than a fixed number of bytes of it (BD7). It carries `Passed`, or the line of `check_detail` of the `CheckError`; the daemon makes the `CheckFailure` from it through a constructor that stays private to the crate, which passes the line through `error_line`'s rule for control characters and the cut of CR13 again.
-5. In the child, `check_result` runs on a thread of its own with a stack of 1 MiB (BD5). 2.1 has the reasons: on that stack the deepest quadratic build takes 20.6 MiB of heap where a stack of 2 MiB lets it take 100 MiB, and the shapes with a real use (the tree at the depth bound, the ring of 64 definitions with 127 nested arrays, 2 000 levels of doubled references, a chain of 7 000 references) answer on it in a release build. The design of 209 may take another size if it shows, by measuring the `pero` binary, a shape with a real use that needs it.
+5. In the child, `check_result` runs on a thread of its own with a stack of 1 MiB (BD5). 2.1 has the reasons: on that stack the deepest quadratic build takes 20.6 MiB of heap where a stack of 2 MiB lets it take 100 MiB, and the shapes with a real use (the tree at the depth bound, the ring of 64 definitions with 127 nested arrays, 2 000 levels of doubled references, a chain of 7 000 references) answer on it in a release build. The design of 214 may take another size if it shows, by measuring the `pero` binary, a shape with a real use that needs it.
 6. The child ends when its standard input is closed, whatever its check is doing. The daemon keeps the input open until it has the answer. So the child of a daemon that died, and the child of a test that failed, end by themselves; the child keeps no clock and no deadline of its own.
-7. When the future of a check is dropped (CK4, CK14), the child is killed and reaped. This is the only signal that 209 sends, to a process that it started and that runs no command of a user; it amends 200 Y1 for it and says so, with the `tokio` features `process` and `io-util` that section 10 of 200 kept off.
+7. When the future of a check is dropped (CK4, CK14), the child is killed and reaped. This is the only signal that 214 sends, to a process that it started and that runs no command of a user; it amends 200 Y1 for it and says so, with the `tokio` features `process` and `io-util` that section 10 of 200 kept off.
 8. Every end of the child other than an answer is an error of the checker, so the attempt is `check_failed` (CK4, third row) and never `lost`: the child could not be started, it ended with a code or a signal and gave no answer, the answer is too long or cannot be read. The texts of these errors quote nothing of what the child wrote (SC1).
 9. `check_result` has no caller in the product other than the function of the command (DC1).
 
-**213, `213-engine-wire-check`.** It adds the hidden command to `crates/pero/src/main.rs`, with its line in `reads_config`, a helper of the acceptance harness in a file of its own that gives a test the checker of 209 for the `pero` binary of its sandbox, and the acceptance target with a real wrapper and a real check process (10.5). It is the first task that can measure the `pero` binary with the schema library in it.
+**213, `213-engine-wire-check`.** It adds the hidden command to `crates/pero/src/main.rs`, with its line in `reads_config`, a helper of the acceptance harness in a file of its own that gives a test the checker of 214 for the `pero` binary of its sandbox, and the acceptance target with a real wrapper and a real check process (10.5). It is the first task that can measure the `pero` binary with the schema library in it.
 
 **211.** A check runs while its attempt holds its step permit (CK11): a pool or a global limit counts the check as part of the step, and no permit is asked for a check.
 
 **220, 223.** Nothing changes. The run applies the text rules of 220 S1 again (CR2) and builds the path as 220 S3 does (CR3). Layer 2 asks with `std::fs::metadata` and the check opens with `open_walked`; they differ in one case, a link of another user in a folder that every user may write (`WalkError::ForeignLink`), which the check refuses.
 
-**300.** It builds the engine with `with_checker` and the checker of 209, and depends on 213 where its row names 205. Without that call every step with a `check` fails with `this engine has no result checker` (CK13). Its lightness budget tests measure a daemon that never runs the schema library: at rest and after a run with a check its own memory is what it was without one, and the review's note for the row 300 (3.4 MiB after the first check) no longer applies to the daemon.
+**300.** It builds the engine with `with_checker` and the checker of 214, and depends on 213 where its row names 205. Without that call every step with a `check` fails with `this engine has no result checker` (CK13). Its lightness budget tests measure a daemon that never runs the schema library: at rest and after a run with a check its own memory is what it was without one, and the review's note for the row 300 (3.4 MiB after the first check) no longer applies to the daemon.
 
 **303, 304, 151 to 153, 161.** The views show `check_failed` with its `detail` as 013 defines them.
 
@@ -633,7 +633,7 @@ No test of this task runs `validate`, builds a ring that overflows, or waits for
 They are not cases of this task. They are listed so that the row of 213 is complete, and its designer gives them their final form.
 
 - **The ring that overflows.** The schema has the definitions `r0` to `r199`, each `{"allOf":[R,R]}` with R a reference to the next, and `r200`, which is `{"type":"array","items":{"$ref":"#/$defs/r0"}}`; the root refers to `r0`; about 13 KiB. The result is 127 nested empty arrays. In the child the check overflows its stack, in a debug and in a release build (2.1). Expected: the attempt has `check_failed` with a `detail` that starts with `DETAIL_CHECK_NOT_MADE`; the engine and the test process live; the next attempt and the next run are driven.
-- **The check that never answers.** The schema has the definitions `l0` to `l29`, each `{"allOf":[R,R]}` with R a reference to the next and `l29` naming `l0`; the root refers to `l0`; 1 921 bytes. The result is `1`. `is_valid` does not return (2.1). The test waits for the pending sleep of the engine's clock, moves the clock by `CHECK_TIME_LIMIT`, and expects `check_failed` with `DETAIL_CHECK_TIMED_OUT`. Afterwards `pgrep` finds no check process. No real time is measured: if the limit were broken the test would end on the watchdog of the harness, and the child with its parent (209, statement 6).
+- **The check that never answers.** The schema has the definitions `l0` to `l29`, each `{"allOf":[R,R]}` with R a reference to the next and `l29` naming `l0`; the root refers to `l0`; 1 921 bytes. The result is `1`. `is_valid` does not return (2.1). The test waits for the pending sleep of the engine's clock, moves the clock by `CHECK_TIME_LIMIT`, and expects `check_failed` with `DETAIL_CHECK_TIMED_OUT`. Afterwards `pgrep` finds no check process. No real time is measured: if the limit were broken the test would end on the watchdog of the harness, and the child with its parent (214, statement 6).
 - **A child whose parent is gone** ends by itself.
 - **The two ordinary cases with a real wrapper**, 54 and 55 of design 1: a check that fails and then passes on the next attempt, and a command that writes no result file.
 
@@ -661,14 +661,14 @@ What the library costs the binary is not known for `pero`: the scratch program w
 | Id | Crate | Scope | Depends on |
 | --- | --- | --- | --- |
 | `205-engine-result-check` | `pero-engine` | This file | 201, 202 (merged) |
-| `209-engine-check-process` | `pero-engine` | The checker that starts a process, and the function of the hidden command; section 9, “209” | 205 |
-| `213-engine-wire-check` | `pero`, and one helper file of the acceptance harness | The hidden command in the binary, the helper, the target with a real check process; section 9, “213”, and 10.5 | 209 |
+| `214-engine-check-process` | `pero-engine` | The checker that starts a process, and the function of the hidden command; section 9, “214” | 205 |
+| `213-engine-wire-check` | `pero`, and one helper file of the acceptance harness | The hidden command in the binary, the helper, the target with a real check process; section 9, “213”, and 10.5 | 214 |
 
 The rows as one line each, for the board:
 
-- 209-engine-check-process. Crate pero-engine. The process that makes a result check for the daemon: a checker that starts the daemon's own executable for one check, and the arguments type and the function of the hidden command, both ends in one crate with the protocol private to it. Bound by the nine statements of 205 section 9: the request on standard input and nothing in arguments, an empty environment, standard error discarded, one bounded answer line, the check on a thread with a stack of 1 MiB, the child ends when its input closes and is killed when the check is dropped, and every end without an answer is check_failed and never lost. It amends 200 Y1 and the tokio features of 200 section 10. Depends on 205. 213 depends on it.
-- 213-engine-wire-check. Crate pero, with one helper file of the acceptance harness. The hidden command of the result check in the binary, with its line in reads_config; a harness helper that gives a test the checker of 209 for the pero binary of its sandbox; and the acceptance target with a real wrapper and a real check process, with the cases of 205 section 10.5: the ring that overflows the stack of the child, the check that never answers and ends at the time limit on the clock of the test, the child whose parent is gone, and the two ordinary cases. It measures the pero binary with the schema library for the first time. Depends on 209. 300 depends on it.
-- The row of 300: it depends on 213 where it names 205, and it builds the engine with with_checker and the checker of 209.
+- 214-engine-check-process. Crate pero-engine. The process that makes a result check for the daemon: a checker that starts the daemon's own executable for one check, and the arguments type and the function of the hidden command, both ends in one crate with the protocol private to it. Bound by the nine statements of 205 section 9: the request on standard input and nothing in arguments, an empty environment, standard error discarded, one bounded answer line, the check on a thread with a stack of 1 MiB, the child ends when its input closes and is killed when the check is dropped, and every end without an answer is check_failed and never lost. It amends 200 Y1 and the tokio features of 200 section 10. Depends on 205. 213 depends on it.
+- 213-engine-wire-check. Crate pero, with one helper file of the acceptance harness. The hidden command of the result check in the binary, with its line in reads_config; a harness helper that gives a test the checker of 214 for the pero binary of its sandbox; and the acceptance target with a real wrapper and a real check process, with the cases of 205 section 10.5: the ring that overflows the stack of the child, the check that never answers and ends at the time limit on the clock of the test, the child whose parent is gone, and the two ordinary cases. It measures the pero binary with the schema library for the first time. Depends on 214. 300 depends on it.
+- The row of 300: it depends on 213 where it names 205, and it builds the engine with with_checker and the checker of 214.
 
 Nothing else is opened. A memory limit for the check process on Linux would be a task of `pero-platform`; it is not proposed (K2).
 
@@ -712,7 +712,7 @@ Each is also in `docs/open-questions.md`, under `## 205-engine-result-check`.
 - A9. Links are followed for both files, through `open_walked` (D10).
 - A10. The result file is looked at before the schema file, so of two faults the one of the result is named (CR1).
 - A11. A cancel does not interrupt a check under way (D16, section 8); proposed to 204.
-- A12. The stack of the thread that judges in the check process is 1 MiB (BD5); 209 may change it with a measurement.
+- A12. The stack of the thread that judges in the check process is 1 MiB (BD5); 214 may change it with a measurement.
 - A13. The task is split in three (section 12).
 
 ## 16. Verified and not verified
@@ -735,5 +735,5 @@ Not verified:
 - U4. Nothing ran on x86-64, which is what the check on GitHub runs. The sizes at which a stack overflows differ by system and by build.
 - U5. The stack of 1 MiB (BD5) was measured on the Mac only, in a release and in a debug build.
 - U6. What the keyword `format` asserts without the feature `idna` (K11).
-- U7. The memory that a check costs the daemon itself, which is said to be kilobytes by construction and was not measured, because 209 is not built.
+- U7. The memory that a check costs the daemon itself, which is said to be kilobytes by construction and was not measured, because 214 is not built.
 - U8. The size of the values of `CheckError` (200 D20).

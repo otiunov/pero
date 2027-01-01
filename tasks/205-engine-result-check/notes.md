@@ -45,6 +45,7 @@ No frozen test changes (`spec.md`, section 13): no workflow of the frozen target
 - The command line of the `docker run` was typed and is not kept in a file; the two scripts are.
 - `target/design1-205/out/vendor.txt` and the build logs hold paths of the machine. They are scratch files and are not committed. No committed file holds a machine path or a user name.
 - No command was refused by the permission check.
+- **The row of the check process was renamed after the first commit.** The design proposed it with the number 209; on the word of the main session it is `214-engine-check-process`, because the board gave the number 209 to the unit bench row that design review 1 of 203 proposed while this design was written. Only the number changed, in `spec.md` and in the section of this task in `docs/open-questions.md`; no statement and no case changed. The row `213-engine-wire-check` keeps its number.
 
 ### Left on disk
 
