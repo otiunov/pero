@@ -28,8 +28,9 @@ pub const PERO_EXE_VAR: &str = "PERO_EXE";
 
 /// The keys of the main file that begin with this text belong to the daemon in the system
 /// space: the cleanup reads every variable with this prefix, and refuses one it does not
-/// know.
-const RESERVED_PREFIX: &str = "PRUNE_";
+/// know. With `STEP_VAR_PREFIX` in front it is the prefix that the settings of the cleanup
+/// reserve in the environment of a step.
+const DAEMON_KEY_PREFIX: &str = "PRUNE_";
 
 /// The variables that the daemon gives the system space.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -90,7 +91,7 @@ pub fn system_vars(config: &Config, executable: &str) -> Result<SystemVars, Syst
     );
     let mut reserved = Vec::new();
     for (key, value) in config.vars() {
-        if key.as_str() == PERO_EXE_VAR || key.as_str().starts_with(RESERVED_PREFIX) {
+        if key.as_str() == PERO_EXE_VAR || key.as_str().starts_with(DAEMON_KEY_PREFIX) {
             reserved.push(key.clone());
         } else {
             pairs.push((key.as_str().to_owned(), value.clone()));

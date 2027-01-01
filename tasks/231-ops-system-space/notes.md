@@ -498,3 +498,53 @@ The findings, the seeded faults and what ran are in `code-review-1.md`. Verdict:
 - The empty folder `u231` at the top of the Docker volume `pero-linux-target-137`: the build folder of the Linux run, cleared with `cargo clean` inside the container. The volume `pero-linux-cargo` was used with `--offline`: nothing was downloaded into it.
 
 No source file of the worktree was changed: the faults lived in the scratch copy alone. Nothing was removed with `rm`, nothing was refused, no container is left, and nothing that I started still runs. `ls -d ~/.pero` at the start and at the end: the folder does not exist.
+
+## Development 2
+
+Development, iteration 2, for `code-review-1.md`. The four P2 findings are on the tests and are closed in `crates/pero-ops/src/system/tests.rs`. No new assertion showed a fault in the product code, and no behaviour of the product code changed.
+
+### The findings, fault by fault
+
+Each fault was seeded once into `crates/pero-ops/src/system.rs` of the worktree, in the form the review gives, alone; `cargo test -p pero-ops system` ran; the line was put back, and `git diff --exit-code` showed an empty unstaged diff before the next one. The new assertions were staged before the first fault, so the unstaged diff was the fault alone.
+
+| Finding | Statement | The new assertion | The fault that was seeded | What failed |
+| --- | --- | --- | --- | --- |
+| F1 | V7 | Unit case 62: a main file with the keys `PERO_EX`, `PERO_EXE`, `PERO_EXE_DIR` and `PERO_EXECUTABLE`. The three other keys are pairs, in the order of the keys, and `reserved` is `PERO_EXE` alone | `starts_with(PERO_EXE_VAR)` in place of the comparison for equality. The `PRUNE_` part of the line was not touched | Case 62, at the comparison of the pairs |
+| F2 | N1, A3 | Unit case 62: a list of a command with a secret and the `workdir` `./tools` and a command without a secret and the same `workdir`. The second is the one command that is taken, and `with_secrets` is `[0]` | A command without a secret whose `workdir` starts with `./` is not taken and is counted in `with_secrets` | Case 62, at the comparison of the commands |
+| F3 | E11 | Unit case 61: one more report, with the layers `file` and `environment` and one finding of the layer `file`. The answer is `Refused`, and the list holds the read and the check alone | `passes` takes a report whose findings are all of the layer `file` as one without a finding | Case 61: the fake store fails the test, because `accept_workflow` was called |
+| F4 | V3, V2 | Unit case 33: two paths with characters outside ASCII (a Latin letter with an accent; Chinese and Cyrillic letters, a space and a character outside the basic plane). Each gives the two pairs of the daemon with the text unchanged, and no reserved key | Every character outside ASCII is refused as a control character | Case 33, at the `unwrap` of the answer for the first of the two paths |
+
+Each assertion rests on the statement the review names; none needed a statement that the specification does not make. The forbidden fault was not seeded in any form.
+
+### The P3 findings
+
+- F5: taken, as a rename. The private constant of `crates/pero-ops/src/system.rs` is now `DAEMON_KEY_PREFIX`, with one more sentence in its comment that says how it stands to the prefix of the settings of the cleanup. Its value and its one use are unchanged. The two are not built from one another: that would change `crates/pero-ops/src/prune/settings.rs`, which is more than a line.
+- F6: taken, because it cost nothing. The unit cases 36 and 37 compare the text of the cause with the text of an error of the store that the test builds itself, and no longer with a wording of `pero-state`.
+- F7: left. The three roots of `config()` stay fixed texts that nothing opens; the expected pairs of four tests name the text of the data root.
+
+### What ran
+
+All on macOS, with the output in files below `target/dev2-231/`.
+
+- `ls -d ~/.pero` at the start and at the end: the folder does not exist.
+- `df -h /System/Volumes/Data` before the whole check: 53 GiB free.
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone and first: 1 passed.
+- `cargo test -p pero-ops`, without a fault: 67 passed, the 9 of the task among them.
+- The four runs with a fault: 10 passed and 1 failed each time, the test of the table.
+- `cargo test -p pero-acceptance --test ops_system_space`: 41 passed, 0 failed.
+- `scripts/check.sh`, once: green, 90 test programs, 4360 tests passed, 0 failed, 0 ignored. In `platform_walk` the swap case 23 answered `Changed` 193 times and case 24 not at all; both passed, and no other case named `Changed`.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: no finding.
+- `git diff --exit-code 71f92c8 HEAD -- tests/acceptance`: no difference.
+
+### Not verified
+
+- Nothing ran on Linux itself in this iteration: the lint for the Linux target alone.
+- The frozen target did not run with the four faults: the review found that it passes for them, and the faults were seeded here only to see the unit tests fail.
+
+### Refused
+
+Nothing was refused.
+
+### Leftovers
+
+- `target/dev2-231/` in the worktree, ignored by git: the output files `case67.txt`, `unit-clean.txt`, `fault-f1.txt` to `fault-f4.txt`, `acc-1.txt`, `check-1.txt` and `clippy-linux.txt`. They can only be removed with `rm`, so they stay and go with the worktree. `target/dev1-231/` is as iteration 1 left it.

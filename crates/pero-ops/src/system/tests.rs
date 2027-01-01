@@ -384,6 +384,24 @@ fn case_33_the_pairs_of_the_daemon_and_the_refused_paths() {
         let vars = system_vars(&plain, text).unwrap();
         assert_eq!(vars.pairs[0], pair(PERO_EXE_VAR, text));
     }
+
+    // V3, V2: only a control character is refused, so a UTF-8 path with characters outside
+    // ASCII is taken unchanged, and the pairs are those of the daemon.
+    for text in [
+        "/opt/p\u{e9}ro/bin/pero",
+        "/Users/\u{6d4b}\u{8bd5}/\u{43f}\u{435}\u{440}\u{43e} \u{1f980}",
+    ] {
+        let vars = system_vars(&plain, text).unwrap();
+        assert_eq!(
+            vars.pairs,
+            vec![
+                pair("PERO_EXE", text),
+                pair("PRUNE_DATA_ROOT", "/srv/pero/data"),
+            ],
+            "{text:?}"
+        );
+        assert!(vars.reserved.is_empty());
+    }
 }
 
 // Case 34.
@@ -500,7 +518,10 @@ async fn case_36_what_cannot_be_read_is_an_error_with_its_cause() {
 
     assert_eq!(error.to_string(), UNREADABLE);
     let cause = error.source().unwrap().to_string();
-    assert_eq!(cause, "the accepted copy d/v1.yaml is not UTF-8 text");
+    let of_the_store = ReadWorkflowError::CopyNotText {
+        path: "d/v1.yaml".to_owned(),
+    };
+    assert_eq!(cause, of_the_store.to_string());
     match error {
         EnsureError::Unreadable {
             space,
@@ -542,12 +563,13 @@ async fn case_37_a_store_that_does_not_accept_is_an_error_with_its_cause() {
     .unwrap_err();
 
     assert_eq!(error.to_string(), NOT_ACCEPTED);
-    assert!(
-        error
-            .source()
-            .unwrap()
-            .to_string()
-            .contains("there is no next one")
+    let of_the_store = ChangeWorkflowError::VersionOverflow {
+        space: sys(),
+        workflow: prune_name(),
+    };
+    assert_eq!(
+        error.source().unwrap().to_string(),
+        of_the_store.to_string()
     );
     match error {
         EnsureError::NotAccepted {
@@ -680,6 +702,13 @@ async fn case_61_a_report_that_does_not_pass_refuses_before_any_write() {
             findings: vec![finding(CheckLayer::Probe)],
             commands: Vec::new(),
         },
+        // E11: a finding of the layer `file` refuses too, also in a report that names both
+        // layers, which the real check does not return today.
+        CheckReport {
+            layers: vec![CheckLayer::File, CheckLayer::Environment],
+            findings: vec![finding(CheckLayer::File)],
+            commands: Vec::new(),
+        },
         // The layer `environment` alone, and no layer at all.
         CheckReport {
             layers: vec![CheckLayer::Environment],
@@ -769,6 +798,26 @@ fn case_62_the_variables_and_the_commands_that_the_system_space_takes() {
         ]
     );
 
+    // V7: of the names around `PERO_EXE` only that key itself belongs to the daemon. A key
+    // that begins with its text and goes on, and one that is a part of it, are taken.
+    let c = config_of(
+        "[vars]\nPERO_EX = \"a\"\nPERO_EXE = \"/bin/false\"\nPERO_EXE_DIR = \"d\"\nPERO_EXECUTABLE = \"e\"\n",
+        &[],
+    );
+    let vars = system_vars(&c, "/opt/pero").unwrap();
+    assert_eq!(
+        vars.pairs,
+        vec![
+            pair("PERO_EXE", "/opt/pero"),
+            pair("PRUNE_DATA_ROOT", "/srv/pero/data"),
+            pair("PERO_EX", "a"),
+            pair("PERO_EXECUTABLE", "e"),
+            pair("PERO_EXE_DIR", "d"),
+        ]
+    );
+    let reserved: Vec<&str> = vars.reserved.iter().map(VarName::as_str).collect();
+    assert_eq!(reserved, ["PERO_EXE"]);
+
     // With rules, every key still comes once and the rule of the daemon is the value.
     let c = config_of(VARS_TEXT, &RULES);
     let vars = system_vars(&c, "/opt/pero").unwrap();
@@ -798,6 +847,14 @@ fn case_62_the_variables_and_the_commands_that_the_system_space_takes() {
     let taken = system_notify(&list);
     assert_eq!(taken.commands, vec![tell, tell_in_tools]);
     assert_eq!(taken.with_secrets, vec![1, 3]);
+
+    // N1, A3: the working directory of a command is not looked at. A command without a
+    // secret whose `workdir` starts with `./` is taken, and is no place of `with_secrets`.
+    let tell_in_source = hook("tell failed", Some("./tools"), &[]);
+    let chat_in_source = hook("tell chat", Some("./tools"), &["CHAT_TOKEN"]);
+    let taken = system_notify(&[chat_in_source, tell_in_source.clone()]);
+    assert_eq!(taken.commands, vec![tell_in_source]);
+    assert_eq!(taken.with_secrets, vec![0]);
 
     // Case 53 (c).
     let taken = system_notify(&[chat.clone(), chat]);
