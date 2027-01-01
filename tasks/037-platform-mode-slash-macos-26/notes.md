@@ -99,3 +99,14 @@ Nothing of these can be removed with the commands that `CLAUDE.md` lists; none i
 - `target/design1-037/` in the worktree of the task: `logs/` (the log that the main session copied), `tree.tar` and `tree/` (the scratch copy, with its build folder emptied), `out/` (the outputs of the runs), `linux/` (four scripts).
 - In the Docker volume `pero-linux-ext4`: the empty folder `design1-037`.
 - In the Docker volume `pero-linux-target-137`: the folder `u037`, emptied with `cargo clean`.
+
+## Design review, iteration 1
+
+The review is `design-review-1.md`. This section records only what the review left behind, as the “Cleanup” section of `CLAUDE.md` asks.
+
+### Leftovers
+
+None is tracked by git, and none can be removed with the commands that `CLAUDE.md` lists.
+
+- `target/dr1-037/` in the worktree of the task: `tree.tar` and `tree/` (the scratch copy with the prototype of the review; its build folder was removed with `cargo clean`), and the outputs of the runs `unit-rule.txt`, `unit-norule.txt`, `acc-rule.txt`, `acc-norule.txt` and `doc.txt`.
+- No container was started and no Docker volume was written to.
