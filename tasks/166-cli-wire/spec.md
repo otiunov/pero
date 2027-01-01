@@ -2,7 +2,7 @@
 
 The four client commands of 152 in the binary, what they do as processes, and the error line of every command through `safe_text`.
 
-Design 1. Written on main `d19ed58`, in which 152 is merged (pull request 68).
+Design 2, after design review 1 (`design-review-1.md`); `notes.md` says what changed for each finding. Written on main `d19ed58`, in which 152 is merged (pull request 68). Main is `d9a292e` since then (231), and nothing of it changes this design (section 3).
 
 ## 1. Scope
 
@@ -53,7 +53,7 @@ Every path in these lines lies below the temporary folder of its test. A line wo
 
 It was also run. In a scratch copy of main `d19ed58` with the product change applied (the four variants, the error line through `safe_text`, the help line of `pero run`), on macOS 27.3 with the pinned toolchain: case 67 of `ops_wire_prune` alone and first, then the unit tests of the crate `pero` and every test program of the acceptance crate. All passed: 33 unit tests of `pero`, `skeleton` 42 of 42, `ops_wire_prune` 47 of 47, `api_server` 48 of 48, `cli` 54 of 54, and no test program failed. Nothing of it ran on Linux (section 13).
 
-Main moved on while this design was written: `d9a292e` merged 231 with one more acceptance target, `ops_system_space`. It was read there and not run with the product change. It compares one standard error of a `pero` process, that of a `pero prune` which succeeds, and expects it empty (`step.rs`); it looks at no error line. The answer holds for it too, and case 44 runs it once the branch has that main.
+Main moved on while this design was written: `d9a292e` merged 231 with one more acceptance target, `ops_system_space`. It compares one standard error of a `pero` process, that of a `pero prune` which succeeds, and expects it empty (`step.rs`); it looks at no error line. Design review 1 (ruling 1) read every frozen target on that main and ran them with the product change of this design: case 67 alone and first, then the unit tests of `pero` and the whole acceptance crate, 65 results and all of them `ok`, with `ops_system_space` 41 of 41. So the answer holds for that main too, and case 44 runs the five targets again on the branch.
 
 ## 4. Decisions
 
@@ -159,7 +159,7 @@ pub fn run_piped(command: std::process::Command) -> Output;
 pub fn run_closed_stdout(command: std::process::Command) -> Output;
 ```
 
-`Output` is `pero_acceptance::Output`. A test gives the functions a command that `Sandbox::command` built: `run_piped(sb.command(&["vars", "team"]))`. The statements PH1 to PH6 say what they do.
+`Output` is `pero_acceptance::Output`. A test gives the functions a command that `Sandbox::command` built: `run_piped(sb.command(&["vars", "team"]))`. The statements PH1 to PH6 say what they do. The module comment of the file says, as the one of `tests/acceptance/src/prune.rs` does, how the rule of `lib.rs` (“Start `pero` only through `Sandbox`”) is kept: the two functions build no command, and a test gives them one that `Sandbox::command` built.
 
 ### 5.5 The acceptance target
 
@@ -177,7 +177,7 @@ pub fn run_closed_stdout(command: std::process::Command) -> Output;
 - CM4. The process exits with 0 when the function returns `Ok`, and with 1 and the error line (EL2) when it returns an error.
 - CM5. `pero reload` with at least one rejected entry writes what the function writes, the entries and the line of the counts or with `--json` the answer, to standard output, writes the one line `pero: the reload has rejected entries: <r> of <n>` to standard error, and exits with 1.
 - CM6. The variants of `Commands` stand in the order of section 5.1: `Daemon`, `Status`, `Reload`, `Secrets`, `Vars`, `Run`, `Prune`, `Wrapper`.
-- CM7. The client of a client command, `run` included, is built by one private function of `main.rs`. The text `settings::client(` stands once in that file.
+- CM7. Every `Client` that the binary builds is built by one private function of `main.rs`: today for `run` and the four, later for every command that needs one, the commands of 172, `ui` and `mcp` among them (AD5). The text `settings::client(` stands once in that file.
 
 ### The help
 
@@ -206,14 +206,14 @@ pub fn run_closed_stdout(command: std::process::Command) -> Output;
 - EL2. When a command fails, `main` writes `error_line` of its error to standard error with one call and exits with 1. That holds for every command of the binary. No other code of the crate writes the error of a command; the text `"pero: ` stands once in `main.rs`, in `error_line`.
 - EL3. The line holds no unsafe character before its line feed and exactly one line feed, its last character: a line feed inside a text of the error is the two characters `\n`. At the log levels `error`, `warn` and `info` the standard error of a failed command of the four and of `run` is that one line (152, section 5.9).
 - EL4. For an error whose chain holds no unsafe character the line is the one that the binary wrote before this task, byte for byte.
-- EL5. An answer of `clap`, the help, the version or a wrong usage, is not an error line and is written as `clap` writes it. It can hold an argument of the caller as the caller gave it.
+- EL5. An answer of `clap`, the help, the version or a wrong usage, is not an error line and is written as `clap` writes it. It can hold an argument of the caller as the caller gave it. It is also the one place where the binary ends quietly today: a help whose standard output is a pipe that nobody reads exits with 0 and writes nothing, because `clap` drops the error of its write. No case holds that, because it is an answer of `clap` and no decision of this task; whoever decides the closed pipe (SO3, assumption A4) should know it.
 - EL6. The records of the log are not changed by this task.
 
 ### Standard output
 
 - SO1. What one of the four writes to standard output is what its function wrote, byte for byte, whatever the standard output is: a file, a pipe or a terminal. A failed command has written nothing to standard output, with the one exception of CM5.
 - SO2. An output that is longer than a pipe holds arrives whole and in order through a pipe whose reader takes it, and the process exits with 0.
-- SO3. When the standard output is a pipe that nobody reads, a command that has something to write fails: nothing is read from the pipe, the standard error is the one line that starts with `pero: cannot write the output: `, and the process exits with 1. It is not ended by a signal. That holds also for a reload with a rejected entry: the line is the one of the write.
+- SO3. When the standard output is a pipe that nobody reads, a command that has something to write fails: nothing is read from the pipe, the standard error is the one line that starts with `pero: cannot write the output: `, and the process exits with 1. It is not ended by a signal. That holds also for a reload with a rejected entry: the line is the one of the write. A help is no such command: it is an answer of `clap` (EL5).
 - SO4. With such a standard output, a command that has nothing to write (152, SE1 and VA1: a space without a secret or without a variable) exits with 0 and an empty standard error, and a command whose request fails writes the error line of that failure and exits with 1.
 
 ### A daemon process
@@ -226,7 +226,7 @@ In RD1 and RD2 “the daemon” is whatever answers on the socket: a `pero daemo
 
 ### The harness functions
 
-- PH1. `run_piped(command)` gives the command its standard input from `/dev/null`, the writing end of a new pipe as its standard output, and a temporary file of the harness as its standard error. It starts the command through `HeldChild::spawn`, so a command of `pero prune` is refused before a process is started, with the panic of 233, WG1. After the start the harness holds no writing end of the pipe.
+- PH1. `run_piped(command)` gives the command its standard input from `/dev/null`, the writing end of a new pipe as its standard output, and a temporary file of the harness as its standard error. It starts the command through `HeldChild::spawn`, so a command of `pero prune` is refused before a process is started, with the panic of 233, WG1. After the start the harness holds no writing end of the pipe: the command holds that end, so the function drops the command before it waits. Without that the reader of PH2 never meets the end.
 - PH2. A thread of the harness reads the reading end to its end while the process runs. The function waits for the end of the process with `wait_for`, as `Sandbox::run` does, and then for the end of the reader with `wait_for`. It returns the exit code (`None` for a process that a signal ended), every byte that was read as `Output::stdout`, and the content of the file as `Output::stderr`.
 - PH3. `run_closed_stdout(command)` does the same with a pipe whose reading end it has closed before the start. Nothing is read, and `Output::stdout` is empty.
 - PH4. When the watchdog of `wait_for` ends a wait, a child that is still held is ended and collected before the panic goes on (020, H11 and H15).
@@ -247,14 +247,14 @@ The one place for it. 172 repeats these steps for each command it wires, and so 
 
 - AD1. The crate that owns the command exposes its `clap` arguments type and its async function (`CLAUDE.md`, “Commands”). The binary adds no option, no alias and no default, and parses nothing itself.
 - AD2. The command is a variant of `Commands` that holds the arguments type. Its doc comment is the line of the help, one sentence, taken from the specification of the task that built the command. No help text holds the word `wrapper` (HP4): two frozen cases fail on it.
-- AD3. The place of the variant. `Daemon` is first. Then come the client commands, in the order of the table in section 4 of `tasks/152-cli/spec.md`: `status`, `reload`, `secrets`, `vars`, `run`, `rerun`, `resume`, `cancel`, `runs`, `show`, `logs`, `workflows`, `workflow`, `schema`, `pause`, `unpause`, `check`, `apply`, `delete`. Then come the commands that are no client commands of that table, `prune` first and each later one (`install`, `ui`, `mcp`) behind the last of them. The hidden `Wrapper` is last. Tasks that add variants in different places of this order do not meet in one line.
-- AD4. `reads_config` gets an arm for the variant; the `match` has no wildcard, so a command without an arm does not compile. A client command answers what `Run` answers: `false` today, `true` from 300 on.
-- AD5. `command` gets an arm. For a client command it is two statements: the client from the one function of CM7, and the function of the command with the locked standard output, followed by `?`. `CommandError` gains a variant only for an error type that it does not hold yet, as `#[error(transparent)]`.
+- AD3. The place of the variant. `Daemon` is first. Then come the client commands, in the order of the table in section 4 of `tasks/152-cli/spec.md`: `status`, `reload`, `secrets`, `vars`, `run`, `rerun`, `resume`, `cancel`, `runs`, `show`, `logs`, `workflows`, `workflow`, `schema`, `pause`, `unpause`, `check`, `apply`, `delete`. Then come the commands that are not in that table, in this order: `prune`, `install`, `ui`, `mcp`; the two of Operations stand together, and the two that serve another program, a browser and an agent, come last. A command that is not yet there leaves no gap: `ui` stands behind `install` when `install` is there and behind `prune` when it is not. The hidden `Wrapper` is last. The order is the same whichever task merges first. In the enum and in the two `match`es each command has lines of its own, so tasks that add variants in different places of this order do not meet in one line there. Two things they do share: the tasks that wire `install`, `ui` and `mcp` add behind the same line, and every wiring task adds a line to the list of AD9. So two wiring tasks are not in development at the same time, or the later one takes main in before its code review.
+- AD4. `reads_config` gets an arm for the variant; the `match` has no wildcard, so a command without an arm does not compile. A command that builds a `Client`, whether the table of 152 lists it or not (`ui` and `mcp` are clients outside it), answers what `Run` answers: `false` today, `true` from 300 on.
+- AD5. `command` gets an arm. A command that builds a `Client` takes it from the one function of CM7 and from nowhere else, `ui` and `mcp` too, so that 300 has one place to change. For a command of `pero_api::cli` the arm is two statements: that client, and the function of the command with the locked standard output, followed by `?`. `CommandError` gains a variant only for an error type that it does not hold yet, as `#[error(transparent)]`.
 - AD6. The exit codes are 0, 1 and 2. A command that needs more defines them in its own specification and says there how `main` gives them.
 - AD7. The error line needs nothing: every error of every command leaves through `error_line`.
 - AD8. No global option is added without a change of the harness: `is_cleanup` of `tests/acceptance/src/prune.rs` passes over the value of `--config` alone, and the value of another global option would be read as the word of the command.
-- AD9. Unit cases in `crates/pero/src/tests.rs`: the arguments parse into the variant; the answer of `reads_config` and the refusal of `--config` while it is `false`; a wrong usage has the code 2, goes to standard error and shows a usage; the help names the command with its line; the list of the names of the commands, which is compared whole (case 37 of this task), has the new name at its place.
-- AD10. Acceptance cases in a target of the wiring task, with every process started through the harness: the help and a wrong usage; against `Served` with the stub engine or a `Dispatch` of the target, a success as text and with `--json`, the requests that arrive, and a failure with the code 1 and its one line; against a `pero daemon` process, a case of the form of RD1 and RD2, which compares with what that daemon answers and not with a text of the skeleton.
+- AD9. Unit cases in `crates/pero/src/tests.rs`: the arguments parse into the variant; the answer of `reads_config` and the refusal of `--config` while it is `false`; a wrong usage has the code 2, goes to standard error and shows a usage; the help names the command with its line; the list of the names of the commands, which is compared whole (case 37 of this task), has the new name at its place. That list stands in the test one name to a line, as the lines of one text literal, which the formatter does not repack: an array of short texts would be packed several to a line, and every wiring task would then edit the same line.
+- AD10. Acceptance cases in a target of the wiring task, with every process started through the harness: the help and a wrong usage; against `Served` with the stub engine or a `Dispatch` of the target, a success as text and with `--json`, the requests that arrive, and a failure with the code 1 and its one line; against a `pero daemon` process, a case of the form of RD1 and RD2, which compares with what that daemon answers and not with a text of the skeleton. Such a case sends each request twice, once itself and once through `pero`, and compares the two answers. So every row of it names a request that any daemon answers the same twice: a read, or a change of something that is not there. A change that a daemon would carry out, a `rerun`, a `pause` or an `apply` of something that exists, is no row: it would be answered twice differently on the day 300 serves the command, in a frozen case. A thread of a case that stands in for the daemon reads a request whole before it answers or closes (the rule of `test-cases.md` of this task).
 - AD11. The module documentation of `main.rs` names the command.
 - AD12. The guards of WK2 and the rule of WK4 hold for every such task.
 
@@ -273,6 +273,11 @@ The one place for it. 172 repeats these steps for each command it wires, and so 
 7. The standard error of a failed command at the log levels `debug` and `trace`, where records of other code may stand in front of the line (130, its note for the clients).
 8. Whether the binary ends quietly when the reader of its pipe has gone (152, section 13). Case 26 of this task holds today's answer, the line and the code 1.
 
+Two things beyond that list, from design review 1 (ruling 8). The list itself is unchanged, because the line of the board for 300 names it.
+
+- The records of the daemon's log are written raw (EL6, A3): a name that a request carries can reach the terminal of the person who reads the log. 300 decides whether they go through `safe_text`; this task decides nothing about them.
+- The first half of entry 6, a caller that is not the user of the daemon, needs a second account of the system. The loop cannot make one, so 300 cannot show it either, and it stays with the person.
+
 ## 9. Files, the crate, dependencies
 
 The task owns the crate `pero`.
@@ -283,7 +288,7 @@ The task owns the crate `pero`.
 | Acceptance test author | `tests/acceptance/tests/cli_wire/` (new), `tests/acceptance/src/piped.rs` (new), `tests/acceptance/src/lib.rs` (the two lines of section 5.4), `tasks/166-cli-wire/notes.md` |
 | Designer | `tasks/166-cli-wire/spec.md`, `test-cases.md`, `notes.md`, and the section `## 166-cli-wire` of `docs/open-questions.md` |
 
-The files for the freeze record of the board, after step 2a: everything below `tests/acceptance/tests/cli_wire/`, `tests/acceptance/src/piped.rs` and `tests/acceptance/src/lib.rs`.
+The files for the freeze record of the board, after step 2a: everything below `tests/acceptance/tests/cli_wire/`, `tests/acceptance/src/piped.rs` and `tests/acceptance/src/lib.rs`. `git diff main -- tests/acceptance/src/lib.rs` shows two added lines and nothing else (design review 1, ruling 2).
 
 No new dependency, in the crate `pero` and in the acceptance crate: `pero` depends on `pero-api` already, and the harness uses `std::io::pipe` of the standard library and `tempfile`, which it has.
 
@@ -295,23 +300,26 @@ The task fits one pull request that a reviewer can read in one session. The prod
 
 ## 11. Notes for other tasks
 
-- **172-cli-wire-rest.** Section 7 is your recipe. The help lines and the usages come from the specifications of 167 to 171. Your cases live in a target of your own; `support.rs` of `cli_wire` is frozen with this task and is copied, not included. Unit case 37 compares the whole list of the names of the commands: each of your cuts puts its names into it. The cut that wires `pero logs` needs 173.
-- **162-dashboard-wire-ui, 153-mcp and the task that wires it, 232-ops-install.** AD3 says where your variant stands, and AD4 that `reads_config` needs its arm. For `pero mcp`: standard output belongs to the protocol, and the binary writes there nothing of its own; the error line goes to standard error (EL2).
-- **300-assembly.** The list of section 8. You turn `reads_config` to `true` for the client commands in one place each, replace `settings::client` at the one place that names it (CM7), and change unit case 33. If you decide that a closed pipe ends quietly, case 26 of this task and case 33 of 233 change through your specification review. Case 21 compares with what your daemon answers and needs no change: for `status` it will take the side of RD2.
-- **The main session.** Before the merge, beside the freeze check: the four frozen targets of section 3 pass unchanged (case 44), and the search of 027 finds nothing in the new target (case 42).
+- **172-cli-wire-rest.** Section 7 is your recipe. The help lines and the usages come from the specifications of 167 to 171. Your cases live in a target of your own; `support.rs` of `cli_wire` is frozen with this task and is copied, not included. Unit case 37 compares the whole list of the names of the commands, one name to a line: each of your cuts puts its names into it. Every row of your case against a `pero daemon` process names a request that any daemon answers the same twice (AD10). The cut that wires `pero logs` needs 173.
+- **162-dashboard-wire-ui, 153-mcp and the task that wires it, 232-ops-install.** AD3 says where your variant stands: behind `prune` in the order `install`, `ui`, `mcp`, in front of the hidden wrapper. AD4 says that `reads_config` needs its arm, and AD5 that a `Client` comes from the one function of CM7. For `pero mcp`: standard output belongs to the protocol, and the binary writes there nothing of its own; the error line goes to standard error (EL2).
+- **Every wiring task.** All of them edit `Commands`, `reads_config`, `command` and the list of unit case 37. Two of them are not in development at the same time, or the later one takes main in before its code review (AD3).
+- **300-assembly.** The list of section 8 and the two things behind it. You turn `reads_config` to `true` for the client commands in one place each, replace `settings::client` at the one place that names it (CM7), and change unit case 33. If you decide that a closed pipe ends quietly, case 26 of this task and case 33 of 233 change through your specification review; a help into such a pipe ends with 0 and no line already (EL5). Case 21 compares with what your daemon answers and needs no change: for `status` it will take the side of RD2. Case 27 needs none either.
+- **The acceptance test author.** In case 14 the thread reads the whole request before it closes. `piped.rs` drops the command after the start (PH1), and its module comment says how the rule of `lib.rs` is kept (section 5.4).
+- **The developer.** The list of unit case 37 stands one name to a line (AD9).
+- **The main session.** Before the merge, beside the freeze check: the frozen targets of section 3 pass unchanged (case 44), and the search of 027 finds nothing in the new target (case 42).
 
 ## 12. Assumptions
 
 The concept says that the CLI is a thin client of the API and names no command line, no help and no exit code for these commands. Each entry is also in `docs/open-questions.md`, in the section `## 166-cli-wire`.
 
-- A1. The order of the commands in the help is the rule of AD3.
+- A1. The order of the commands in the help is the rule of AD3. Since design 2 it names the order of the commands that are still to come behind `prune`: `install`, `ui`, `mcp`.
 - A2. The help line of `pero run` is the one of D7.
 - A3. Only the error line is escaped. An answer of `clap` shows an argument of the caller as the caller gave it, and the records of the log are left to 300.
 - A4. A pipe that nobody reads is a failure with its line and the code 1, until 300 decides otherwise.
 - A5. `--config` with the four is a wrong usage until 300, and only unit cases hold it.
 - A6. The harness addition is part of this task and no task of its own.
 - A7. The case against a real daemon compares with the answer of that daemon.
-- A8. The client of every client command is built in one place.
+- A8. Every `Client` of the binary is built in one place.
 
 ## 13. Not verified
 
@@ -319,4 +327,5 @@ The concept says that the CLI is a thin client of the API and names no command l
 - Of the unit cases only 36 and 37 were written and run, as one test of the prototype; 31 to 35 were not. The prototype held the product change and a check for every kind of acceptance case.
 - The prototype of the harness file is a draft in a scratch folder, and the acceptance test author writes the file from PH1 to PH6.
 - The seeded faults of the cases 47 to 50 were not seeded.
-- The target `ops_system_space`, which main `d9a292e` added after this branch was made, was read and not run with the product change (section 3).
+- Case 14 in its form of design 2 ran as a probe, 6 000 rounds on macOS, and in every round the thread read the whole request and the line had the same cause. How the two events fall on a runner of GitHub was not seen; the new form does not depend on it, because the thread closes only after the request has arrived.
+- A window that no test can close, known and not changed (design review 1, P3-8): on macOS the standard library makes a pipe and sets close-on-exec on its ends afterwards. A child that another thread of the same test program starts between those calls inherits the reading end, and while that child lives the pipe of `run_closed_stdout` has a reader. It was not seen to happen, and `PruneCall::closed_stdout` of 233 has had the same window since it was frozen. If it ever shows as a flaky test, the cure is a harness task: one lock around the making of a pipe and the start of a child.
