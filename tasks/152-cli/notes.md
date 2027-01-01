@@ -400,3 +400,16 @@ No command was chained with `;`.
 ### Leftovers
 
 Under `target/dev2-152/`, which git ignores; only `rm` removes them: `unit-clean.txt`, `fault-112.txt`, `fault-119.txt`, `fault-072.txt`, `fault-073.txt`, `fault-067.txt`, `fault-044.txt`, `fault-132.txt`, `cli.txt`, `check.txt`, `clippy-linux.txt`. The files of iteration 1 under `target/dev1-152/` stay. `cargo clean` was not run.
+
+## Code review 2
+
+The review is `tasks/152-cli/code-review-2.md`: approved. P2-1 of code review 1 is closed, fault by fault, and P3-4 too; P3-1 to P3-3 stay on the backlog.
+
+### Leftovers
+
+Under `target/`, which git ignores; only `rm` removes them:
+
+- `target/cr2-152/out/`: the output of the runs of this review, about 250 kB.
+- `target/cr1-152/`, as code review 1 left it, with two changes in `target/cr1-152/copy/`: the test file of the new head, and eight more faults behind the switch, all switched off.
+
+The build folder `target/cr2-152/build/` was cleared with `cargo clean` (3076 files, 664.5 MiB) and is gone. `cargo clean` was not run on the worktree's own `target`.
