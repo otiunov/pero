@@ -548,3 +548,16 @@ Nothing was refused.
 ### Leftovers
 
 - `target/dev2-231/` in the worktree, ignored by git: the output files `case67.txt`, `unit-clean.txt`, `fault-f1.txt` to `fault-f4.txt`, `acc-1.txt`, `check-1.txt` and `clippy-linux.txt`. They can only be removed with `rm`, so they stay and go with the worktree. `target/dev1-231/` is as iteration 1 left it.
+
+## Code review 2
+
+The rulings and what ran are in `code-review-2.md`. Verdict: approved. F1 to F4 are closed: each of the four faults of review 1, seeded again in the same form, fails one unit test. F5 and F6 are closed; F7 stays a P3 for the backlog. No new finding above P3.
+
+### Leftovers
+
+- `target/cr1-231/` in the worktree, ignored by git, 58 MB, as review 1 left it with one change: its scratch copy `copy/` was brought to the new head, so `copy/crates/pero-ops/src/system/tests.rs` is the file of `559eb8e`, and `copy/crates/pero-ops/src/system.rs` is the file of `559eb8e` with the 18 fault switches of review 1.
+- `target/cr2-231/` in the worktree, ignored by git, under 1 MB: `out/` (the output of the test runs, of each fault, of the format check, of the lint and of the Linux run) and `faults/` (the product file with the switches as review 1 left it, and the difference between the product file of the new head and the one with the switches). Its build folder `target/cr2-231/build/` was cleared with `cargo clean` and is gone.
+- Both folders can only be removed with `rm`, so they stay and go with the worktree.
+- The empty folder `u231` at the top of the Docker volume `pero-linux-target-137`, cleared again with `cargo clean` inside the container. The volume `pero-linux-cargo` was used with `--offline`.
+
+No source file of the worktree was changed, and the worktree's own build folders were not written. Nothing was removed with `rm`, nothing was refused, no container is left, and nothing that I started still runs. `ls -d ~/.pero` at the start and at the end: the folder does not exist.
