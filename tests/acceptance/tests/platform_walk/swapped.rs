@@ -1,22 +1,27 @@
-//! Cases 20 to 28: links that are replaced during the call (specification, H1 to H3, H6 to
+//! Cases 20 to 29: links that are replaced during the call (specification, H1 to H3, H6 to
 //! H8, L1, L3, L4, L9, A1 to A3, T4 to T6).
 //!
-//! These nine cases cannot fail for a correct walk: only names move, every move of a link is a
-//! rename of a newly made link, a tree that a link has left is changed only after the move,
-//! and a paced swapper moves at most once during a call. What they catch is a matter of
-//! number. Each case names its two allowed answers, and `Changed` where its row allows it
-//! (the cases 23 and 24); anything else fails the round at once.
+//! The nine cases 20 to 28 cannot fail for a correct walk: only names move, every move of a
+//! link is a rename of a newly made link, a tree that a link has left is changed only after
+//! the move, a paced swapper moves at most once during a call, and on macOS a swapper that is
+//! not paced has a limit, so that a call sees nine moves at most (T5, as 036 has it). What
+//! they catch is a matter of number. Each case names its two allowed answers, and `Changed`
+//! where its row allows it (the cases 23 and 24); anything else fails the round at once.
+//!
+//! Case 29 has no reader. It holds the limit of the swapper: by built counts on both systems,
+//! and by a swapper with a limit that is left without a returning call.
 //!
 //! The round, its floors, its ends, the lock by which the cases take turns and the lines that
 //! a case writes are in `support::swap`.
 
 use std::fs;
 
-use pero_platform::{WalkError, open_walked, walk_path};
+use pero_platform::{Platform, WalkError, open_walked, walk_path};
 
 use crate::support::mounts::second_path;
 use crate::support::swap::{
-    Allowed, CALLS, Call, MOVES, Plan, Side, Step, Verdict, relative_round, rounds,
+    Allowed, CALLS, Call, Limit, MOVES, MOVES_A_CALL, Pace, Plan, Side, Step, Verdict,
+    moves_at_each_wait, relative_round, rounds,
 };
 use crate::support::{
     Folder, did_not_run, dir, file, file_of_the_mode, link, same_bytes, shown, whole,
@@ -47,14 +52,15 @@ fn read_call(path: String, first: &'static [u8], second: &'static [u8]) -> Call 
     })
 }
 
-/// A round whose swapper is not paced, with the floors of every case.
+/// A round whose swapper is not paced, with the floors of every case. On Linux that swapper
+/// moves as fast as it can; on macOS it has the limit of [`MOVES_A_CALL`] as well.
 fn not_paced(folder: Folder, name: String, first: Side, second: Side, call: Call) -> Plan {
     Plan {
         folder,
         name,
         first,
         second,
-        paced: false,
+        pace: Pace::not_paced_on(Platform::current()),
         calls_floor: CALLS,
         moves_floor: MOVES,
         call,
@@ -68,7 +74,7 @@ fn paced(folder: Folder, name: String, first: Side, second: Side, call: Call) ->
         name,
         first,
         second,
-        paced: true,
+        pace: Pace::Paced,
         calls_floor: CALLS,
         moves_floor: MOVES,
         call,
@@ -359,5 +365,74 @@ fn case_28_walk_path_leads_into_the_old_target_or_into_the_new_one() {
             });
             not_paced(t, name, Side::link(&to_r1), Side::link(&to_r2), call)
         },
+    );
+}
+
+#[test]
+fn case_29_a_swapper_with_a_limit_makes_eight_moves_and_waits_for_a_call() {
+    // Which swapper a case has whose swapper is not paced: the value is asked for both
+    // systems, whichever runs the test.
+    assert_eq!(Pace::not_paced_on(Platform::Linux), Pace::Free);
+    assert_eq!(Pace::not_paced_on(Platform::Macos), Pace::Limited);
+
+    // The limit, and the one move that was on its way when the call before returned, are
+    // fewer than the sixteen holds that the walk makes of one link in one step (028, D18).
+    // The target does not build with a limit that is not.
+    assert_eq!(MOVES_A_CALL, 8);
+    const { assert!(MOVES_A_CALL + 1 < 16) };
+
+    // The rule, by built counts. No call has returned: eight moves, and then none.
+    let mut limit = Limit::default();
+    for made in 0..MOVES_A_CALL {
+        assert!(
+            limit.allows(0),
+            "case 29: after {made} moves and no call the swapper may move"
+        );
+        limit.moved();
+    }
+    assert!(
+        !limit.allows(0),
+        "case 29: the ninth move while no call has returned"
+    );
+    assert!(!limit.allows(0), "case 29: asking again allows no move");
+    // One call has returned: eight moves more, and then none.
+    for made in 0..MOVES_A_CALL {
+        assert!(
+            limit.allows(1),
+            "case 29: after {made} moves since one call returned the swapper may move"
+        );
+        limit.moved();
+    }
+    assert!(
+        !limit.allows(1),
+        "case 29: the ninth move since one call returned"
+    );
+    // Several calls have returned since the last move: the count starts again all the same,
+    // and it starts again only when the count of calls is another.
+    assert!(limit.allows(7));
+    limit.moved();
+    assert!(limit.allows(7));
+    for _ in 1..MOVES_A_CALL {
+        limit.moved();
+    }
+    assert!(!limit.allows(7));
+    assert!(
+        limit.allows(6),
+        "case 29: another count of calls allows a move"
+    );
+
+    // The swapper itself, with a limit and without a reader: it has made exactly eight moves
+    // when it waits for the first time, and exactly eight more at every wait that follows one
+    // returned call. The same on both systems: the pace is given here and is not asked.
+    let t = Folder::bare();
+    file(&t.at("x"), b"x");
+    file(&t.at("y"), b"y");
+    let name = t.at("p");
+    link(&name, "x");
+    let noted = moves_at_each_wait(&name, "x", "y", 5);
+    assert_eq!(
+        noted,
+        [8, 16, 24, 32, 40],
+        "case 29: the moves of a swapper with a limit at each of its waits"
     );
 }
