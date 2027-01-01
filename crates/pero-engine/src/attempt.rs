@@ -56,6 +56,14 @@ pub(crate) fn record_result(attempt: &mut Attempt, result: &StepResult) -> StepS
     }
 }
 
+/// Records the failed result check of an attempt whose result is already recorded: the
+/// command exited with 0, and the attempt has no reason yet. This is the one place that
+/// writes the reason `check_failed`.
+pub(crate) fn record_check_failure(attempt: &mut Attempt, detail: String) {
+    attempt.reason = Some(FailureReason::CheckFailed);
+    attempt.detail = Some(detail);
+}
+
 /// Records an attempt whose wrapper ended without a usable result.
 pub(crate) fn record_lost(attempt: &mut Attempt, found_at: Timestamp, detail: String) {
     attempt.ended_at = Some(found_at);
