@@ -5,8 +5,9 @@
 //!
 //! The number in a test name is the number of the test case it covers.
 //!
-//! **What runs here.** The module `support` is a copy, byte for byte, of the frozen file
-//! `tests/acceptance/tests/engine_core_real/support.rs`; nothing in it is changed. What it
+//! **What runs here.** The module `support` is the frozen file
+//! `tests/acceptance/tests/engine_core_real/support.rs`, taken in unchanged with `#[path]`
+//! (TA2, and the convention of the frozen `_real` targets of the engine). What it
 //! lacks is in `kit`: the seeding of a run as an earlier daemon left it, through a
 //! `FileStore` of its own over the data root of the sandbox (specification, TA3), and the
 //! start of a wrapper that no engine started.
@@ -33,5 +34,6 @@
 
 mod cases;
 mod kit;
+#[path = "../engine_core_real/support.rs"]
 #[allow(dead_code)]
 mod support;

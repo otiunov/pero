@@ -153,12 +153,11 @@ Step 2a, written from `spec.md` and `test-cases.md` after design review 2, befor
 
 ### Files
 
-Two new targets, found by the acceptance crate from `tests/<name>/main.rs`; its manifest has no new line. No existing file under `tests/acceptance/` is changed, and nothing in `tests/acceptance/src/`.
+Two new targets, found by the acceptance crate from `tests/<name>/main.rs`; its manifest has no new line. No existing file under `tests/acceptance/` is changed, and nothing in `tests/acceptance/src/`. The files of this task are twelve: nine in `engine_adopt/` and three in `engine_adopt_real/`. The module `support` of each target is no file of its own: it is the frozen file of `engine_core` and of `engine_core_real`, taken in unchanged with `#[path]` (TA2; see “For the specification review”, 1).
 
 | File | What it holds |
 | --- | --- |
-| `tests/acceptance/tests/engine_adopt/main.rs` | The modules of the target |
-| `tests/acceptance/tests/engine_adopt/support.rs` | A copy, byte for byte, of the frozen `tests/acceptance/tests/engine_core/support.rs` (see “For the specification review”, 1) |
+| `tests/acceptance/tests/engine_adopt/main.rs` | The modules of the target; `support` is `../engine_core/support.rs` |
 | `tests/acceptance/tests/engine_adopt/kit.rs` | What the cases of this task need beside `support`: the workflows, the seeding of TA3, the launcher with `is_alive` and its script, the gate that records `run_again` and `step_again`, the recording history, the waits of TA6 |
 | `tests/acceptance/tests/engine_adopt/adopting.rs` | Cases 1 to 9 |
 | `tests/acceptance/tests/engine_adopt/take_up.rs` | Cases 10 to 21 |
@@ -167,8 +166,7 @@ Two new targets, found by the acceptance crate from `tests/<name>/main.rs`; its 
 | `tests/acceptance/tests/engine_adopt/lost.rs` | Cases 37 to 43 |
 | `tests/acceptance/tests/engine_adopt/functions.rs` | Cases 44 and 45 |
 | `tests/acceptance/tests/engine_adopt/later.rs` | Cases 69 to 75 |
-| `tests/acceptance/tests/engine_adopt_real/main.rs` | The modules of the target |
-| `tests/acceptance/tests/engine_adopt_real/support.rs` | A copy, byte for byte, of the frozen `tests/acceptance/tests/engine_core_real/support.rs` |
+| `tests/acceptance/tests/engine_adopt_real/main.rs` | The modules of the target; `support` is `../engine_core_real/support.rs` |
 | `tests/acceptance/tests/engine_adopt_real/kit.rs` | The seeding with a real wrapper, through `pero_acceptance::launcher`, and the bounded commands |
 | `tests/acceptance/tests/engine_adopt_real/cases.rs` | Cases 46 to 48 |
 
@@ -281,7 +279,7 @@ These are the places I know of where a test asserts more than the text of its ca
 
 | Case | The assertion | Statement |
 | --- | --- | --- |
-| 12, second row | Attempt 1 of the written `a waiting_for_retry` still holds the process P1 | 200 T3, which the case checks: the write of the end keeps what the attempt had; the first row of the same case states the `process` P1 of the ended attempt in words, and the start of this row seeds `open(P1)` as well |
+| 12, second row | Attempt 1 of the written `a waiting_for_retry` still holds the process P1 | 200 E6 (“`invocation` and `process` stay as they were”), which holds for a watched attempt through WA7; the start of the row seeds `open(P1)`. (The first version of these notes named 200 T3, which is about `log_stop`; the ruling of design review 2 corrected it.) |
 | 23, rows 1 and 2 | `end()` is `Ok(NeedsAttention)`; the case says “the run needs attention” | LS4, 200 L5 |
 | 23, rows 3 to 5 | `end()` is `Ok`, and the last event is `run success`, `run success` and `run failed`; the case says “the finished state of the run” | CT8 with 200 F1: the verdict follows the steps, `a` succeeded in the rows 3 and 4 and failed in the row 5 |
 | 24 | `end()` is `Ok(NeedsAttention)`; the case names `end()` in the action and the event `run needs_attention` | LS4, 200 L5 |
@@ -291,13 +289,13 @@ These are the places I know of where a test asserts more than the text of its ca
 
 Two places are a way of checking words of the case and not more than them: in case 3 “no state of an entry” is checked as “the stored step states are exactly the state of `a`”, and in case 20 “`drop a` follows `a success`” is checked by the order of the two events, not by their being neighbours.
 
-Case 10 asserts less than a reader may expect: of the run writes it compares only the first, `run running` with `started_at` T0 + 100 s as the case says, and not the `ended_at` of `run success`.
+Case 10 asserts less than a reader may expect: of the run writes it compares only the first, `run running`, which is the seeded state with the status changed, so its `started_at` is T0 as the case says (200 O1), and not the `ended_at` of `run success`.
 
 ### For the specification review
 
-1. **`#[path]` or a copy.** TA2 says that `support` is the frozen file of `engine_core`, “taken in unchanged with `#[path]`, as `engine_hooks` does”. The main session's instructions for this step say to use no `#[path]` into another target. I followed the instruction: both `support.rs` files are copies, and `cmp` finds no difference from their originals. For the same reason the kit does not take in `engine_hooks/kit.rs`; it has its own recording history. If TA2 is to hold to the letter, the change is two lines in each `main.rs` (`#[path = "../engine_core/support.rs"]` and `#[path = "../engine_core_real/support.rs"]`) and the removal of the two copies with `git rm`; no test changes. This needs a ruling; I did not decide it beyond following the instruction.
+1. **`#[path]` or a copy: ruled.** TA2 says that `support` is the frozen file of `engine_core`, “taken in unchanged with `#[path]`, as `engine_hooks` does”. The main session's instructions for this step said to use no `#[path]` into another target, so commit d2acc2b held two copies, `engine_adopt/support.rs` and `engine_adopt_real/support.rs`, identical to their originals. Design review 2 ruled for TA2 as written (“Ruling on the acceptance tests of step 2a”, A), and the main session withdrew its sentence. The change is made in a second commit and is exactly the one of the ruling: each `main.rs` has the attribute line (`#[path = "../engine_core/support.rs"]` and `#[path = "../engine_core_real/support.rs"]`) and the reworded sentence of its comment, and the two copies are removed with `git rm`. No test and no kit changed. The kit keeps its own recording history, which the ruling lets stand.
 2. Nothing was left out: every acceptance case of `test-cases.md` has its tests, and I found no row that is wrong for an engine that follows the specification.
-3. One order has no acceptance case: AD6 before AD7 and AD8. Case 7 seeds a cancel request beside documents that are good, so an engine that checks the request only after the step states passes it (the fault `cancel_late` below). A unit test of the developer should hold it: a run with a cancel request and without a context answers `CancelRequested`.
+3. One order has no acceptance case: AD6 before AD7 and AD8. Case 7 seeds a cancel request beside documents that are good, so an engine that checks the request only after the step states passes it (the fault `cancel_late` below). A unit test of the developer should hold it: a run with a cancel request and without a context answers `CancelRequested`. Ruled in design review 2 as N6 (P3): no case is owed, the developer adds that unit test.
 
 ### The stand-in, and what was read for it
 
@@ -309,6 +307,7 @@ All against the stand-in, in the scratch copy, with the build folder `target/acc
 
 - **Mac** (macOS 27, arm64): `cargo test -p pero-acceptance --test ops_wire_prune case_67` alone first: 1 passed. `engine_adopt`: the first run had 116 of 117 (the fourth row of case 40 expected two `a running` where a launcher without a process writes one, 200 A6; the test was corrected), then three runs with 117 of 117. `engine_adopt_real`: three runs, 3 of 3 each. `cargo fmt -p pero-acceptance --check` and `cargo clippy -p pero-acceptance --all-targets -- -D warnings` are clean on the scratch copy. After the runs `pgrep -fl "pero wrapper"` finds nothing.
 - **Linux**: one container `pero-linux-acc-203` (`docker run --rm --init`, `ubuntu:26.04`, kernel `7.0.12-linuxkit aarch64`, 12 processors, `rustc 1.101.0`), the scratch copy read-only at `/src`, the build in `/tgt/u203a/t` of the volume `pero-linux-target-137`, the temporary folders on the tmpfs `/t`, the build and the tests as the user `tester` (1001), with `--locked --offline` under `timeout`. `ops_wire_prune case_67` alone first: 1 passed. Then three rounds of both targets: `engine_adopt` 117 of 117 and `engine_adopt_real` 3 of 3 in each. Three of the faults ran there as well (`time_certain`, `storage_result`, `restart_twice`) and are caught by the same tests as on the Mac. After every round and at the end no `pero` process was left, and the home of the tester has no `.pero`. The output is `target/acc-203/logs/linux-1.log`, the scripts `target/acc-203/tree/acc-203-linux/outer.sh` and `inner.sh`; neither deletes anything but the build folder, with `cargo clean`.
+- **After the change to `#[path]`** (the ruling of design review 2), on the Mac, the scratch copy built anew: `ops_wire_prune case_67` alone first, 1 passed; then both targets once, `engine_adopt` 117 of 117 and `engine_adopt_real` 3 of 3; `cargo fmt -p pero-acceptance --check` clean in the scratch copy and in the worktree, where the copies are gone; `cargo clippy -p pero-acceptance --all-targets -- -D warnings` clean in the scratch copy; no `pero wrapper` process left. Not run again: the faults and Linux, because no test and no kit changed.
 - **The search of task 027**: `git grep -n --untracked -E 'pero_exe|get_program|get_envs|current_exe'` over the two new folders finds nothing.
 - **Not run**: `scripts/check.sh` as a whole, which cannot pass before the interface exists; the tests in the worktree itself, for the same reason.
 
@@ -344,7 +343,8 @@ The survivor:
 
 - `target/acc-203/` in the worktree, untracked and ignored: `tree/` (the scratch copy with the stand-in and the two container scripts in `tree/acc-203-linux/`), `tree.tar`, `logs/`, and `t/`, the build folder, emptied with `cargo clean`; 62 MB in all. I cannot remove the rest without `rm`; the person deletes it by hand.
 - Docker: the empty folder `/tgt/u203a` in the volume `pero-linux-target-137` (its build folder `t` was removed with `cargo clean`, 2.4 GiB). No container is left: the one run was `docker run --rm`. No new volume and no new image.
-- `~/.pero` does not exist, at the start and at the end.
+- The scratch copy still holds the two `support.rs` copies of d2acc2b in its test folders; with `#[path]` nothing compiles them, and I cannot remove them without `rm`.
+- `~/.pero` does not exist, at the start and at the end, in both sessions of this step.
 
 ### Slips of the rules
 

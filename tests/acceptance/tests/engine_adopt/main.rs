@@ -9,9 +9,9 @@
 //! are the target `engine_adopt_real`.
 //!
 //! **What runs here.** The engine runs in the test process, on the thread of the test, with
-//! the stand-ins of task 200 and a `ManualClock`. The module `support` is a copy, byte for
-//! byte, of the frozen file `tests/acceptance/tests/engine_core/support.rs`; nothing in it
-//! is changed. What it lacks is in `kit`: the seeding of a run as an earlier daemon left it
+//! the stand-ins of task 200 and a `ManualClock`. The module `support` is the frozen file
+//! `tests/acceptance/tests/engine_core/support.rs`, taken in unchanged with `#[path]`
+//! (TA2). What it lacks is in `kit`: the seeding of a run as an earlier daemon left it
 //! (specification, TA3), the launcher around the one of the fixture, which ends every wait
 //! with or without an error and answers `is_alive` from a script (TA5), the gate that notes
 //! `run_again` and `step_again` (TA5a), and the recording history (TA8). This target starts
@@ -43,6 +43,7 @@ mod functions;
 mod kit;
 mod later;
 mod lost;
+#[path = "../engine_core/support.rs"]
 #[allow(dead_code)]
 mod support;
 mod take_up;
