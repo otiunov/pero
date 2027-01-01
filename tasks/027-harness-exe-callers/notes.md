@@ -200,3 +200,93 @@ The build output of the reviewer’s scratch copy was cleared with `cargo clean`
 - `target/dr2-027/base.tar`, the four harness files of the branch;
 - `target/dr2-027/pristine/`, `target/dr2-027/applied/` and `target/dr2-027/merge/`, the harness files of main untouched, with the diff applied, and the files of a three-way trial;
 - `target/dr2-027/logs/`, fourteen logs, one of them `moved.log` of 8.6 MB, which is of no use.
+
+## Acceptance tests
+
+Step 2a, 2027-01-01. The acceptance test author applied `frozen-change.diff` as design review 2 approved it and wrote no other line under `tests/acceptance/`. The task has no step 3.
+
+### What was done
+
+- The branch was updated with main `07828a7` by a local merge, commit `be4848a`; the merge was clean. After it the branch differed from main in nothing under `tests/acceptance/`, `crates/`, `scripts/` and the manifests.
+- `frozen-change.diff` is the reviewed one: its git object at `9cb1c89` and at the head is `819ca4a52a38`.
+- `git apply --check tasks/027-harness-exe-callers/frozen-change.diff` on the merged tree: passed. `git apply` placed the four files cleanly, with no offset reported.
+- The four files are committed in one commit, `af685bb`. That commit is the freeze of this task.
+- `git diff --numstat origin/main -- tests/acceptance` names four files and no other: `src/exe.rs` 47 and 1, `src/lib.rs` 0 and 1, `src/prune.rs` 6 and 4, `tests/skeleton/harness.rs` 7 and 24. `git apply --check --reverse` of the diff passes. No manifest changed.
+
+### The files
+
+| File | Frozen by | What changed |
+| --- | --- | --- |
+| `tests/acceptance/src/exe.rs` | 020 | `pero_exe` is `pub(crate)`; nine comment lines with the documentation test; the module `tests` with the two moved tests |
+| `tests/acceptance/src/lib.rs` | 020 | The line `pub use exe::pero_exe;` left |
+| `tests/acceptance/src/prune.rs` | 233 | Four comment lines of the fifth way of WT1 became six; no line of code |
+| `tests/acceptance/tests/skeleton/harness.rs` | 020 | The header; `use std::process::Command;` and the name `pero_exe` left the imports; the assertion of case 37 on the program left; case 39 left |
+
+### The tests
+
+| Test case | Test | Where |
+| --- | --- | --- |
+| 1 | `exe::tests::case_37_a_command_of_the_sandbox_has_the_executable_as_its_program` | Unit test of the library, `tests/acceptance/src/exe.rs` |
+| 2 | `exe::tests::case_39_the_executable_is_built_once_and_runs` | Unit test of the library, `tests/acceptance/src/exe.rs` |
+| 3 | `tests/acceptance/src/exe.rs - exe::pero_exe (line 17) - compile fail` | Documentation test of the library |
+
+The two unit tests carry the numbers of their cases of 020. `harness::case_39_the_executable_is_built_once_and_runs` is gone from the target `skeleton`; `harness::case_37_a_sandbox_has_its_paths_its_clock_and_its_environment` is still there, without its one moved line.
+
+### The search (test case 12, W5)
+
+On the branch at `af685bb`:
+
+- `git grep -n pero_exe HEAD -- tests/acceptance/tests crates scripts`: nothing.
+- `git grep -n pero_exe HEAD -- tests/acceptance/src`: `exe.rs` 18, 20, 90, 103, 109 and 110; `prune.rs` 36, 92 and 608; `sandbox.rs` 17 and 195; `wrapper.rs` 24 and 35. No other file. These are the lines that test case 12 expects.
+- `git grep -n -e pero_exe -e get_program -e get_envs -e current_exe HEAD -- tests/acceptance/tests`: four lines, each read, none of them a way to the path of the `pero` binary that this task left open by mistake:
+  - `tests/platform/support.rs` 172 and `tests/platform_group_members/leaver.rs` 56: `std::env::current_exe()` of the test program, which starts itself again to run one helper test. The specification names both in section 9.
+  - `tests/platform_group_members/support.rs` 58: `command.get_program()` in the message of a panic, for a command that the target built itself; it is no command of a sandbox.
+  - `tests/skeleton/harness.rs` 164: `get_envs()` of case 37, which compares the seven variables of a command of the sandbox, as before.
+
+On the refs that do not have this task, `git grep -n pero_exe <ref> -- tests/acceptance/tests crates scripts` for `main` (`07828a7`), `task/036-platform-walk-bound-macos-26` (`d420bbc`), `task/037-platform-mode-slash-macos-26` (`a91f126`), `task/201-engine-retries-check` (`04cfc11`) and `task/231-ops-system-space` (`89da1bb`): on each the lines 13, 160, 319 and 320 of `tests/skeleton/harness.rs` and no other file. None of the four branches changes a file of `tests/acceptance/src/`, of `tests/acceptance/tests/skeleton/` or the manifest of the crate against main. Work that is not committed in the other worktrees was not looked at.
+
+So no test file of main names the function after the diff, and nothing is reported to the main session.
+
+### What was run
+
+macOS 27.3 on arm64, an ordinary user, the pinned toolchain. Everything ran in the worktree of the task, with its own build folder; each `cargo` command was given `--offline --locked` and the manifest of the worktree. The logs are below `target/acc-027/logs/`, which git ignores. The `pero` binary was never started by hand; it ran only inside tests of the harness.
+
+| Log | Command | Result |
+| --- | --- | --- |
+| `case67-before.log` | On the merged tree, before the diff, first and alone: `cargo test -p pero-acceptance --test ops_wire_prune case_67` | 1 passed |
+| `whole-before.log` | Before the diff: `cargo test -p pero-acceptance --no-fail-fast` | 59 programs ended well (58 test programs and the documentation tests, which had no test); 3141 passed, none failed, none ignored |
+| `case67-after.log` | With the diff, first and alone: the command of case 4 | 1 passed |
+| `lib-after.log` | `cargo test -p pero-acceptance --lib` | 10 passed: the eight of main and the two of `exe::tests` |
+| `doc-after.log` | `cargo test -p pero-acceptance --doc` | 1 passed: `tests/acceptance/src/exe.rs - exe::pero_exe (line 17) - compile fail` |
+| `skeleton-after.log` | `cargo test -p pero-acceptance --test skeleton` | 42 passed; case 37 is among them and no name holds `case_39` |
+| `wrapper-run-after.log`, `ops-wire-prune-after.log` | `--test wrapper_run`, then `--test ops_wire_prune` | 22 and 47 passed |
+| `whole-after.log` | With the diff: `cargo test -p pero-acceptance --no-fail-fast` | 59 programs ended well; 3143 passed, none failed, none ignored |
+| `clippy-after.log` | `cargo clippy -p pero-acceptance --all-targets -- -D warnings` | Ended with 0, no warning |
+| `fmt-after.log` | `cargo fmt --all -- --check` | Ended with 0, no output |
+| `check-after.log` | `scripts/check.sh`, after case 67 | Green, “all checks passed”: 86 test programs, 4251 tests passed, none failed, none ignored |
+
+**The comparison by names (test case 9, W3).** `names-before.sorted.txt` and `names-after.sorted.txt` hold the lines of the two whole runs that begin with `test ` and end with `... ok`, `... FAILED` or `... ignored`, sorted. No line names a failure. The second list is the first without `test harness::case_39_the_executable_is_built_once_and_runs ... ok` and with the three lines of the test cases 1 to 3. The numbers are 3141 and 3143 on this base, which has the targets of 159 and 035 that the tree of the design did not have; the four differences are those of K3.
+
+One line more differs between the two files, and it is a matter of the log and not of a test: in `whole-after.log`, line 1792, `test daemon_log::case_113_a_log_that_cannot_be_opened_is_one_failure_and_the_cleanup_goes_on ... ok` is followed on the same line by a line that another test of that program wrote to standard error, so the pattern with `ok` at the end of the line does not take it, and the sorted list has 3142 lines. The test passed: the line says `ok`, and its program reports the same number of passed tests in both runs. No test was run again.
+
+The formatter and the linter asked for no other line.
+
+### What was not run
+
+- Nothing on Linux, in a container or on GitHub. Test case 14 is the integration tester’s, test case 15 the publish session’s.
+- The seeded faults of the test cases 17 and 18: they are the code reviewer’s.
+- Test case 10 with `main...HEAD` as the code reviewer runs it; the same two checks ran here against `origin/main`, which is main.
+- Test case 16 is the main session’s.
+
+### Checks of the session
+
+- `ls -d ~/.pero` at the start, after the first run of case 67, after the whole run before the diff, after the targets with the diff and after the whole check: no such file or directory, each time.
+- `df -h /System/Volumes/Data`: 58 GiB free before the first build, 51 GiB before the whole check.
+- `pgrep -fl` for `pero wrapper` and `pero daemon` at the start, after the whole runs and at the end: nothing.
+- No `rm`, no `kill`, no push, no pull request, no workflow started; no branch switched; no other worktree touched; nothing written into the scratch folders of the design and of its reviews.
+
+### Leftovers of step 2a
+
+- `target/acc-027/logs/`, 2 MB: the logs and the four lists of names above. Ignored by git; it goes with the worktree.
+- `target/debug/`, about 7.2 GB: the build output of the worktree, which the code review and the integration run use again. It was not cleared: `cargo clean` would take the scratch folders of the other sessions below `target/` with it.
+- `crates/pero-dashboard/ui/node_modules/` and `crates/pero-dashboard/pages/dist/`, written by `scripts/check.sh`; ignored by git.
