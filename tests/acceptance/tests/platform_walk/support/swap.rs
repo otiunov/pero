@@ -28,6 +28,17 @@
 //!   `std::thread::yield_now`. So no call of the reader sees more than one move. While it
 //!   waits it looks at the stop flag as well, so a reader that has ended never leaves the
 //!   swapper waiting.
+//! - *A swapper with a limit* ([`Pace::Limited`]) moves as fast as it can, but makes at most
+//!   [`MOVES_A_CALL`] moves while the count of calls that have returned stands; then it waits,
+//!   as a paced swapper waits, until that count has changed. So a call of the reader sees at
+//!   most that many moves and the one that was on its way when the call before it returned:
+//!   nine. On macOS every case whose swapper is not paced has this swapper, and on Linux none
+//!   has ([`Pace::not_paced_on`]; T5, as 036 has it). The reason is a macOS that was seen to
+//!   give a hold of a link no text whenever the link is replaced during that hold: the walk
+//!   holds a link at most sixteen times in one step, so sixteen replacements during one
+//!   attempt, and the same during the second, are `Changed` there, and a swapper that never
+//!   waits can make them whenever the reader is slow. Nine moves cannot. The swapper counts
+//!   how often it waited, and case 29 holds the rule without a reader.
 //! - *The reader* makes the call of the case again and again and decides for every answer at
 //!   once which of the allowed answers of the case it is: the first, the second, or `Changed`
 //!   where the case allows it. It ends at the first of: an answer that is not allowed, which
@@ -48,7 +59,8 @@
 //!   `platform_walk: case N: P of R rounds passed; the numbers of the reader: C calls returned,
 //!   M moves, K times <first answer>, K times <second answer>, K times Changed`, with the sums
 //!   over the rounds that passed. The part about `Changed` is left out where the case does not
-//!   allow it;
+//!   allow it. Where the swapper has a limit, the line goes on with `; the swapper waited W
+//!   times for a call to return`;
 //! - when a round fails, the numbers of the reader at that moment, and, when the first or the
 //!   second answer never came, that the swap was not seen;
 //! - once in a run of the target and before the first round of the swap case that runs first,
@@ -90,6 +102,9 @@ pub const CALLS: u64 = 20_000;
 
 /// The floor of moves of a round, in every case.
 pub const MOVES: u64 = 2_000;
+
+/// The most moves that a swapper with a limit makes while no call of the reader returns.
+pub const MOVES_A_CALL: u64 = 8;
 
 /// The text of Linux with the release of the kernel.
 const KERNEL_RELEASE: &str = "/proc/sys/kernel/osrelease";
@@ -172,6 +187,55 @@ impl Side {
     }
 }
 
+/// How the swapper of a round spaces its moves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pace {
+    /// As fast as it can, whatever the reader does.
+    Free,
+    /// As fast as it can, but at most [`MOVES_A_CALL`] moves while no call of the reader
+    /// returns.
+    Limited,
+    /// One move, and the next only when two calls more have returned (the cases 26 and 27).
+    Paced,
+}
+
+impl Pace {
+    /// The pace of a case whose swapper is not paced, on this system: free on Linux, and with
+    /// a limit on macOS.
+    pub fn not_paced_on(platform: Platform) -> Pace {
+        match platform {
+            Platform::Linux => Pace::Free,
+            Platform::Macos => Pace::Limited,
+        }
+    }
+}
+
+/// What a swapper with a limit keeps: the count of returned calls that it saw last, and the
+/// moves that it has made since it first saw that count.
+#[derive(Debug, Default)]
+pub struct Limit {
+    calls: u64,
+    moves: u64,
+}
+
+impl Limit {
+    /// Whether the swapper may make a move, now that `calls` calls have returned: always when
+    /// that is another count than the one it saw last, and otherwise while it has made fewer
+    /// than [`MOVES_A_CALL`] moves since it first saw the count.
+    pub fn allows(&mut self, calls: u64) -> bool {
+        if calls != self.calls {
+            self.calls = calls;
+            self.moves = 0;
+        }
+        self.moves < MOVES_A_CALL
+    }
+
+    /// The swapper has made a move.
+    pub fn moved(&mut self) {
+        self.moves += 1;
+    }
+}
+
 /// What the reader decides for one answer.
 pub enum Verdict {
     /// The first allowed answer of the case.
@@ -219,8 +283,8 @@ pub struct Plan {
     pub name: String,
     pub first: Side,
     pub second: Side,
-    /// Whether the swapper waits for two calls of the reader after every move.
-    pub paced: bool,
+    /// How the swapper spaces its moves.
+    pub pace: Pace,
     /// The floor of calls.
     pub calls_floor: u64,
     /// The floor of moves.
@@ -234,6 +298,8 @@ struct Numbers {
     calls: AtomicU64,
     /// The moves of the swapper.
     moves: AtomicU64,
+    /// How often a swapper with a limit waited for a call to return.
+    waits: AtomicU64,
     /// How often each allowed answer came: [`FIRST`], [`SECOND`], [`CHANGED`].
     answers: [AtomicU64; 3],
     /// Tells the swapper to stop.
@@ -243,12 +309,28 @@ struct Numbers {
 }
 
 impl Numbers {
+    /// The numbers at the start of a round.
+    fn new() -> Numbers {
+        Numbers {
+            calls: AtomicU64::new(0),
+            moves: AtomicU64::new(0),
+            waits: AtomicU64::new(0),
+            answers: [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)],
+            stop: AtomicBool::new(false),
+            swapper_ended: AtomicBool::new(false),
+        }
+    }
+
     fn calls(&self) -> u64 {
         self.calls.load(Ordering::SeqCst)
     }
 
     fn moves(&self) -> u64 {
         self.moves.load(Ordering::SeqCst)
+    }
+
+    fn waits(&self) -> u64 {
+        self.waits.load(Ordering::SeqCst)
     }
 
     fn count(&self, index: usize) -> u64 {
@@ -297,7 +379,17 @@ enum Outcome {
 struct Counts {
     calls: u64,
     moves: u64,
+    waits: u64,
     times: [u64; 3],
+}
+
+/// The end of a line for a swapper with a limit: how often it waited. Nothing for another
+/// swapper.
+fn waits_text(pace: Pace, waits: u64) -> String {
+    match pace {
+        Pace::Limited => format!("; the swapper waited {waits} times for a call to return"),
+        Pace::Free | Pace::Paced => String::new(),
+    }
 }
 
 /// The rounds of a case on the system that runs the tests.
@@ -329,17 +421,21 @@ struct Passed {
     rounds: u64,
     calls: u64,
     moves: u64,
+    /// The pace of the swapper of the round that was planned last.
+    pace: Pace,
+    waits: u64,
     times: [u64; 3],
 }
 
 impl Drop for Passed {
     fn drop(&mut self) {
         let line = format!(
-            "platform_walk: case {}: {} of {} rounds passed; the numbers of the reader: {}\n",
+            "platform_walk: case {}: {} of {} rounds passed; the numbers of the reader: {}{}\n",
             self.allowed.case,
             self.rounds,
             self.of,
-            numbers_text(&self.allowed, self.calls, self.moves, self.times)
+            numbers_text(&self.allowed, self.calls, self.moves, self.times),
+            waits_text(self.pace, self.waits)
         );
         // One write, so that no other output lands inside the line. No panic here: the value
         // may be dropped while a failed test unwinds.
@@ -360,13 +456,18 @@ pub fn rounds(allowed: Allowed, mut one_round: impl FnMut(u64) -> Plan) {
         rounds: 0,
         calls: 0,
         moves: 0,
+        pace: Pace::Free,
+        waits: 0,
         times: [0, 0, 0],
     };
     for number in 1..=passed.of {
-        let counts = round(allowed, number, one_round(number));
+        let plan = one_round(number);
+        passed.pace = plan.pace;
+        let counts = round(allowed, number, plan);
         passed.rounds += 1;
         passed.calls += counts.calls;
         passed.moves += counts.moves;
+        passed.waits += counts.waits;
         for (sum, times) in passed.times.iter_mut().zip(counts.times) {
             *sum += times;
         }
@@ -471,6 +572,7 @@ struct Round {
     number: u64,
     calls_floor: u64,
     moves_floor: u64,
+    pace: Pace,
     numbers: Arc<Numbers>,
     swapper: Option<JoinHandle<Result<(), String>>>,
     /// Dropped after `Drop::drop` of the round has stopped the swapper.
@@ -503,7 +605,7 @@ impl Round {
         let (case, number) = (self.allowed.case, self.number);
         let times = self.numbers.times();
         let mut lines = vec![format!(
-            "platform_walk: case {case}: round {number} failed; the numbers of the reader: {}; \
+            "platform_walk: case {case}: round {number} failed; the numbers of the reader: {}{}; \
              the floors of the round are {} calls and {} moves",
             numbers_text(
                 &self.allowed,
@@ -511,6 +613,7 @@ impl Round {
                 self.numbers.moves(),
                 times
             ),
+            waits_text(self.pace, self.numbers.waits()),
             self.calls_floor,
             self.moves_floor
         )];
@@ -571,14 +674,26 @@ fn swap_until_stopped(
     name: &str,
     first: &Side,
     second: &Side,
-    paced: bool,
+    pace: Pace,
     numbers: &Numbers,
 ) -> Result<(), String> {
     let spare = format!("{name}.next");
+    let mut limit = Limit::default();
     loop {
         for side in [second, first] {
             if numbers.stopped() {
                 return Ok(());
+            }
+            if pace == Pace::Limited && !limit.allows(numbers.calls()) {
+                // The limit is reached: no move more until a call of the reader has returned.
+                // The wait ends on the stop flag too, as the wait of a paced swapper does.
+                numbers.waits.fetch_add(1, Ordering::SeqCst);
+                while !limit.allows(numbers.calls()) {
+                    if numbers.stopped() {
+                        return Ok(());
+                    }
+                    std::thread::yield_now();
+                }
             }
             for step in &side.before {
                 step.make()?;
@@ -589,7 +704,8 @@ fn swap_until_stopped(
                 step.make()?;
             }
             numbers.moves.fetch_add(1, Ordering::SeqCst);
-            if paced {
+            limit.moved();
+            if pace == Pace::Paced {
                 // The next move only when two calls more have returned: the one that was on
                 // its way during this move, and one that started after it. The wait ends on
                 // the stop flag too: the reader makes no call after it has ended.
@@ -675,7 +791,7 @@ fn round(allowed: Allowed, number: u64, plan: Plan) -> Counts {
         name,
         first,
         second,
-        paced,
+        pace,
         calls_floor,
         moves_floor,
         call,
@@ -683,19 +799,13 @@ fn round(allowed: Allowed, number: u64, plan: Plan) -> Counts {
     write_the_system(&folder);
     expect_the_first_entry(case, number, &name, &first.entry);
 
-    let numbers = Arc::new(Numbers {
-        calls: AtomicU64::new(0),
-        moves: AtomicU64::new(0),
-        answers: [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)],
-        stop: AtomicBool::new(false),
-        swapper_ended: AtomicBool::new(false),
-    });
+    let numbers = Arc::new(Numbers::new());
 
     let swapper = {
         let numbers = Arc::clone(&numbers);
         std::thread::spawn(move || {
             let _end = SwapperEnd(Arc::clone(&numbers));
-            swap_until_stopped(&name, &first, &second, paced, &numbers)
+            swap_until_stopped(&name, &first, &second, pace, &numbers)
         })
     };
     // From here on the guard stops the swapper before the folder is removed, whatever fails.
@@ -704,6 +814,7 @@ fn round(allowed: Allowed, number: u64, plan: Plan) -> Counts {
         number,
         calls_floor,
         moves_floor,
+        pace,
         numbers: Arc::clone(&numbers),
         swapper: Some(swapper),
         _folder: folder,
@@ -751,7 +862,71 @@ fn round(allowed: Allowed, number: u64, plan: Plan) -> Counts {
         (Outcome::Floors, Some(Ok(()))) => Counts {
             calls: round.numbers.calls(),
             moves: round.numbers.moves(),
+            waits: round.numbers.waits(),
             times: round.numbers.times(),
         },
+    }
+}
+
+/// Sets the stop flag of a swapper when it is dropped, also while a failed test unwinds.
+struct StopOnDrop(Arc<Numbers>);
+
+impl Drop for StopOnDrop {
+    fn drop(&mut self) {
+        self.0.stop.store(true, Ordering::SeqCst);
+    }
+}
+
+/// For case 29: a swapper with a limit and no reader. The name `name` is a link with the text
+/// `first`, which the caller has made and keeps, and the swapper gives it links with the
+/// texts `second` and `first` in turn. The function waits until the swapper waits, notes the
+/// moves that it has made, and adds 1 to the count of returned calls, as a reader does when a
+/// call returns; and that `times` times. Then it stops the swapper. It gives the moves that
+/// it noted.
+///
+/// The swapper counts a wait only after its limit has refused a move, and it makes no move
+/// more until the count of returned calls has changed, which only this function changes. So
+/// every number that is noted is exact, and nothing here depends on how long anything takes.
+/// A swapper that makes more moves than its limit allows before it waits fails the test at
+/// once, with the number of its moves.
+pub fn moves_at_each_wait(name: &str, first: &str, second: &str, times: u64) -> Vec<u64> {
+    let numbers = Arc::new(Numbers::new());
+    let _stop = StopOnDrop(Arc::clone(&numbers));
+    let swapper = {
+        let numbers = Arc::clone(&numbers);
+        let (name, first, second) = (name.to_owned(), Side::link(first), Side::link(second));
+        std::thread::spawn(move || {
+            let _end = SwapperEnd(Arc::clone(&numbers));
+            swap_until_stopped(&name, &first, &second, Pace::Limited, &numbers)
+        })
+    };
+    let mut noted = Vec::new();
+    for wait in 1..=times {
+        let what = format!("case 29: the swapper with a limit to wait for a call, time {wait}");
+        wait_for(&what, || {
+            assert!(
+                !numbers.swapper_ended(),
+                "case 29: the swapper ended before it waited for a call, time {wait}"
+            );
+            let (moves, most) = (numbers.moves(), wait * MOVES_A_CALL);
+            assert!(
+                moves <= most,
+                "case 29: the swapper has made {moves} moves before its wait number {wait}, \
+                 and its limit allows {most}"
+            );
+            (numbers.waits() >= wait).then_some(())
+        });
+        noted.push(numbers.moves());
+        numbers.calls.fetch_add(1, Ordering::SeqCst);
+    }
+    numbers.stop.store(true, Ordering::SeqCst);
+    wait_for(
+        "case 29: the swapper to end after it was told to stop",
+        || numbers.swapper_ended().then_some(()),
+    );
+    match swapper.join() {
+        Ok(Ok(())) => noted,
+        Ok(Err(error)) => panic!("case 29: the swapper ended with an error: {error}"),
+        Err(_) => panic!("case 29: the swapper thread panicked"),
     }
 }

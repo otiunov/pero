@@ -551,8 +551,6 @@ pub(crate) mod premise {
     pub(crate) const ROUNDS: u32 = 4;
     /// The moves that the second thread makes in a round at least.
     const MOVES_FLOOR: u64 = 1_000;
-    /// As many calls in a row without an answer fail a case: the bound of the walk.
-    const IN_A_ROW: u64 = 16;
     /// The last sentence of a failure that names an answer.
     const NAMES_AN_ANSWER: &str =
         "This failure names an answer: it is never flaky and is never run again";
@@ -707,7 +705,9 @@ pub(crate) mod premise {
         }
     }
 
-    /// The calls of one question or one open that gave no answer.
+    /// The calls of one question or one open that gave no answer, with the lengths of their
+    /// runs. A run is calls in a row without an answer. How long a run gets is the outcome of
+    /// a race between the case and its second thread, so no length of a run fails a case.
     #[derive(Default)]
     pub(crate) struct NoAnswers {
         /// How many calls gave no answer.
@@ -715,24 +715,54 @@ pub(crate) mod premise {
         /// The most of them in a row.
         pub(crate) most: u64,
         row: u64,
+        /// How many runs that have ended had each length.
+        ended: std::collections::BTreeMap<u64, u64>,
     }
 
     impl NoAnswers {
-        /// A call gave no answer. An `Err` says that it is the sixteenth in a row.
-        pub(crate) fn none(&mut self) -> Result<(), ()> {
+        /// A call gave no answer.
+        pub(crate) fn none(&mut self) {
             self.times += 1;
             self.row += 1;
             self.most = self.most.max(self.row);
-            if self.row >= IN_A_ROW {
-                Err(())
-            } else {
-                Ok(())
-            }
         }
 
         /// A call gave an answer.
         pub(crate) fn answered(&mut self) {
-            self.row = 0;
+            if self.row > 0 {
+                *self.ended.entry(self.row).or_default() += 1;
+                self.row = 0;
+            }
+        }
+
+        /// The runs by their length: `none`, or `<length>: <count>` for every length that a
+        /// run had, in rising order, joined with `, `. A run that has not ended counts with
+        /// the length it has.
+        pub(crate) fn runs(&self) -> String {
+            let mut by_length = self.ended.clone();
+            if self.row > 0 {
+                *by_length.entry(self.row).or_default() += 1;
+            }
+            if by_length.is_empty() {
+                return "none".to_owned();
+            }
+            by_length
+                .iter()
+                .map(|(length, count)| format!("{length}: {count}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        }
+    }
+
+    /// The rule of S6: no more calls gave no answer than the second thread made moves.
+    /// `moves` is the count after the second thread has ended.
+    pub(crate) fn paid(premise: &str, none: u64, moves: u64) -> Result<(), String> {
+        if none <= moves {
+            Ok(())
+        } else {
+            Err(format!(
+                "{premise}: {none} calls gave no answer and the name was replaced {moves} times: a call gave no answer without a replacement of its own. {NAMES_AN_ANSWER}"
+            ))
         }
     }
 
@@ -958,19 +988,19 @@ mod tests {
 
         let mut links = 0_u64;
         let mut none = NoAnswers::default();
-        let done = premise::rounds(
-            &mut swapper,
-            250_000,
-            |_, _| {
-                match std::fs::symlink_metadata(&l) {
+        let done = premise::rounds(&mut swapper, 250_000, |_, _| {
+            match std::fs::symlink_metadata(&l) {
                 Ok(about) if about.file_type().is_symlink() => {
                     links += 1;
                     none.answered();
                     Ok(())
                 }
-                Err(error) if error.kind() == io::ErrorKind::InvalidInput => none.none().map_err(|()| {
-                    "premise 1: the question about the entry gave no answer sixteen times in a row".to_owned()
-                }),
+                // No answer is counted and fails nothing, however many came in a row: how
+                // long a run gets is the outcome of a race with the second thread.
+                Err(error) if error.kind() == io::ErrorKind::InvalidInput => {
+                    none.none();
+                    Ok(())
+                }
                 Ok(about) => Err(format!(
                     "premise 1: the question about the entry answered {:?}, which is no symbolic link",
                     about.file_type()
@@ -979,18 +1009,119 @@ mod tests {
                     "premise 1: the question about the entry failed with {error:?}"
                 )),
             }
-            },
-        );
-        let moves = swapper.moves();
+        });
+        // The moves are those that the stop returns: every move that can have met a call is
+        // made when the second thread has ended. The count read before stands in only when
+        // the stop failed, and that fails the case below.
+        let read = swapper.moves();
         let stopped = swapper.stop();
+        let moves = *stopped.as_ref().unwrap_or(&read);
         premise::say(&format!(
-            "pero-platform: premise 1 (the question about an entry): {} of {ROUNDS} rounds passed; {} calls, {moves} moves, {links} times a symbolic link, {} times no answer, at most {} in a row",
-            done.passed, done.calls, none.times, none.most
+            "pero-platform: premise 1 (the question about an entry): {} of {ROUNDS} rounds passed; {} calls, {moves} moves, {links} times a symbolic link, {} times no answer, at most {} in a row; the runs by their length: {}",
+            done.passed,
+            done.calls,
+            none.times,
+            none.most,
+            none.runs()
         ));
         if let Some(failure) = done.failure {
             panic!("{failure}");
         }
         stopped.unwrap();
+        if let Err(unpaid) = premise::paid("premise 1", none.times, moves) {
+            panic!("{unpaid}");
+        }
+    }
+
+    /// What case 86 counts, and what it decides for one hold.
+    #[derive(Default)]
+    struct HoldTally {
+        text_a: u64,
+        text_b: u64,
+        open: u64,
+        itself: u64,
+        text: u64,
+        flags: u64,
+        none: NoAnswers,
+    }
+
+    impl HoldTally {
+        /// One hold of the name. An `Err` names an answer that the premise does not allow.
+        /// A hold that gave nothing is counted and is never a failure, however many came in
+        /// a row.
+        fn hold(&mut self, hold: io::Result<Hold>) -> Result<(), String> {
+            match hold {
+                Ok(Hold::Link(link)) => {
+                    self.none.answered();
+                    match link.text.as_slice() {
+                        b"a" => self.text_a += 1,
+                        b"b" => self.text_b += 1,
+                        other => {
+                            return Err(format!(
+                                "premise 2: the hold gave the text {:?}, which is neither a nor b",
+                                String::from_utf8_lossy(other)
+                            ));
+                        }
+                    }
+                    // The handle is asked once more about itself, after the text was taken.
+                    match link.file.metadata() {
+                        Ok(again) if (again.dev(), again.ino()) == (link.device, link.number) => {
+                            Ok(())
+                        }
+                        Ok(again) => Err(format!(
+                            "premise 2: the handle changed its number from {:?} to {:?}",
+                            (link.device, link.number),
+                            (again.dev(), again.ino())
+                        )),
+                        Err(error) if error.kind() == io::ErrorKind::InvalidInput => {
+                            self.itself += 1;
+                            Ok(())
+                        }
+                        Err(error) => Err(format!(
+                            "premise 2: the handle, asked once more about itself, failed with {error:?}"
+                        )),
+                    }
+                }
+                // Nothing is counted and fails nothing. On macOS 26 a hold loses its text
+                // when its link is replaced during the hold, so how many holds in a row give
+                // nothing is the outcome of a race with the second thread. The case fails by
+                // the rule of `premise::paid`, when both threads have ended.
+                Ok(Hold::Nothing(which)) => {
+                    match which {
+                        NoAnswer::Open => self.open += 1,
+                        NoAnswer::Itself => self.itself += 1,
+                        NoAnswer::Text => self.text += 1,
+                        NoAnswer::Flags => self.flags += 1,
+                    }
+                    self.none.none();
+                    Ok(())
+                }
+                Ok(Hold::NotALink) => {
+                    Err("premise 2: the hold says that the entry is no link".to_owned())
+                }
+                Ok(Hold::NotOpened(error)) => Err(format!(
+                    "premise 2: the open of the hold failed with {error:?}"
+                )),
+                Err(error) => Err(format!(
+                    "premise 2: a question to the handle failed with {error:?}"
+                )),
+            }
+        }
+
+        /// The line of case 86.
+        fn line(&self, passed: u32, holds: u64, moves: u64) -> String {
+            format!(
+                "pero-platform: premise 2 (one hold of a link): {passed} of {ROUNDS} rounds passed; {holds} holds, {moves} moves, {} times the text a, {} times the text b; no answer: {} times the open, {} times the handle about itself, {} times the text, {} times the flags, at most {} holds in a row; the runs by their length: {}",
+                self.text_a,
+                self.text_b,
+                self.open,
+                self.itself,
+                self.text,
+                self.flags,
+                self.none.most,
+                self.none.runs()
+            )
+        }
     }
 
     // Case 86 of 028 (S2, S3, S6): premise 2, one hold of a name whose link is replaced.
@@ -1002,69 +1133,135 @@ mod tests {
         symlink("a", &l).unwrap();
         let mut swapper = Swapper::of_links(dir.path(), "l", ["b", "a"]);
 
-        let (mut text_a, mut text_b) = (0_u64, 0_u64);
-        let (mut open, mut itself, mut text, mut flags) = (0_u64, 0_u64, 0_u64, 0_u64);
-        let mut none = NoAnswers::default();
-        let done = premise::rounds(&mut swapper, 100_000, |_, _| match hold_link(&l) {
-            Ok(Hold::Link(link)) => {
-                none.answered();
-                match link.text.as_slice() {
-                    b"a" => text_a += 1,
-                    b"b" => text_b += 1,
-                    other => {
-                        return Err(format!(
-                            "premise 2: the hold gave the text {:?}, which is neither a nor b",
-                            String::from_utf8_lossy(other)
-                        ));
-                    }
-                }
-                // The handle is asked once more about itself, after the text was taken.
-                match link.file.metadata() {
-                    Ok(again) if (again.dev(), again.ino()) == (link.device, link.number) => Ok(()),
-                    Ok(again) => Err(format!(
-                        "premise 2: the handle changed its number from {:?} to {:?}",
-                        (link.device, link.number),
-                        (again.dev(), again.ino())
-                    )),
-                    Err(error) if error.kind() == io::ErrorKind::InvalidInput => {
-                        itself += 1;
-                        Ok(())
-                    }
-                    Err(error) => Err(format!(
-                        "premise 2: the handle, asked once more about itself, failed with {error:?}"
-                    )),
-                }
-            }
-            Ok(Hold::Nothing(which)) => {
-                match which {
-                    NoAnswer::Open => open += 1,
-                    NoAnswer::Itself => itself += 1,
-                    NoAnswer::Text => text += 1,
-                    NoAnswer::Flags => flags += 1,
-                }
-                none.none()
-                    .map_err(|()| "premise 2: sixteen holds in a row gave nothing".to_owned())
-            }
-            Ok(Hold::NotALink) => {
-                Err("premise 2: the hold says that the entry is no link".to_owned())
-            }
-            Ok(Hold::NotOpened(error)) => Err(format!(
-                "premise 2: the open of the hold failed with {error:?}"
-            )),
-            Err(error) => Err(format!(
-                "premise 2: a question to the handle failed with {error:?}"
-            )),
-        });
-        let moves = swapper.moves();
+        let mut tally = HoldTally::default();
+        let done = premise::rounds(&mut swapper, 100_000, |_, _| tally.hold(hold_link(&l)));
+        // The moves are those that the stop returns, as in case 85.
+        let read = swapper.moves();
         let stopped = swapper.stop();
-        premise::say(&format!(
-            "pero-platform: premise 2 (one hold of a link): {} of {ROUNDS} rounds passed; {} holds, {moves} moves, {text_a} times the text a, {text_b} times the text b; no answer: {open} times the open, {itself} times the handle about itself, {text} times the text, {flags} times the flags, at most {} holds in a row",
-            done.passed, done.calls, none.most
-        ));
+        let moves = *stopped.as_ref().unwrap_or(&read);
+        premise::say(&tally.line(done.passed, done.calls, moves));
         if let Some(failure) = done.failure {
             panic!("{failure}");
         }
         stopped.unwrap();
+        if let Err(unpaid) = premise::paid("premise 2", tally.none.times, moves) {
+            panic!("{unpaid}");
+        }
+    }
+
+    // P8 of 036 (P1, P5, P6, D8): the rule of case 86 for one hold, given built answers. On
+    // a runner with macOS 26 the case as it was failed at sixteen holds in a row without an
+    // answer; here sixteen, seventeen and forty in a row fail nothing and are counted, on
+    // every machine.
+    #[test]
+    fn a_run_of_holds_without_an_answer_is_counted_and_fails_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let l = dir.path().join("l");
+        symlink("a", &l).unwrap();
+        let nothing = |which| Ok(Hold::Nothing(which));
+
+        let mut tally = HoldTally::default();
+        let mut holds = 0_u64;
+        for _ in 0..3 {
+            assert_eq!(tally.hold(nothing(NoAnswer::Text)), Ok(()));
+            holds += 1;
+        }
+        assert_eq!(tally.hold(hold_link(&l)), Ok(()));
+        holds += 1;
+        for given in 1..=17 {
+            assert_eq!(
+                tally.hold(nothing(NoAnswer::Text)),
+                Ok(()),
+                "the hold number {given} in a row that gave nothing"
+            );
+            holds += 1;
+        }
+        assert_eq!(tally.hold(hold_link(&l)), Ok(()));
+        holds += 1;
+        for which in [NoAnswer::Open, NoAnswer::Itself, NoAnswer::Flags] {
+            assert_eq!(tally.hold(nothing(which)), Ok(()));
+            holds += 1;
+        }
+        for given in 4..=40 {
+            assert_eq!(
+                tally.hold(nothing(NoAnswer::Text)),
+                Ok(()),
+                "the hold number {given} in a row that gave nothing"
+            );
+            holds += 1;
+        }
+
+        assert_eq!(holds, 62);
+        assert_eq!(tally.none.times, 60);
+        assert_eq!(tally.none.most, 40);
+        assert_eq!(tally.none.runs(), "3: 1, 17: 1, 40: 1");
+        assert_eq!(
+            (tally.open, tally.itself, tally.text, tally.flags),
+            (1, 1, 57, 1)
+        );
+        assert_eq!((tally.text_a, tally.text_b), (2, 0));
+        assert_eq!(
+            tally.line(4, 62, 60),
+            "pero-platform: premise 2 (one hold of a link): 4 of 4 rounds passed; 62 holds, 60 moves, 2 times the text a, 0 times the text b; no answer: 1 times the open, 1 times the handle about itself, 57 times the text, 1 times the flags, at most 40 holds in a row; the runs by their length: 3: 1, 17: 1, 40: 1"
+        );
+
+        // What the case fails for is still what it fails for.
+        let (f, other) = (dir.path().join("f"), dir.path().join("other"));
+        std::fs::write(&f, b"file").unwrap();
+        symlink("c", &other).unwrap();
+        assert_eq!(
+            tally.hold(hold_link(&f)),
+            Err("premise 2: the hold says that the entry is no link".to_owned())
+        );
+        let missing = tally
+            .hold(hold_link(&dir.path().join("missing")))
+            .unwrap_err();
+        assert!(
+            missing.starts_with("premise 2: the open of the hold failed with "),
+            "{missing}"
+        );
+        assert_eq!(
+            tally.hold(hold_link(&other)),
+            Err("premise 2: the hold gave the text \"c\", which is neither a nor b".to_owned())
+        );
+        let failed = tally
+            .hold(Err(io::Error::from(io::ErrorKind::PermissionDenied)))
+            .unwrap_err();
+        assert!(
+            failed.starts_with("premise 2: a question to the handle failed with "),
+            "{failed}"
+        );
+    }
+
+    // P9 of 036 (P2, P3, D5): the rule of S6 and the count of the runs, by built counts.
+    #[test]
+    fn calls_without_an_answer_are_paid_by_replacements() {
+        assert_eq!(premise::paid("premise 2", 0, 0), Ok(()));
+        assert_eq!(premise::paid("premise 2", 40_003, 58_239), Ok(()));
+        assert_eq!(premise::paid("premise 2", 7, 7), Ok(()));
+        assert_eq!(
+            premise::paid("premise 2", 8, 7),
+            Err(
+                "premise 2: 8 calls gave no answer and the name was replaced 7 times: a call gave no answer without a replacement of its own. This failure names an answer: it is never flaky and is never run again"
+                    .to_owned()
+            )
+        );
+
+        let mut none = NoAnswers::default();
+        assert_eq!((none.times, none.most), (0, 0));
+        assert_eq!(none.runs(), "none");
+        none.answered();
+        assert_eq!((none.times, none.most), (0, 0));
+        assert_eq!(none.runs(), "none");
+        for _ in 0..2 {
+            none.none();
+            none.answered();
+        }
+        none.none();
+        none.none();
+        assert_eq!((none.times, none.most), (4, 2));
+        // The run that is still open counts with the length it has.
+        assert_eq!(none.runs(), "1: 2, 2: 1");
     }
 
     // Case 87 of 028 (S3, S4): premise 3, a link that is held while its name gets new links.

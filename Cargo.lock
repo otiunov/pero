@@ -714,6 +714,7 @@ dependencies = [
 name = "pero-acceptance"
 version = "0.1.0"
 dependencies = [
+ "clap",
  "jiff",
  "jsonschema",
  "log",

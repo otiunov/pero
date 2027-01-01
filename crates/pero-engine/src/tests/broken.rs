@@ -164,11 +164,23 @@ async fn case_80_steps_that_need_each_other_end_the_run_as_stuck() {
 // ---------------------------------------------------------------------- the log
 
 /// The logger of the test program: it keeps every line of every test.
-struct Recorder {
+pub(super) struct Recorder {
     lines: Mutex<Vec<(log::Level, String)>>,
 }
 
-static RECORDER: Recorder = Recorder {
+impl Recorder {
+    /// The lines that name this run id, with their levels, in the order they were logged.
+    pub(super) fn lines_of(&self, id: &str) -> Vec<(log::Level, String)> {
+        let lines = self.lines.lock().unwrap_or_else(PoisonError::into_inner);
+        lines
+            .iter()
+            .filter(|(_, line)| line.contains(id))
+            .cloned()
+            .collect()
+    }
+}
+
+pub(super) static RECORDER: Recorder = Recorder {
     lines: Mutex::new(Vec::new()),
 };
 
@@ -185,7 +197,7 @@ impl log::Log for Recorder {
     fn flush(&self) {}
 }
 
-fn record_the_log() {
+pub(super) fn record_the_log() {
     static INSTALL: Once = Once::new();
     INSTALL.call_once(|| {
         log::set_logger(&RECORDER).unwrap();

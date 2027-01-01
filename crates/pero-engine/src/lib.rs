@@ -11,13 +11,18 @@
 //! the daemon and a stand-in in a test, and the [`Gate`], the place of the limits and
 //! pools, which is [`Unlimited`] until a task gives another one.
 //!
-//! What this crate does not do yet, each with a task of its own: retries and the result
-//! check, hooks and notifications, rerun and resume, cancel. Until then a step has one
-//! attempt, and nothing here asks a wrapper to stop its command.
+//! A failed attempt is retried while the step has an attempt left: the decision is written
+//! with the end of the attempt, in one write, and the step waits until the moment that this
+//! write names. [`retry_delay`] is the length of that wait.
 //!
-//! The engine takes its time from the clock it was built with and awaits no sleep. It
-//! touches the file system in two places only, the output folder of a step and the lookup
-//! of the working directory; everything else goes through the store.
+//! What this crate does not do yet, each with a task of its own: the result check, hooks
+//! and notifications, rerun and resume, cancel. Until then a step with a `check` ends as a
+//! step without one, and nothing here asks a wrapper to stop its command.
+//!
+//! The engine takes its time from the clock it was built with, and the one sleep it awaits
+//! is the wait of a step for its retry. It touches the file system in two places only, the
+//! output folder of a step and the lookup of the working directory; everything else goes
+//! through the store.
 
 mod attempt;
 mod engine;
@@ -26,6 +31,7 @@ mod error;
 mod gate;
 mod launch;
 mod pending;
+mod retry;
 mod run;
 
 #[cfg(test)]
@@ -36,3 +42,4 @@ pub use environment::{base_environment, error_line, is_reserved, param_text, ste
 pub use error::{DETAIL_BAD_RESULT, DETAIL_NO_RESULT, RunError, StartRunError, StepStartError};
 pub use gate::{Gate, Unlimited};
 pub use launch::{StartedAttempt, StepLaunch, StepLauncher, StopFn};
+pub use retry::retry_delay;
