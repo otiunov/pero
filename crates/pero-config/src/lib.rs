@@ -8,8 +8,9 @@
 //! Built by task 131-config-spaces: five more settings of the main file, which give a default
 //! to all spaces (the time zone, the schedule default, the variables, the pools of the daemon
 //! and the default notifications); the space files, one `<name>.toml` for a space in the
-//! folder `spaces.d` next to the main file; the set of spaces, which are those with a space
-//! file and those found as folders of the spaces root; and for every space its management
+//! folder `spaces.d` next to the main file; the set of spaces that a load returns, which are
+//! those with a space file and those found as folders of the spaces root (the built-in
+//! system space is added afterwards, see below); and for every space its management
 //! mode, its parent, its folder, its apps roots in their search order, and the values that
 //! the order of the settings gives it: the built-in default, the main file, the parent space,
 //! the space's own file.
@@ -86,6 +87,26 @@
 //! or refuses with a `Read` error whose cause has the text `a symbolic link changed during
 //! each of the two attempts to read it`, and never with a mix of two trees. The lookup
 //! still returns the path as given, with the link in it.
+//!
+//! Built by task 142-config-system-space: the built-in system space, the API-managed space
+//! named `system` that holds the workflows of the daemon itself, such as the cleanup. No
+//! file and no folder makes it: the daemon adds it with [`Spaces::add_system`], once,
+//! directly behind [`Spaces::load`] and in front of everything that is built from the
+//! spaces, such as the secret provider and the access map. Each of its values has one
+//! origin. Fixed: the name, which the caller passes and which must be `system`; the mode
+//! `api`; no space file, no folder and so no source, no parent and so no inheritance in
+//! either direction, no secrets file and so no secret; an empty access, so only the
+//! administrators and the owners of the daemon reach it; and schedules that are on, whatever
+//! the setting of the daemon is. Passed by the daemon in a [`SystemValues`], and stored as
+//! they are passed: the variables and the two lists of default notification commands.
+//! Nothing of `[vars]` or `[notify]` of the main file reaches the space unless the daemon
+//! passes it. Taken from the [`Config`] of the call: the main apps root as its one apps
+//! root, the time zone, and the pools of the daemon. The call checks the form of what it is
+//! given, in one order, and a refused call ([`SystemSpaceError`], [`SystemCommandError`])
+//! leaves the spaces as they were; it reads no file and keeps nothing. The name stays
+//! reserved for files and folders: [`Spaces::load`] still refuses a space file
+//! `system.toml` and the parent `system`, still ignores a folder `system` of the spaces
+//! root, and never returns a space of that name.
 
 mod access;
 mod environment;
@@ -99,6 +120,7 @@ mod secrets;
 mod settings;
 mod sources;
 mod spaces;
+mod system;
 mod tables;
 mod value;
 mod workdir;
@@ -120,4 +142,5 @@ pub use sources::{
     WorkflowFile, WorkflowFileError, scan_space,
 };
 pub use spaces::{IgnoredFolder, IgnoredReason, Pool, PoolOwner, Space, Spaces};
+pub use system::{SystemCommandError, SystemSpaceError, SystemValues};
 pub use workdir::{WorkdirError, resolve_workdir};

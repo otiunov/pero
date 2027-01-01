@@ -209,3 +209,78 @@ No fault survives, so no unit test is asked of the developer on their account. W
 - In the volume `pero-linux-target-137`: the empty folder `/tgt/u142a`.
 
 All of it lies below `target/`, which git ignores.
+
+## Development 1
+
+Development, iteration 1. The implementation was written from the specification; neither the prototype of the designer (`target/design1-142/`), the copies of the reviewer (`target/dr1-142/`) nor the stand-in of the test author (`target/acc-142/`) was opened.
+
+### Files
+
+Three files of `crates/pero-config`, as L3 asks, and this file. `Cargo.toml`, `Cargo.lock` and everything under `tests/acceptance/` are unchanged.
+
+- `crates/pero-config/src/system.rs`, new: `SystemValues`, `SystemSpaceError` and `SystemCommandError` as section 4 has them, letter for letter; two functions that are visible inside the crate only, `vars` (C5 to C7: the pairs into a map) and `check_commands` (C8, for one list); a private `check_command`; and ten unit tests.
+- `crates/pero-config/src/spaces.rs`: the method `Spaces::add_system` behind `ignored()`, two import lines, the comments of `Spaces` and of `Space::managed_by` (L5), and three unit tests with two helpers at the end of the test module. `Spaces::load` and every function that it calls are unchanged, and none got a wider visibility: the method stands in the same file and calls the private `zone_exists` and `pool` as they are.
+- `crates/pero-config/src/lib.rs`: the module line, the export line, the paragraph “Built by task 142-config-system-space” at the end of the crate documentation, and one sentence of the paragraph of 131 (below).
+
+### How the statements are held
+
+- C1: `add_system` asks in this order: the name; a binary search for `system`, whose `Err` is the place of the insertion and whose `Ok` is `AlreadyAdded`; the zone; `system::vars`; `check_commands` of `notify_failed`; `check_commands` of `notify_recovered`. The place of a command is counted by `enumerate` over its own list.
+- A5: the `Space` is built and inserted behind the last check, and nothing between the checks changes `self`. There is one `insert` and no other write.
+- V1 to V9: every member of the new `Space` is set in one struct expression from the origin that the table of 5.2 names; `schedules_on` is the literal `true`.
+- L2: the new code has no `std::fs`, no environment, no clock, no log, no indexing; `jiff` is asked through `zone_exists`, at most once.
+
+### Readings
+
+- **Where the body stands.** Section 7 leaves it to the developer. `add_system` is in `src/spaces.rs`, because it builds a `Space` from its private members and uses the two private helpers of that file; the checks that need none of that are in `src/system.rs`. So L4 holds without its exception.
+- **A repeated key.** `system::vars` keeps a second map from a key to the place of its first pair, next to the map of the values. It is dropped when the function returns; for the values of 231 it has at most a handful of entries.
+- **F5 of design review 1 (`src/load.rs`).** Not changed. The comments of `Config::vars` (“the variables that every space has”) and of `Config::schedules_on` (“in a space that does not say”) are inexact for the system space, but L3 and reading case 42 limit the diff of the crate to three files, and reading case 44 speaks of the comments of `Spaces`, `Space::managed_by`, `add_system` and of the crate documentation only. The new paragraph of the crate documentation says that nothing of `[vars]` reaches the system space unless the daemon passes it and that its schedules are on whatever the setting is. **Proposed follow-up (P3, `pero-config`, comments only):** in `src/load.rs`, `Config::vars` reads “the variables that every space of a load has”, and `Config::schedules_on` gains “the built-in system space is always on”.
+- **Reading case 44, the crate documentation.** The paragraph of 131 said “the set of spaces, which are those with a space file and those found as folders of the spaces root”. It now reads “the set of spaces that a load returns, which are … (the built-in system space is added afterwards, see below)”. That is the one sentence of an earlier paragraph that was changed; `src/lib.rs` is a file of the task.
+- **Case 24 of the frozen tests.** The added call per `E1` to `E5` passes: a place in `notify_recovered` is counted in that list, from 0.
+- **Unit case 38.** Held through `add_system` itself, on loaded spaces: no space; only names in front (`a`, `sys`, `syste`); only names behind (`system-2`, `system_x`, `systems`, `t`); and one on each side.
+- **Unit case 40.** The loop goes over 17 texts as key and value (289 pairs, each call twice) and as `run` and `workdir` with three timeouts (867 commands), and compares every answer with the rule, so it also fails for a wrong answer and not only for a panic.
+
+No question for the specification review, and nothing new for `docs/open-questions.md`.
+
+### What ran
+
+macOS, in the worktree with its own build folder:
+
+- `df -h /System/Volumes/Data`: 92 GiB free in front of the first build, 87 GiB in front of the container run.
+- `cargo test -p pero-config`: 141 passed, none failed (128 before this task, 13 new).
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone and in front of every other run of the acceptance crate: 1 passed.
+- `cargo test -p pero-acceptance --test config_system_space`, three times: 37 passed each time (6.46 s, 0.66 s, 0.51 s); the cases 36 and 37 passed in each.
+- The eight frozen targets of `pero-config`, in one command: `config_access` 42, `config_link_premise` 3, `config_links` 20, `config_main` 62, `config_open` 31, `config_secrets` 64, `config_sources` 60, `config_spaces` 72; none failed.
+- `scripts/check.sh` as a whole, under `timeout 3000`: “all checks passed”, exit code 0; 95 test targets, 4 598 tests passed, none failed. It holds the formatting, the linter over the workspace and the build.
+- `git diff --exit-code 2a5b459 HEAD -- tests/acceptance/tests/config_system_space`: empty.
+- No `pero wrapper` process and no `pero` process of a build folder was left (`pgrep` found none). `ls -d ~/.pero` at the start and at the end: no such folder.
+
+Linux, one container `pero-linux-dev1-142` (`docker run --rm --init`, `ubuntu:26.04`, kernel 7.0.12-linuxkit, 12 processors, Rust 1.101.0), the worktree read-only at `/src`, the build in `/tgt/u142d/t` of the volume `pero-linux-target-137`, `/t` as the temporary folder, builds and tests as the user with the id 1001:
+
+- `cargo fmt --all -- --check`: exit code 0.
+- `cargo clippy --workspace --all-targets --locked -- -D warnings`: exit code 0.
+- `case_67` alone and first: 1 passed.
+- `config_system_space`, three times: 37 passed each time (5.69 s, 0.04 s, 0.05 s); the cases 36 and 37 passed in each, case 37 with a real `pero wrapper`.
+- `cargo test -p pero-config`: 141 passed.
+- Afterwards the process list of the container held the shells of the run and nothing named `pero`; the home folder of the user had no `.pero`.
+- `cargo clean` removed the build folder (8 911 files, 3.1 GiB).
+
+### Not run
+
+- No seeded fault against the unit tests; the 81 faults of the test author ran against the acceptance tests, not against this code.
+- On Linux: `scripts/check.sh` as a whole, the eight frozen targets and the dashboard checks. The new code asks nothing of the operating system.
+- No daemon and no `pero` binary by hand.
+- Case 19 (a) on a machine without a time zone database.
+
+### Slips of the rules
+
+- The first log of the session, of the unit tests, was written to `target/dev1-142-unit.log`, one level above the scratch folder `target/dev1-142/`. It is below `target/`, which git ignores, and stays there.
+- No command was refused. No `rm`, no push, no branch switch, no process stopped.
+
+### Left on disk
+
+Removable only with `rm`, so it stays, for the person; all of it below `target/`, which git ignores:
+
+- `target/dev1-142/`: the two scripts of the container run (`linux.sh`, `linux-inner.sh`) and seven logs (`case67.log`, `new-1.log` to `new-3.log`, `frozen.log`, `check-mac.log`, `linux.log`).
+- `target/dev1-142-unit.log`.
+- In the volume `pero-linux-target-137`: the empty folder `/tgt/u142d`.
+- The worktree's own build folder `target/debug` was used and not cleared, as the rules of the session ask.
