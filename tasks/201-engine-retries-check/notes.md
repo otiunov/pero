@@ -61,3 +61,13 @@ Nothing was removed with `rm`. Both build folders of the scratch crates were cle
 
 - `target/design1-201/` in the worktree: the sources of the two scratch crates, their lock files and the output files of the runs. Ignored by git.
 - One empty folder named `opens201.49bMx0` in the temporary folder of the session, outside the repository, made by mistake and never used; the hand-back names its path.
+
+## Design review, iteration 1
+
+The findings are in `design-review-1.md`.
+
+### Leftovers
+
+Nothing was removed with `rm`. Both build folders of the review's scratch builds were cleared with `cargo clean`.
+
+- `target/dr1-201/` in the worktree, ignored by git: `proto/` (the sources and the lock file of the measurement crate), `ws/` (a scratch copy of the tracked tree with the prototype of point 2 of the review in `crates/pero-engine/` and `tests/acceptance/tests/engine_retries/main.rs`) and five small output files.
