@@ -1,6 +1,7 @@
 //! Unit tests of the stubs and of the start of the daemon: cases 69, 71, 73 to 80 and 82 of
 //! 020-skeleton, and cases 74 and 75 of 150-api-server, of which 74 replaces case 72 of 020. Cases 68, 70 and 81 are next to their code, in `logger`, `settings` and
-//! `engine`. Cases 38 to 49 and 74 of 233-ops-wire-prune are at the end of the file.
+//! `engine`. Cases 38 to 49 and 74 of 233-ops-wire-prune follow, and the cases 31 to 37 of
+//! 166-cli-wire are at the end of the file.
 //!
 //! No test installs a signal handler, and no test sends a signal. A wrapper is a path that
 //! does not exist or the fixture script kept in the crate, which ends by itself.
@@ -1408,4 +1409,401 @@ fn in_a_test_build_the_command_prune_refuses_and_reads_nothing() {
     let error = ready(crate::command(Commands::Prune(args), None, clock)).unwrap_err();
     assert!(matches!(error, crate::CommandError::TestBuild), "{error:?}");
     assert_eq!(chain(&error), text);
+}
+
+// The unit cases 31 to 37 of 166-cli-wire. None of them reads a variable of its process,
+// starts a process or opens a socket, and none calls `command` with a client command: what
+// a client command does is seen by the acceptance target `cli_wire`.
+
+const USAGE_STATUS: &str = "Usage: pero status [OPTIONS]";
+const USAGE_RELOAD: &str = "Usage: pero reload [OPTIONS] [SPACE]";
+const USAGE_SECRETS: &str = "Usage: pero secrets [OPTIONS] <SPACE>";
+const USAGE_VARS: &str = "Usage: pero vars [OPTIONS] <SPACE>";
+
+/// The lines of the help of section 5.3 of the specification of 166-cli-wire, by command.
+const HELP_LINES: [(&str, &str); 5] = [
+    (
+        "status",
+        "Shows the daemon: its version, its load and the spaces that you see",
+    ),
+    (
+        "reload",
+        "Makes the daemon read the workflow files of folder-managed spaces now",
+    ),
+    (
+        "secrets",
+        "Lists the names of the secrets that a step of a space may name",
+    ),
+    ("vars", "Lists the variables of a space"),
+    (
+        "run",
+        "Starts a run of a workflow and prints its run id, or with --json the answer of the daemon",
+    ),
+];
+
+/// The full usage of one of the four client commands of 166-cli-wire.
+fn usage_of(name: &str) -> &'static str {
+    match name {
+        "status" => USAGE_STATUS,
+        "reload" => USAGE_RELOAD,
+        "secrets" => USAGE_SECRETS,
+        "vars" => USAGE_VARS,
+        other => panic!("the test has no usage for the command {other}"),
+    }
+}
+
+/// The names of the commands of the binary in the order of the help, the hidden ones
+/// included. One name to a line, in one text literal that the formatter does not repack: a
+/// task that wires a command adds its name on a line of its own, at the place that AD3 of
+/// the specification of 166-cli-wire gives it.
+const COMMAND_NAMES: &str = "\
+daemon
+status
+reload
+secrets
+vars
+run
+prune
+wrapper
+";
+
+/// The text of a help, which has the exit code 0 and goes to standard output.
+fn help_text(args: &[&str]) -> String {
+    let error = answer(args);
+    assert_eq!(error.exit_code(), 0, "{args:?}");
+    assert!(!error.use_stderr(), "{args:?}");
+    let text = error.render().to_string();
+    assert!(!text.contains("wrapper"), "{args:?}: {text}");
+    text
+}
+
+/// Case 31 of 166-cli-wire (CM1, CM2).
+#[test]
+fn the_four_client_commands_parse_into_their_variants() {
+    let cli = parsed(&["pero", "status"]);
+    assert_eq!(cli.config, None);
+    match cli.command {
+        Commands::Status(args) => assert!(!args.output.json),
+        other => panic!("expected Status, found {other:?}"),
+    }
+    let cli = parsed(&["pero", "status", "--json"]);
+    assert_eq!(cli.config, None);
+    match cli.command {
+        Commands::Status(args) => assert!(args.output.json),
+        other => panic!("expected Status, found {other:?}"),
+    }
+
+    let cli = parsed(&["pero", "reload"]);
+    assert_eq!(cli.config, None);
+    match cli.command {
+        Commands::Reload(args) => {
+            assert_eq!(args.space, None);
+            assert!(!args.output.json);
+        }
+        other => panic!("expected Reload, found {other:?}"),
+    }
+    let cli = parsed(&["pero", "reload", "team", "--json"]);
+    assert_eq!(cli.config, None);
+    match cli.command {
+        Commands::Reload(args) => {
+            assert_eq!(args.space, Some(SpaceName::new("team").unwrap()));
+            assert!(args.output.json);
+        }
+        other => panic!("expected Reload, found {other:?}"),
+    }
+
+    let cli = parsed(&["pero", "secrets", "team"]);
+    assert_eq!(cli.config, None);
+    match cli.command {
+        Commands::Secrets(args) => {
+            assert_eq!(args.space.as_str(), "team");
+            assert!(!args.output.json);
+        }
+        other => panic!("expected Secrets, found {other:?}"),
+    }
+    let cli = parsed(&["pero", "secrets", "--json", "team"]);
+    assert_eq!(cli.config, None);
+    match cli.command {
+        Commands::Secrets(args) => {
+            assert_eq!(args.space.as_str(), "team");
+            assert!(args.output.json);
+        }
+        other => panic!("expected Secrets, found {other:?}"),
+    }
+
+    let cli = parsed(&["pero", "vars", "team"]);
+    assert_eq!(cli.config, None);
+    match cli.command {
+        Commands::Vars(args) => {
+            assert_eq!(args.space.as_str(), "team");
+            assert!(!args.output.json);
+        }
+        other => panic!("expected Vars, found {other:?}"),
+    }
+}
+
+/// Case 32 of 166-cli-wire (WU1, WU3, WU4).
+#[test]
+fn a_wrong_usage_of_the_four_shows_the_usage_of_its_command() {
+    for args in [
+        ["pero", "status", "extra"].as_slice(),
+        &["pero", "status", "--json=yes"],
+        &["pero", "status", "--json", "--json"],
+        &["pero", "status", "--frob"],
+        &["pero", "reload", "team", "archive"],
+        &["pero", "reload", "Team"],
+        &["pero", "secrets"],
+        &["pero", "secrets", "Team"],
+        &["pero", "secrets", "team", "archive"],
+        &["pero", "vars"],
+        &["pero", "vars", ""],
+        &["pero", "vars", "--json"],
+        &["pero", "vars", "team", "--frob"],
+    ] {
+        let text = wrong_usage(args);
+        let usage = format!("Usage: pero {}", args[1]);
+        assert!(
+            text.lines().any(|line| line.starts_with(&usage)),
+            "{args:?}: {text}"
+        );
+        assert!(
+            text.lines().next().unwrap().starts_with("error: "),
+            "{args:?}: {text}"
+        );
+    }
+
+    // A value that the parser of a space refuses gets the full usage of its command.
+    for (args, refused, usage) in [
+        (
+            ["pero", "reload", "Team"].as_slice(),
+            "'Team'",
+            USAGE_RELOAD,
+        ),
+        (&["pero", "secrets", "Team"], "'Team'", USAGE_SECRETS),
+        (&["pero", "vars", ""], "''", USAGE_VARS),
+    ] {
+        let text = wrong_usage(args);
+        assert!(text.contains(refused), "{args:?}: {text}");
+        assert!(has_line(&text, usage), "{args:?}: {text}");
+    }
+
+    // An answer that has a usage of its own, and a help, is the text of `clap`, unchanged.
+    for (args, code, stderr) in [
+        (["pero", "status", "extra"].as_slice(), 2, true),
+        (&["pero", "reload", "team", "archive"], 2, true),
+        (&["pero", "secrets"], 2, true),
+        (&["pero", "vars", "team", "--frob"], 2, true),
+        (&["pero", "status", "--help"], 0, false),
+        (&["pero", "help", "vars"], 0, false),
+    ] {
+        let ours = answer(args);
+        let plain = match Cli::try_parse_from(args) {
+            Ok(cli) => panic!("expected an answer of the parser for {args:?}, found {cli:?}"),
+            Err(error) => error,
+        };
+        assert_eq!(ours.exit_code(), code, "{args:?}");
+        assert_eq!(ours.use_stderr(), stderr, "{args:?}");
+        assert_eq!(ours.render().to_string(), plain.render().to_string());
+    }
+}
+
+/// Case 33 of 166-cli-wire (CF1, CF2). Task 300 gives the client commands the configuration
+/// and changes this case; until then `--config` with one of the four is a wrong usage, and
+/// this is the only test that holds it.
+#[test]
+fn the_four_read_no_configuration_and_refuse_the_option_config() {
+    for (args, name) in [
+        (["pero", "status"].as_slice(), "status"),
+        (&["pero", "reload"], "reload"),
+        (&["pero", "secrets", "team"], "secrets"),
+        (&["pero", "vars", "team"], "vars"),
+    ] {
+        let command = parsed(args).command;
+        let is_the_command = match name {
+            "status" => matches!(command, Commands::Status(_)),
+            "reload" => matches!(command, Commands::Reload(_)),
+            "secrets" => matches!(command, Commands::Secrets(_)),
+            "vars" => matches!(command, Commands::Vars(_)),
+            other => panic!("the test has no variant for the command {other}"),
+        };
+        assert!(is_the_command, "{args:?}: {command:?}");
+        assert!(!crate::reads_config(&command), "{args:?}");
+
+        let message = format!(
+            "error: the argument '--config <FILE>' cannot be used with the command '{name}': the command reads no configuration file"
+        );
+        // In front of the command, and behind it.
+        let mut front = vec!["pero", "--config", "a"];
+        front.extend_from_slice(&args[1..]);
+        let mut behind = args.to_vec();
+        behind.extend_from_slice(&["--config", "a"]);
+        for args in [front, behind] {
+            let text = wrong_usage(&args);
+            assert!(has_line(&text, &message), "{args:?}: {text}");
+            assert!(has_line(&text, usage_of(name)), "{args:?}: {text}");
+        }
+    }
+}
+
+/// Case 34 of 166-cli-wire (CF3).
+#[test]
+fn the_option_config_twice_with_one_of_the_four_is_refused_with_its_usage() {
+    for (args, usage) in [
+        (
+            ["pero", "--config", "a", "status", "--config", "b"].as_slice(),
+            USAGE_STATUS,
+        ),
+        (
+            &["pero", "--config", "a", "reload", "team", "--config=b"],
+            USAGE_RELOAD,
+        ),
+        (
+            &["pero", "--config=a", "secrets", "team", "--config", "b"],
+            USAGE_SECRETS,
+        ),
+        (
+            &["pero", "vars", "--config", "a", "team", "--config", "b"],
+            USAGE_VARS,
+        ),
+    ] {
+        let text = wrong_usage(args);
+        assert!(has_line(&text, TWICE), "{args:?}: {text}");
+        assert!(has_line(&text, usage), "{args:?}: {text}");
+    }
+}
+
+/// Case 35 of 166-cli-wire (HP1, HP2, HP3, HP4).
+#[test]
+fn the_helps_name_the_four_and_run_with_their_lines() {
+    let text = help_text(&["pero", "--help"]);
+    for (name, line) in HELP_LINES {
+        let found = text.lines().any(|found| {
+            let found = found.trim_start();
+            found
+                .strip_prefix(name)
+                .is_some_and(|rest| rest.starts_with(' ') && rest.trim() == line)
+        });
+        assert!(found, "{name}: {text}");
+    }
+
+    for (name, line) in HELP_LINES {
+        if name == "run" {
+            continue;
+        }
+        for args in [["pero", name, "--help"].as_slice(), &["pero", "help", name]] {
+            let text = help_text(args);
+            assert_eq!(text.lines().next(), Some(line), "{args:?}: {text}");
+            assert!(has_line(&text, usage_of(name)), "{args:?}: {text}");
+            assert!(
+                text.lines().any(|found| found.contains("--json")
+                    && found.contains(
+                        "Print the answer of the daemon as one line of JSON, for a script"
+                    )),
+                "{args:?}: {text}"
+            );
+        }
+    }
+
+    let text = help_text(&["pero", "run", "--help"]);
+    let (_, line) = HELP_LINES[4];
+    assert_eq!(text.lines().next(), Some(line), "{text}");
+    for args in [["pero", "--help"].as_slice(), &["pero", "run", "--help"]] {
+        let text = help_text(args);
+        assert!(
+            !text
+                .lines()
+                .any(|found| found.trim_end().ends_with("and prints its run id")),
+            "{args:?}: {text}"
+        );
+    }
+}
+
+/// Case 36 of 166-cli-wire (EL1, EL3, EL4).
+#[test]
+fn the_error_line_is_one_line_that_a_terminal_may_show() {
+    use pero_api::cli::{CliError, VERSION, safe_text};
+    use pero_api::client::ClientError;
+    use pero_contracts::api::ResponseError;
+
+    let api = |message: &str| {
+        ClientError::Response(ResponseError::Api(ApiError::new(
+            ErrorCode::NotFound,
+            message,
+        )))
+    };
+
+    // (a) An error without an unsafe character: the line of before this task.
+    let plain = daemon::DaemonError::DataRoot {
+        path: PathBuf::from("/x/data"),
+        source: std::io::Error::other("no such folder"),
+    };
+    // (b) The version that a daemon names.
+    let version = crate::CommandError::from(CliError::OtherVersion {
+        daemon: "9.9\u{1b}[31m".to_owned(),
+        client: VERSION,
+        error: Box::new(api("no command frob")),
+    });
+    // (c) The message of an error of the daemon.
+    let message = crate::CommandError::from(CliError::Client(api("a\nb \\ c\u{202e}")));
+    // (d) A path in an error of a library.
+    let cleanup = crate::CommandError::from(pero_ops::CleanupError::from(
+        pero_ops::RootError::NotOwner {
+            path: "/d\u{1b}".to_owned(),
+            owner: 501,
+            user: 502,
+        },
+    ));
+
+    let lines = [
+        crate::error_line(&plain),
+        crate::error_line(&version),
+        crate::error_line(&message),
+        crate::error_line(&cleanup),
+    ];
+    assert_eq!(
+        lines[0],
+        "pero: cannot create the data root /x/data: no such folder\n"
+    );
+    assert_eq!(lines[0], format!("pero: {}\n", chain(&plain)));
+    let end = format!(
+        "the daemon has the version 9.9\\u{{1b}}[31m and this pero has the version {VERSION}, so the daemon has to be restarted\n"
+    );
+    assert_eq!(lines[1], format!("pero: no command frob: {end}"));
+    assert_eq!(lines[2], "pero: a\\nb \\ c\\u{202e}\n");
+    assert_eq!(
+        lines[3],
+        "pero: the data root /d\\u{1b} belongs to the user 501, and the cleanup runs as the user 502: run it as the user of the daemon\n"
+    );
+
+    // The line feed at the end is the only unsafe character of a line.
+    for line in &lines {
+        let text = line
+            .strip_suffix('\n')
+            .unwrap_or_else(|| panic!("the line has no line feed at its end: {line:?}"));
+        assert!(text.starts_with("pero: "), "{line:?}");
+        assert!(!text.contains('\n'), "{line:?}");
+        assert!(!text.contains('\u{1b}'), "{line:?}");
+        assert!(!text.contains('\u{202e}'), "{line:?}");
+        assert_eq!(safe_text(text), text, "{line:?}");
+    }
+}
+
+/// Case 37 of 166-cli-wire (CM6, CM1).
+#[test]
+fn the_commands_stand_in_the_order_of_the_help_and_only_the_wrapper_is_hidden() {
+    use clap::CommandFactory;
+
+    let command = Cli::command();
+    let mut names = String::new();
+    let mut hidden = Vec::new();
+    for sub in command.get_subcommands() {
+        names.push_str(sub.get_name());
+        names.push('\n');
+        if sub.is_hide_set() {
+            hidden.push(sub.get_name().to_owned());
+        }
+        assert_eq!(sub.get_all_aliases().count(), 0, "{}", sub.get_name());
+    }
+    assert_eq!(names, COMMAND_NAMES);
+    assert_eq!(hidden, ["wrapper"]);
 }

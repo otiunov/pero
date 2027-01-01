@@ -129,6 +129,13 @@ fn case_75_the_texts_of_the_errors() {
             "the run 2026-12-25T03-00-00Z_0007 has a step that waits and nothing that could start it",
         ),
         (
+            RunError::Unsettled {
+                run: rid(),
+                step: key("on_success.0"),
+            },
+            "the command on_success.0 of the run 2026-12-25T03-00-00Z_0007 left no result and its wrapper was not seen to end",
+        ),
+        (
             RunError::Gone { run: rid() },
             "the task of the run 2026-12-25T03-00-00Z_0007 ended without an answer",
         ),

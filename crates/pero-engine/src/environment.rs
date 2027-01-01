@@ -4,7 +4,8 @@
 
 use std::collections::BTreeMap;
 
-use pero_contracts::state::RunContext;
+use pero_contracts::StepId;
+use pero_contracts::state::{CommandList, RunContext, RunStatus};
 use pero_state::{RunFiles, StepFiles};
 
 /// What a control character becomes in a text that must be one line.
@@ -54,6 +55,35 @@ pub fn step_environment(
             param_text(value),
         );
     }
+    env
+}
+
+/// The environment of a command of a hook or of a notification, without its secrets:
+/// `step_environment` for the folder of the command itself, and six variables more.
+///
+/// These are `PERO_SPACE`, `PERO_WORKFLOW`, `PERO_RUN_DIR` (the folder of the run),
+/// `PERO_EVENT` (the list of the command: `on_success`, `on_failure`, `always`,
+/// `notify_failed` or `notify_recovered`), `PERO_RUN_STATUS` (what the run is told to be
+/// while its close runs) and `PERO_FAILED_STEP`, which is the empty text for `None`.
+pub fn close_environment(
+    path: &str,
+    context: &RunContext,
+    run: &RunFiles,
+    entry: &StepFiles,
+    list: CommandList,
+    status: RunStatus,
+    failed_step: Option<&StepId>,
+) -> BTreeMap<String, String> {
+    let mut env = step_environment(path, context, run, entry);
+    env.insert("PERO_SPACE".to_owned(), context.space.to_string());
+    env.insert("PERO_WORKFLOW".to_owned(), context.workflow.to_string());
+    env.insert("PERO_RUN_DIR".to_owned(), run.dir.clone());
+    env.insert("PERO_EVENT".to_owned(), list.to_string());
+    env.insert("PERO_RUN_STATUS".to_owned(), status.to_string());
+    env.insert(
+        "PERO_FAILED_STEP".to_owned(),
+        failed_step.map_or_else(String::new, |step| step.as_str().to_owned()),
+    );
     env
 }
 

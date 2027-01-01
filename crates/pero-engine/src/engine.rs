@@ -12,12 +12,13 @@ use pero_contracts::workflow::{ParamName, ParamValue, Workflow};
 use pero_contracts::{
     ContentHash, Interval, RunId, SharedClock, SpaceName, Timestamp, WorkflowName,
 };
-use pero_state::{CreateRunError, NewRun, RunStore, WorkflowStore};
+use pero_state::{CreateRunError, HistoryStore, NewRun, RunStore, WorkflowStore};
 use tokio::task::JoinHandle;
 
 use crate::error::{RunError, StartRunError};
 use crate::gate::{Gate, Unlimited};
 use crate::launch::StepLauncher;
+use crate::notify::NoHistory;
 use crate::run::{Plan, drive};
 
 /// How many run ids `start_run` tries.
@@ -131,37 +132,40 @@ impl StartedRun {
 ///
 /// An engine that drives no run has no task, no timer and no thread, and holds nothing but
 /// the values it was built with.
-pub struct Engine<S, P, L, G = Unlimited> {
+pub struct Engine<S, P, L, G = Unlimited, H = NoHistory> {
     pub(crate) store: Rc<S>,
     pub(crate) spaces: Rc<Spaces>,
     pub(crate) secrets: Rc<P>,
     pub(crate) launcher: Rc<L>,
     pub(crate) gate: Rc<G>,
+    /// The run history that the notifications read.
+    pub(crate) history: Rc<H>,
     pub(crate) clock: SharedClock,
     pub(crate) settings: Rc<EngineSettings>,
 }
 
-impl<S, P, L, G> Clone for Engine<S, P, L, G> {
-    fn clone(&self) -> Engine<S, P, L, G> {
+impl<S, P, L, G, H> Clone for Engine<S, P, L, G, H> {
+    fn clone(&self) -> Engine<S, P, L, G, H> {
         Engine {
             store: Rc::clone(&self.store),
             spaces: Rc::clone(&self.spaces),
             secrets: Rc::clone(&self.secrets),
             launcher: Rc::clone(&self.launcher),
             gate: Rc::clone(&self.gate),
+            history: Rc::clone(&self.history),
             clock: SharedClock::clone(&self.clock),
             settings: Rc::clone(&self.settings),
         }
     }
 }
 
-impl<S, P, L> Engine<S, P, L, Unlimited>
+impl<S, P, L> Engine<S, P, L, Unlimited, NoHistory>
 where
     S: RunStore + WorkflowStore + 'static,
     P: SecretProvider + 'static,
     L: StepLauncher + 'static,
 {
-    /// An engine with the gate that admits everything.
+    /// An engine with the gate that admits everything and the history that knows no run.
     pub fn new(
         store: Rc<S>,
         spaces: Rc<Spaces>,
@@ -169,13 +173,14 @@ where
         launcher: Rc<L>,
         clock: SharedClock,
         settings: EngineSettings,
-    ) -> Engine<S, P, L, Unlimited> {
+    ) -> Engine<S, P, L, Unlimited, NoHistory> {
         Engine {
             store,
             spaces,
             secrets,
             launcher,
             gate: Rc::new(Unlimited),
+            history: Rc::new(NoHistory),
             clock,
             settings: Rc::new(settings),
         }
@@ -196,21 +201,40 @@ pub(crate) struct Accepted {
     pub(crate) workflow: Workflow,
 }
 
-impl<S, P, L, G> Engine<S, P, L, G>
+impl<S, P, L, G, H> Engine<S, P, L, G, H>
 where
     S: RunStore + WorkflowStore + 'static,
     P: SecretProvider + 'static,
     L: StepLauncher + 'static,
     G: Gate + 'static,
+    H: HistoryStore + 'static,
 {
     /// The same engine with another gate.
-    pub fn with_gate<G2: Gate + 'static>(self, gate: Rc<G2>) -> Engine<S, P, L, G2> {
+    pub fn with_gate<G2: Gate + 'static>(self, gate: Rc<G2>) -> Engine<S, P, L, G2, H> {
         Engine {
             store: self.store,
             spaces: self.spaces,
             secrets: self.secrets,
             launcher: self.launcher,
             gate,
+            history: self.history,
+            clock: self.clock,
+            settings: self.settings,
+        }
+    }
+
+    /// The same engine with the run history that the notifications read.
+    pub fn with_history<H2: HistoryStore + 'static>(
+        self,
+        history: Rc<H2>,
+    ) -> Engine<S, P, L, G, H2> {
+        Engine {
+            store: self.store,
+            spaces: self.spaces,
+            secrets: self.secrets,
+            launcher: self.launcher,
+            gate: self.gate,
+            history,
             clock: self.clock,
             settings: self.settings,
         }
