@@ -300,3 +300,81 @@ None is tracked by git, and none can be removed with the commands that `CLAUDE.m
 - `target/acc-037/` in the worktree of the task: `tree.tar` and `tree/` (the scratch copy with the stand-ins, its build folder cleared), `linux/` (two scripts), `out/` (the outputs of the runs), and the empty folder `tmp-long/`.
 - In the Docker volume `pero-linux-ext4`: the folder `acc-037` with the empty folder `tmp`.
 - In the Docker volume `pero-linux-target-137`: the empty folder `u037a`.
+
+## Development 1
+
+Development, iteration 1, on the task branch at f556c51 (main 07828a7). The code and the amendments are the commit e6a812d, “Refuse a path that asks for a folder in set_socket_mode and write_atomic”; the commit of this section follows it. Nothing was pushed, no pull request was opened and no workflow was started.
+
+### What was done
+
+- `crates/pero-platform/src/mode.rs`: `set_socket_mode` is one call of the new private `set_with` with `std::fs::symlink_metadata` as the question; `set_with` and `folder_answer` have the names, the signatures and the bodies of section 7.3 of the specification; the comments (1) to (4) of 7.4, character for character. The unit cases 7 to 11, named `mode::tests::case_7_…` to `mode::tests::case_11_…`. The file, its tests included, holds none of the three texts that the frozen case 22 of `platform_mode` reads for; the numbers of the system are written as numbers (2, 5, 13, 20).
+- `crates/pero-platform/src/open.rs`: `pub(crate)` in front of `NOT_A_FOLDER` and of `asks_for_a_folder`, and the comment (5). Nothing else.
+- `crates/pero-platform/src/fs.rs`: the check of 7.3 as the first statement of `write_atomic`, the two comments (6), and unit case 12, `fs::tests::case_12_…`.
+- The amendments of section 11, each at the place it names, each old text found exactly once: 11.1 (a) to (l) in `tasks/018-platform-mode-nofollow/spec.md`, 11.2 (a) and (b) in its `test-cases.md`, 11.3 (a) and (b) in `tasks/014-platform/spec.md`, 11.4 in its `test-cases.md`, 11.5 (a) and (b) in `tasks/135-config-secrets-open/spec.md`. Nothing else in those folders changed.
+- No file under `tests/acceptance/` changed (`git diff --stat bbe0af4 HEAD -- tests/acceptance` is empty). Nothing under `crates/pero-platform/src/sys/`, no `lib.rs`, no manifest and no lock file changed. No new dependency.
+
+### Departures from the specification
+
+None. Three places where the documents leave room, for the reviewer:
+
+- Unit case 7 also checks, for a question that failed, that the text of the source is not the text of G8. The case asks only for the number; the extra line costs nothing and names the fault “a refusal of the system replaced by the made error” directly.
+- Unit case 8 (b): the `look` that returns the socket counts its calls too, and the count is 1.
+- Unit case 11 compares `raw_os_error()` with `None` only for the row of the NUL byte, as the case says; of the other `Io` rows only the kind and the path are compared (V6).
+
+### The seeded faults
+
+Each fault was seeded in a scratch copy of the tree of e6a812d, `target/dev1-037/tree/`, with a build folder of its own, switched by an environment variable that only the copy reads. Nothing of it is committed, and the files of the worktree were not touched. The run was `cargo test -p pero-platform --lib -- mode::tests fs::tests` on the Mac, 17 tests; without a fault all 17 passed.
+
+| The fault | The unit cases that failed |
+| --- | --- |
+| No rule: `set_with` does not read the text of the path, and `write_atomic` has the first statement of main. The Mac refuses such a path by itself | 8 and 12 |
+| The made error carries the number 20 of the system | 7 and 8 |
+| A question that failed is answered with the made error, with the right text | 7 and 11 |
+| The rule for a `/` at the end only, not for `.` and `..` | 8 |
+| `Ok(())` when the question names what is not a folder | 8 |
+| The made error of the kind `Other` | 7 and 8 |
+| The made error with another text | 7 and 8 |
+
+So each survivor that the acceptance test author listed is held by a unit case that fails under it. `folder_answer` returns an error and no `Result`, so the fault `Ok(())` can only be seeded in `set_with`, and only case 8 can see it.
+
+### What was run
+
+Every `cargo` command ran in the worktree or in the scratch copy, as `cd <tree> && cargo …`, with its output written to a file under `target/dev1-037/out/`. The Mac is macOS 27 (Darwin 27.3.0), arm64, an ordinary user. Linux is `ubuntu:26.04` in one container, `pero-linux-dev1-037`, started with `docker run --rm`: kernel 7.0.12-linuxkit, aarch64, 12 processors, rustc 1.101.0, the user with the id 1001, the worktree read-only, the tree of e6a812d.
+
+| Where | What | Result |
+| --- | --- | --- |
+| Mac | `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone, before anything else | 1 passed |
+| Mac | `cargo test -p pero-platform`, three times | Each: 128 passed, 0 failed (122 of main and the six new) |
+| Mac | `cargo test -p pero-acceptance --test platform_mode_slash`, five times, and once more with `-- --test-threads=1` | Each: 6 passed, 0 failed. The six lines of Q11 in every run, with the counts that the section “Acceptance tests” records: 200 `NotADirectory` for every question and for the rename, and 200 refused by the system, 0 by the function, for every call |
+| Mac | The frozen targets `platform`, `platform_mode`, `platform_open`, `platform_open_slash`, `platform_walk` | 64, 27, 31, 6 and 24 passed |
+| Mac | `cargo clippy -p pero-platform --all-targets -- -D warnings`; `cargo doc -p pero-platform --no-deps` with `RUSTDOCFLAGS="-D warnings"`; `cargo fmt --all -- --check` | All clean |
+| Mac | `scripts/check.sh`, whole, at e6a812d | Exit code 0, `==> all checks passed`; 87 result lines, all `ok`, 4261 tests passed, 0 failed |
+| Mac | `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`, the form of the notes of 035 | Exit code 0, no line that starts with `warning` or `error` |
+| Linux | `cargo test -p pero-platform`, the temporary folders on ext4, then on tmpfs | Each: 125 passed, 0 failed |
+| Linux | `cargo test -p pero-acceptance --test platform_mode_slash --test platform_mode`, on ext4, then on tmpfs | Each: 6 and 27 passed; the lines of case 5 with 200 refused by the system and 0 by the function for every call of every staging |
+| Linux | `cargo clippy -p pero-platform --all-targets -- -D warnings` | Clean |
+
+These counts say what macOS 27 and Linux answer and nothing about the system of the runner.
+
+### Not run
+
+- Nothing on macOS 26: the run of section 13 of the specification is the publish session’s.
+- The 20 runs of case 20 (five and one ran), and the stand-in for the fault of case 19, which is the code reviewer’s: the seeded faults above are in the function, not in a stand-in for the system.
+- On Linux: the frozen targets `platform`, `platform_open`, `platform_open_slash` and `platform_walk`, the whole check, and the seeded faults.
+- `cargo test -p pero-state -p pero-wrapper -p pero` as a command of its own; those crates ran inside `scripts/check.sh`.
+- Nothing as the user 0, on x86_64, or on a volume other than APFS, ext4 and tmpfs.
+
+### Safety
+
+- `ls -d ~/.pero` at the start and at the end: no such folder.
+- `df -h /System/Volumes/Data`: 111 GiB free before the builds, 103 GiB before the container run.
+- `pgrep -fl "pero wrapper|pero daemon"` after the runs: nothing. `docker ps -a` shows no container of the session.
+- The build folder of the scratch copy, `target/dev1-037/build/`, was cleared with `cargo clean`; the build folder in the container volume with `cargo clean` at the end of the run.
+
+### Leftovers
+
+None is tracked by git, and none can be removed with the commands that `CLAUDE.md` lists.
+
+- `target/dev1-037/` in the worktree of the task: `tree.tar` and `tree/` (the scratch copy with the seeded faults), `build/` (emptied by `cargo clean`, if the folder itself is still there), `out/` (the outputs of the runs), `linux/` (two scripts and `commit.txt`).
+- In the Docker volume `pero-linux-ext4`: the folder `dev1-037` with the empty folder `tmp`.
+- In the Docker volume `pero-linux-target-137`: the folder `u037`, emptied with `cargo clean`.
