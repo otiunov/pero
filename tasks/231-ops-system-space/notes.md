@@ -433,3 +433,56 @@ No case was bent and none is missing. Where a case leaves a value open, or where
 ### Leftovers
 
 - `target/acc-231/` in the worktree, ignored by git: `src.tar` (the archive of the merge commit), `copy/` (the scratch copy with the stand-in), `out/` (the output files) and `faults/` (the clean stand-in, the stand-in with the faults and the text of the definition). The build folder `target/acc-231/build/` was cleared with `cargo clean`. The rest can only be removed with `rm`, so it stays. It goes with the worktree.
+
+## Development 1
+
+Development, iteration 1, from `spec.md` of design iteration 3. The stand-in of the acceptance test author and the prototypes of the designer were not read.
+
+### What was built
+
+- `crates/pero-ops/src/system/prune.yaml`: a copy of `tasks/231-ops-system-space/prune.yaml`, made with `cp`. `cmp` of the two files finds no difference, and `shasum -a 256` gives `70e25fee272aee32f2864ebc97d36d94af0360d4a2f32479bbc5f30e68ebc6ba`, the hash of section 4.
+- `crates/pero-ops/src/system.rs`, the private module `system`, about 180 lines of code without comments: the three constants of section 5.1; `SystemVars`, `SystemVarsError` and `system_vars` (V2, V3, V7); `SystemNotify` and `system_notify` (N1, N2); `Ensured`, `Kept`, `EnsureError` with the two boxed sources, and `ensure_built_in` (E1 to E13). The function calls `accepted_workflow` once, then the check once when the answer is `Ok(None)`, then `accept_workflow` once when the report has no finding and both layers `file` and `environment`. The module names nothing of `std::fs`, of `pero_preflight` and of `pero_workflow`, reads no clock and logs nothing (C2).
+- `crates/pero-ops/src/system/tests.rs`: the unit cases 32 to 38, 61 and 62, one test each, with `FAKE`, a `WorkflowStore` that keeps the list of calls and fails the test in every method but the two.
+- `crates/pero-ops/src/lib.rs`: the module, the exports of every name of section 5 from the crate root, and the crate documentation: the section “The system space” with the points of C4, and the sentence on what the crate creates with the words on the built-in definition.
+- `crates/pero-ops/Cargo.toml` and `Cargo.lock` are unchanged (C3).
+
+### Departures from the specification
+
+None in the product code. In the unit tests, beyond what the cases name:
+
+- Case 33 has two more texts, `/a` followed by U+0085 and `/a`, U+009F, `b`, with the answer `ControlCharacter`. V3 makes the statement (`char::is_control`), so nothing was invented.
+- Case 61 has three more reports: the three layers with one finding of the layer `probe`, the layer `environment` alone, and no layer, each with the answer `Refused`. E11 makes the statement (“its `findings` are empty”).
+- Case 35 has five copies and not three: the hash of the text with `Apply` and with `BuiltIn` (`Current`), another hash with `BuiltIn` (`EarlierBuiltIn`), with `Reload` and with `Apply` (`Changed`).
+- Case 62 also holds that with `VARS_TEXT` and the three rules every key of `pairs` comes once and `PRUNE_KEEP_RUNS` is the `90d` of the daemon.
+
+The five faults that survived the acceptance tests are each held by one of these tests: U+0085 by case 33, the finding of the layer `probe` by case 61, `Reload` by case 35, and the two messages by the cases 36 and 37. The faults themselves were not seeded into the code: that the tests fail for them is by reading.
+
+### What ran
+
+All on macOS, with the output in files below `target/dev1-231/`.
+
+- `ls -d ~/.pero` at the start and at the end: the folder does not exist.
+- `df -h /System/Volumes/Data`: 67 GiB free at the start, 65 GiB before the whole check.
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone, before the acceptance target and before the whole check: 1 passed.
+- `cargo test -p pero-ops system`: the 9 unit tests of the task passed (11 with the two tests of `prune` whose names hold the word).
+- `cargo test -p pero-acceptance --test ops_system_space`: three runs, 41 passed and 0 failed each time.
+- `scripts/check.sh`: the first run was red at the linter, for two `clone` of a `ContentHash`, which is `Copy`, in the unit tests; they were removed. The second run is green: 90 test programs, 4360 tests passed, 0 failed, 0 ignored. In `platform_walk` the swap case 23 answered `Changed` 6 times and case 24 not at all; both passed, and no other case named `Changed`.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: no finding.
+- The `pero` binary was started only by the tests, as `pero wrapper` through the launcher of the harness and as `pero prune --step` through `PruneSandbox`. Never by hand.
+
+One command of this session was a chain with `;` against the rule of the session: `cargo fmt --all`, the unit tests and a `tail` in one line. Nothing else was chained afterwards.
+
+### Not verified
+
+- Nothing ran on Linux itself: the Linux run is the lint for the Linux target alone.
+- No daemon was started; sections 7 and 8 of the specification are the tasks 300 and `142-config-system-space` and were not built.
+- The five surviving faults were not seeded (see above).
+
+### Refused
+
+Nothing was refused.
+
+### Leftovers
+
+- `target/dev1-231/` in the worktree, ignored by git: the output files `fmt.txt`, `unit-1.txt`, `case67.txt`, `acc-1.txt` to `acc-3.txt`, `check-1.txt`, `check-2.txt`, `clippy-ops.txt` and `clippy-linux.txt`. They can only be removed with `rm`, so they stay and go with the worktree.
+- The build output of the worktree in `target/debug/` and `target/x86_64-unknown-linux-gnu/`.
