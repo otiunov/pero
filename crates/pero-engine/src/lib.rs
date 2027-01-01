@@ -33,15 +33,22 @@
 //! every other lost attempt leaves the run in needs attention. Such a run rests in the
 //! engine, which keeps its run permit.
 //!
+//! Something that is no run, such as a workflow file that the reload refused, is told with
+//! [`Engine::notify_failed`]: the default `failed` commands of a space, one at a time, each
+//! in a place of the command store that is removed when the command has ended. Nothing of
+//! it is kept, no gate and no history is asked, and the engine remembers no notice. That
+//! method exists on an engine whose store is a `pero_state::CommandStore`.
+//!
 //! What this crate does not do yet, each with a task of its own: the result check, rerun
 //! and resume, cancel. Until then a step with a `check` ends as a step without one,
 //! nothing here asks a wrapper to stop its command, and nothing drives a run that rests.
 //!
 //! The engine takes its time from the clock it was built with. It awaits two kinds of
 //! sleep: the wait of a step for its retry, and the wait of [`WATCH_POLL`] between two
-//! looks at an attempt that it watches. It touches the file system in two places only, the
-//! output folder of a command and the lookup of the working directory; everything else
-//! goes through the store, the read of the run history included.
+//! looks at an attempt that it watches; a notice without a run awaits none. It touches the
+//! file system in two places only, the output folder of a command of a run and the lookup
+//! of the working directory; everything else goes through the store, the read of the run
+//! history included.
 
 mod adopt;
 mod attempt;
@@ -51,6 +58,7 @@ mod error;
 mod gate;
 mod held;
 mod launch;
+mod notice;
 mod notify;
 mod pending;
 mod retry;
@@ -70,6 +78,10 @@ pub use error::{
 };
 pub use gate::{Gate, Unlimited};
 pub use launch::{StartedAttempt, StepLaunch, StepLauncher, StopFn};
+pub use notice::{
+    NOTICE_ID_TRIES, NOTICE_TEXT_MAX, Notice, NoticeCommand, NoticeCommandError, NoticeError,
+    NoticeReport, notice_environment,
+};
 pub use notify::{Health, NOTIFY_LOOK_BACK, NoHistory, NotifyEvent, notify_commands, notify_event};
 pub use retry::retry_delay;
 pub use watch::{LOST_ROOM, WATCH_POLL, lost_after, restart_after_loss, waits_until_lost};
