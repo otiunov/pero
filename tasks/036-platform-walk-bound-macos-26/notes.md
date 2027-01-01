@@ -100,3 +100,160 @@ All under `target/`, which git ignores. The build output of the copy was cleared
 - `target/design1-036/head.tar` and `target/design1-036/copy/`: the scratch tree with the prototype and the stand-ins, without its build output.
 - `target/design1-036/out/`: the outputs of the runs above, and two diffs of the variants.
 - `target/design1-036/d/` and `target/design1-036/old/`: the two pairs of frozen files of the diff, and the old texts of the amendments as patterns.
+
+## Acceptance tests
+
+Step 2a, on the head 8a2c3d4 of the task branch, on main 07828a7. The change of the frozen tests of 028 was made by `git apply tasks/036-platform-walk-bound-macos-26/frozen-change.diff` from the root of the worktree, and nothing else under `tests/acceptance/` was changed. The design review of this task is the specification review of the change, and its ruling 3 approves every hunk as written. The commit of the two files is 4ce89be: that is the freeze.
+
+### The files
+
+| File | Added | Removed | Hunks | Blob on main | Blob now |
+| --- | --- | --- | --- | --- | --- |
+| `tests/acceptance/tests/platform_walk/support/swap.rs` | 193 | 18 | 20 | f054cd1 | ce0c54e |
+| `tests/acceptance/tests/platform_walk/swapped.rs` | 86 | 11 | 4 | 2f06c47 | f4e8ce7 |
+
+279 lines added and 29 removed, as section 9 of `spec.md` says. No other file under `tests/acceptance/` differs from main: not `main.rs` of the target, whose header still names “the cases 20 to 28” (finding 5 of the design review, not for this step), not `support.rs`, no manifest and no file of the harness.
+
+**The two files are those of main 07828a7 with the diff applied, byte for byte, with no departure in any line.** How that was checked:
+
+- `git apply --check` of the diff passed at 8a2c3d4, and `git apply --numstat` gave 193 and 18, 86 and 11. The diff has 24 lines that begin with `@@`.
+- After `git apply`, `git status` named the two files and no other, and `git diff --numstat` gave the same four numbers.
+- `git hash-object` of the two files gives ce0c54e92e15658d8dc7f471411865b5df621a88 and f4e8ce79e35be43fc244b0810ad4c5f09c4390d8. The `index` lines of the diff are `f054cd1..ce0c54e` and `2f06c47..f4e8ce7`, and `git ls-tree 07828a7` gives f054cd1 and 2f06c47 for the two files of main. So each file is the very blob that the designer made the diff from.
+- `git apply -R --check` of the diff passes on the changed tree.
+- `git diff --stat origin/main -- tests/acceptance` after the commit: the two files, 279 insertions and 29 deletions.
+
+Nothing in the diff was repaired, reworded or left out, and nothing in it looked wrong.
+
+### The tests
+
+The target `platform_walk` has 25 tests now. One is new, and nine run with the changed support; the fifteen fixed cases 1 to 15 of 028 are not touched. The case numbers of the second column are those of `test-cases.md` of this task.
+
+| Test | Case | What changed |
+| --- | --- | --- |
+| `swapped::case_29_a_swapper_with_a_limit_makes_eight_moves_and_waits_for_a_call` | 1, 2, 3 | New. The values of C1, the rule of C2 by built counts, and the swapper with a limit and without a reader of C3 and C7 |
+| `swapped::case_20_a_link_above_the_file_gives_one_file_with_its_own_values` | 4 | The swapper of `Pace::not_paced_on(Platform::current())`; on macOS the line ends with the waits (C4, C6) |
+| `swapped::case_21_a_link_as_the_last_part_gives_one_of_its_two_files` | 4 | The same |
+| `swapped::case_22_a_path_that_crosses_the_link_twice_has_one_text_for_it` | 4 | The same |
+| `swapped::case_25_a_second_link_in_the_folder_of_the_name_is_not_taken_for_the_first` | 4 | The same |
+| `swapped::case_28_walk_path_leads_into_the_old_target_or_into_the_new_one` | 4 | The same |
+| `swapped::case_23_one_link_under_two_spellings_is_one_link` | 5 | The same swapper; `Changed` stays allowed, and the waits stand behind it in the line |
+| `swapped::case_24_one_link_under_two_paths_of_its_folder_is_one_link` | 5 | The same |
+| `swapped::case_26_a_name_that_is_a_file_and_a_link_in_turn_gives_one_of_the_two_files` | 6 | `Pace::Paced` in the place of `paced: true`; it does what it did, and its line has no part about waits |
+| `swapped::case_27_an_old_target_that_is_gone_at_once_is_walked_again` | 6 | The same |
+| The whole target | 7 | 25 tests |
+
+The target needs nothing of the developer: it builds and passes on the branch as it is.
+
+### What ran, and where
+
+Every command ran for the task worktree and wrote its output to a file under `target/acc-036/out/`.
+
+**On the Mac of the loop:** macOS 27.3.1, build 26C91, 12 processors, an ordinary user. The machine was loaded by other sessions: the load average was 23 during the first run and 15 later.
+
+| Command | Result |
+| --- | --- |
+| `cargo test -p pero-acceptance --test platform_walk`, run 1 | `test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 130.94s` |
+| The same, run 2 | `test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 119.28s` |
+| The same with `-- --test-threads=1`, run 3 | `test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 106.75s` |
+| `cargo clippy -p pero-acceptance --all-targets -- -D warnings` | Clean: no warning and no error |
+| `cargo fmt --all -- --check` | Clean: no output |
+
+The lines of run 1, in the order of the cases. Case 29 writes no line of its own; the runner printed `test swapped::case_29_a_swapper_with_a_limit_makes_eight_moves_and_waits_for_a_call ... ok` in all three runs.
+
+```
+platform_walk: the system: macos, version 27.3.1, build 26C91; processors 12; the folder of a round <temporary folder>
+platform_walk: case 20: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 48517 moves, 49820 times the mode 0600, the size 2 and the bytes r1, 50180 times the mode 0644, the size 9 and the bytes r2-longer; the swapper waited 3 times for a call to return
+platform_walk: case 21: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 48587 moves, 49928 times Bytes(x), 50072 times Bytes(y); the swapper waited 3 times for a call to return
+platform_walk: case 22: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 62959 moves, 49943 times Bytes(r1a), 50057 times Bytes(r2b); the swapper waited 19 times for a call to return
+platform_walk: case 23: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 102987 moves, 50210 times Bytes(r1a), 49786 times Bytes(r2b), 4 times Changed; the swapper waited 7 times for a call to return
+platform_walk: case 24: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 80872 moves, 50065 times Bytes(r1a), 49935 times Bytes(r2b), 0 times Changed; the swapper waited 96 times for a call to return
+platform_walk: case 25: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 79050 moves, 49738 times Bytes(sa), 50262 times Bytes(sb); the swapper waited 803 times for a call to return
+platform_walk: case 26: 5 of 5 rounds passed; the numbers of the reader: 108212 calls returned, 16643 moves, 56076 times Bytes(file), 52136 times Bytes(two)
+platform_walk: case 27: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 18268 moves, 50258 times Bytes(r1), 49742 times Bytes(r2)
+platform_walk: case 28: 5 of 5 rounds passed; the numbers of the reader: 100000 calls returned, 46840 moves, 50067 times an Ok with is_folder() whose path() is <c>/r1/app, 49933 times an Ok with is_folder() whose path() is <c>/r2/app; the swapper waited 5 times for a call to return
+```
+
+The moves of the three runs, in brackets the waits of the swapper, and for the cases 23 and 24 how often `Changed` came:
+
+| Case | Run 1 | Run 2 | Run 3, one thread |
+| --- | --- | --- | --- |
+| 20 | 48 517 (3) | 63 104 (2) | 60 359 (3) |
+| 21 | 48 587 (3) | 63 288 (4) | 60 114 (6) |
+| 22 | 62 959 (19) | 81 231 (9) | 81 223 (3) |
+| 23 | 102 987 (7), 4 times `Changed` | 94 926 (11), 3 times `Changed` | 107 312 (5), 1 time `Changed` |
+| 24 | 80 872 (96), 0 times `Changed` | 101 013 (5), 0 times `Changed` | 86 909 (15), 0 times `Changed` |
+| 25 | 79 050 (803) | 101 576 (6) | 81 408 (6) |
+| 26 | 16 643 | 24 074 | 22 106 |
+| 27 | 18 268 | 19 385 | 17 979 |
+| 28 | 46 840 (5) | 46 094 (5) | 42 931 (5) |
+
+The lines have the form of C6 in every run: the cases 20 to 25 and 28 end with the waits, in the cases 23 and 24 behind the part about `Changed`, and the cases 26 and 27 have no part about waits. The other lines of the target were those of main: the cases 13 and 14 `did not run` without their variables, and case 10 `did not check: a walked path that is not UTF-8`.
+
+**Two things that differ from the runs of the design and of the design review, both within what the cases allow:**
+
+- Case 23 answered `Changed` 4, 3 and 1 times in 100 000 calls. The design and the design review saw 0 on this Mac. `Changed` is an allowed answer of the cases 23 and 24 (C5; 028 H3), so nothing failed. Whether the files of main give such a count on this machine under this load was not run here, so these notes do not say whether the limit or the load brought it.
+- The waits of the swapper reached 96 in case 24 and 803 in case 25 of run 1, under the load average of 23; the design saw 3 to 16. The counts of moves stayed in the range of the other runs.
+
+**On Linux:** `ubuntu:26.04` in a container started with `docker run --rm`, kernel 7.0.12-linuxkit, 12 processors, rustc 1.101.0, the user 1001, the worktree read-only, the build folder `u036/t` on the volume `pero-linux-target-137`. One container ran the target twice, with `cargo test --locked --offline -p pero-acceptance --test platform_walk` under `timeout 1500`: first with the temporary folders on the volume `pero-linux-ext4` (the line of the system: `type ext4`), then on the tmpfs of the container (`type tmpfs`).
+
+| Temporary folders | Result |
+| --- | --- |
+| ext4 | `test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 47.99s` |
+| tmpfs | `test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 37.12s` |
+
+The lines on ext4, in the order of the cases, with the folder and the mount point of the line of the system left out:
+
+```
+platform_walk: the system: linux, kernel 7.0.12-linuxkit; processors 12; the folder of a round <temporary folder>; its mount <mount>, type ext4, source /dev/vda1, options rw,relatime
+platform_walk: case 20: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 897120 moves, 200505 times the mode 0600, the size 2 and the bytes r1, 199495 times the mode 0644, the size 9 and the bytes r2-longer
+platform_walk: case 21: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 883790 moves, 199950 times Bytes(x), 200050 times Bytes(y)
+platform_walk: case 22: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 1324229 moves, 201375 times Bytes(r1a), 198625 times Bytes(r2b)
+platform_walk: case 23 did not run: the volume of the temporary folder tells case apart
+platform_walk: case 24 did not run: no second path to the temporary folder
+platform_walk: case 25: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 1405137 moves, 200136 times Bytes(sa), 199864 times Bytes(sb)
+platform_walk: case 26: 20 of 20 rounds passed; the numbers of the reader: 460886 calls returned, 91051 moves, 110542 times Bytes(file), 350344 times Bytes(two)
+platform_walk: case 27: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 137395 moves, 201299 times Bytes(r1), 198701 times Bytes(r2)
+platform_walk: case 28: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 629114 moves, 198050 times an Ok with is_folder() whose path() is <c>/r1/app, 201950 times an Ok with is_folder() whose path() is <c>/r2/app
+```
+
+The lines on tmpfs:
+
+```
+platform_walk: the system: linux, kernel 7.0.12-linuxkit; processors 12; the folder of a round <temporary folder>; its mount <mount>, type tmpfs, source tmpfs, options rw,nosuid,nodev,relatime
+platform_walk: case 20: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 1736431 moves, 198260 times the mode 0600, the size 2 and the bytes r1, 201740 times the mode 0644, the size 9 and the bytes r2-longer
+platform_walk: case 21: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 1711191 moves, 201504 times Bytes(x), 198496 times Bytes(y)
+platform_walk: case 22: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 2589211 moves, 203186 times Bytes(r1a), 196814 times Bytes(r2b)
+platform_walk: case 23 did not run: the volume of the temporary folder tells case apart
+platform_walk: case 24 did not run: no second path to the temporary folder
+platform_walk: case 25: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 3252800 moves, 201245 times Bytes(sa), 198755 times Bytes(sb)
+platform_walk: case 26: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 197136 moves, 109690 times Bytes(file), 290310 times Bytes(two)
+platform_walk: case 27: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 198168 moves, 199913 times Bytes(r1), 200087 times Bytes(r2)
+platform_walk: case 28: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 1384328 moves, 204524 times an Ok with is_folder() whose path() is <c>/r1/app, 195476 times an Ok with is_folder() whose path() is <c>/r2/app
+```
+
+**No line on Linux has a part about waits,** on ext4 or on tmpfs: the swapper of the cases 20 to 22, 25 and 28 never pauses there (C4, C6). Case 29 passed in both runs, with its limited swapper: the runner printed `test swapped::case_29_a_swapper_with_a_limit_makes_eight_moves_and_waits_for_a_call ... ok` twice. The other lines were those of main on Linux: the cases 9, 11, 13 and 14 `did not run`. Both temporary folders were empty when the runs had ended.
+
+### How the commands were run
+
+- One simple command for each call. Every `cargo` command on the Mac named the worktree with `--manifest-path`, so it built into `target/` of the worktree and wrote nothing in the main checkout.
+- The container was started with `docker run --rm` and the name `pero-linux-acc-036`, with the volumes `pero-linux-cargo`, `pero-linux-ext4` and `pero-linux-target-137`, a tmpfs, and the worktree read-only. Its root installed the build tools and handed over to the test user; the two scripts are `target/acc-036/acc-036-linux.sh` and `target/acc-036/acc-036-linux-user.sh`, and neither deletes anything.
+- `ls -d ~/.pero` at the start and at the end: the folder does not exist. `df -h /System/Volumes/Data`: 110 GiB free before the build and 109 GiB before the container run. After the runs `pgrep -fl "pero wrapper|pero daemon|platform_walk"` showed nothing, and `docker ps -a` showed no container.
+- No command was refused. Nothing was pushed, and no workflow was started.
+
+### What was not run
+
+- `scripts/check.sh`, `cargo test --workspace`, and every target of the acceptance crate but `platform_walk`; so `ops_wire_prune` was not run either.
+- The unit tests of `pero-platform`, on either system: they are the developer’s.
+- The files of main on this Mac under today’s load, for a count of `Changed` in case 23 to compare with.
+- The seeded faults of case 29 and the stand-in for macOS 26: they are runs of the code reviewer (the cases 26 and 27 of `test-cases.md`).
+- Anything on macOS 26.
+
+### Leftovers
+
+All under `target/`, which git ignores, or on the volumes of the loop. What can only be removed with `rm` stays:
+
+- `target/acc-036/`: the two scripts of the container run, and in `out/` the outputs of the runs (64 KiB in all).
+- `target/debug/` of the worktree: the build output of the target and of the linter, 1.4 GiB. It was not cleared: `cargo clean` for the worktree would remove the whole of `target/`, and with it the scratch folders `target/design1-036/` and `target/dr1-036/` of the other sessions of this task. The developer builds into the same folder next.
+- On the volume `pero-linux-ext4`: the empty folder `acc-036/tmp`.
+- On the volume `pero-linux-target-137`: the folder `u036`, whose build folder was cleared with `cargo clean` in a second container (3 700 files, 1.3 GiB).
+- No container is left, and no new volume or image was made.
