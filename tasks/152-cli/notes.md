@@ -424,3 +424,18 @@ The report is `tasks/152-cli/integration-1.md`: approved, on macOS and on Linux,
 - In the Docker volume `pero-linux-target-137`: the folder `/tgt/u152`, whose build folder was cleared with `cargo clean` (22294 files, 11.3 GiB). Only `docker volume rm` or `rm` inside a container removes the folder itself; neither was run.
 
 `cargo clean` was not run on the worktree's own `target`.
+
+## Publish
+
+Publish, attempt 1, on `5f3c20f`. No code and no test changed.
+
+After `git fetch origin`, `origin/main` is still `e354354`, which the branch holds. So nothing was merged, and the whole check was not run again: integration 1 ran it on this tree, on macOS and in a Linux container, and the one commit since then adds only its report and a section of this file.
+
+Confirmed before the push:
+
+- The tree is clean, and the branch does not exist on the remote yet.
+- `git diff --exit-code 1f4546d HEAD -- tests/acceptance` exits 0: the frozen acceptance tests are unchanged. Against main the branch changes `tests/acceptance/Cargo.toml` and adds the ten files of `tests/acceptance/tests/cli/`, and nothing else under `tests/acceptance/`.
+- Outside `tests/acceptance/`, `tasks/` and `docs/` the branch changes only files of `crates/pero-api/src/` (`cli.rs` removed; `cli/mod.rs`, `cli/text.rs`, `cli/daemon.rs` and `tests/cli_commands.rs` added; `client.rs`, `lib.rs` and `tests.rs` changed) and one added line of `Cargo.lock`.
+- The added lines of the diff against main hold no path of a home folder, no account name and no email address. The character `@` stands in two added lines, both a binding of a Rust pattern (`error @ …`).
+
+The scratch of this step is under `target/publish-152/`, which git ignores: the body of the pull request and the log of the check on GitHub. Only `rm` removes them.
