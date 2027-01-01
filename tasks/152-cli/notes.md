@@ -324,3 +324,18 @@ One slip of the session: the command that started the whole check was chained wi
 ### Leftovers
 
 Under `target/dev1-152/`, which git ignores; only `rm` removes them: `fmt.txt`, `unit-1.txt`, `case67.txt`, `cli-1.txt`, `cli-2.txt`, `cli-3.txt`, `faults.txt`, `check-1.txt`, `clippy-linux.txt`. The build output of the worktree's `target` (the `debug` folder and the folder of the Linux target, `target/x86_64-unknown-linux-gnu`) stays as the build folder; `cargo clean` was not run.
+
+## Code review 1
+
+The review is `tasks/152-cli/code-review-1.md`: changes requested, for one P2 on the tests (seven seeded faults that no test catches) and four P3.
+
+### Leftovers
+
+Under `target/cr1-152/`, which git ignores; only `rm` removes them, about 60 MB:
+
+- `target/cr1-152/copy/`: the scratch copy of the tree with the seeded faults, all switched off.
+- `target/cr1-152/head.tar`: the archive of the branch that the copy was made from.
+- `target/cr1-152/fault.txt`: the switch of the faults, which holds `0`.
+- `target/cr1-152/out/`: the output of the check, of the lint and of every fault run.
+
+The build folder `target/cr1-152/build/` was cleared with `cargo clean` (17498 files, 2.4 GiB) and is gone. `cargo clean` was not run on the worktree's own `target`.
