@@ -612,3 +612,17 @@ None of these can be removed without `rm`, so they stay:
 - The whole check and the container were waited for with one blocking command each (`caffeinate -w` on the process id of the check, `docker wait` for the container) and by their notifications; their logs were not looked at while they ran. The first `caffeinate` passed its own limit and went on in the background, so a second one was started, on the other process id of the same check.
 - **Slips.** The merge commit `6fa3b6c` does not compile by itself (above); the code change is the commit after it, as the brief asked for two commits. The unit tests and `engine_notice` first ran on the edited tree before the code commit; the files were not changed between that run and the commit, and everything later ran on the committed code.
 
+## Publish
+
+Attempt 1. No code and no test was changed. The head that is pushed is the commit of this section.
+
+- `git fetch origin`: `origin/main` is still `1133b0d`, which the branch already holds (merge commit `6fa3b6c`; `git merge-base --is-ancestor origin/main HEAD` exits 0). Nothing was merged.
+- The whole check was not run again. Integration 1 ran `scripts/check.sh` on this very tree, on the Mac and on Linux (`integration-1.md`, head `0b5a633`); the only commit after that head, `d8d372c`, adds `integration-1.md` and nothing else. No container was started.
+- The tree was clean before this section was written.
+- The freeze: `git diff --exit-code 7b59430 HEAD -- tests/acceptance/tests/engine_notice tests/acceptance/tests/engine_notice_real` exits 0. `git diff --name-status origin/main...HEAD -- tests/acceptance/` names the eleven added files of those two folders and no other.
+- A search of the changed lines of `git diff origin/main...HEAD` (`-G`, case ignored) for machine paths, personal and account names and email addresses names no file.
+- The branch is 15 commits ahead of main before this one, in 24 files. In `crates/` only `crates/pero-engine/src/` is touched.
+- `~/.pero` did not exist at the start.
+
+Left on disk: `target/publish-206/` in the worktree, ignored by git, with the body of the pull request. Nothing else was created.
+
