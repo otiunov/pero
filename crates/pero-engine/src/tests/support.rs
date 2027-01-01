@@ -22,7 +22,7 @@ use pero_contracts::state::{
 };
 use pero_contracts::workflow::{PoolName, SecretName, Workflow};
 use pero_contracts::{
-    Clock, ContentHash, Duration, Interval, ManualClock, SharedClock, SpaceName, StepId, Timestamp,
+    Clock, ContentHash, Duration, Interval, ManualClock, SharedClock, SpaceName, Timestamp,
     WorkflowName,
 };
 use pero_state::{
@@ -61,8 +61,9 @@ pub(crate) fn w() -> WorkflowName {
     WorkflowName::new("w").unwrap()
 }
 
+/// The key with this text: a step, such as `a`, or an entry, such as `on_success.0`.
 pub(crate) fn key(x: &str) -> StepKey {
-    StepKey::Step(StepId::new(x).unwrap())
+    x.parse().unwrap()
 }
 
 pub(crate) fn run_of(id: &str) -> RunRef {

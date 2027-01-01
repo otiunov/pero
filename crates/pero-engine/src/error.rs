@@ -135,6 +135,15 @@ pub enum RunError {
         /// The run.
         run: RunRef,
     },
+    /// A command of a hook or of a notification left no result, and the wait for its wrapper
+    /// failed: the wrapper may still run, so the run is not finished.
+    #[error("the command {step} of the run {} left no result and its wrapper was not seen to end", .run.run_id)]
+    Unsettled {
+        /// The run.
+        run: RunRef,
+        /// The command.
+        step: StepKey,
+    },
     /// The run task ended without an answer: it panicked, or the runtime was dropped.
     #[error("the task of the run {} ended without an answer", .run.run_id)]
     Gone {

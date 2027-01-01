@@ -220,3 +220,105 @@ Nothing of it is tracked. It can only be removed with `rm`, so it stays for the 
 - In the Docker volume `pero-linux-target-137`: the empty folder `/tgt/u202`; `cargo clean` inside the container cleared its build folder. The volume `pero-linux-cargo` was used as it was. No container is left.
 
 The build folder `target/acc-202/build` was cleared with `cargo clean`.
+
+## Development 1
+
+Sections 4 and 5 of the specification are built, in `crates/pero-engine` only. No dependency is added, `Cargo.toml` and `Cargo.lock` are untouched, no file under `tests/acceptance/` is changed, and nothing of section 9 (task 206) is built. The stand-in of the acceptance step (`target/acc-202/`) was not read, except its script for the Linux run.
+
+### What was built
+
+| File | Lines | What |
+| --- | --- | --- |
+| `crates/pero-engine/src/notify.rs` (new) | 169 | `NoHistory`, `Health`, `NotifyEvent`, `notify_event`, `notify_commands`, `NOTIFY_LOOK_BACK`; inside the crate the look-back (HS1 to HS5) and the choice of the failed step (CV2) |
+| `crates/pero-engine/src/run/close.rs` (new) | 312 | The close: the lists of a finish close and of an attention close, the notification, one entry from the request to the gate to the write of its end, CU1 and CU2, the lines of CI1 and CI2 |
+| `crates/pero-engine/src/run.rs` | 779 | The type parameter `H`; the place of the two closes in `finish`; `prepare` takes a command that is a step or an entry, so the start sequence of 200 is one piece of code for both; `record_end` is a free function for the same reason |
+| `crates/pero-engine/src/engine.rs` | 474 | The fifth type parameter with the default `NoHistory`, the field, `with_history`; `Engine::new` keeps its signature |
+| `crates/pero-engine/src/environment.rs` | 130 | `close_environment` |
+| `crates/pero-engine/src/error.rs` | 198 | `RunError::Unsettled` |
+| `crates/pero-engine/src/lib.rs` | 58 | The exports and the crate text |
+| `crates/pero-engine/src/tests/closing.rs` (new) | 823 | The unit tests below |
+| `crates/pero-engine/src/tests/support.rs` | 846 | `key(x)` reads the text of any step key, so the helpers of the bench serve an entry |
+| `crates/pero-engine/src/tests/texts.rs` | 282 | The text of `Unsettled` |
+| `crates/pero-engine/src/tests/mod.rs` | 12 | The module line |
+
+The close is a child module of the run task (`run/close.rs`), so it reads the private state of the driver without making it wider.
+
+### Where the specification leaves room
+
+None of these is asked by a frozen test; each is the simplest reading.
+
+- A run that is stuck (200 Z4) has no close: it is broken before a verdict exists (CL7).
+- The default commands of the space are read after the hooks, just before the look-back (NL1: “read when the close runs”). A space that the `Spaces` of the engine do not know gives no default command; `start_run` refuses such a space, so this is not reached.
+- `started_at` of the attempt of an entry is read after the `waiting` write (CE4: that write comes “before anything else of the start”).
+- An error of the wait of an entry is logged at `warn` as for a step (200 E1 and I1, which 5.12 keeps), in addition to the line of CI1 when the attempt then ends with a reason. So an entry that is lost after a failed wait has two lines.
+- A look-back that ends because the list is over logs nothing; only HS4 and HS5 log (CI2).
+- CU1 when the write of `lost` is itself refused: the run is already broken by that write, `end()` answers with it (the first error, CL7), and `Unsettled` is logged at `warn` as a later failure (200 Z1).
+- F4 of the design review: the engine looks for the state of an entry among those that this run task holds and numbers the attempt from the attempts of that state (CE3). It writes `waiting` only when there is no state (CE4); it has no code that takes “no state” for “not started”. In this task an entry never has a state before its start.
+
+No departure from the specification is known.
+
+### Unit tests
+
+`cargo test -p pero-engine --lib`: 77 tests (59 of main, and 18 in `tests/closing.rs`).
+
+| Case | Test in `tests::closing` |
+| --- | --- |
+| 32 | `case_32_an_entry_whose_wait_fails_without_a_result_holds_the_finished_state_back`, `case_32_an_entry_whose_wait_fails_with_a_result_is_an_entry_like_any_other`, `case_32_an_entry_whose_wait_fails_does_not_stop_an_attention_close` |
+| 33 | `case_33_an_entry_without_a_timeout_does_not_start` |
+| 34 | `case_34_the_look_back_passes_over_pages_that_say_nothing`, `case_34_each_page_that_says_nothing_is_passed_over`, `case_34_the_look_back_ends_at_the_end_of_the_list_at_an_error_and_at_its_bound` |
+| 35 | `case_35_the_failed_step` |
+| 36 | `case_36_the_lines_of_the_log`, `case_36_a_look_back_that_ends_at_its_bound_is_logged` |
+| 37 | `case_37_the_result_of_an_entry_is_read_once_and_its_log_stop_is_recorded`, `case_37_the_permit_of_an_entry_that_cannot_start_is_given_back_after_its_last_write` |
+
+The six faults that survive the frozen tests. Each was seeded in the product code of this branch, the tests of `tests::closing` were run, and the fault was taken out again; the outputs are `target/dev1-202/fault-*.txt`.
+
+| # | Fault | Tests that fail under it |
+| --- | --- | --- |
+| 1 | A look-back for every notification entry (NF5) | `the_look_back_is_made_once_for_a_notification_with_two_commands` (and `case_36_a_look_back_that_ends_at_its_bound_is_logged`) |
+| 2 | A write refused inside an attention close answers `Ok` (CL7) | `a_write_refused_inside_an_attention_close_breaks_the_run` (the `waiting`, the `running` and the end write of `on_failure.0`), `a_refused_write_of_a_notification_entry_breaks_a_run_that_needs_attention` |
+| 3 | The end of an entry is not written in a run that is already broken (CL7) | `the_end_of_an_entry_is_written_in_a_run_that_is_already_broken`: the second `running` write is refused, the entry is awaited, its end is written once, nothing more starts |
+| 4 | The look-back stops at a page without a run | `case_34_each_page_that_says_nothing_is_passed_over`, `case_34_the_look_back_passes_over_pages_that_say_nothing`, and through the engine `a_failure_behind_pages_that_say_nothing_silences_the_notification` and `a_recovery_is_reported_across_each_page_that_says_nothing` |
+| 5 | The look-back stops at a page that was cut | The same four |
+| 6 | The look-back stops at a page that names an unlisted run (HS3) | The same four |
+
+All six are held by a unit test; none had to be left out. The histories of these tests answer from a script, so a page of each kind comes without a `FileStore` that would have to be damaged.
+
+One order that no statement gives is pinned: `case_36_the_lines_of_the_log` compares the `warn` lines of a run as a list, so it holds the order “hook entries, then the look-back”, which follows from CL3 and NF5.
+
+### For the reviewer
+
+- Reading cases 38 to 41: the close adds no file system access (the output folder and the lookup are those of `prepare`), starts no task and no thread, awaits no sleep and calls no `StopFn`. The history is read in `notify::look_back` only. The default commands are read in one place, `run/close.rs`, through `Space::notify_failed()` and `Space::notify_recovered()`.
+- Reading case 42: the bounds of `S`, `P`, `L` and `G` are as on main; `StepLauncher`, `StartedAttempt` and `Gate` are untouched.
+- The permit of an entry is a local of `run_entry` and is dropped when that function returns, which is after the last write of the entry on every path.
+
+### Results
+
+On macOS, in the worktree; the outputs are under `target/dev1-202/`.
+
+| # | Command | Result |
+| --- | --- | --- |
+| 1 | `cargo test -p pero-acceptance --test ops_wire_prune case_67` | 1 passed (`case67.txt`) |
+| 2 | `cargo test -p pero-acceptance --test engine_hooks`, three times | 64 passed each time (`hooks-1.txt` to `hooks-3.txt`); the first of them was the first run of the product code as it was first written |
+| 3 | `cargo test -p pero-acceptance --test engine_hooks_real`, three times, under `timeout 900` | 3 passed each time (`real-1.txt` to `real-3.txt`); `pgrep -fl "pero wrapper"` found nothing after each |
+| 4 | `cargo test -p pero-acceptance --test engine_core --test engine_retries --test engine_core_real --test engine_retries_real` | 72, 27, 8 and 2 passed, unchanged (`frozen.txt`) |
+| 5 | `cargo test -p pero-engine --lib` | 77 passed (`unit-2.txt`) |
+| 6 | `cargo clippy -p pero-engine --all-targets -- -D warnings` | Clean (`clippy-engine.txt`) |
+| 7 | `scripts/check.sh` | `==> all checks passed`: 93 test programs, 4511 tests passed, none failed, none ignored (`check.txt`) |
+| 8 | Linux, one container `pero-linux-dev1-202` (`docker run --rm --init`, `ubuntu:26.04`), the worktree read-only at `/src`, as the user `tester`, under `timeout`, with `--locked --offline`: `cargo clippy -p pero-engine -p pero-acceptance --all-targets -- -D warnings`, `cargo test -p pero-engine --lib`, `cargo test -p pero-acceptance --test engine_hooks --test engine_hooks_real` | Kernel `7.0.12-linuxkit aarch64`, `rustc 1.101.0`: the lint is clean; 77 unit tests passed; `engine_hooks` 64 passed; `engine_hooks_real` 3 passed; no `pero` process was left and the home of the tester has no `.pero` (`linux.txt`) |
+
+Not run: the whole `scripts/check.sh` on Linux (the lint there covers the two crates that this task touches or adds tests to, not the workspace); the reading cases 38 to 42 and the command cases with `git diff` (45, 47), which are the reviewer's and the integration tester's.
+
+### Slips of the rules
+
+- The first edit of the session, the type parameter in `engine.rs`, was made with a Python script in a heredoc and not with the file tools. Every later edit was made with the file tools.
+- One `cargo check` wrote its output through a pipe to `tail`; every later build and test wrote to a file under `target/dev1-202/`.
+
+Nothing was pushed, no `rm` was run, no file outside `crates/pero-engine/` and this file was changed, and no `pero` binary was started by hand. `~/.pero` did not exist at the start and does not exist at the end.
+
+### What stays on disk
+
+Nothing of it is tracked; it can only be removed with `rm`, so it stays for the person:
+
+- `target/dev1-202/`: the outputs named above, `fault-4.txt`, `fault-5.txt`, `fault-6.txt`, `fault-123.txt`, `unit-1.txt`, `linux.txt`, and the script of the Linux run, `linux.sh`.
+- The build output of the worktree in `target/`, left for the code reviewer.
+- In the Docker volume `pero-linux-target-137`: the empty folder `/tgt/u202`; `cargo clean` inside the container removed its build folder (3.0 GiB). The volume `pero-linux-cargo` was used as it was. No container is left.
