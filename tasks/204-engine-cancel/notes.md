@@ -407,6 +407,7 @@ Everything that a test does or asserts and that the text of its case does not sa
 - 44: the stops are `stop a`, `stop b` in that order (ST2, “in the order of the workflow file”); “no write of `c`” is that the number of writes of `c` is what it was before the `cancel`, the refused one included (MK3).
 - 47: `run cancelled` is written once. In the form of N3 by `cancel` the kit recorded nothing at all; in the form by `adopt` the run is seeded with `[REQ(50)]`, the request of the sections D and O, and no `request_stop` was recorded (GU2, AP4).
 - 50: “no `run cancelled` was written yet” is that the events after `a failed` are exactly the quartet of `always.0` (HO1, HK4). 53: at the launch of `always.0` the events after `on_success.0 failed` are exactly its quartet (HK3, HK4).
+- 55, first form: no `request_stop` was recorded at all. The case names one `stop on_failure.0` and that `is_alive` was not asked for `a`; that the process of `a` is not asked to stop rests on ST2.3 (“unless this run task knows that the wrapper of that attempt has ended”) and HO2, which the case checks. Added after the fault run: fault 39 survived without it and is caught with it.
 - 58: “the wait of `a` ends with no result” is the exit status 0. “The cancel starts no entry and makes no query” is that the number of launches of the fixture and the number of queries of the history are what they were before the call. The second run is addressed through `run_ref()` of its `StartedRun`, and the test asserts of it only that `notify_recovered.0` has no state (HK7, HK8).
 - 62: the merged list is compared, so a late stop fails the test too (HO6).
 - 92 (a): “no `request_stop` and no `stop` at any time; nothing was written” is that the merged list is empty before the result is written (HK11).
@@ -423,36 +424,117 @@ Everything that a test does or asserts and that the text of its case does not sa
 **E. The target with real wrappers.**
 
 - `by` is the made-up user `carol`.
-- 64: “one request” is `requests.len() == 1`. The signal of the attempt is compared with the signal of the stored result, whichever of 15 and 9 it is.
+- 64: “one request” is that the requests of the stored run state equal the one request `{kind: cancel, by: carol, at: T0}`: the case says “with one request”, and its kind, its `by` and its time rest on RQ1, with the engine clock at T0 as section J says. The run of the fixture was started by another user, so a request that names the starter fails the test. Added after the fault run, for fault 05; no fault was seeded against this target, so that it catches that fault is reasoned and not shown. The signal of the attempt is compared with the signal of the stored result, whichever of 15 and 9 it is.
 - 65: the answer of `cancel` is asserted to be `Ok(Requested(_))`, which the case does not list among what it expects (CA2).
 - 66: the start is that of the frozen case 47 of `engine_adopt_real`, written again from the public functions of its kit (`Seeding::create`, `create_folder`, `att`, `start_wrapper`, `Seeding::running_with`, `adopted`), because the helper of that case is private to its file. Before the `cancel` the test waits for the first pending sleep of the engine clock, the look of the watch, and after the result file is there it waits for the next one before it moves the engine clock by `WATCH_POLL`.
 - `Real::started` is not used: it builds and drops an engine of its own, and `cancel` must be called on the engine that drives the run. The tests call `start_run` on `real.engine()` and keep that engine.
 
 **F. What could not be written as given.** Nothing. Every case from 1 to 66 and from 88 to 104 is written with the start, the action and the expectations of its text.
 
-### Paused
+### The five checks of the change of the frozen file
 
-The person paused the loop while step 2a was being finished. The commit that holds this section begins with “WIP, not frozen:” and freezes nothing.
+On the tree of the commit that holds these notes:
 
-**Written.** Both new targets, complete: the 105 tests of `engine_cancel` and the 3 of `engine_cancel_real`, as the tables above list them. The change of the frozen file of 203 is complete as the ruling gives it, in the earlier commit 6ca5751; the commit of the pause does not touch that file. The sections of these notes above, up to “What could not be written as given”. Two assertions were added after the fault run and are not yet in the list for the design reviewer: in `case_55_a_cancel_during_the_attention_close`, no `request_stop` was recorded (ST2.3, HO2); in `case_64_the_stop_reaches_the_command`, the one request equals the cancel by `by` at T0 (RQ1), in the place of the count of the requests.
+1. `git diff --numstat origin/main -- tests/acceptance/tests/engine_adopt/adopting.rs` prints `3	32`.
+2. `git diff --stat origin/main -- tests/acceptance/` names that file and the seventeen files of the two new folders, and nothing else: 18 files. No line of the manifest changes, because none is needed.
+3. `cargo fmt --all -- --check` passes in the worktree.
+4. `git grep CancelRequested -- tests/acceptance` finds nothing.
+5. `engine_adopt` builds without a warning and runs 116 tests, all passed, none of them case 7. It ran twice: on a scratch copy of the branch with the merged engine, before any stand-in, and on the scratch copy with the stand-in. On the branch itself the acceptance crate does not build until the developer has written `cancel`.
 
-**Not written.** In these notes: the stand-in and what was read for it; what was run and what was not; the faults with the survivors and the proposals; what is left on disk; slips. The list for the design reviewer lacks the two assertions named above, and its entry for case 64 still says `requests.len() == 1`.
+### The stand-in
 
-**What ran**, all in the scratch copy `target/acc-204/copy` with a stand-in of the engine change that was written from the specification alone, on macOS, with the build folder `target/acc-204/build`:
+The two new targets cannot build on the branch before development. They were built and run in a scratch copy of the branch under `target/acc-204/copy`, with a build folder of its own, against a stand-in of the engine change that was written from the specification alone: a new `cancel.rs` and changes in `error.rs`, `launch.rs`, `lib.rs`, `held.rs`, `engine.rs`, `run.rs`, `run/close.rs` and `adopt.rs` of the copy of `crates/pero-engine/src/`, and the feature `sync` of `tokio` in the manifest of that copy. Nothing of it is on the branch, and no expected value of a test comes from it. In the scratch copy the two new folders are links to the folders of the worktree, so the files that ran are the files of the commit; because Cargo does not find a linked folder by itself, the manifest of the copy, and only that one, names the two targets.
 
-- `ops_wire_prune case_67` first and alone: 1 passed.
-- `engine_adopt` with the frozen change against the merged engine: 116 passed, no case 7.
-- `engine_cancel`: 105 passed, last in `logs/cancel-run-5.log`, after the two added assertions.
-- `engine_cancel_real`, as a command of its own after the in-process target was green: 3 passed (`logs/cancel-real-2.log`); `pgrep -fl "pero wrapper"` found nothing afterwards.
-- `cargo fmt --all -- --check` in the worktree and in the copy: clean. `cargo clippy -p pero-acceptance --all-targets -- -D warnings` on the copy: clean (`logs/clippy-2.log`).
-- Faults, against `engine_cancel` only: 62 seeded, 49 caught, 13 survived; the table is `target/acc-204/logs/faults.txt`. The known gross fault failed 61 tests first. Fault 39 was seeded again after the added assertion of case 55 and is now caught (`logs/fault-39b.log`), so 50 are caught and 12 survive: 05, 18, 19, 20, 29, 32, 34, 43, 47, 49, 56, 64. The stand-in is back at its baseline: `diff -r target/acc-204/standin-base target/acc-204/copy/crates/pero-engine/src` prints nothing.
+**Read for the stand-in**, all merged code of the tasks 200 to 206, none of it of this task: of `crates/pero-engine/src/` the files `lib.rs`, `launch.rs`, `held.rs`, `engine.rs`, `run.rs`, `run/close.rs`, `pending.rs`, `watch.rs`, `adopt.rs`, `error.rs`, `attempt.rs`, `checker.rs`, `gate.rs`, `notify.rs`, the start of `environment.rs`, the unit-test files `tests/support.rs`, `tests/halted.rs` and `tests/mod.rs`, and its manifest; `crates/pero-wrapper/src/adopted.rs`; the contract types of the run state.
 
-**Not run.** Nothing on Linux: the scripts `target/acc-204/linux/outer.sh` and `inner.sh` are written, and no container was started. The checks of the frozen change that need the commit (`git diff --stat origin/main -- tests/acceptance/`) were not repeated after the new folders were added.
+**What the stand-in builds, and what it does not.** All groups of statements of section 5, with the readings of N1 and N2 that design review 2 gives. Not built or built only in part, so shown by no run: the log lines (LG1 to LG3, a minimum only); the wait of CA4; the take-back of the list when a downcast fails; RQ3 with a store that gives way. Against the merged targets the stand-in passed `engine_core` (72), `engine_retries` (27), `engine_hooks` (64), `engine_adopt` (116), `engine_check` (48), `engine_notice` (56) and the 124 merged unit tests of the crate.
 
-**The exact next step.**
+**Readings that the stand-in had to take**, each of which the tests accept in both forms unless a case pins it:
 
-1. Optional: the run on Linux, one container named `pero-linux-acc-204` with the scripts above (the scratch copy read-only at `/src`, the two new folders read-only at `/cases/engine_cancel` and `/cases/engine_cancel_real`, `target/acc-204/linux` at `/out`, the build folder `/tgt/u204a/t`), after `df`.
-2. Finish these notes: add the two assertions to the list for the design reviewer and correct its entry for case 64; write the sections on the stand-in, the runs, the faults with a proposal for each of the twelve survivors, what was not run, what is left on disk, and slips.
-3. Show the five checks of the frozen change on the commit, clear the scratch build folder with `cargo clean`, look for `~/.pero`, and commit. That commit, not this one, is the one the freeze names, and the design reviewer rules on the list before the freeze is recorded.
+1. A request and the end of an attempt that are ready in the same poll of the main wait: the stand-in takes the request first. The cases 20 and 24 (second form) pass with either order; the fault run showed that (a stand-in that takes the arrival first passes all 105).
+2. For a step, only a last attempt with the reason `lost` is asked to stop by ST2.3 and settled (the table of 6.1, case 30); the give-up follows GU2 to the letter.
+3. Every end of a watch counts as “the run task knows that the wrapper has ended” (HO2, 203 WA9).
+4. A give-up reads `step_states` also when the workflow copy had failed, and asks the processes of what it read (case 47 (a)).
+5. A broken run makes the stops, no mark and no settle (MK3).
+6. “A cancelling run task” of HK9 is one whose state holds the request when the end of the entry is formed.
+7. After a refused write of the run state the state in memory keeps its old status.
+8. `cancel` of a driven run whose finished state is already written answers `Finished` (CA3).
 
-**On disk**, all under `target/acc-204/`, which git ignores, and left as it is for the continuation: `tree.tar`, `copy/` (with two links to the new folders of the worktree), `build/`, `standin-base/`, `logs/`, `linux/`, `fault.sh`, `fault2.sh`, `fault3.sh`. No process and no container of this session is left.
+### What was run
+
+All on macOS, in the scratch copy with the stand-in unless said otherwise, with `--locked --offline`, every engine target under an explicit time limit, the build folder `target/acc-204/build`. `df` was read before every build up to the pause: 65 to 78 GiB free. After the pause this session did not read it again; the main session reported 142 GB free at the resume, and the runs after it rebuilt nothing but what was already built.
+
+| What | Result |
+| --- | --- |
+| `cargo test -p pero-acceptance --test ops_wire_prune case_67`, first and alone, on the copy with the merged engine, on the copy with the stand-in, and again after the pause | 1 passed each time |
+| `engine_adopt` with the frozen change, against the merged engine | 116 passed, no warning, no case 7 |
+| `engine_adopt` against the stand-in, last after the pause | 116 passed |
+| `engine_cancel` against the stand-in, last after the pause and after the last change of a test | 105 passed, 0 failed, no warning |
+| `engine_cancel_real` against the stand-in, each time as a command of its own under a limit of ten minutes, after the in-process target was green, never interrupted; three runs, the last after the pause | 3 passed each time; `pgrep -fl "pero wrapper"` found nothing before the first run and after each run |
+| `cargo fmt --all -- --check`, in the worktree and in the copy | clean |
+| `cargo clippy -p pero-acceptance --all-targets -- -D warnings` on the copy, last after the last change of a test | clean |
+| A search of the two new folders for `pero_exe`, `get_program`, `get_envs`, `current_exe` | nothing |
+| `ls -d ~/.pero` at the start, after the pause and at the end | it does not exist |
+
+The formatting differences that the first check found in the new files were applied by hand with the file tools, not with `cargo fmt`.
+
+### Faults
+
+Seeded in the stand-in, one at a time, each restored before the next, and run against `engine_cancel` only. **No fault was seeded against the target with real wrappers, and that target never ran with a fault in the tree.** The known gross fault came first (the request of a driven run is never recorded): 61 tests failed, and only then were the others counted.
+
+**62 seeded, 50 caught, 12 survived.** 49 were caught by the tests as first written; fault 39 survived, the assertion of case 55 named in the list above was added, and a second run with that fault failed `case_55_a_cancel_during_the_attention_close` alone. After the last fault the stand-in equals its baseline (`diff -r` of the two folders prints nothing) and the target passes 105. The table of all faults, with the statement each breaks and the tests that failed, is the scratch file `target/acc-204/logs/faults.txt`; it is not committed.
+
+The survivors, and what is proposed for each. A further form is a new test and changes the frozen set, so each is a proposal for the design reviewer and none was written:
+
+| Fault | Statement | What the fault does | Why it survives | Proposal |
+| --- | --- | --- | --- | --- |
+| 05 | RQ1, `by` | The request names the actor who started the run, not `by` | In `engine_cancel` the fixture gives `alice` both as the starter and as the caller of `cancel` | Case 64 now compares the whole request, with another user than the starter, but that is reasoned, not shown. Owed: a unit test of the developer that the request holds `by`; or a further form of case 1 with another made-up user |
+| 18, 19 | GU2 | A give-up asks every ended attempt that has a process to stop, a failed one (18), a successful one too (19) | The cases 34, 46, 47 and 97 to 99 seed a process only on open and lost attempts | A further form of case 47 (a) with one more step that is `failed(5)` with a process P3: the records are exactly `request_stop P1`, `request_stop P2` |
+| 20 | GU2, ST3 | An answer `Err` of a stop request ends the stop requests of a give-up | `request_stop` fails only in case 28, for a watched attempt | A further form of case 46 in which `request_stop` of P1 answers an error: `request_stop P2` follows and the answer is `GivenUp` |
+| 29 | QR1, third arm | The gate has just answered and the request is there: the permit is kept and the run is cancelled as a running run | No acceptance case grants the place and cancels with nothing between; it is a tie | Unit case 70 of the developer covers it. Nothing further is owed |
+| 32 | ST2, order | The entries are stopped before the steps | No case has a step and an entry that are both asked to stop in one turn | A further form of case 95 (d) in which `a` is `lost(5, P1)` and not `failed`: the records are `request_stop P1`, `request_stop P2` in that order |
+| 34 | MK3, first sentence | A broken run is marked in the turn | Case 44 counts the writes of `c`, as its text says, but after the refused write an engine may hold `c` as `running` in memory, and PAR has no step that waits, so nothing is there to mark | A further form of case 44 with a workflow in which one more step waits behind `a`: it has no write after the `cancel`. The weakness is in the text of case 44, not in how the test follows it |
+| 43 | RQ5, RQ6, TR2.1 | No look at the requests before a write of `running`, `needs_attention`, `success` or `failed` | The recording store never gives way, so another look always comes first | Unit cases 69 and 70 and reading case 80 cover it. No acceptance form can |
+| 47 | EN5 | `is_alive` is asked for the restart decision despite the request | In case 23 Q is gone, so the wrong question takes the place of the one look of the settle and the count stays 1 | A further form of case 23 with Q alive: after `a lost` and one look the questions of Q are 1 and one sleep is pending |
+| 49 | EN5 | A certain loss of a step that is safe to restart is restarted despite the request | Case 23 ends the wait with an error, which is no certain loss; the cases 17 and 22 have steps that are not safe to restart | A further form of case 17 (a) with the workflow SAFE: `a` is `lost`, no `a waiting_for_retry`, one launch of `a` |
+| 56 | HK2, HK3 | The `always` list of a finish close that the cancel cut is not cut: the gate is asked for its next entry and the history is read | Case 54 has no notification list, no recording history and no recording gate | A further form of case 54 with the recording gate, the recording history and a workflow with a notification list: no query of the history, and one `ask always.1` in the whole list |
+| 64 | the reading of N2 (RQ6, D7) | The take-up does not look again when `Gate::run_again` has answered | N2 has no case: design review 2 describes one and left it to the backlog | The case that finding N2 describes, with the gate by hand. It needs the ruling of the design reviewer |
+
+Six more changes were tried and are not counted, because no statement is broken by them or the stand-in cannot reach them: a `Leftover` that is read once more before `NotFound`; a broken run that is settled in the turn; the stop of HO4 left out of the end sequence, which the turn that follows at once makes anyway, alone and together with the other order of the main wait; that other order of the main wait alone; the look of an entry when its permit is there, which the stand-in never reaches because its wait at the gate takes the request first; a step that succeeds with the request before the turn and asks the gate for its dependents, which ST1 then drops. For the fifth, a form of case 56 in which the permit and the `cancel` come with nothing awaited between would pin the look for an engine that takes the permit first.
+
+Two more things the fault run showed: case 4 has no form for a run that ended `failed`, so the fault “only `cancelled` answers `Finished`” was caught through its `success` form alone; and the cases accept both orders of reading 1 above.
+
+### What was not run, and what nobody has shown
+
+- **Nothing on Linux.** A run of `engine_cancel` in a container was prepared (`target/acc-204/linux/outer.sh` and `inner.sh`), and no container was ever started: the loop was paused before the run, and after the pause the container daemon did not answer (`docker version`, once, under a time limit). The integration step runs Linux. The kit uses `std::os::unix::process::ExitStatusExt::from_raw` to build the wait status of a process that a signal ended, with the number of the signal as the raw status; that this reads as `signal() == Some(g)` was seen on macOS only.
+- The two new targets against the real engine change: it does not exist yet. Every result above is against the stand-in, and a test that is wrong in the same way as the stand-in passes it.
+- The three cases with a real wrapper ran three times on one machine, and no fault was seeded against them, by the rule of the task. That case 64 catches a request with the wrong `by`, and that each of them fails for a wrong engine, is reasoned and not shown.
+- `scripts/check.sh`, the whole acceptance crate, the unit tests of `pero-engine` on the branch, and the `pero` binary by hand: not run. On the branch the acceptance crate does not compile until the developer has the interface.
+- `cargo clippy` for the whole workspace: only `-p pero-acceptance --all-targets` ran, on the copy.
+
+### The pause
+
+The person paused the loop near the end of this step. The state was saved in the commit 539f2f9, “WIP, not frozen: acceptance tests of engine cancel”, which holds the two targets as they are now. The commit after it holds these notes as finished and changes no file under `tests/acceptance/`.
+
+### Left on disk
+
+All under `target/acc-204/` of the task worktree, which git ignores; nothing was removed with `rm`:
+
+- `tree.tar`, the archive the scratch copy was made from, and `copy/`, the scratch copy with the stand-in. In it `tests/acceptance/tests/engine_cancel` and `tests/acceptance/tests/engine_cancel_real` are links to the folders of the worktree; a link can only be removed with `rm`, so they stay.
+- `standin-base/`, the baseline of the stand-in for the fault run.
+- `logs/`: the logs of the runs, `faults.txt`, and a log and a diff for each fault.
+- `linux/`: the two scripts of the run that was not made.
+- `fault.sh`, `fault2.sh`, `fault3.sh`: the scripts of the fault run.
+- `build/`: the build folder, cleared with `cargo clean` at the end.
+
+No process and no container of this step is left: `pgrep -fl "pero wrapper"` finds nothing, and no container was started.
+
+### Slips and refused commands
+
+No command was refused by the permission check. What a reader may count as a slip:
+
+- Several listings (`grep` over the kit, over the signatures of the frozen files, and over the notes of earlier tasks for the form of a container run) printed long output to the terminal and not to a file. One `grep` named a path that does not exist, and one had a pattern that the tool rejected as too complex; it was run again with a simpler pattern.
+- The scratch copy was made with `tar`, its links with `ln -s`, and the baseline of the stand-in with `cp -R`, not with the file tools; every change of a source file in it was made with the file tools.
+- The stand-in and the fault run were done by two forks of this session, which share its context and its rules. The unit test that the first fork wrote for its own stand-in reached the bodies of `StepLauncher::is_alive` and `StepLauncher::request_stop` of the trait with a made-up process (pid 2147483647, a start time that no process has); no signal is sent unless a live process has that pid and that start time. That test is scratch, is not an acceptance case, and is on no branch. No acceptance case reaches those bodies.
+- The run of the known gross fault took five minutes, because 61 tests each waited for the watchdog of 60 seconds one after the other; the tool moved it to the background and it ended by itself. The later fault runs went through the scratch scripts with `--test-threads=64`, so that tests that wait for the watchdog wait together. The scripts hold pipes and loops and no deletion.
+- Two look-ups of the container list were cut off by the pause and did not run; one ran at the pause and showed no container of this step.
