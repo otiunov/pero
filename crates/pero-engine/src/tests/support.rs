@@ -697,11 +697,30 @@ impl Bench {
         Bench::build(true)
     }
 
+    /// A bench with nothing accepted whose one space has this name and this space file.
+    /// The unit tests of a notice without a run use it: the default notification of a
+    /// space is in its file, and a name of its own tells the lines of one test apart in
+    /// the log, which all tests of the program share.
+    pub(crate) fn with_space(space: &str, file: &str) -> Bench {
+        Bench::assemble(space, |_| Some(file.to_owned()))
+    }
+
     fn build(own_apps_root: bool) -> Bench {
+        Bench::assemble("demo", |root| {
+            own_apps_root.then(|| {
+                std::fs::create_dir_all(format!("{root}/apps-demo")).unwrap();
+                format!("apps_root = \"{root}/apps-demo\"\n")
+            })
+        })
+    }
+
+    /// `file` gets the root of the bench and answers with the text of the space file, or
+    /// with `None` for a space without a file.
+    fn assemble(space: &str, file: impl FnOnce(&str) -> Option<String>) -> Bench {
         let folder = tempfile::tempdir().unwrap();
         let root = folder.path().canonicalize().unwrap();
         let root = root.to_str().unwrap().to_owned();
-        std::fs::create_dir_all(format!("{root}/spaces/demo")).unwrap();
+        std::fs::create_dir_all(format!("{root}/spaces/{space}")).unwrap();
         std::fs::create_dir_all(format!("{root}/apps")).unwrap();
         let environment = Environment::new([
             ("PERO_DAEMON_SPACES_ROOT", format!("{root}/spaces")),
@@ -709,16 +728,11 @@ impl Bench {
             ("PERO_DAEMON_DATA_ROOT", format!("{root}/data")),
             ("PERO_DAEMON_PATH", "/usr/bin:/bin".to_owned()),
         ]);
-        let config = if own_apps_root {
+        let config = if let Some(text) = file(&root) {
             // A space file lives in `spaces.d` next to the main file.
-            std::fs::create_dir_all(format!("{root}/apps-demo")).unwrap();
             std::fs::create_dir_all(format!("{root}/spaces.d")).unwrap();
             std::fs::write(format!("{root}/pero.toml"), "").unwrap();
-            std::fs::write(
-                format!("{root}/spaces.d/demo.toml"),
-                format!("apps_root = \"{root}/apps-demo\"\n"),
-            )
-            .unwrap();
+            std::fs::write(format!("{root}/spaces.d/{space}.toml"), text).unwrap();
             let main_file = format!("{root}/pero.toml");
             Config::load(Some(Path::new(&main_file)), &environment).unwrap()
         } else {
@@ -785,14 +799,19 @@ impl Bench {
         self.files.accept_workflow(&new, None).await.unwrap();
     }
 
+    /// A provider that records `fetch` in the events of the bench.
+    pub(crate) fn provider(&self) -> Rc<TestProvider> {
+        Rc::new(TestProvider {
+            events: Rc::clone(&self.events),
+        })
+    }
+
     pub(crate) fn engine(&self) -> Plain {
         let clock: SharedClock = self.clock.clone();
         Engine::new(
             Rc::clone(&self.store),
             Rc::clone(&self.spaces),
-            Rc::new(TestProvider {
-                events: Rc::clone(&self.events),
-            }),
+            self.provider(),
             Rc::clone(&self.launcher),
             clock,
             EngineSettings::new("/usr/bin:/bin", "testhost"),
