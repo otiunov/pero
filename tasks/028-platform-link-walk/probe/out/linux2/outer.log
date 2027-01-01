@@ -1,0 +1,17 @@
+Thu Dec 31 11:54:49 UTC 2026
+Linux 7.0.12-linuxkit
+12
+/e ext4 /dev/vda1[/docker/volumes/pero-linux-ext4/_data] rw,relatime,discard
+/e2 ext4 /dev/vda1[/docker/volumes/pero-linux-ext4/_data] rw,relatime,discard
+/t tmpfs tmpfs rw,nosuid,nodev,relatime
+/ overlay rw,relatime,lowerdir=/var/lib/desktop-containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/894/fs:/var/lib/desktop-containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/479/fs:/var/lib/desktop-containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/478/fs,upperdir=/var/lib/desktop-containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/895/fs,workdir=/var/lib/desktop-containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/895/work,nouserxattr
+1
+1
+total 0
+lrwxrwxrwx 1 1002 1002 13 Dec 31 11:54 foreign -> /etc/hostname
+=== mount as the root of the container
+mount: /mnt/nsf: permission denied.
+       dmesg(1) may have more information after failed mount system call.
+mount exit 32
+runner exit 0
+Thu Dec 31 12:21:41 UTC 2026

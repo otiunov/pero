@@ -233,7 +233,7 @@ fn case_101_the_module_exports_its_names_and_the_members_of_its_types() {
     ];
     let file = ReloadedFile {
         space: team.clone(),
-        file: String::from("/srv/a/pero/nightly.yaml"),
+        file: Some(String::from("/srv/a/pero/nightly.yaml")),
         workflow: Some(nightly),
         outcome: ReloadOutcome::Rejected,
         version: Some(2u32),

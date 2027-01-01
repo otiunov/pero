@@ -325,6 +325,7 @@ impl RunSeed {
                 params: BTreeMap::new(),
                 overridden: BTreeSet::new(),
                 vars: BTreeMap::new(),
+                source_root: None,
             },
             yaml,
             steps: BTreeMap::new(),
@@ -413,11 +414,23 @@ impl RunSeed {
         by: impl Into<String>,
         at: Timestamp,
     ) -> RunSeed {
-        self.state.requests.push(RunRequest {
-            kind,
-            by: Actor::User { name: by.into() },
-            at,
-        });
+        self.record(kind, Actor::User { name: by.into() }, at);
+        self
+    }
+
+    /// Adds a cancel or a resume command of this caller after those that the run has: the one
+    /// place that builds a request, for a builder and for a command of the stub alike.
+    pub(super) fn record(&mut self, kind: RunRequestKind, by: Actor, at: Timestamp) {
+        self.state.requests.push(RunRequest { kind, by, at });
+    }
+
+    /// How a run that a command of the stub creates was started: its trigger, the caller as
+    /// the access crate names it, and its run attempt.
+    #[must_use]
+    pub(super) fn begun(mut self, trigger: Trigger, by: Actor, run_attempt: u32) -> RunSeed {
+        self.context.trigger = trigger;
+        self.context.started_by = by;
+        self.context.run_attempt = run_attempt;
         self
     }
 

@@ -182,7 +182,7 @@ pub fn layer_2(what: &str, started: &Started, file: &str, text: &str, lacked: &s
 fn assert_entry(what: &str, found: &ReloadedFile, expected: &Expected) {
     let head = |findings: Vec<CheckFinding>| ReloadedFile {
         space: space(&expected.space),
-        file: expected.file.clone(),
+        file: Some(expected.file.clone()),
         workflow: expected.workflow.as_deref().map(workflow),
         outcome: expected.outcome,
         version: expected.version,
@@ -264,7 +264,7 @@ pub fn assert_unstated(what: &str, found: &ReloadedFile, space_name: &str) {
     assert!(found.workflow.is_none(), "{what}: {found:?}");
     assert!(found.version.is_none(), "{what}: {found:?}");
     assert!(
-        found.file.starts_with('/') && !found.file.ends_with('/'),
+        matches!(&found.file, Some(file) if file.starts_with('/') && !file.ends_with('/')),
         "{what}: the file is no absolute path without a / at its end: {found:?}"
     );
     assert!(!found.findings.is_empty(), "{what}: {found:?}");

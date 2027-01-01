@@ -1,0 +1,40 @@
+swap above new2-open paced=0 calls=2000000 moves=5726140 wrong=0 refused=0 no_text=0 seconds=14.3
+      1008184  "r1"
+       991816  "r2"
+swap last new2-open paced=0 calls=2000000 moves=5671790 wrong=0 refused=0 no_text=0 seconds=14.6
+      1001541  "x"
+       998459  "y"
+swap twice new2-open paced=0 calls=2000000 moves=9227714 wrong=0 refused=0 no_text=0 seconds=22.7
+       999805  "r1a"
+      1000195  "r2b"
+swap pair new2-open paced=0 calls=1000000 moves=5805495 wrong=0 refused=0 no_text=0 seconds=14.4
+       505654  "sa"
+       494346  "sb"
+swap two-links new2-open paced=0 calls=2000000 moves=16617600 wrong=32204 refused=485592 no_text=0 seconds=45.0
+       485592  "REFUSED"
+       476640  "ia-a"
+       895951  "ia-b"
+        32204  "ib-a" <-- NOT ALLOWED
+       109613  "ib-b"
+swap two-links new2-open paced=1 calls=1000000 moves=499757 wrong=0 refused=0 no_text=0 seconds=12.2
+       250022  "ia-a"
+       500050  "ia-b"
+       249928  "ib-b"
+swap hard-case new2-open paced=0 calls=2000000 moves=14453422 wrong=5713 refused=23519 no_text=0 seconds=33.9
+        23519  "REFUSED"
+      1171744  "k1a"
+       799024  "k1b"
+         1465  "r1a" <-- NOT ALLOWED
+         4248  "r2b" <-- NOT ALLOWED
+swap above path2-open paced=0 calls=2000000 moves=10443072 wrong=0 refused=1385 no_text=4229426 seconds=27.5
+         1385  "REFUSED"
+       942917  "r1"
+      1055698  "r2"
+swap twice path2-open paced=0 calls=2000000 moves=13887983 wrong=0 refused=1474 no_text=4125459 seconds=36.2
+         1474  "REFUSED"
+       948473  "r1a"
+      1050053  "r2b"
+swap pair path2-open paced=0 calls=1000000 moves=8593884 wrong=0 refused=1025 no_text=2190241 seconds=21.8
+         1025  "REFUSED"
+       499762  "sa"
+       499213  "sb"

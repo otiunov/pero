@@ -1,0 +1,54 @@
+
+running 31 tests
+test owner::case_01_foreign_owner_has_the_fields_and_the_text_of_the_specification ... ok
+test owner::case_02_a_file_of_another_owner_is_refused_although_the_user_can_read_it ... ok
+test refusals::case_18_a_closed_folder_named_with_a_slash_at_its_end_may_not_be_searched ... ok
+test secrets::case_09_a_secrets_link_that_is_moved_is_followed_to_where_it_leads_now ... ok
+test refusals::case_17_a_link_that_may_not_be_read_is_refused_with_an_error_that_names_it ... ok
+test secrets::case_05_a_secrets_file_behind_links_is_read_as_the_one_file_behind_them ... ok
+test refusals::case_16_a_link_of_the_user_in_a_sticky_folder_that_everybody_may_write_is_followed ... ok
+test owner::case_04_a_secrets_file_that_its_owner_may_not_read_is_a_read_error ... ok
+test secrets::case_06_what_the_links_lead_to_decides_the_refusal ... ok
+config_open: the system: kernel 7.0.12-linuxkit; processors 12; the folder of a round /e/design1-028/linux2/tmp-copy/.tmpvQlUPw; its mount /e, type ext4, source /dev/vda1, options rw,relatime
+test owner::case_03_the_owner_is_that_of_what_a_link_leads_to ... ok
+test secrets::case_07_forty_links_are_read_and_forty_one_are_refused_on_both_systems ... ok
+test secrets::case_08_a_secrets_file_that_is_a_named_pipe_is_refused_and_not_opened ... ok
+config_open: case 20: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 1583758 moves, 200269 times the value made-up-one of r1/a.env, 199731 times the value made-up-two of r2/b.env
+test swapped::case_20_a_secrets_path_that_crosses_the_replaced_link_twice_names_no_third_file ... ok
+config_open: case 21: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 1453870 moves, 199793 times the bytes one of r1/files/a, 200207 times the bytes two of r2/files/b
+test swapped::case_21_a_workflow_path_that_crosses_the_replaced_link_twice_names_no_third_file ... ok
+test workflow::case_10_a_workflow_file_behind_links_is_read_and_nothing_of_the_walk_shows ... ok
+test workflow::case_11_a_kept_workflow_file_walks_its_text_anew_at_every_call ... ok
+test workflow::case_12_a_workflow_file_that_became_a_link_is_read_by_what_the_link_leads_to ... ok
+test workflow::case_13_the_dots_in_the_text_of_a_path_are_walked ... ok
+test workflow::case_14_no_owner_and_no_mode_of_a_workflow_file_is_checked ... ok
+test workflow::case_15_a_workflow_file_that_became_a_named_pipe_is_refused_and_not_opened ... ok
+config_open: case 22: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 194637 moves, 172303 times the value made-up-good of the file good.env itself, 227697 times OpenToOthers with the mode 0644 of wide.env behind the link
+test swapped::case_22_a_secrets_file_and_a_link_in_turn_are_read_as_one_of_the_two ... ok
+config_open: case 23: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 197598 moves, 183410 times the bytes one of the file itself, 216590 times the bytes two of the file behind the link
+test swapped::case_23_a_workflow_file_and_a_link_in_turn_are_read_as_one_of_the_two ... ok
+config_open: case 30: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 803487 moves, 257808 times the value made-up-good of good.env, 142192 times OpenToOthers with the mode 0644 of wide.env
+test swapped::case_30_a_secrets_link_that_is_replaced_gives_the_bytes_and_the_mode_of_one_file ... ok
+config_open: case 31: 20 of 20 rounds passed; the numbers of the reader: 1000000 calls returned, 2576641 moves, 514551 times the value made-up-one of r1/prod.env, 485449 times the value made-up-two of r2/prod.env
+test swapped::case_31_a_link_above_a_secrets_file_that_is_replaced_never_leads_to_the_decoy ... ok
+config_open: case 32: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 177040 moves, 199179 times the value made-up-one of r1/prod.env, 200821 times the value made-up-two of r2/prod.env
+test swapped::case_32_a_secrets_folder_that_is_moved_away_at_once_is_never_missing ... ok
+config_open: case 33: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 851281 moves, 61198 times the value made-up-good of good.env, 338802 times OpenToOthers with the mode 0644 of wide.env
+test swapped::case_33_a_secrets_name_that_is_two_files_in_turn_gives_the_bytes_and_the_mode_of_one ... ok
+config_open: case 34: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 819820 moves, 105725 times the value made-up-good of good.env, 294275 times NotAFile for the named pipe
+test swapped::case_34_a_secrets_name_that_is_a_file_and_a_named_pipe_in_turn_never_holds_the_call ... ok
+test swapped::case_35_a_workflow_link_that_is_replaced_gives_one_of_the_two_files has been running for over 60 seconds
+test swapped::case_36_a_link_above_a_workflow_file_that_is_replaced_never_leads_to_the_decoy has been running for over 60 seconds
+test swapped::case_37_a_workflow_folder_that_is_moved_away_at_once_is_never_missing has been running for over 60 seconds
+config_open: case 35: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 998370 moves, 201987 times the bytes one of files/one, 198013 times the bytes two of files/two
+test swapped::case_35_a_workflow_link_that_is_replaced_gives_one_of_the_two_files ... ok
+test swapped::case_38_a_workflow_name_that_is_a_file_and_a_named_pipe_in_turn_never_holds_the_call has been running for over 60 seconds
+config_open: case 36: 20 of 20 rounds passed; the numbers of the reader: 1000000 calls returned, 2104125 moves, 501166 times the bytes one of r1/space/src/pero/a.yaml, 498834 times the bytes two of r2/space/src/pero/a.yaml
+test swapped::case_36_a_link_above_a_workflow_file_that_is_replaced_never_leads_to_the_decoy ... ok
+config_open: case 37: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 130632 moves, 200001 times the bytes one of r1/space/src/pero/a.yaml, 199999 times the bytes two of r2/space/src/pero/a.yaml
+test swapped::case_37_a_workflow_folder_that_is_moved_away_at_once_is_never_missing ... ok
+config_open: case 38: 20 of 20 rounds passed; the numbers of the reader: 400000 calls returned, 813334 moves, 162033 times the bytes one of files/one, 237967 times NotAFile for the named pipe
+test swapped::case_38_a_workflow_name_that_is_a_file_and_a_named_pipe_in_turn_never_holds_the_call ... ok
+
+test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 86.09s
+

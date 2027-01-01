@@ -16,6 +16,7 @@ mod socket;
 mod stub;
 mod stub_log;
 mod stub_reload;
+mod stub_run_changes;
 mod stub_runs;
 
 use std::cell::{Cell, RefCell};
@@ -547,6 +548,7 @@ fn run_response() -> RunResponse {
         params: BTreeMap::new(),
         overridden: BTreeSet::new(),
         vars: BTreeMap::new(),
+        source_root: None,
     };
     RunResponse {
         run: RunSummary::new(&state, &context),

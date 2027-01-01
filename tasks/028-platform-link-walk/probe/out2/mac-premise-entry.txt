@@ -1,0 +1,1 @@
+premise entry: calls=2000000 moves=21255 a_link=2000000 not_a_link=0 failed={}
