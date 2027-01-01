@@ -1,18 +1,20 @@
 # 201-engine-retries-check: test cases
 
-Design iteration 1. The statements are those of `spec.md`: section 5 (RT, DL, WT, HL, CK, CR, FR, GT, LG, DS), section 4 and section 9 (TH). A statement of `tasks/200-engine-core/spec.md` is cited as “200 E6”.
+Design iteration 2. The statements are those of `spec.md`: section 5 (RT, DL, WT, HL, NC, FR, GT, LG, DS), section 4 and section 9 (TH). A statement of `tasks/200-engine-core/spec.md` is cited as “200 E6”.
+
+The cases of the result check left this file with it. `for-205.md` has them, under the numbers that design iteration 1 gave them. The cases 1 to 24 kept their numbers; `notes.md`, “Design, iteration 2”, has the map of the others.
 
 ## Kinds
 
 | Kind | Who writes or runs it | Where | Cases |
 | --- | --- | --- | --- |
-| **acceptance, in-process** | The acceptance test author, from the specification alone; frozen | `tests/acceptance/tests/engine_retries/` | 1 to 52 |
-| **acceptance, real wrapper** | The same | `tests/acceptance/tests/engine_retries_real/` | 53 to 56 |
-| **unit** | The developer | `crates/pero-engine/src/` | 57 to 65 |
-| **reading** | The code reviewer, by reading the code | | 66 to 73 |
-| **command** | The integration tester, by running a command | | 74 to 80 |
+| **acceptance, in-process** | The acceptance test author, from the specification alone; frozen | `tests/acceptance/tests/engine_retries/` | 1 to 25 |
+| **acceptance, real wrapper** | The same | `tests/acceptance/tests/engine_retries_real/` | 26, 27 |
+| **unit** | The developer | `crates/pero-engine/src/` | 28 to 33 |
+| **reading** | The code reviewer, by reading the code | | 34 to 38 |
+| **command** | The integration tester, by running a command | | 39 to 46 |
 
-The cases 1 to 36 drive the engine with the stand-ins of 200. The cases 37 to 52 call `check_result`, `check_detail` and `retry_delay` directly and need no engine.
+The cases 1 to 24 drive the engine with the stand-ins of 200. Case 25 calls `retry_delay` directly and needs no engine.
 
 Every case compares something that a wrong engine gets wrong. Where that is not plain, the case says so under *Catches*. No case passes by counting cases, and no case depends on a permission that root ignores (TH8).
 
@@ -20,22 +22,15 @@ A test never matches an error enum of the engine exhaustively: it uses `matches!
 
 ## The fixture of `engine_retries`
 
-Every case from 1 to 36 starts from the fixture of `engine_core` (`tasks/200-engine-core/test-cases.md`, “The fixture of `engine_core`”): `ROOT`, the configuration, the recording store around a `FileStore`, the `ManualClock` at T0 = `2026-12-25T03:00:00.000Z`, the engine with the stand-ins, the start whose run id is `RID`, the list of events with its names, the two modes of the recording gate, `ENV(x)`, `RUN`, `STEP(x)`. The gate is `Unlimited` unless the case names the recording gate. In addition:
+Every case from 1 to 24 starts from the fixture of `engine_core` (`tasks/200-engine-core/test-cases.md`, “The fixture of `engine_core`”): `ROOT`, the configuration, the recording store around a `FileStore`, the `ManualClock` at T0 = `2026-12-25T03:00:00.000Z`, the engine with the stand-ins, the start whose run id is `RID`, the list of events with its names, the two modes of the recording gate, `ENV(x)`, `RUN`, `STEP(x)`. The gate is `Unlimited` unless the case names the recording gate. In addition:
 
 - `ATT(x, n)` is `attempt_files` of the attempt n of the step `x`, and `OUT(x)` is `STEP(x).output_dir`.
-- “Attempt n of `x` ends with E at T0 + s s” means: the test writes the result `{ format, run_id: RID, step: x, attempt: n, started_at, ended_at: T0 + s s, exit: E }` to `ATT(x, n).result_file`, as the wrapper would, with one rename; sets the clock to T0 + s s; and ends the wait of `x` (TH4). A `stop` or a `log_stop` is in the result only when the case names it. “Ends with code c” is `exited` with that code.
+- “Attempt n of `x` ends with E at T0 + s s” means: the test writes the result `{ format, run_id: RID, step: x, attempt: n, started_at, ended_at: T0 + s s, exit: E }` to `ATT(x, n).result_file`, as the wrapper would, with one rename; sets the clock to T0 + s s; and ends the wait of `x` (TH4). A `stop` or a `log_stop` is in the result only when the case names it. “Ends with code c” is `exited` with that code. TH3 and TH4 say how this is built from the public items of the frozen support file of 200.
 - “The wait of attempt n of `x` ends with no result at T0 + s s” means: the clock is set, and the wait is ended without a file at `ATT(x, n).result_file`.
 - “The clock is moved to T0 + s s” is `ManualClock::set`. Before a test moves the clock it has awaited what the case names before the move: an event, or a pending sleep of the clock through `wait_for_pending`.
 - “Nothing follows” means: the test gives the runtime 32 turns and compares the list of events (TH6).
 - The stand-in launcher gives every attempt that it starts the process `{"pid":2147483647,"start":"stand-in"}`, written `{…}` in an attempt below. `{…}` in the place of an invocation is the invocation of the step in the fixture.
 - A document is compared as the value of its type. A JSON text below is that value in compact form; a member that the text does not show is absent.
-- `S` is this schema text, in one line:
-
-  ```json
-  {"type":"object","required":["rows"],"properties":{"rows":{"type":"integer","minimum":1}},"additionalProperties":false}
-  ```
-
-- In the cases 25 to 36, unless the case says otherwise, the file `ROOT/apps/schema.json` holds `S` before `start_run`, and “the result file” is `OUT(a)/result.json`, which the test writes after the launch of the attempt and before its end.
 - Every secret value is made up and holds `not-real` (TH7).
 
 ## The workflows
@@ -62,13 +57,10 @@ defaults: {timeout: 1m}
 | SECR | `steps:`<br>`  - {id: a, run: echo a, secrets: [TOKEN], retries: {attempts: 2, delay: 30s}}` |
 | POOLR | `steps:`<br>`  - {id: a, run: echo a, pool: db, retries: {attempts: 2, delay: 30s}}` |
 | FAR | `steps:`<br>`  - {id: a, run: echo a, retries: {attempts: 2, delay: 213503982334601d}}` |
-| CHK | `steps:`<br>`  - {id: a, run: echo a, check: {file: result.json, schema: schema.json}}`<br>`  - {id: b, run: echo b, needs: [a]}` |
-| CHKR | `steps:`<br>`  - {id: a, run: echo a, check: {file: result.json, schema: schema.json}, retries: {attempts: 2, delay: 30s}}` |
-| CHKSIDE | `steps:`<br>`  - {id: a, run: echo a, check: {file: result.json, schema: schema.json}, retries: {attempts: 2, delay: 30s}}`<br>`  - {id: b, run: echo b}` |
-| CHKWD | `steps:`<br>`  - {id: a, run: echo a, workdir: jobs/export, check: {file: ./out//result.json, schema: schemas/./s.json}}` |
-| CHKBAD | `steps:`<br>`  - {id: a, run: echo a, check: {file: ../result.json, schema: schema.json}, retries: {attempts: 2}}`<br>`  - {id: b, run: echo b, needs: [a]}` |
 
 So a step with `retries: {attempts: 2}` has no delay, and a step without `backoff` has the multiplier 1. The delay of FAR is 18 446 744 073 709 526 400 s, the largest that the format reads in days.
+
+No workflow of an acceptance case has a `check`, a hook (`on_success`, `on_failure`, `always`), `notify` or `safe_to_restart` (TH11): 205, 202 and 203 change what such a workflow does, and these cases are frozen.
 
 ## Acceptance cases, `engine_retries`: retries
 
@@ -101,7 +93,7 @@ The launcher was called three times for `a`, with `attempt` 1, 2 and 3, and with
 | `signaled`, signal 15, `stop: timeout` | absent | 15 | `timeout` | absent |
 | `not_started`, error `no such shell` | absent | absent | `start_failed` | `no such shell` |
 
-*Checks:* RT2, RT4, RT6, DL4, 5.7.
+The fifth retried reason, `check_failed`, has no row: no run of this task produces it (NC2). The cases 28 and 38 hold it. *Checks:* RT2, RT4, RT6, DL4, 5.7.
 
 **7. A stopped attempt is not retried.** *Start:* WAIT2. *Action, for each of the two results:* attempt 1 of `a` ends at T0 + 5 s with `exited`, code 0, `stop: requested`; and with `signaled`, signal 15, `stop: requested`; `end()`. *Expect:* `Ok(Failed)`. The events after the launch are `a failed`, `b not_run`, `run failed`. The attempt has the reason `stopped`; the state has no `retry_at`; one launch; the clock holds no pending sleep after `a failed`. *Checks:* RT2, RT9.
 
@@ -154,265 +146,9 @@ steps:
 
 **24. An attempt that fails in a broken run.** *Start:* SIDE; the store fails the write `b success`. *Action:* `start_run`; both steps are launched; `b` ends with code 0 at T0 + 5 s; then attempt 1 of `a` ends with code 1 at T0 + 9 s; `end()`. *Expect:* `Err(RunError::WriteStepState)` with the step `b`, which `end()` gives only after the event `a waiting_for_retry`. That write passed: the store holds `a` as `waiting_for_retry` with `retry_at` `2026-12-25T03:00:39.000Z`, `b` as `running` and the run as `running`. The clock holds no pending sleep; there is one `start a`. *Checks:* HL2, HL3, 200 Z1.
 
-## Acceptance cases, `engine_retries`: the result check in a run
+## Acceptance case, `engine_retries`: the function
 
-**25. A result that matches.** *Start:* CHK. *Action:* `start_run`; after the launch of `a` the result file gets `{"rows":3}`; `a` ends with code 0 at T0 + 5 s; `b` is launched and ends with code 0 at T0 + 6 s; `end()`. *Expect:* `Ok(Success)`. The attempt of `a` is `{"number":1,"started_at":"2026-12-25T03:00:00.000Z","ended_at":"2026-12-25T03:00:05.000Z","exit_code":0,"process":{…}}`: no reason and no `detail`. *Checks:* CK1, CK2, CK3.
-
-**26. A result that does not match.** *Start:* CHK. *Action:* as case 25, with `{"rows":0}` in the result file; `end()`. *Expect:* `Ok(Failed)`. The events after the launch are `a failed`, `b not_run`, `run failed`. The attempt of `a` has `ended_at` T0 + 5 s, `exit_code` 0, no `signal`, the reason `check_failed`, and this `detail`, in which the two paths stand for themselves:
-
-```
-the result file <OUT(a)>/result.json does not match the schema file <ROOT>/apps/schema.json at its keyword "/properties/rows/minimum"
-```
-
-*Checks:* CK3, FR1, FR2, CR8, 200 N1.
-
-**27. Files that cannot be used.** *Start:* CHK. *Action, for every row:* as case 25, with the two files of the row; `end()`. *Expect, for every row:* `Ok(Failed)`; the attempt of `a` has `exit_code` 0 and the reason `check_failed`; its `detail` is the text of the row, and it is equal to `check_detail` of the error that `check_result(OUT(a), <ROOT>/apps, &check)` gives the test after the run.
-
-| Result file | `ROOT/apps/schema.json` | `detail` |
-| --- | --- | --- |
-| absent | `S` | starts with `cannot open the result file: cannot walk the path <OUT(a)>/result.json: ` |
-| `{"rows":3}` | absent | starts with `cannot open the schema file: cannot walk the path <ROOT>/apps/schema.json: ` |
-| `{"rows":` | `S` | `the result file <OUT(a)>/result.json is not JSON: the text ends too early at line 1, column 8` |
-| 262 145 times the letter `x` | `S` | `the result file <OUT(a)>/result.json is larger than 262144 bytes` |
-| `{"rows":3}` | `{"type":5}` | `the schema file <ROOT>/apps/schema.json is not a JSON Schema: see "/type" in it` |
-| `{"rows":3}` | `{"$ref":"https://example.invalid/s.json"}` | `the schema file <ROOT>/apps/schema.json refers to a document, a part or a meta-schema that it does not hold` |
-
-*Checks:* CK3, CR4 to CR7, FR2.
-
-**28. No check for an attempt that failed anyway.** *Start:* CHK; neither the result file nor `ROOT/apps/schema.json` exists. *Action, for every row:* `a` ends at T0 + 5 s as the row says; `end()`. *Expect:* the state of `a` as the row says.
-
-| The end of `a` | Status | `reason` | `exit_code`, `signal` | `detail` |
-| --- | --- | --- | --- | --- |
-| `exited`, code 3 | `failed` | `exit_code` | 3, absent | absent |
-| `signaled`, signal 9 | `failed` | `signal` | absent, 9 | absent |
-| `exited`, code 0, `stop: timeout` | `failed` | `timeout` | 0, absent | absent |
-| `exited`, code 0, `stop: requested` | `failed` | `stopped` | 0, absent | absent |
-| `not_started`, error `no such shell` | `failed` | `start_failed` | absent, absent | `no such shell` |
-| the wait ends with no result | `lost` | `lost` | absent, absent | `DETAIL_NO_RESULT` |
-
-*Catches:* a check that is made for every attempt: with no file it would give `check_failed` and a `detail` in every row. *Checks:* CK1, 5.7.
-
-**29. A failed check is retried, and the next attempt is checked again.** *Start:* CHKR. *Action:* `start_run`; the result file gets `{"rows":0}`; attempt 1 of `a` ends with code 0 at T0 + 5 s; the test replaces the result file with `{"rows":3}` and moves the clock to T0 + 35 s; attempt 2 ends with code 0 at T0 + 40 s; `end()`. *Expect:* `Ok(Success)`. The events after the first launch are `a waiting_for_retry`, `a running`, `start a`, `a running`, `a success`, `run success`. The write `a waiting_for_retry` has `retry_at` `2026-12-25T03:00:35.000Z` and attempt 1 with `exit_code` 0, the reason `check_failed` and the `detail` of case 26. The last state has that attempt unchanged, and attempt 2 with `exit_code` 0 and no reason. *Checks:* RT2, RT6, CK5, 5.7.
-
-**30. A file of an earlier attempt passes the check.** *Start:* CHKR. *Action:* the result file gets `{"rows":3}`; attempt 1 of `a` ends with code 1 at T0 + 5 s; the clock is moved to T0 + 35 s; the test writes nothing; attempt 2 ends with code 0 at T0 + 40 s; `end()`. *Expect:* `Ok(Success)`. Attempt 1 has the reason `exit_code` and no `detail`; attempt 2 has no reason. *Checks:* CK1, WT5.
-
-**31. The schema is read at every check.** *Start:* CHKR; `ROOT/apps/schema.json` holds `{"type":"array"}`. *Action:* the result file gets `{"rows":3}`; attempt 1 of `a` ends with code 0 at T0 + 5 s; the test replaces the schema file with `S` and moves the clock to T0 + 35 s; attempt 2 ends with code 0 at T0 + 40 s; `end()`. *Expect:* `Ok(Success)`. Attempt 1 has the reason `check_failed` and a `detail` that ends with `at its keyword "/type"`; attempt 2 has no reason. *Checks:* CK5, CR10.
-
-**32. Where the two files are looked up.** *Start:* CHKWD; the file `ROOT/apps/jobs/export/schemas/s.json` holds `S`, and the file `ROOT/apps/schemas/s.json` holds `true`. *Action:* after the launch the test creates the folder `OUT(a)/out` and writes `{"rows":0}` to `OUT(a)/out/result.json`, and `{"rows":3}` to `OUT(a)/result.json`; `a` ends with code 0 at T0 + 5 s; `end()`. *Expect:* `Ok(Failed)`. `invocation.workdir` is `<ROOT>/apps/jobs/export`. The `detail` is:
-
-```
-the result file <OUT(a)>/out/result.json does not match the schema file <ROOT>/apps/jobs/export/schemas/s.json at its keyword "/properties/rows/minimum"
-```
-
-The same start with `{"rows":3}` in `OUT(a)/out/result.json` and `{"rows":0}` in `OUT(a)/result.json` gives `Ok(Success)`. *Catches:* a schema that is looked up under the apps root, and a result that is looked up without the folder of its text. *Checks:* CK2, CR3.
-
-**33. Nothing of the result is in a state file.** *Start:* CHK. *Action:* the result file gets `{"rows":3,"tok-201-not-real":"tok-201-not-real"}`; `a` ends with code 0 at T0 + 5 s; `end()`. *Expect:* `Ok(Failed)`; the `detail` ends with `at its keyword "/additionalProperties"`. No file below `ROOT/data` other than `OUT(a)/result.json`, and no document of a write, holds `tok-201-not-real`. *Checks:* CR9.
-
-**34. A text of the check that is refused.** *Start:* CHKBAD; no file is written. *Action:* `start_run`; attempt 1 of `a` ends with code 0 at T0 + 5 s; the test never moves the clock by itself; when `a` is launched again, attempt 2 ends with code 0 at T0 + 6 s; `end()`. *Expect:* `Ok(Failed)`. The events after the first launch are `a waiting_for_retry`, `a running`, `start a`, `a running`, `a failed`, `b not_run`, `run failed`. Both attempts have `exit_code` 0, the reason `check_failed` and the `detail` `check.file "../result.json" holds the path component ".."`. *Checks:* CR2, RT2, WT8.
-
-**35. The log stop of an attempt whose check failed.** *Start:* CHK; no result file. *Action:* `a` ends with `exited`, code 0, and `log_stop: write_failed`, at T0 + 5 s; `end()`. *Expect:* the attempt of `a` has `exit_code` 0, the reason `check_failed`, the `detail` of the first row of case 27, and `log_stop: write_failed`. The same start with `{"rows":3}` in the result file gives `a success` with `log_stop: write_failed` and no reason. *Checks:* CK3, 200 T1, 200 T4.
-
-**36. The check in a run that needs attention.** *Start:* CHKSIDE. *Action:* `start_run`; both steps are launched; the wait of `b` ends with no result at T0 + 5 s; the result file gets `{"rows":0}`; attempt 1 of `a` ends with code 0 at T0 + 9 s; `end()`. *Expect:* `Ok(NeedsAttention)`. The events after the launches are `b lost`, `run needs_attention`, `a waiting_for_retry`, and nothing more. The attempt of `a` has the reason `check_failed` and the `detail` of case 26; the state has `retry_at` `2026-12-25T03:00:39.000Z`; the clock holds no pending sleep. *Checks:* CK7, HL2.
-
-## Acceptance cases, `engine_retries`: the functions
-
-The fixture of the cases 37 to 50: `D` is the canonical path of a temporary folder with the two folders `D/o` and `D/w`. Unless a row says otherwise, `D/o/result.json` holds `{"rows":3}`, `D/w/schema.json` holds `S`, the check is `ResultCheck { file: "result.json", schema: "schema.json" }`, and the action is one call `check_result("<D>/o", "<D>/w", &check)`. `R` is `<D>/o/result.json` and `W` is `<D>/w/schema.json`. “Mismatch at K” is `Err(CheckError::Mismatch { file: R, schema: W, keyword: K })`. These tests are plain `#[test]` functions.
-
-**37. What is judged.**
-
-| `D/w/schema.json` | `D/o/result.json` | Answer |
-| --- | --- | --- |
-| `S` | `{"rows":3}` | `Ok(())` |
-| `S` | `{"rows":3}` and a line feed | `Ok(())` |
-| `{"type":"null"}` | `null` | `Ok(())` |
-| `{"type":"integer"}` | `3` | `Ok(())` |
-| `true` | `{"anything":[1,2]}` | `Ok(())` |
-| `{}` | `null` | `Ok(())` |
-| `S` | `{"rows":0,"rows":3}` | `Ok(())` |
-| `S` | `{"rows":3,"rows":0}` | Mismatch at `/properties/rows/minimum` |
-
-*Checks:* CR6, CR7, CR8.
-
-**38. The texts of the check.** *Start:* `D/o` and `D/w` are empty. *Action:* every text of the table once as `check.file`, with the schema text `schema.json`, and once as `check.schema`, with the file text `result.json`. *Expect:* the error of the row, with `field` `CheckField::File` in the first call and `CheckField::Schema` in the second, and with `text` equal to the text.
-
-| Text | Error |
-| --- | --- |
-| the empty text | `EmptyPath` |
-| `a`, U+0007, `b` | `ControlCharacter` |
-| `a`, U+007F, `b` | `ControlCharacter` |
-| `/etc/x.json` | `AbsolutePath` |
-| `../x.json` | `ParentComponent` |
-| `a/../x.json` | `ParentComponent` |
-| `a/..` | `ParentComponent` |
-| `/a/../b`, U+0007 | `ControlCharacter` |
-| `/../x` | `AbsolutePath` |
-
-The `Display` texts of four of them: `check.file is empty`; `check.schema "/etc/x.json" is an absolute path`; `check.file "../x.json" holds the path component ".."`; `check.file "a\u{7}b" holds a control character`, in which `\u{7}` is six characters and no control character. *Catches:* a check that opens the result file before it has judged the text of the schema: the second call of every row would then answer `Open`. *Checks:* CR1, CR2.
-
-**39. Which fault is named.**
-
-| `check.file` | `check.schema` | The files | Answer |
-| --- | --- | --- | --- |
-| `../r.json` | the empty text | none | `ParentComponent { field: File, .. }` |
-| `missing.json` | the empty text | none | `EmptyPath { field: Schema }` |
-| `result.json` | `schema.json` | none | `Open { field: File, .. }` |
-| the same | the same | result `{"rows":`, schema `{"type":` | `NotJson { field: File, .. }` |
-| the same | the same | result 262 145 times `x`, no schema | `TooLarge { field: File, .. }` |
-| the same | the same | result `{"rows":0}`, no schema | `Open { field: Schema, .. }` |
-| the same | the same | result `{"rows":0}`, schema `{"type":` | `NotJson { field: Schema, .. }` |
-| the same | the same | result `{"rows":0}`, schema `{"type":5}` | `NotSchema { .. }` |
-
-*Checks:* CR1.
-
-**40. Files that cannot be opened, and links.** For the result file, and in the same way for the schema file with `field` `Schema`:
-
-| At the place of the file | Answer |
-| --- | --- |
-| nothing | `Open { field, source }` with `WalkError::Io` whose cause has the kind `NotFound`; `error_line` starts with `cannot open the result file: cannot walk the path <R>: ` (for the schema: `cannot open the schema file: cannot walk the path <W>: `) |
-| a folder | `Open { field, source }` with `WalkError::NotRegular` |
-| a symbolic link to a regular file in the folder `D/elsewhere`, which holds the good text | `Ok(())` |
-| a symbolic link to a name that does not exist | `Open { field, source }` with `WalkError::Io`, kind `NotFound` |
-| a symbolic link to a folder | `Open { field, source }` with `WalkError::NotRegular` |
-
-And: with the first argument `<D>/lo`, where `D/lo` is a symbolic link to the folder `D/o`, the answer is `Ok(())`. With the first argument `o`, which is no absolute path, the answer is `Open { field: File, source }` with `WalkError::NotAbsolute`. *Checks:* CR4.
-
-**41. The bound on the size.** `MAX_CHECK_BYTES` is 262 144.
-
-| `D/o/result.json` | `D/w/schema.json` | Answer |
-| --- | --- | --- |
-| `"`, 262 142 times `a`, `"`: 262 144 bytes | `{"type":"string"}` | `Ok(())` |
-| `"`, 262 143 times `a`, `"`: 262 145 bytes | `{"type":"string"}` | `TooLarge { field: File, path: R, limit: 262144 }` |
-| 262 145 times `x` | `S` | `TooLarge { field: File, path: R, limit: 262144 }`, and not `NotJson` |
-| `1` | `{"description":"`, 262 126 times `a`, `"}`: 262 144 bytes | `Ok(())` |
-| `1` | the same with 262 127 times `a`: 262 145 bytes | `TooLarge { field: Schema, path: W, limit: 262144 }` |
-
-The `error_line` of the second row is `the result file <R> is larger than 262144 bytes`. *Checks:* CR5.
-
-**42. Texts that are no JSON.** The schema is `S` in the rows of the result file, and the result is `1` in the rows of the schema file. The answer is `NotJson { field, path, fault, line, column }`; `line` and `column` are compared where the row gives them.
-
-| The file | Its bytes | `fault` | `line`, `column` |
-| --- | --- | --- | --- |
-| result | none: the file is empty | `Eof` | 1, 0 |
-| result | `{"rows":` | `Eof` | 1, 8 |
-| result | `{"rows":3} x` | `Syntax` | 1, 12 |
-| result | U+FEFF, then `{"rows":3}` | `Syntax` | 1, 1 |
-| result | `{"rows":1e999}` | `Syntax` | |
-| result | the three bytes `"`, 0xFF, `"` | `Syntax` | |
-| result | 200 times `[` | `Syntax` | |
-| schema | none: the file is empty | `Eof` | 1, 0 |
-| schema | `{"type":` | `Eof` | 1, 8 |
-
-The `error_line` of the second row is `the result file <R> is not JSON: the text ends too early at line 1, column 8`, and that of the third is `the result file <R> is not JSON: a syntax error at line 1, column 12`. *Checks:* CR6.
-
-**43. Documents that are no schema.** The result is `1`. The answer is `NotSchema { path: W, at }`.
-
-| `D/w/schema.json` | `at` |
-| --- | --- |
-| `5` | the empty text |
-| `"text"` | the empty text |
-| `null` | the empty text |
-| `[]` | the empty text |
-| `{"type":5}` | `/type` |
-| `{"pattern":"("}` | `/pattern` |
-| `{"properties":{"rows":{"minimum":"x"}}}` | `/properties/rows/minimum` |
-
-The `error_line` of the fifth row is `the schema file <W> is not a JSON Schema: see "/type" in it`. *Checks:* CR7.
-
-**44. References.** The result is `1` unless the row names another. In the third and the fourth row the file `D/w/other.json` exists and holds `true`.
-
-| `D/w/schema.json` | Answer |
-| --- | --- |
-| `{"$ref":"https://example.invalid/other.json"}` | `SchemaReference { path: W }` |
-| `{"$ref":"http://example.invalid/other.json"}` | `SchemaReference { path: W }` |
-| `{"$ref":"other.json"}` | `SchemaReference { path: W }` |
-| `{"$ref":"file://<D>/w/other.json"}` | `SchemaReference { path: W }` |
-| `{"$ref":"urn:example:other"}` | `SchemaReference { path: W }` |
-| `{"$ref":"#/$defs/none"}` | `SchemaReference { path: W }` |
-| `{"$schema":"https://example.invalid/my-meta"}` | `SchemaReference { path: W }` |
-| `{"$id":"https://example.invalid/a/s.json","$ref":"sibling.json"}` | `SchemaReference { path: W }` |
-| `{"$ref":"https://json-schema.org/draft/2020-12/schema"}`, with the result `{"type":"object"}` | `Ok(())` |
-| the same, with the result `{"type":5}` | Mismatch at `/properties/type/anyOf` |
-
-The `error_line` of the first row is `the schema file <W> refers to a document, a part or a meta-schema that it does not hold`. *Catches:* in the third and the fourth row, a check that reads another file for a schema: it would answer `Ok(())`. *Checks:* CR7.
-
-**45. Parts of the same file, drafts and the two boolean schemas.**
-
-| `D/w/schema.json` | `D/o/result.json` | Answer |
-| --- | --- | --- |
-| `{"$defs":{"n":{"type":"integer"}},"$ref":"#/$defs/n"}` | `1` | `Ok(())` |
-| the same | `"x"` | Mismatch at `/$defs/n/type` |
-| `{"$id":"https://example.invalid/s.json","$defs":{"n":{"$anchor":"num","type":"integer"}},"$ref":"#num"}` | `1` | `Ok(())` |
-| `{"$ref":"#"}` | `{"a":[1,{"b":null}]}` | `Ok(())` |
-| `{"type":"object","additionalProperties":{"$ref":"#"}}` | `{"a":{"b":{}}}` | `Ok(())` |
-| the same | `{"a":{"b":1}}` | Mismatch at `/type` |
-| `{"$schema":"http://json-schema.org/draft-07/schema#","type":"object"}` | `1` | Mismatch at `/type` |
-| `{"$schema":"http://json-schema.org/draft-04/schema#","type":"object"}` | `1` | Mismatch at `/type` |
-| `{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object"}` | `{}` | `Ok(())` |
-| `false` | `1` | Mismatch at the empty text |
-| `{"properties":{"a":false}}` | `{"a":1}` | Mismatch at `/properties/a` |
-
-*Checks:* CR7, CR8.
-
-**46. The keyword of a result that does not match.** Every row differs from a result that matches in one keyword (TH8). `ROWS` is the schema `{"$defs":{"row":{"type":"object","properties":{"id":{"type":"integer"}}}},"type":"object","properties":{"rows":{"type":"array","items":{"$ref":"#/$defs/row"}}}}`.
-
-| `D/w/schema.json` | `D/o/result.json` | Answer |
-| --- | --- | --- |
-| `S` | `{"rows":0}` | Mismatch at `/properties/rows/minimum` |
-| `S` | `{"rows":"3"}` | Mismatch at `/properties/rows/type` |
-| `S` | `{}` | Mismatch at `/required` |
-| `S` | `{"rows":3,"extra":1}` | Mismatch at `/additionalProperties` |
-| `S` | `[1]` | Mismatch at `/type` |
-| `ROWS` | `{"rows":[{"id":1},{"id":"x"}]}` | Mismatch at `/$defs/row/properties/id/type` |
-| `{"enum":["api","file"]}` | `"x"` | Mismatch at `/enum` |
-| `{"type":"string","pattern":"^[a-z]+$"}` | `"X"` | Mismatch at `/pattern` |
-
-The `error_line` of the first row is `the result file <R> does not match the schema file <W> at its keyword "/properties/rows/minimum"`. *Checks:* CR8.
-
-**47. Nothing of the result is in the error.** *Expect, for every row:* the answer of the row, and none of the four texts `format!("{error}")`, `format!("{error:?}")`, `error_line(&error)` and `check_detail(&error)` holds `tok-201-not-real` or `TOK-201-not-real`.
-
-| `D/w/schema.json` | `D/o/result.json` | Answer |
-| --- | --- | --- |
-| `S` | `{"rows":3,"tok-201-not-real":1}` | Mismatch at `/additionalProperties` |
-| `S` | `{"rows":"tok-201-not-real"}` | Mismatch at `/properties/rows/type` |
-| `ROWS` | `{"rows":[{"id":1},{"id":"tok-201-not-real"}]}` | Mismatch at `/$defs/row/properties/id/type` |
-| `{"enum":["api","file"]}` | `"tok-201-not-real"` | Mismatch at `/enum` |
-| `{"type":"string","pattern":"^[a-z]+$"}` | `"TOK-201-not-real"` | Mismatch at `/pattern` |
-| `S` | `"tok-201-not-real`, a text that is cut | `NotJson { field: File, fault: Eof, line: 1, column: 17, .. }` |
-| `S` | `{"rows":3} tok-201-not-real` | `NotJson { field: File, fault: Syntax, .. }` |
-| `S` | `tok-201-not-real` | `NotJson { field: File, fault: Syntax, .. }` |
-
-*Checks:* CR9.
-
-**48. `check_detail`.** `MAX_CHECK_DETAIL_CHARS` is 1 024. The test builds the errors of the first five rows itself.
-
-| Error | `check_detail` |
-| --- | --- |
-| `SchemaReference { path }` with a path of so many `a` that `error_line` has exactly 1 024 characters | equal to `error_line` |
-| the same with one `a` more | the first 1 024 characters of `error_line`, then `...`: 1 027 characters |
-| `SchemaReference { path }` with a path of 2 000 times `ü` | the first 1 024 characters of `error_line`, then `...`: 1 027 characters |
-| `Unfinished` | `the result check did not finish` |
-| `TooLarge { field: File, path: "/d/", U+001B, "x", limit: 262144 }` | `the result file /d/`, U+FFFD, `x is larger than 262144 bytes` |
-| the answer of `check_result` for the schema `{"properties":{"<N>":{"type":"integer"}}}` and the result `{"<N>":"x"}`, where N is 2 000 times `k` | it is a `Mismatch` whose `keyword` has 2 017 characters; `check_detail` has 1 027 characters, starts with `the result file <R> does not match` and ends with `...` |
-
-*Checks:* CR12, 200 D21.
-
-**49. Nothing is kept between two calls.** *Action:* `check_result` with the files of the fixture; the test replaces `D/w/schema.json` with `{"type":"array"}` and calls again; it replaces `D/o/result.json` with `[]` and calls again; it removes `D/w/schema.json` and calls again. *Expect:* `Ok(())`; Mismatch at `/type`; `Ok(())`; `Open { field: Schema, .. }`. *Checks:* CR10.
-
-**50. How the two paths are built.**
-
-| The arguments and the check | The files | Answer |
-| --- | --- | --- |
-| `<D>/o`, `<D>/w/` with a `/` at its end; `file: ./out//result.json`, `schema: schemas/./s.json` | `D/o/out/result.json` holds `{"rows":0}`, `D/w/schemas/s.json` holds `S` | `Mismatch { file: "<D>/o/out/result.json", schema: "<D>/w/schemas/s.json", keyword: "/properties/rows/minimum" }` |
-| `<D>/o`, `<D>/w`; `file: .` | those of the fixture | `Open { field: File, source }` with `WalkError::NotRegular` |
-| `<D>/o`, `<D>/w`; `file: result.json/` | those of the fixture | `Ok(())` |
-| `<D>/o`, `<D>/w`; `file: a..b.json` | `D/o/a..b.json` holds `{"rows":3}` | `Ok(())` |
-| `<D>/o`, `<D>/w`; `file: ...` | `D/o/...` is a regular file that holds `{"rows":3}` | `Ok(())` |
-
-*Checks:* CR2, CR3.
-
-**51. The small types.** *Expect:* `CheckField::File.name()` is `check.file` and `CheckField::File.what()` is `result`; `CheckField::Schema.name()` is `check.schema` and `CheckField::Schema.what()` is `schema`. `JsonFault::Syntax` displays as `a syntax error` and `JsonFault::Eof` as `the text ends too early`. *Checks:* 4.3.
-
-**52. `retry_delay`.** *Action:* `retry_delay(Duration::from_secs(d), b, n)` for every row. *Expect:* `Duration::from_secs` of the last column.
+**25. `retry_delay`.** A plain `#[test]` function. *Action:* `retry_delay(Duration::from_secs(d), b, n)` for every row. *Expect:* `Duration::from_secs` of the last column.
 
 | `d` | `b` | `n` | Seconds |
 | --- | --- | --- | --- |
@@ -438,9 +174,9 @@ The `error_line` of the first row is `the result file <R> does not match the sch
 
 ## Acceptance cases, `engine_retries_real`
 
-The fixture is that of `engine_core_real`: a `Sandbox`, the configuration from its three roots, a `FileStore` on its data root, a `ManualClock` at T0 for the engine, the launcher `pero_acceptance::launcher(&sandbox)`, the gate `Unlimited`, and the same start. The wrappers take their time from the clock file of the sandbox, which shows T0 until a test moves it. The workflow of a case is `HEAD` and the text that the case shows. `OUT(x)` is the output folder of the step `x`. Where a case names the schema, the file `schema.json` in the apps root of the sandbox holds `S` before `start_run`. Every command ends by itself at once (TH9).
+The fixture is that of `engine_core_real`: a `Sandbox`, the configuration from its three roots, a `FileStore` on its data root, a `ManualClock` at T0 for the engine, the launcher `pero_acceptance::launcher(&sandbox)`, the gate `Unlimited`, and the same start. The wrappers take their time from the clock file of the sandbox, which shows T0 until a test moves it. The workflow of a case is `HEAD` and the text that the case shows. `OUT(x)` is the output folder of the step `x`. Every command ends by itself at once (TH9).
 
-**53. A command that succeeds at its third attempt.** *Workflow:*
+**26. A command that succeeds at its third attempt.** *Workflow:*
 
 ```yaml
 steps:
@@ -454,31 +190,7 @@ steps:
 
 *Action:* `start_run`; `end()`. No clock is moved. *Expect:* `Ok(Success)`. `a` has three attempts, numbered 1 to 3, each with a `process`: the first two have `exit_code` 1 and the reason `exit_code`, the third has `exit_code` 0 and no reason. For n from 1 to 3, `step_result(run, a, n)` of the store is a result with `attempt` n, and the log of attempt n, read through the store, has one entry with the text `try n`. `OUT(a)/n` and `OUT(b)/copy` both hold `3` and a line feed. `active_runs()` is empty. *Checks:* RT4, WT4, WT5, WT8.
 
-**54. A check that fails and then passes.** *Workflow:*
-
-```yaml
-steps:
-  - id: a
-    retries: {attempts: 2}
-    check: {file: result.json, schema: schema.json}
-    run: if test -f "$PERO_OUTPUT_DIR/seen"; then echo '{"rows":3}' > "$PERO_OUTPUT_DIR/result.json"; else touch "$PERO_OUTPUT_DIR/seen"; echo '{"rows":0}' > "$PERO_OUTPUT_DIR/result.json"; fi
-```
-
-The schema is there. *Action:* `start_run`; `end()`. *Expect:* `Ok(Success)`. `a` has two attempts, both with `exit_code` 0. The first has the reason `check_failed` and the `detail` `the result file <OUT(a)>/result.json does not match the schema file <V>/schema.json at its keyword "/properties/rows/minimum"`, where V is `invocation.workdir` of the stored state. The second has no reason and no `detail`. *Checks:* CK1 to CK3, CK5, CR8, RT2.
-
-**55. A command that writes no result.** *Workflow:*
-
-```yaml
-steps:
-  - id: a
-    check: {file: result.json, schema: schema.json}
-    run: echo done
-  - {id: b, run: echo b, needs: [a]}
-```
-
-The schema is there. *Action:* `start_run`; `end()`. *Expect:* `Ok(Failed)`. `a` has one attempt with `exit_code` 0, the reason `check_failed`, and a `detail` that starts with `cannot open the result file: cannot walk the path <OUT(a)>/result.json: `. Its log has one entry with the text `done`. `b` is `not_run` and names `a`. *Checks:* CK3, CR4, FR2, 200 N1.
-
-**56. The wait between two attempts.** *Workflow:*
+**27. The wait between two attempts.** *Workflow:*
 
 ```yaml
 steps:
@@ -491,41 +203,38 @@ steps:
 
 ## Unit cases
 
+None of these is frozen: they are the developer's, and a later task that changes a statement changes its case.
+
 | # | Case | Checks |
 | --- | --- | --- |
-| 57 | The decision, from a step state and the settings alone: every reason of 5.7 with an attempt left and without one; a step whose earlier attempts are start failures; `lost` and `stopped` with attempts left | RT2 to RT5, RT9 |
-| 58 | The rest of a text and the path of a file: an empty rest, parts that are `.`, doubled `/`, a folder with and without a `/` at its end | CR3 |
-| 59 | A blocking task of the check that does not return gives `CheckError::Unfinished`, and the attempt is `check_failed` with the `detail` `the result check did not finish` | CK4 |
-| 60 | With a store that counts, the result of an attempt is read once: for an attempt without a check, for one whose check passes and for one whose check fails | CK5, 200 E2 |
-| 61 | The twin of the third test of `halted.rs` for a broken run: a permit that comes in the same poll as an end whose write is refused starts nothing. And the same with a retry that is due in that poll. The test says in a comment which of its orders no statement gives | HL4, 200 Z1; code review 2 of 200, findings 1 and 2 |
-| 62 | With a logger that records: one line at `info` for every write of `waiting_for_retry`, with the run, the step, the number of the attempt, the reason and `retry_at`; no line holds a `detail`, a command text or a secret value; a check that fails logs nothing of its own | LG1, LG2, 200 I2 |
-| 63 | Three steps whose waits complete by one move of the clock are asked for and started in the order of the file, whatever the order in which their attempts ended | WT3 |
-| 64 | The `Display` text of every variant of `CheckError`, as 4.3 writes it, for both values of `field` | 4.3 |
-| 65 | An attempt with a check that ends in a broken run: the check is made, and the one write of the end carries its answer | CK7, HL2 |
+| 28 | The decision, from a step state and the settings alone: every reason of 5.7 with an attempt left and without one, `check_failed` among them, which no run of this task produces; a step whose earlier attempts are start failures; `lost` and `stopped` with attempts left | RT2 to RT5, RT9 |
+| 29 | With a store that counts, the result of an attempt is read once: for an attempt that succeeds, for one that is retried and for one that fails for good | 200 E2; code review 1 of 200, point 6 |
+| 30 | The twin of the third test of `halted.rs` for a broken run: a permit that comes in the same poll as an end whose write is refused starts nothing. And the same with a retry that is due in that poll. The test says in a comment which of its orders no statement gives | HL4, 200 Z1; code review 2 of 200, findings 1 and 2 |
+| 31 | With a logger that records: one line at `info` for every write of `waiting_for_retry`, with the run, the step, the number of the attempt, the reason and `retry_at`; no line holds a `detail`, a command text or a secret value | LG1, LG2, 200 I2 |
+| 32 | Three steps whose waits complete by one move of the clock are asked for and started in the order of the file, whatever the order in which their attempts ended | WT3 |
+| 33 | A step with a `check` is not checked. The workflow is `HEAD` and a step `{id: a, run: echo a, check: {file: result.json, schema: schema.json}, retries: {attempts: 2, delay: 30s}}`; neither file exists. Attempt 1 ends with code 0: the step is `success` with one attempt that has no reason and no `detail`, nothing is written `waiting_for_retry`, and the clock holds no pending sleep. The same start with code 1: the step is `waiting_for_retry` with the reason `exit_code`, as a step without a `check` is. 205 replaces this case | NC1, NC2 |
 
 ## Reading cases
 
 | # | Case | Checks |
 | --- | --- | --- |
-| 66 | The engine touches the file system in the three places of DS1 and nowhere else; the code of the check opens a file only through `pero_platform::open_walked`, and names no `std::fs` function that opens, reads or asks about a path | DS1, CR4 |
-| 67 | The only sleep that the crate awaits is `Clock::sleep_until` with the `retry_at` of a written state; nothing calls `Clock::sleep`, and nothing of `tokio::time` is named | DS2, WT1 |
-| 68 | A validator is built only through `jsonschema::options().with_retriever(…).build(…)`, with a retriever that returns an error and does nothing else; `jsonschema` is named only in the code of the check; the crate has no `static`, no `OnceLock` and no cache that holds a schema, a validator or a result | DS5, CR7, CR10 |
-| 69 | Of an error of `serde_json` the code reads `classify()`, `line()` and `column()`; of an error of `jsonschema` the variant of its kind, `instance_path()` and `schema_path()`. No `Display`, `Debug` or `masked()` text of either reaches a `CheckError` or the log, and no value of the result is formatted | CR9, LG2 |
-| 70 | No item of 200 section 4 has changed: no type parameter, no bound, no trait method, no member of `StepLaunch`, `RunStart`, `EngineSettings` or `StartedRun`, no variant of the three error enums of 200; `Engine::new` has its six arguments | 4.4, 200 section 8 |
-| 71 | `retry_delay` has no loop over the attempts; the check runs inside `spawn_blocking` and nowhere else; outside tests there is no `unwrap`, `expect`, `panic!` or `unreachable!` | DL2, CK2, `CLAUDE.md` |
-| 72 | A unit test that pins an order which no statement of 200 or of this task gives says so in a comment | 9.3 |
-| 73 | A named pipe at the place of one of the two files cannot hold a check: the file is opened by `open_walked`, which does not wait for a writer. No test makes such a pipe, because a test that hangs there could not be ended | CR11 |
+| 34 | The only sleep that the crate awaits is `Clock::sleep_until` with the `retry_at` of a written state; nothing calls `Clock::sleep`, and nothing of `tokio::time` is named. For a step that waits, the run task holds that one sleep and starts no task and no thread | DS2, DS3, WT1 |
+| 35 | No item of 200 section 4 has changed: no type parameter, no bound, no trait method, no member of `StepLaunch`, `RunStart`, `EngineSettings` or `StartedRun`, no variant of the three error enums of 200; `Engine::new` has its six arguments; and the crate has one new public item, `retry_delay`. Nothing that the task added calls `StartedAttempt::stopper` or a `StopFn`, sends a signal or keeps a secret value | 4.4, D23, DS4, 200 section 8 |
+| 36 | `retry_delay` has no loop over the attempts; outside tests there is no `unwrap`, `expect`, `panic!` or `unreachable!` | DL2, `CLAUDE.md` |
+| 37 | A unit test that pins an order which no statement of 200 or of this task gives says so in a comment | 9.3 |
+| 38 | Outside its tests the code of the crate reads no `check` member of a step and names neither `ResultCheck` nor `jsonschema`; it touches the file system only in the two places of 200 Y3; nothing writes the reason `check_failed`; and the decision of RT4 has `check_failed` among its retried reasons | NC1, NC2, FR1, DS1, RT2 |
 
 ## Command cases
 
-Every command that runs `engine_retries_real` or `engine_core_real`, alone or within the workspace, has a time limit of ten minutes at least, and the session never interrupts the test binary while it runs (200 Q7).
+Every command that runs `engine_retries_real` or `engine_core_real`, alone or within the workspace, has a time limit of ten minutes at least, and the session never interrupts the test binary while it runs (200 Q7). `main...HEAD` in a command is the change of the task branch since it left main, whatever main has got since.
 
 | # | Command | Expect | Checks |
 | --- | --- | --- | --- |
-| 74 | `cargo test -p pero-acceptance --test engine_retries`, on macOS and on Linux | Green; no line of standard error starts with `did not run` | TH1, TH10 |
-| 75 | `cargo test -p pero-acceptance --test engine_retries_real`, three times in a row, one run at a time; then `pgrep -fl "pero wrapper"` | Green every time; a failure that does not repeat is recorded as flaky; nothing that the session started is found | TH9, 200 Q5 |
-| 76 | `cargo test -p pero-acceptance --test engine_core --test engine_core_real`, and `git diff --exit-code main -- tests/acceptance/src tests/acceptance/Cargo.toml tests/acceptance/tests/engine_core tests/acceptance/tests/engine_core_real` | Green; the diff is empty | 5.11, TH2 |
-| 77 | `cargo tree -p pero-engine -e features`, and `git diff main -- Cargo.lock` | `jsonschema` appears without the features `default`, `resolve-http` and `resolve-file`; the lock file has no package `reqwest`, and its diff is the two names `jsonschema` and `pero-platform` in the entry of `pero-engine` | section 10, DS5 |
-| 78 | `scripts/check.sh`, after `cargo test -p pero-acceptance --test ops_wire_prune case_67` has passed alone on that tree | Green | `CLAUDE.md` |
-| 79 | `git diff --stat main` | Only paths below `crates/pero-engine/`, `tests/acceptance/tests/engine_retries/`, `tests/acceptance/tests/engine_retries_real/` and `tasks/201-engine-retries-check/`, and the two files `Cargo.lock` and `docs/open-questions.md` | section 10, TH2 |
-| 80 | `ls -d ~/.pero` before and after | It does not exist | |
+| 39 | `cargo test -p pero-acceptance --test engine_retries`, on macOS and on Linux | Green; no line of standard error starts with `did not run` | TH1, TH10 |
+| 40 | `cargo test -p pero-acceptance --test engine_retries_real`, three times in a row, one run at a time; then `pgrep -fl "pero wrapper"` | Green every time; a failure that does not repeat is recorded as flaky; nothing that the session started is found | TH9, 200 Q5 |
+| 41 | `cargo test -p pero-acceptance --test engine_core --test engine_core_real`, and `git diff --exit-code main...HEAD -- tests/acceptance/src tests/acceptance/Cargo.toml tests/acceptance/tests/engine_core tests/acceptance/tests/engine_core_real` | Green; the diff is empty | 5.11, TH2 |
+| 42 | `git diff --exit-code main...HEAD -- Cargo.lock Cargo.toml crates/pero-engine/Cargo.toml` | Empty: the task adds no dependency | section 10, D23 |
+| 43 | `scripts/check.sh`, after `cargo test -p pero-acceptance --test ops_wire_prune case_67` has passed alone on that tree | Green | `CLAUDE.md` |
+| 44 | `git diff --stat main...HEAD` | Only paths below `crates/pero-engine/src/`, `tests/acceptance/tests/engine_retries/`, `tests/acceptance/tests/engine_retries_real/` and `tasks/201-engine-retries-check/`, and the file `docs/open-questions.md` | section 10, TH2 |
+| 45 | `ls -d ~/.pero` before and after | It does not exist | |
+| 46 | `grep -rn -E 'check:\|on_success:\|on_failure:\|always:\|notify:\|safe_to_restart:' tests/acceptance/tests/engine_retries tests/acceptance/tests/engine_retries_real` | Nothing is found: no workflow text of the two targets has one of these keys | TH11 |

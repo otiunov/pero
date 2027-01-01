@@ -71,3 +71,91 @@ The findings are in `design-review-1.md`.
 Nothing was removed with `rm`. Both build folders of the review's scratch builds were cleared with `cargo clean`.
 
 - `target/dr1-201/` in the worktree, ignored by git: `proto/` (the sources and the lock file of the measurement crate), `ws/` (a scratch copy of the tracked tree with the prototype of point 2 of the review in `crates/pero-engine/` and `tests/acceptance/tests/engine_retries/main.rs`) and five small output files.
+
+## Design, iteration 2
+
+### What it did
+
+- It follows `design-review-1.md` (`Verdict: changes requested`) and the split that the review made and the board now has: 201 keeps retries, and the result check is the task `205-engine-result-check`.
+- `spec.md` and `test-cases.md` are cut to retries. Everything of the result check was moved, unchanged, into the new file `for-205.md`, which names F1 and F2 at its top and says what 201 leaves for 205.
+- `docs/open-questions.md`, section `## 201-engine-retries-check`: the entries of the check left for `for-205.md`; A1, A7 and A16 were reworded; A19 is new.
+- No statement of the retry half changed its meaning. No scratch build was made: the iteration adds no claim that a build would prove. The moved text was compared line by line with iteration 1 (`git show 9c01fc1:…` into a scratch file, then one `grep` of whole lines): every statement, row, case and entry in part 5 of `for-205.md` is a line of the old files. Three things were read: `crates/pero-platform/src/clock.rs` for F10, the code of `crates/pero-engine/src/` for what the merged engine does with a `check` (nothing), and the manifest of the reviewer's prototype, which differs from main by the two crates of the check and by nothing else.
+
+### Answers to the findings of design review 1
+
+- **F1 (P0).** Not resolved in this task, by the split: the check left 201, which has no code of a check and no `jsonschema` (NC1, NC2, D23), and `for-205.md` names F1 at its top with the two ways that the review gives.
+- **F2 (P2).** The same: it left with the check. `for-205.md`, part 1, has what the review asks to be restated: the cost with both files measured, a bound for the schema file, and how many checks may be at their peak together.
+- **F3.** CK6 left with the check; `for-205.md`, part 2, says that it needs a case. In what stayed, DS3 and DS4 had no case either: the reading cases 34 and 35 hold them now.
+- **F4.** D12 and A14 left with the check, and `for-205.md` marks A14 for the person. RT2 keeps `check_failed`, so A1, which is for the person, and K12 now name the consequence, and the entry A1 of `docs/open-questions.md` has the choice (d).
+- **F5.** A7 stays, because the output folder is kept by WT5. K6 and A7 carry the sentence that the review asks for, in the example of the concept, and the entry A7 of `docs/open-questions.md` has the choice (c). Case 30 moved to `for-205.md`.
+- **F6.** Section 7 has two lists: CN1, CN2 and CN7 bind 204; CN3, CN4 and CN6 are proposals to it. D21 and A16 say the same. CN5, which the review lists among the binding ones, is about a check that runs: it went to `for-205.md`.
+- **F7.** `CheckError::Unfinished` left with the check; `for-205.md`, part 2, lists the finding.
+- **F8.** A note only: K5 quotes the comment of `StepState::invocation` and names the contracts backlog. No member changes.
+- **F9.** It left with the check; `for-205.md`, part 2, lists the last row of case 44 and the second sentence of TH8.
+- **F10.** U5 is closed by reading: the sleep of the system clock sets a timer for the time that is left, but for no more than `SystemClock::MAX_TIMER_WAIT`, 30 s, and then reads the time again. K4 says so.
+
+### What changed in the statements
+
+The ids of what stayed are those of iteration 1.
+
+- Letter for letter as in iteration 1, checked by comparing the lines of the two versions: RT1, RT3 to RT9, DL1 to DL3, WT1 to WT9, HL1 to HL4, GT1 to GT3, LG1, DS2, DS4, TH1, TH2, TH5 to TH7, TH9, TH10, CN1, CN2, CN6, K3, K10, K11, A2 to A6, A8, A15, and the bodies of the cases 1 to 24 except the one sentence added to case 6.
+- Reworded without a new meaning for retries: RT2 (a sentence on why `check_failed` is in the list before anything writes it); DL4 (it names the time between the end of an attempt and its write, where it named the check); LG2 and DS3 (without their sentence on the check); FR1 (the task adds no reason); DS1 (200 Y3 holds unchanged: two places, and no `check` is read); TH3 and TH4 (the two notes of the review for the acceptance test author); TH8 (its first sentence only); CN3, CN4 and CN7 (as the two lists of section 7 need them; CN3 and CN4 are proposals now); D21 and A16 (the same split); D1, D2, D6 and D20 (a source added); K4 (F10), K5 (F8), K6 and A7 (F5), K12 and A1 (F4); U3 (without its sentence on the check).
+- Gone to `for-205.md`: D10 to D19, CK1 to CK7, CR1 to CR12, FR2, DS5, CN5, K1, K2, K7 to K9, A9 to A14, A17, A18, U4, U6, U7, and the sections 4.3, 5.5 and 5.6 as they were.
+- New: D22, D23, NC1, NC2, TH11, K13, A19, U8, and the paragraph “205” of section 8.
+- Closed: U1 and U2, by the build of the review; U5, by F10.
+
+### The case numbers
+
+46 cases: 25 acceptance in-process (24 through the engine and one on `retry_delay`), 2 acceptance with a real wrapper, 6 unit, 5 reading, 8 command.
+
+| Iteration 1 | Now |
+| --- | --- |
+| 1 to 24 | 1 to 24, unchanged; case 6 got one sentence on `check_failed` |
+| 25 to 51 | `for-205.md` |
+| 52 | 25 |
+| 53 | 26 |
+| 54, 55 | `for-205.md` |
+| 56 | 27 |
+| 57 | 28 |
+| 58, 59 | `for-205.md` |
+| 60 | 29, without its two rows on the check; the old text is in `for-205.md` |
+| 61 | 30 |
+| 62 | 31, without its part on the check |
+| 63 | 32 |
+| 64, 65 | `for-205.md` |
+| none | 33, new: a step with a `check` is not checked (NC1, NC2) |
+| 66 | `for-205.md`; what it said of the file system is in 38 |
+| 67 | 34, with DS3 |
+| 68, 69 | `for-205.md` |
+| 70 | 35, with D23 and DS4 |
+| 71 | 36, without its part on `spawn_blocking`, which is in `for-205.md` |
+| 72 | 37 |
+| 73 | `for-205.md` |
+| none | 38, new: no `check` is read, and nothing writes `check_failed` |
+| 74, 75, 76 | 39, 40, 41 |
+| 77 | 42, written anew: the task adds no dependency; the old text is in `for-205.md` |
+| 78, 79, 80 | 43, 44, 45 |
+| none | 46, new: no workflow text of the two targets has a `check`, a hook, `notify` or `safe_to_restart` (TH11) |
+
+Two more changes to the command cases: 41, 42 and 44 compare with `main...HEAD`, the change of the branch since it left main, because main has moved since the branch was cut; and 44 no longer lists `Cargo.lock`.
+
+### For the acceptance test author
+
+From design review 1, point 2, which built a target of this form; neither is a finding.
+
+- A new target takes the frozen support file of 200 in with `#[path = "../engine_core/support.rs"]` and `#[allow(dead_code)]` on that `mod` line, with no harness file and no manifest entry. The frozen file does not pass on the trait `pero_contracts::state::StateFile`: the new target imports it for `to_json`.
+- “Attempt n of `x` ends” (TH4) is built from public items of that file. Its helpers `end`, `end_with` and `end_bytes` write to the result file of the first launch of a step, so they serve attempt 1 only. For attempt n: take the `StepLaunch` of `x` with `attempt == n` from `launches()`, build the result with `result(x, secs, exit)` and set its `attempt` to n, write it next to `result_file` and rename it onto that path, then call `end_without(x, secs)`, which sets the clock and ends the wait of whichever attempt of `x` is open.
+- `launched(x)` waits for the second `x running`, the first launch. A later launch that follows attempts which all came to a launch is the `x running` number 2n, through `seen_times`; where an earlier attempt failed before its launch (the cases 10 to 12) the case text gives the list of events to count from.
+- `at_launch(x)` answers for the first launch. What the store held and whether the output folder was there at a later call of the launcher (the cases 1 and 17) is in the members `held` and `output_dir` of the `Start` events of `events()`.
+- No workflow of the two targets has a `check`, a hook, `notify` or `safe_to_restart` (TH11): the frozen tests of this task must stand when 205, 202 and 203 are merged.
+
+### For a person
+
+The assumptions of the retry half that change what a user sees: A1 (which reasons are retried; with 205 a failed check too, also for a fault of the schema file), A4 (no largest delay and no largest number of attempts), A6 (a step that waits holds no place of a pool), A7 (the output folder is kept, so a check of 205 can pass on a file of an earlier attempt) and A16 (a cancel drops the wait; that it makes the step `failed` is a proposal to 204).
+
+### Leftovers
+
+Nothing was removed with `rm`. No build was made, so there is no build output.
+
+- `target/design2-201/` in the worktree, ignored by git: two text files. `old-all.md` is the specification, the test cases and the open questions of iteration 1 as `git show` gave them, and `spec-diff.txt` is the list of the lines of the new specification that are not in them. They were used to check that `for-205.md` holds the moved text letter for letter and that the statements listed above did not change.
+- What iteration 1 and the review left is listed above and is still there.
