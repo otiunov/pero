@@ -8,5 +8,6 @@ mod halted;
 mod order;
 mod retries;
 mod starting;
-mod support;
+// The bench is also used by the unit tests that stand next to their code.
+pub(crate) mod support;
 mod texts;

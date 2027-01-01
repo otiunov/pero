@@ -24,35 +24,52 @@
 //! before this run. The history is a third seam, [`NoHistory`] until the caller gives one
 //! with [`Engine::with_history`].
 //!
-//! What this crate does not do yet, each with a task of its own: the result check, rerun
-//! and resume, cancel. Until then a step with a `check` ends as a step without one, and
-//! nothing here asks a wrapper to stop its command.
+//! After a restart of the daemon, [`Engine::adopt`] takes a run that still has a marker
+//! and drives it again, from the documents of the run alone. An attempt that was left open
+//! is watched: a result ends it, and so does a wrapper that is gone; an attempt whose
+//! process cannot be asked is lost when the time of [`lost_after`] has passed, counted in
+//! waits of [`WATCH_POLL`]. A lost attempt of a step that is `safe_to_restart` is started
+//! again by the daemon when the loss is certain, once in a row ([`restart_after_loss`]);
+//! every other lost attempt leaves the run in needs attention. Such a run rests in the
+//! engine, which keeps its run permit.
 //!
-//! The engine takes its time from the clock it was built with, and the one sleep it awaits
-//! is the wait of a step for its retry. It touches the file system in two places only, the
+//! What this crate does not do yet, each with a task of its own: the result check, rerun
+//! and resume, cancel. Until then a step with a `check` ends as a step without one,
+//! nothing here asks a wrapper to stop its command, and nothing drives a run that rests.
+//!
+//! The engine takes its time from the clock it was built with. It awaits two kinds of
+//! sleep: the wait of a step for its retry, and the wait of [`WATCH_POLL`] between two
+//! looks at an attempt that it watches. It touches the file system in two places only, the
 //! output folder of a command and the lookup of the working directory; everything else
 //! goes through the store, the read of the run history included.
 
+mod adopt;
 mod attempt;
 mod engine;
 mod environment;
 mod error;
 mod gate;
+mod held;
 mod launch;
 mod notify;
 mod pending;
 mod retry;
 mod run;
+mod watch;
 
 #[cfg(test)]
 mod tests;
 
+pub use adopt::Adoption;
 pub use engine::{Engine, EngineSettings, RUN_ID_TRIES, RunStart, StartedRun};
 pub use environment::{
     base_environment, close_environment, error_line, is_reserved, param_text, step_environment,
 };
-pub use error::{DETAIL_BAD_RESULT, DETAIL_NO_RESULT, RunError, StartRunError, StepStartError};
+pub use error::{
+    AdoptError, DETAIL_BAD_RESULT, DETAIL_NO_RESULT, RunError, StartRunError, StepStartError,
+};
 pub use gate::{Gate, Unlimited};
 pub use launch::{StartedAttempt, StepLaunch, StepLauncher, StopFn};
 pub use notify::{Health, NOTIFY_LOOK_BACK, NoHistory, NotifyEvent, notify_commands, notify_event};
 pub use retry::retry_delay;
+pub use watch::{LOST_ROOM, WATCH_POLL, lost_after, restart_after_loss, waits_until_lost};
