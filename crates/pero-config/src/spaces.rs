@@ -10,6 +10,7 @@ use std::path::Path;
 
 use pero_contracts::SpaceName;
 use pero_contracts::api::{AccessLevel, ManagedBy};
+use pero_contracts::state::CommandList;
 use pero_contracts::workflow::{Hook, PoolName, VarName};
 use serde::Deserialize;
 use toml::Spanned;
@@ -19,6 +20,7 @@ use crate::error::{ConfigError, ValueError, ValueOrigin, one_line};
 use crate::file;
 use crate::load::{Config, overlap};
 use crate::settings::{DEFAULT_TIMEZONE, SPACE_FILE_SUFFIX, SPACE_FILES_FOLDER, SYSTEM_SPACE};
+use crate::system::{self, SystemSpaceError, SystemValues};
 use crate::tables::{self, RawNotify, RawPools, RawVars, Source, TableOnly, Tables};
 use crate::value;
 
@@ -37,9 +39,10 @@ const SECRETS_FILE: &str = "secrets_file";
 
 /// The spaces of the daemon, each with its values.
 ///
-/// A space exists when it has a space file or a folder in the spaces root. The spaces are
-/// read once, when the daemon starts: a change of a space file, of the folders of the spaces
-/// root or of the main file takes effect at the next start.
+/// A space exists when it has a space file, a folder in the spaces root, or is the built-in
+/// system space, which the daemon adds with [`Spaces::add_system`]. The spaces are read
+/// once, when the daemon starts: a change of a space file, of the folders of the spaces root
+/// or of the main file takes effect at the next start.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Spaces {
     files_folder: Option<String>,
@@ -143,6 +146,80 @@ impl Spaces {
     pub fn ignored(&self) -> &[IgnoredFolder] {
         &self.ignored
     }
+
+    /// Adds the built-in system space, with these values and the values of the daemon
+    /// that `config` holds.
+    ///
+    /// `name` is `SYSTEM_SPACE` as a space name. `config` is the configuration that these
+    /// spaces were loaded from. On an error the spaces are as before the call.
+    ///
+    /// The space is API-managed and has no space file, no folder, no parent, no secrets file
+    /// and no access entry, and its schedules are on. Its variables and its two lists of
+    /// default notification commands are those of `values` and nothing else; its one apps
+    /// root, its time zone and its pools are those of `config`. No other value of `config`
+    /// reaches it, and the function does not ask whether `config` is the configuration of
+    /// the load.
+    ///
+    /// The checks run in this order, and the first failure is returned: the name is
+    /// `system`; the spaces do not hold the system space yet; the time zone of `config`
+    /// exists, by the rule of `Spaces::load`; the pairs of `values.vars` in their order, for
+    /// each the key, then whether the key is new, then the value; the commands of
+    /// `values.notify_failed` in their order; the commands of `values.notify_recovered` in
+    /// their order. What passes is stored as it was passed.
+    ///
+    /// The space is added once: nothing removes or replaces it. A secret provider and an
+    /// access map copy what they need from the spaces when they are built, so the daemon
+    /// builds both after this call. The function reads no file and keeps nothing between two
+    /// calls.
+    pub fn add_system(
+        &mut self,
+        name: &SpaceName,
+        config: &Config,
+        values: &SystemValues,
+    ) -> Result<(), SystemSpaceError> {
+        if name.as_str() != SYSTEM_SPACE {
+            return Err(SystemSpaceError::NotSystem { name: name.clone() });
+        }
+        let Err(place) = self
+            .spaces
+            .binary_search_by(|space| space.name.as_str().cmp(SYSTEM_SPACE))
+        else {
+            return Err(SystemSpaceError::AlreadyAdded);
+        };
+        if !zone_exists(config.timezone()) {
+            return Err(SystemSpaceError::UnknownTimeZone {
+                value: config.timezone().to_owned(),
+            });
+        }
+        let vars = system::vars(&values.vars)?;
+        system::check_commands(CommandList::NotifyFailed, &values.notify_failed)?;
+        system::check_commands(CommandList::NotifyRecovered, &values.notify_recovered)?;
+
+        // Every check has passed: from here on nothing fails, so a refused call has changed
+        // nothing.
+        let space = Space {
+            name: name.clone(),
+            file: None,
+            managed_by: ManagedBy::Api,
+            parent: None,
+            folder: None,
+            apps_roots: vec![config.apps_root().to_owned()],
+            timezone: config.timezone().to_owned(),
+            schedules_on: true,
+            vars,
+            pools: config
+                .pools()
+                .iter()
+                .map(|(name, limit)| (name.clone(), pool(PoolOwner::Daemon, *limit)))
+                .collect(),
+            notify_failed: values.notify_failed.clone(),
+            notify_recovered: values.notify_recovered.clone(),
+            secrets_file: None,
+            access: BTreeMap::new(),
+        };
+        self.spaces.insert(place, space);
+        Ok(())
+    }
 }
 
 /// One space with the values that the settings give it.
@@ -176,7 +253,7 @@ impl Space {
     }
 
     /// Who owns the workflow files: the value of the space file, and the folder mode without
-    /// one.
+    /// one. The built-in system space is `Api`.
     pub fn managed_by(&self) -> ManagedBy {
         self.managed_by
     }
@@ -1023,5 +1100,227 @@ mod tests {
         // Nothing comes from the parent, from the main file or from a folder.
         assert_eq!(access("bare"), BTreeMap::new());
         assert_eq!(access("only-folder"), BTreeMap::new());
+    }
+
+    /// The spaces of a spaces root with these folders and without a main file, with their
+    /// configuration. The temporary folder is returned so that it lives as long as the test.
+    fn loaded(folders: &[&str]) -> (tempfile::TempDir, Config, Spaces) {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path().to_str().unwrap();
+        for name in folders {
+            fs::create_dir_all(format!("{root}/{name}")).unwrap();
+        }
+        let env = Environment::new([
+            ("PERO_DAEMON_SPACES_ROOT", root),
+            ("PERO_DAEMON_APPS_ROOT", "/x/apps"),
+            ("PERO_DAEMON_DATA_ROOT", "/x/data"),
+        ]);
+        let config = Config::load(None, &env).unwrap();
+        let spaces = Spaces::load(&config).unwrap();
+        (folder, config, spaces)
+    }
+
+    fn names(spaces: &Spaces) -> Vec<&str> {
+        spaces.all().iter().map(|s| s.name().as_str()).collect()
+    }
+
+    // Test case 38.
+    #[test]
+    fn the_system_space_takes_its_place_in_an_empty_list_at_the_end_and_at_the_start() {
+        let system = SpaceName::new(SYSTEM_SPACE).unwrap();
+        let none = SystemValues::default();
+        for (folders, expected) in [
+            (&[][..], &["system"][..]),
+            (&["a", "sys", "syste"][..], &["a", "sys", "syste", "system"]),
+            (
+                &["system-2", "system_x", "systems", "t"][..],
+                &["system", "system-2", "system_x", "systems", "t"],
+            ),
+            (&["a", "z"][..], &["a", "system", "z"]),
+        ] {
+            let (_folder, config, mut spaces) = loaded(folders);
+            assert_eq!(spaces.get(&system), None);
+            assert_eq!(spaces.add_system(&system, &config, &none), Ok(()));
+            assert_eq!(names(&spaces), expected);
+            for name in expected {
+                let name = SpaceName::new(*name).unwrap();
+                assert_eq!(spaces.get(&name).map(Space::name), Some(&name));
+            }
+        }
+    }
+
+    #[test]
+    fn the_system_space_has_the_fixed_values_the_passed_ones_and_those_of_the_configuration() {
+        let folder = tempfile::tempdir().unwrap();
+        let t = folder.path().to_str().unwrap();
+        fs::create_dir_all(format!("{t}/spaces/ops")).unwrap();
+        fs::write(
+            format!("{t}/pero.toml"),
+            "schedules_on = false\n[vars]\nREGION = \"eu\"\n[pools]\ndb = 4\n[[notify.failed]]\nrun = \"tell main\"\ntimeout = \"1m\"\n[administrators]\nusers = [\"carol\"]\n",
+        )
+        .unwrap();
+        let env = Environment::new([
+            ("PERO_DAEMON_SPACES_ROOT", format!("{t}/spaces")),
+            ("PERO_DAEMON_APPS_ROOT", "/x/apps".to_owned()),
+            ("PERO_DAEMON_DATA_ROOT", "/x/data".to_owned()),
+        ]);
+        let main_file = format!("{t}/pero.toml");
+        let config = Config::load(Some(Path::new(&main_file)), &env).unwrap();
+        let before = Spaces::load(&config).unwrap();
+        let system = SpaceName::new(SYSTEM_SPACE).unwrap();
+        let command = |run: &str| Hook {
+            workdir: None,
+            run: run.to_owned(),
+            timeout: Some(pero_contracts::Duration::from_secs(60)),
+            secrets: Vec::new(),
+        };
+        let values = SystemValues {
+            vars: vec![("X".to_owned(), String::new())],
+            notify_failed: vec![command("one"), command("one")],
+            notify_recovered: vec![command("back")],
+        };
+
+        let mut spaces = before.clone();
+        assert_eq!(spaces.add_system(&system, &config, &values), Ok(()));
+        let space = spaces.get(&system).unwrap();
+        assert_eq!(space.name(), &system);
+        assert_eq!(space.file(), None);
+        assert_eq!(space.managed_by(), ManagedBy::Api);
+        assert_eq!(space.parent(), None);
+        assert_eq!(space.folder(), None);
+        assert_eq!(space.secrets_file(), None);
+        assert!(space.access().is_empty());
+        assert_eq!(space.apps_roots(), ["/x/apps"]);
+        assert_eq!(space.timezone(), "UTC");
+        assert!(space.schedules_on());
+        assert!(!config.schedules_on());
+        assert_eq!(
+            space.vars(),
+            &BTreeMap::from([(VarName::new("X").unwrap(), String::new())])
+        );
+        assert_eq!(
+            space.pools(),
+            &BTreeMap::from([(
+                PoolName::new("db").unwrap(),
+                Pool {
+                    owner: PoolOwner::Daemon,
+                    limit: 4,
+                }
+            )])
+        );
+        assert_eq!(space.notify_failed(), values.notify_failed);
+        assert_eq!(space.notify_recovered(), values.notify_recovered);
+
+        // Nothing else changes, and a load afterwards knows nothing of the addition.
+        let ops = SpaceName::new("ops").unwrap();
+        assert_eq!(spaces.get(&ops), before.get(&ops));
+        assert_eq!(spaces.files_folder(), before.files_folder());
+        assert_eq!(spaces.ignored(), before.ignored());
+        assert_ne!(spaces, before);
+        assert_eq!(Spaces::load(&config).unwrap(), before);
+    }
+
+    #[test]
+    fn a_refused_addition_changes_nothing_and_the_checks_have_one_order() {
+        let (_folder, config, before) = loaded(&["ops"]);
+        let system = SpaceName::new(SYSTEM_SPACE).unwrap();
+        let ops = SpaceName::new("ops").unwrap();
+        let none = SystemValues::default();
+        let mars = Config::load(
+            None,
+            &Environment::new([
+                ("PERO_DAEMON_SPACES_ROOT", "/x/spaces"),
+                ("PERO_DAEMON_APPS_ROOT", "/x/apps"),
+                ("PERO_DAEMON_DATA_ROOT", "/x/data"),
+                ("PERO_DAEMON_TIMEZONE", "Mars/Olympus"),
+            ]),
+        )
+        .unwrap();
+        let no_timeout = Hook {
+            workdir: None,
+            run: "x".to_owned(),
+            timeout: None,
+            secrets: Vec::new(),
+        };
+        let bad_key = SystemValues {
+            vars: vec![("bad".to_owned(), String::new())],
+            notify_failed: vec![no_timeout.clone()],
+            notify_recovered: Vec::new(),
+        };
+        let bad_commands = SystemValues {
+            vars: Vec::new(),
+            notify_failed: vec![Hook {
+                run: String::new(),
+                ..no_timeout.clone()
+            }],
+            notify_recovered: vec![no_timeout.clone()],
+        };
+        let refused =
+            |spaces: &Spaces, name: &SpaceName, config: &Config, values: &SystemValues| {
+                let mut changed = spaces.clone();
+                let error = changed.add_system(name, config, values).unwrap_err();
+                assert_eq!(&changed, spaces);
+                error
+            };
+
+        // The name in front of everything, also for a space that exists.
+        assert_eq!(
+            refused(&before, &ops, &mars, &bad_key),
+            SystemSpaceError::NotSystem { name: ops.clone() }
+        );
+        // The zone in front of the variables.
+        assert_eq!(
+            refused(&before, &system, &mars, &bad_key),
+            SystemSpaceError::UnknownTimeZone {
+                value: "Mars/Olympus".to_owned(),
+            }
+        );
+        // The variables in front of the commands.
+        assert_eq!(
+            refused(&before, &system, &config, &bad_key),
+            SystemSpaceError::VarKey {
+                place: 0,
+                source: VarName::new("bad").unwrap_err(),
+            }
+        );
+        // The list of the failure in front of the list of the recovery.
+        assert_eq!(
+            refused(&before, &system, &config, &bad_commands),
+            SystemSpaceError::Command {
+                list: CommandList::NotifyFailed,
+                place: 0,
+                source: crate::system::SystemCommandError::EmptyRun,
+            }
+        );
+        // A place in the second list is counted in that list.
+        let recovered = SystemValues {
+            vars: Vec::new(),
+            notify_failed: vec![Hook {
+                timeout: Some(pero_contracts::Duration::from_secs(1)),
+                ..no_timeout.clone()
+            }],
+            notify_recovered: vec![no_timeout],
+        };
+        assert_eq!(
+            refused(&before, &system, &config, &recovered),
+            SystemSpaceError::Command {
+                list: CommandList::NotifyRecovered,
+                place: 0,
+                source: crate::system::SystemCommandError::NoTimeout,
+            }
+        );
+
+        // A second call is refused in front of the zone and the values, and another name in
+        // front of the second call.
+        let mut added = before.clone();
+        assert_eq!(added.add_system(&system, &config, &none), Ok(()));
+        assert_eq!(
+            refused(&added, &system, &mars, &bad_key),
+            SystemSpaceError::AlreadyAdded
+        );
+        assert_eq!(
+            refused(&added, &ops, &config, &none),
+            SystemSpaceError::NotSystem { name: ops }
+        );
     }
 }
