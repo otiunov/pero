@@ -71,7 +71,9 @@ Step 2a, written from `spec.md` and `test-cases.md` as design review 1 approved 
 
 The tests do not compile in the worktree until the developer has built `pero_api::mcp` as section 5.1 of the specification gives it. They were checked against a stand-in of my own in a scratch copy (see “What I ran”).
 
-The step was paused once by the person and taken up again. The commit of the pause, `ba32598`, froze nothing; between it and the commit of this section no test file changed.
+The step was paused once by the person and taken up again. The commit of the pause, `ba32598`, froze nothing; between it and `e33d73e`, the first commit of this section, no test file changed.
+
+The design reviewer ruled on the tests of `e33d73e`: `design-review-1.md`, “Ruling on the acceptance tests of step 2a”, commit `82c11f3`, changes requested. All 29 entries of the list below stand, and no test changes its meaning. Section E of the ruling asks five changes, and they are made behind `82c11f3`: one more assertion in the test of case 45 and one new test behind case 48, both in `call.rs`; one more pair in case 59, in `version.rs`; two words of case 55 in `test-cases.md`; and this section. Where this section says “the ruling”, it is that one.
 
 ### Files
 
@@ -86,13 +88,13 @@ All new. No existing file under `tests/acceptance/` is changed: no frozen target
 | `tests/acceptance/tests/mcp/shape.rs` | cases 15 to 23 | 15 |
 | `tests/acceptance/tests/mcp/modern.rs` | cases 24 to 34 | 13 |
 | `tests/acceptance/tests/mcp/legacy.rs` | cases 35 to 43 | 9 |
-| `tests/acceptance/tests/mcp/call.rs` | cases 44 to 52 | 13 |
+| `tests/acceptance/tests/mcp/call.rs` | cases 44 to 52 | 14 |
 | `tests/acceptance/tests/mcp/errors.rs` | cases 53 to 55 | 4 |
 | `tests/acceptance/tests/mcp/version.rs` | cases 56 to 59 | 7 |
 | `tests/acceptance/tests/mcp/no_answer.rs` | cases 60 to 63 | 4 |
 | `tests/acceptance/tests/mcp/stub.rs` | cases 64 to 67 | 9 |
 
-One target, `mcp`, with 92 tests for the 67 cases. No test starts a process, names the executable or builds a `Command`; the only sockets are Unix sockets in the temporary folder of a `Sandbox`; no test sleeps. The waits are those of `Served::start`, of `within("the bridge", …)` around every call of the bridge, and of `wait_for` in case 62. The four texts of the search of task 027 (`pero_exe`, `get_program`, `get_envs`, `current_exe`) are in no file of the target, also not in a comment (C4 of `test-cases.md`).
+One target, `mcp`, with 93 tests for the 67 cases (92 at `e33d73e`; the ruling adds the second form of case 48). No test starts a process, names the executable or builds a `Command`; the only sockets are Unix sockets in the temporary folder of a `Sandbox`; no test sleeps. The waits are those of `Served::start`, of `within("the bridge", …)` around every call of the bridge, and of `wait_for` in case 62. The four texts of the search of task 027 (`pero_exe`, `get_program`, `get_envs`, `current_exe`) are in no file of the target, also not in a comment (C4 of `test-cases.md`).
 
 ### Tests and their cases
 
@@ -119,13 +121,14 @@ Every test is named `case_NN_…`; a case with several forms has one test for ea
 | 35 to 43 | `legacy::case_35_…` to `legacy::case_43_…`, one each |
 | 44, 45, 46 | `call::case_44_…`, `call::case_45_…`, `call::case_46_…` |
 | 47 | `call::case_47_form_a_…`, `…form_b_…`, `…form_c_…`, `…form_d_…`, and `call::case_47_form_e_review_f9_a_modern_call_fails_the_same_three_checks`, which is not a form of the case list (see the list below, entry 12) |
-| 48 to 52 | `call::case_48_…` to `call::case_52_…`, one each |
+| 48 | `call::case_48_the_text_of_an_answer_is_the_body_character_for_character`, and `call::case_48_form_b_the_white_space_at_the_ends_of_a_body_stays_in_the_text`, the second form, which the ruling gives and the case list does not have (see the list below, entry 31) |
+| 49 to 52 | `call::case_49_…` to `call::case_52_…`, one each |
 | 53 | `errors::case_53_form_1_…` (the legacy call), `errors::case_53_form_2_…` (`mcall`) |
 | 54, 55 | `errors::case_54_…`, `errors::case_55_…` |
 | 56 | `version::case_56_…` |
 | 57 | `version::case_57_form_a_…`, `…form_b_…`, `…form_c_…` |
 | 58 | `version::case_58_…` |
-| 59 | `version::case_59_form_1_…` (the eight pairs with `SAME`), `version::case_59_form_2_…` (the first and the last pair with `OTHER`) |
+| 59 | `version::case_59_form_1_…` (the nine pairs with `SAME`: the eight of the case and the one of the ruling, entry 32), `version::case_59_form_2_…` (the first and the last pair with `OTHER`) |
 | 60 to 63 | `no_answer::case_60_…` to `no_answer::case_63_…`, one each |
 | 64, 65 | `stub::case_64_…`, `stub::case_65_…` |
 | 66 | `stub::case_66_form_a_…` to `…form_e_…` |
@@ -137,11 +140,13 @@ Nothing is left out: every case from 1 to 67 has its tests, and none needed a ch
 
 Every assertion that says more than its case, and every decision that a case left to me, each with the statement it rests on. The design reviewer rules on this list. The statement names are those of section 6 of the specification; “5.2” to “5.4” are its sections.
 
+The ruling (its section A): the entries 1 to 29 and every bullet stand as they are written here, entry 1 as “exactly one” and entry 12 as a frozen test. The entries 30 to 32 behind entry 29 are the three additions that the ruling asks.
+
 In many tests, through `support.rs`:
 
 1. **“Clean” asks for exactly one `flush` behind every write, the last write too.** The convention says “followed in the list by one `flush` before the next write”; the helper counts the calls of `flush` between a write and the next write or the end of the list, and fails on none and on two. A `flush` before the first write is not counted, because nothing was written before it. Given by B4 (“followed by one call of `flush`”). What it costs: a bridge that is right in everything else and calls `flush` once more when the input has ended fails 82 tests (the fault “one more `flush` at the end of the input” below). If the reviewer reads B4 as “at least one”, the helper changes in one place, the count in `clean`.
 2. **A case is one input unless it says otherwise**, also where its requests have the same id, and an `id` that the case writes as `id` counts from 1 in the order of the case. One input each: 15, 17, 19, 20, 21, 22 (a) (five requests, four with the id 1), 22 (c) (three with the id 4), 25 (ids 1 to 20), 27 (1 to 8), 28 (a) (1, 2), 28 (b) (1 to 6), 29 (1 to 8), 35 (eight with the id 1), 36, 39 (1 to 7 for the seven, 8 and 9 for the two), 44 (from 1, in the order of the table), 46 (1 to 4), 47 (a) (1 to 5), 47 (b) (1 to 6), 47 (c) (1, 2), 47 (d) (1, 2). Given by B2 and B3: what a message is answered with does not depend on the message before it. Several inputs, each on a server of its own: 53 (one server for each code and for each form), 56 (one for each code), 59 (one for each pair).
-3. **“Requests” has the meaning that 152 gives it**: exactly these requests in this order, each body compared as a JSON value, and a body of zero bytes counts as `{}`. Only a `Canned` records its requests, so no test against the stub (64 to 67) asserts them. The consequence for TC5 is the first of the three surviving faults below.
+3. **“Requests” has the meaning that 152 gives it**: exactly these requests in this order, each body compared as a JSON value, and a body of zero bytes counts as `{}`. Only a `Canned` records its requests, so no test against the stub (64 to 67) asserts them. The consequence for TC5 is the first of the three surviving faults below, which entry 30 now closes.
 4. **A `Canned` that has no answer for a command answers the error `internal`** with the message `nothing is canned for <name>`, as in 152. Case 57 (b) (“without an answer of the case”) and case 43 (“`canned` without an answer”) use it.
 5. **Every test that serves ends with `stop()`**, so a server thread that ended with a panic fails the test (the harness, `Served::stop`).
 6. **`TOOLS` of the support file leaves `description` out when the request schema has no root description that is a string.** Given by TL3. The convention of `test-cases.md` says “its member `description` as `description`”; case 32 asserts that every tool has one, so with the merged contracts the two readings give the same value.
@@ -172,6 +177,12 @@ In single tests:
 28. Case 66: in form (b) the `tools/list` has the id 2. In the forms (d) and (e) the request for the version cannot be seen at the stub, so the two forms hold DV1 to DV3 only by the one entry and the two entries of `content`.
 29. Case 67: the status of `direct("workflow_show", …)` is asserted to be 200.
 
+Added by the ruling, which is their text together with its sections D and E; `test-cases.md` is not changed for them:
+
+30. **Case 45: the body of each of the three requests is the two bytes `{}`.** Behind the check of the requests and in front of `stop()` the test asserts that `calls()` of the server has three entries and that the body of each is exactly `b"{}"`. “Requests” alone counts a body of zero bytes as `{}` (entry 3). Given by TC3 (arguments that are not there are the empty object) and TC5 (the body is that object as `serde_json` writes it); the ruling, section D, item 1, and section E, change 1.
+31. **Case 48, form b: a test that is no form of the case list.** `call::case_48_form_b_the_white_space_at_the_ends_of_a_body_stays_in_the_text`: the constant `ENDS` is one space, the object `{"ok":1}` and one line feed, ten bytes; `canned` with `run_show` → 200 and `ENDS`; one input with `call(1, "run_show", {})`; one write; the text of the one entry of `content` is `ENDS`; the whole message is `res(1, GOOD(ENDS))`. The test of case 48 that was there keeps its name and every line. Given by TR5 (byte for byte); the ruling, section D, item 2, and section E, change 2.
+32. **Case 59: a ninth pair, the status 500 and the body `{"ok":true}`**, directly behind the pair of 500 and `oops` in `unreadable()`. The first form expects it as it expects the other pairs: `FAIL` of the sentence of `unread`, and the two requests. The first and the last pair of the list are the two of before, so the second form is unchanged. Given by the sentence above TR1 (every status but 200 is read as an `ErrorBody`) and TR3 (a read that fails is `UNREAD`); the ruling, section D, item 3, and section E, change 3.
+
 What a case leaves open and the test decides (no assertion rests on it, or it is said above):
 
 - **The seeds of the cases 64 to 67** are written as 152 writes them: `ME` is `Seed::new().user(<the user id of the test>, "tester")`; `rec("team", "hello", 1, HELLO, F)` is the record of version 1 with the hash of `HELLO`, accepted at `t0()` by the user `tester` through a reload, with the source file `F` and the source root `F` without `/pero/hello.yaml`; `HELLO` is the text of 020. The stub accepted every seed as written.
@@ -179,14 +190,14 @@ What a case leaves open and the test decides (no assertion rests on it, or it is
 - **Case 14:** only what the case names is compared: 14 clean writes, which of them have an `id` and which id, and the method of the eleventh.
 - **Case 25:** the request of `tools/call` has the params `{"name":"daemon_status","_meta":…}`, the other three `{"_meta":…}`.
 - **Case 54:** the requests are not asserted; the case names none.
-- **Case 55:** the body is the one of the case, with its three escapes (see “Questions for the specification review”).
+- **Case 55:** the body is the one of the case, with its three escapes (see “Questions for the specification review”; the case text now says three).
 - **Case 63:** the first action serves the `Canned` with `Served::start` of the harness on the socket of the sandbox, and the second stops that server with `Served::stop`.
 
 ### What I ran
 
 Everything ran in a scratch copy of the tracked tree after the merge, `target/acc-153/tree`, made with `git checkout-index -a --prefix=target/acc-153/tree/`. The copy differs from the tree in three places, none of them tracked: the stand-in `crates/pero-api/src/mcp.rs`, written from the specification alone; the line `pub mod mcp;` in `crates/pero-api/src/lib.rs`; and one `[[test]]` entry in `tests/acceptance/Cargo.toml` whose path points at `tests/acceptance/tests/mcp/main.rs` of the worktree, so the copy builds the very files that are committed. No expected value of a test comes from the stand-in or from any code. Build folder on the Mac: `target/acc-153/build`, given with `CARGO_TARGET_DIR`; in the container `/tgt/u153a/t` of the volume `pero-linux-target-137`. Every command had `--locked --offline` and a time limit.
 
-One test file changed after the first series of runs: `errors.rs`, entry 19 of the list above (before it the count was the literal 9). The second series ran on the committed files.
+One test file changed after the first series of runs: `errors.rs`, entry 19 of the list above (before it the count was the literal 9). The second series ran on the committed files of `e33d73e`. The third series ran after the ruling, on the committed files of `e8592ac`, the commit that holds the changes 1 to 4 of its section E: the two test files did not change between that commit and the runs, and the commit behind it changes this file only.
 
 macOS, first series (before the change of `errors.rs`):
 
@@ -211,6 +222,23 @@ macOS, second series, on the committed files:
 | `ls -d ~/.pero` at the start and at the end of both sittings | no such folder |
 | `cargo clean` of the build folder, at the end | 9930 files, 1.8 GiB removed; the folder is gone |
 
+macOS, third series, after the ruling, on the committed files of `e8592ac` (a new build of the whole copy, because the build folder had been cleared):
+
+| Command | Result |
+| --- | --- |
+| `cargo test -p pero-acceptance --test ops_wire_prune case_67`, first and alone | 1 passed |
+| `cargo fmt --all -- --check` | clean |
+| `cargo clippy -p pero-acceptance --all-targets -- -D warnings` | passed, no warning |
+| `cargo test -p pero-acceptance --test mcp`, three times | 93 passed, three times |
+| the same with `-- --test-threads=1` | 93 passed |
+| the test program with the fault “a call without arguments sends a body of zero bytes” | 92 passed, 1 failed: `call::case_45_…`, at the new assertion (the body is no byte and not `{}`) |
+| with the fault “the text is the body without the white space at its ends” | 92 passed, 1 failed: `call::case_48_form_b_…` (the text is `{"ok":1}` and not `ENDS`) |
+| with the fault “a status that is not 200 with a body that is no error is read as a success” | 92 passed, 1 failed: `version::case_59_form_1_…`, at the new pair (the text is `{"ok":true}` and not the sentence of `UNREAD`) |
+| `ls -d ~/.pero` at the start and at the end | no such folder |
+| `cargo clean` of the build folder, at the end | 8682 files, 1.8 GiB removed; the folder is gone |
+
+So of the committed files: 93 passed, three times and once on one thread; the format check and the linter are clean; and each of the three faults of section D of the ruling fails at least one test. The order: the format check, the one case of `ops_wire_prune`, the linter and one run of the target (93 passed) on the files before they were committed; then, on the committed files, which are the same bytes, the format check and the linter again, the three runs and the run on one thread that the table counts, and the three faults. The stand-in was not edited for the three runs: it reads the name of the fault from the environment, so there was nothing to put back. The other 143 faults were not run a third time: the ruling says that an added assertion cannot let a fault through that was caught.
+
 Linux, one container `pero-linux-acc-153` (`docker run --rm --init` under an outer time limit, `ubuntu:26.04`, kernel `7.0.12-linuxkit`, 12 processors, `rustc 1.101.0`), the worktree read-only at `/src`, the temporary folders on the tmpfs `/t`, the build and the tests as the user `tester` (1001), every `cargo` command under `timeout`. The root of the container installed a C linker with `apt-get` and made the user. **It ran in the first series only, before the change of `errors.rs`:**
 
 | Command | Result |
@@ -232,13 +260,14 @@ Linux, one container `pero-linux-acc-153` (`docker run --rm --init` under an out
 ### What I did not run
 
 - **Linux on the committed files.** When the step was taken up again the Docker daemon did not answer (`docker version`, once, under a time limit of 20 seconds), and I did not start it. So the state after the change of `errors.rs` has run on the Mac only. The change is one assertion in a helper of case 53 that compares two lengths of the contracts. The integration step runs Linux.
+- **Linux after the ruling.** Docker was asked once more (`docker version`, under a time limit of 20 seconds) and again did not answer, so nothing was started. The three additions of the ruling have run on the Mac only, as the change of `errors.rs` has: the frozen state of the target `mcp` has not run on Linux. The run of the integration step is its first there.
 - `scripts/check.sh`, the whole workspace, and any acceptance target but `mcp` and the one case of `ops_wire_prune`: the tests do not compile on the branch before development.
 - The formatter and the linter on Linux.
 - No `pero` process was started, on either system.
 
 ### The faults
 
-The stand-in reads the name of one fault from an environment variable, so one build serves every fault run: the test program is started once for each fault. The run without a fault passed, and a known fault (a line of text before the first answer) was shown to fail first: 89 of 92. The sweep ran twice on the Mac, before and after the change of `errors.rs`, with the same result: **146 seeded, 143 caught, 3 survivors.** A case is named by its number and its form; “53 (2)” is the second form of case 53. The faults of F1 to F6 of `test-cases.md` are marked; each fails the cases that its row there names, and more.
+The stand-in reads the name of one fault from an environment variable, so one build serves every fault run: the test program is started once for each fault. The run without a fault passed, and a known fault (a line of text before the first answer) was shown to fail first: 89 of 92. The sweep ran twice on the Mac, before and after the change of `errors.rs`, with the same result: **146 seeded, 143 caught, 3 survivors.** That is the state of `e33d73e`, and the tables below show it. **After the ruling each of the three survivors fails one test** (the three rows in bold and the list behind the tables), so of the 146 faults none passes every test of `e8592ac`; the 143 others were not run again. A case is named by its number and its form; “53 (2)” is the second form of case 53. The faults of F1 to F6 of `test-cases.md` are marked; each fails the cases that its row there names, and more.
 
 What reaches the writer (B4, B5):
 
@@ -383,7 +412,7 @@ The call of a tool (TC1 to TC6, ID1, B6):
 | every call is sent twice | 17 tests |
 | the path has no `/v1` | 31 tests |
 | the bridge follows a log that has not ended | 52 |
-| **a call without arguments sends a body of zero bytes** | **none** |
+| **a call without arguments sends a body of zero bytes** | **none at `e33d73e`; after the ruling: 45** |
 
 The result of a call (TR1 to TR5):
 
@@ -410,8 +439,8 @@ The result of a call (TR1 to TR5):
 | the sentence of no answer is without its causes | 60, 61, 62, 63 |
 | a call without an answer is sent again | 62 |
 | the version is asked after no answer | 62 |
-| **the text is the body without the white space at its ends** | **none** |
-| **a status that is not 200 with a body that is no error is read as a success** | **none** |
+| **the text is the body without the white space at its ends** | **none at `e33d73e`; after the ruling: 48 (b)** |
+| **a status that is not 200 with a body that is no error is read as a success** | **none at `e33d73e`; after the ruling: 59 (1)** |
 
 The version of the daemon (DV1 to DV3):
 
@@ -431,25 +460,25 @@ The version of the daemon (DV1 to DV3):
 | the note replaces the first entry | 56, 58, 59 (2), 66 (e) |
 | the note is added to the text of the first entry | 56, 58, 59 (2), 66 (e) |
 
-The three survivors, with what I propose for each. I added no test for them: a further form is the designer's and the reviewer's to give.
+The three survivors of `e33d73e`, with what I proposed for each. I added no test for them then: a further form is the designer's and the reviewer's to give. The ruling (section D) puts all three into the frozen tests, and each item ends with the test that now fails the fault, as the third series of the runs showed.
 
-1. **A call without arguments sends a body of zero bytes and not `{}`.** TC5 says that the body is the arguments as `serde_json` writes the object, which is the two bytes `{}` for no arguments. Case 45 expects “three times `("daemon_status", {})`”, and “Requests” of 152 counts a body of zero bytes as `{}` (entry 3 of the list above). Proposal: one more assertion in case 45, that each of the three bodies in `calls()` is the two bytes `{}`; it needs no new input. Otherwise a unit test of the developer.
-2. **The text of a result is the body without the white space at its ends.** TR5 says byte for byte. No body of a case begins or ends with white space: `RAW` of case 48 has its line feed inside. Proposal: a further form of case 48 whose body is an object with a line feed behind it, such as the body `{"ok":1}` and one line feed; the text of the result is then eight characters and a line feed, and B4 still holds, because the line feed is written as an escape inside the message.
-3. **A status that is not 200 with a body that is an object and no error is read as a success.** TR3 with the sentence above TR1 says that every status but 200 is read as an `ErrorBody`, so such an answer is `UNREAD`. Case 54 holds the other direction (a 200 whose body has the form of an error is `GOOD`), and every pair of case 59 with another status has a body that reads as no object or begins as an error. Proposal: one more pair in case 59, the status 500 and the body `{"ok":true}`, expected as the other pairs are.
+1. **A call without arguments sends a body of zero bytes and not `{}`.** TC5 says that the body is the arguments as `serde_json` writes the object, which is the two bytes `{}` for no arguments. Case 45 expects “three times `("daemon_status", {})`”, and “Requests” of 152 counts a body of zero bytes as `{}` (entry 3 of the list above). Proposal: one more assertion in case 45, that each of the three bodies in `calls()` is the two bytes `{}`; it needs no new input. Otherwise a unit test of the developer. **Now caught** by `call::case_45_arguments_that_are_not_there_are_the_empty_object`, at the assertion of entry 30: 92 passed, 1 failed.
+2. **The text of a result is the body without the white space at its ends.** TR5 says byte for byte. No body of a case begins or ends with white space: `RAW` of case 48 has its line feed inside. Proposal: a further form of case 48 whose body is an object with a line feed behind it, such as the body `{"ok":1}` and one line feed; the text of the result is then eight characters and a line feed, and B4 still holds, because the line feed is written as an escape inside the message. **Now caught** by `call::case_48_form_b_the_white_space_at_the_ends_of_a_body_stays_in_the_text`, the test of entry 31, whose body has white space at both ends as the ruling gives it: 92 passed, 1 failed.
+3. **A status that is not 200 with a body that is an object and no error is read as a success.** TR3 with the sentence above TR1 says that every status but 200 is read as an `ErrorBody`, so such an answer is `UNREAD`. Case 54 holds the other direction (a 200 whose body has the form of an error is `GOOD`), and every pair of case 59 with another status has a body that reads as no object or begins as an error. Proposal: one more pair in case 59, the status 500 and the body `{"ok":true}`, expected as the other pairs are. **Now caught** by `version::case_59_form_1_an_answer_that_does_not_read_is_one_sentence_that_says_why`, at the pair of entry 32: 92 passed, 1 failed.
 
 ### Questions for the specification review
 
-No case and no statement of the specification disagree, as far as I found. What I met and did not decide:
+No case and no statement of the specification disagree, as far as I found. What I met and did not decide, each with the answer of the ruling; none is open now:
 
-- **Case 55 counts four.** It says “all four as escapes” and “the text with the four real characters”; its body has three escapes, `\u001b`, `\n` and `\u202e`. The test uses the body as the case gives it and compares the message with the three real characters. A word of the case, not a difference in what is expected.
-- **F9 of design review 1, first item** (a line of more than the bound that holds nothing but spaces: FR2 or FR3): no test holds either answer, as the review says. Case 9 (b) is a request followed by spaces, which is not that line.
-- **F9, last item** (no modern `tools/call` ends in `E_NAME`, `E_TOOL` or `E_ARGUMENTS`): answered with the test of entry 12, which the reviewer rules on.
-- **The three survivors** above each ask for one assertion or one form more.
-- **Entry 1 of the list** is the one reading that a developer can meet without a fault of the bridge: whether B4 allows a call of `flush` that follows no write of its own.
+- **Case 55 counted four.** It said “all four as escapes” and “the text with the four real characters”; its body has three escapes, `\u001b`, `\n` and `\u202e`. The test uses the body as the case gives it and compares the message with the three real characters. A word of the case, not a difference in what is expected. **Answered (section B of the ruling): three.** The test stands as it is, and the row of case 55 in `test-cases.md` now says “all three as escapes” and “the three real characters”; no other line of that file changed.
+- **F9 of design review 1, first item** (a line of more than the bound that holds nothing but spaces: FR2 or FR3): no test holds either answer, as the review says. Case 9 (b) is a request followed by spaces, which is not that line. **Answered (section C): nothing in the frozen tests.** It is the unit case U10 of the developer, with FR3 in front of FR2.
+- **F9, last item** (no modern `tools/call` ends in `E_NAME`, `E_TOOL` or `E_ARGUMENTS`): answered with the test of entry 12. **Answered (section A, entry 12): it stands as a frozen test.**
+- **The three survivors** above each asked for one assertion or one form more. **Answered (section D): all three go into the frozen tests**, as the entries 30 to 32.
+- **Entry 1 of the list** is the one reading that a developer can meet without a fault of the bridge: whether B4 allows a call of `flush` that follows no write of its own. **Answered (section A, entry 1): exactly one `flush` behind every write, and the tests must not allow more.** The helper is unchanged; it still lets a `flush` pass that stands in front of the first write, which the ruling leaves to the code reviewer.
 
 ### Left on disk
 
-- `target/acc-153/` in the worktree, ignored by git; it goes with the worktree, or by hand: `tree/` (the scratch copy of the tracked tree with the stand-in and its two other changes), `run/` (the fault script, the list of the faults, the script that folds the failed tests, the two container scripts), `logs/`, `faults-1/` and `faults-2/` (one log for each fault of each sweep, with `summary.tsv` and `failed.tsv`). The build folder `target/acc-153/build/` was cleared with `cargo clean` at the end (9930 files, 1.8 GiB) and is gone.
+- `target/acc-153/` in the worktree, ignored by git; it goes with the worktree, or by hand: `tree/` (the scratch copy of the tracked tree with the stand-in and its two other changes), `run/` (the fault script, the list of the faults, the script that folds the failed tests, the two container scripts), `logs/`, `faults-1/` and `faults-2/` (one log for each fault of each sweep, with `summary.tsv` and `failed.tsv`). After the ruling: `run/faults-3.txt` (the three names), `faults-3/` (the three logs with `summary.tsv` and `failed.tsv`) and ten more logs in `logs/`. The build folder `target/acc-153/build/` was cleared with `cargo clean` at the end of each sitting (9930 files, 1.8 GiB; after the ruling 8682 files, 1.8 GiB) and is gone.
 - Docker: the empty folder `/tgt/u153a` in the volume `pero-linux-target-137`; its build folder `t` was removed with `cargo clean` inside the container. No container is left: the one run was `docker run --rm --init`. No new volume and no new image.
 - No process is left, and the home folder has no `.pero`.
 
@@ -463,4 +492,6 @@ No command was refused. Slips, none with an effect on a file:
 - One `pgrep` with an option it does not have, which failed as a wrong usage.
 - One `sleep 100` while a background run was going, where the rule asks to wait for its notification.
 
-Docker was asked three things and no other: the one `docker run`; `docker ps` once, at the pause, to see that no container of this step was left; and `docker version` once, when the step was taken up again, which got no answer.
+Docker was asked four things and no other: the one `docker run`; `docker ps` once, at the pause, to see that no container of this step was left; `docker version` once, when the step was taken up again, which got no answer; and `docker version` once more after the ruling, which got no answer either.
+
+After the ruling: no command was refused, and I know of no slip. The changes are the five of section E of the ruling and no other; between `82c11f3` and the head the four files `tests/acceptance/tests/mcp/call.rs`, `tests/acceptance/tests/mcp/version.rs`, `tasks/153-mcp/test-cases.md` and this file differ, the two test files without a removed line and `test-cases.md` with one line changed.
