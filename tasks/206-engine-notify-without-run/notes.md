@@ -115,7 +115,7 @@ All new. No existing file under `tests/acceptance/` is changed: no frozen target
 | `tests/acceptance/tests/engine_notice_real/main.rs` | the modules; `support` is `../engine_core_real/support.rs`, and `told` is `../engine_notice/told.rs`, both with `#[path]` |
 | `tests/acceptance/tests/engine_notice_real/commands.rs` | cases 27 and 28 |
 
-`engine_notice` has 54 tests for the cases 1 to 26, `engine_notice_real` has 2 for the cases 27 and 28. The four texts of the search of task 027 (`pero_exe`, `get_program`, `get_envs`, `current_exe`) and the texts `adopt` and `with_checker` are in neither target, also not in a comment.
+`engine_notice` has 56 tests for the cases 1 to 26: 54 from the first commit of this step (`d36f88a`) and the two that the ruling of the design reviewer added (see “After the ruling of the design reviewer”). `engine_notice_real` has 2 for the cases 27 and 28. The four texts of the search of task 027 (`pero_exe`, `get_program`, `get_envs`, `current_exe`) and the texts `adopt` and `with_checker` are in neither target, also not in a comment.
 
 ### Tests and their cases
 
@@ -140,8 +140,8 @@ All new. No existing file under `tests/acceptance/` is changed: no frozen target
 | 17 | `start::case_17_form_1_a_working_directory_below_the_source_root`, `start::case_17_form_2_without_a_source_root_the_command_does_not_start`, `start::case_17_form_3_the_last_source_root_wins` |
 | 18 | `start::case_18_a_working_directory_that_is_not_found` |
 | 19 | `start::case_19_the_place_cannot_be_made` |
-| 20 | `start::case_20_a_taken_id_gives_the_next_one` |
-| 21 | `start::case_21_sixteen_taken_ids_end_one_command_and_the_count_goes_on` |
+| 20 | `start::case_20_a_taken_id_gives_the_next_one`; second form, added by the ruling (B.3): `start::case_20_form_2_the_entropy_wraps` |
+| 21 | `start::case_21_sixteen_taken_ids_end_one_command_and_the_count_goes_on`; second form, added by the ruling (B.2): `start::case_21_form_2_fifteen_taken_ids_leave_the_sixteenth` |
 | 22 | `task::case_22_two_calls_at_once_share_no_place_and_an_equal_call_runs_the_list_again` |
 | 23 | `task::case_23_a_call_that_is_dropped_still_runs_every_command_and_removes_every_place` |
 | 24 | `values::case_24_the_constants`, `values::case_24_a_command_of_a_report`, `values::case_24_a_report`, `values::case_24_a_notice`, `values::case_24_the_texts_of_the_errors` |
@@ -362,3 +362,37 @@ The build folder `target/acc-206/build` was cleared with `cargo clean`. In the v
 - Nothing was pushed, no pull request was opened, no workflow was started. No `rm`, no `kill`. No command was refused by the permission check.
 - The container setup installs `build-essential` and `procps` with `apt-get`, which uses the network; no test does, and every `cargo` command ran with `--offline`.
 - **Slips:** the first version of the new files was not formatted (14 places, found by `cargo fmt --all --check` in the scratch copy and corrected with the file tools before the commit). The first build of the stand-in failed on an error of mine in the stand-in, and the script of the fault runs first looked for the test program in the wrong folder; both were corrected before any result was counted. The first container run did not record what its build folder held at the start, so it was run a second time. The real target ran before the in-process target was green, as the brief asked and against the order of 200 Q6 (question 1 above).
+
+### After the ruling of the design reviewer
+
+The ruling is the section “Ruling on the acceptance tests of step 2a” of `design-review-1.md` (commit `144de4b`): changes requested, two added tests and nothing else. `test-cases.md` is not changed; the text of the two forms is B.3 and B.2 of the ruling.
+
+**The change.** One file under `tests/acceptance/` changed, `tests/acceptance/tests/engine_notice/start.rs`:
+
+- `case_20_form_2_the_entropy_wraps`, the second form of case 20 (ruling B.3): on `S_PAIR`, the call with `Notice::new(demo(), TEXT, u32::MAX).workflow(w())`; `K0` ends with code 0 at T0 + 5 s, `K1` at T0 + 6 s. `Ok` with both commands in the order of the list, both succeeded; the launch of `K0` has the id `RunId::new(T0, u32::MAX)` and the files of its place, that of `K1` the id `RunId::new(T0 + 5 s, 0)` and the files of its place; `COMMANDS` holds nothing after the answer.
+- `case_21_form_2_fifteen_taken_ids_leave_the_sixteenth`, the second form of case 21 (ruling B.2): on `S_PAIR` with `ID(0, 0)` to `ID(0, 14)` taken by the test; the call with `NOTE`; `K0` ends with code 0 at T0 + 5 s, `K1` at T0 + 6 s. `Ok` with both commands in the order of the list, both succeeded; the events are exactly `start notify_failed.0`, `start notify_failed.1`; the launch of `K0` has the id `ID(0, 15)` and the files of its place; the launch of `K1` has the id `ID(5, 16)`; `COMMANDS` holds exactly the fifteen entries of the test.
+
+Both are `#[tokio::test(flavor = "local")]`, make every id with `RunId::new`, and assert what their form says and nothing more; as in the other tests, `COMMANDS` is read as a folder and a launch is taken as the one launch of its key. No existing test is changed or renamed. No line is removed but the one `use` line of `crate::support`, which comes back with the names `at` and `w` added. Both forms could be written as the ruling gives them.
+
+**The run**, on macOS, in the scratch copy with the stand-in, in the test process only (`engine_notice`); `engine_notice_real` was not run for this change, and no fault was seeded against it (ruling, part C):
+
+| Command | Result |
+| --- | --- |
+| `cargo test -p pero-acceptance --test ops_wire_prune case_67`, first and alone, after the build folder had been cleared | 1 passed |
+| `cargo test -p pero-acceptance --test engine_notice` | all 56 passed |
+| the test program of `engine_notice` without a fault | 56 passed |
+| the same with the fault “15 tries for one command instead of 16” | 55 passed, 1 failed: `case_21_form_2_fifteen_taken_ids_leave_the_sixteenth`, on the watchdog of the harness while it waited for `start notify_failed.0` |
+| the same with the fault “the entropy is added without wrapping (`saturating_add`)” | 55 passed, 1 failed: `case_20_form_2_the_entropy_wraps`, at the id of the launch of `K1` |
+| `cargo fmt --all --check` | clean |
+| `cargo clippy -p pero-acceptance --all-targets -- -D warnings` | passed, no warning |
+
+So `engine_notice` has 56 tests, all 56 passed against the stand-in, and the faults “15 tries” and “the entropy added without wrapping”, which no test caught before, now each fail one of the two new tests. Nothing was run on Linux for this change.
+
+**For the developer: the two other surviving faults are unit tests of yours** (ruling B.1 and B.4). No acceptance test is written for them.
+
+- *A secret value in a line of the log* (XS5, XI5). Unit case 35 gets this in its start: one of its two commands names a secret, and the provider gives it a value that holds `not-real`; “no line holds a secret value” then compares every captured line with that value.
+- *The same id number again after an error of the store that is not `IdTaken`* (XP1, XP3). The first form of unit case 32 also expects that the second command asks `create_command` for the id number 1.
+
+The ruling also says, for the developer: TN9 and 200 Q6 hold as written (the unit tests and `engine_notice` green first, `engine_notice_real` only then), and the branch is updated from main before the first line of code, because of the member `held` that 203 added (ruling, part D).
+
+**Left on disk, rules.** As above: `target/acc-206/tree`, `target/acc-206/run` (with a fourth list) and `target/acc-206/logs` stay; the build folder was cleared with `cargo clean` again. `ls -d ~/.pero` at the start and at the end: no such folder. No command was refused; nothing was pushed; no `rm`, no `kill`; the `pero` binary was not started, and no wrapper either, since the real target did not run.

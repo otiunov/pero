@@ -12,7 +12,7 @@ use crate::kit::{
     START_K1, ZED_VALUE, call, commands_of, detail_of, env, id, key, note, report, report_of,
     start_failed, with,
 };
-use crate::support::{demo, exited, names, secret_name};
+use crate::support::{at, demo, exited, names, secret_name, w};
 use crate::told::TEXT;
 
 #[tokio::test(flavor = "local")]
@@ -275,6 +275,32 @@ async fn case_20_a_taken_id_gives_the_next_one() {
 }
 
 #[tokio::test(flavor = "local")]
+async fn case_20_form_2_the_entropy_wraps() {
+    let bench = Bench::with_space_file(S_PAIR);
+    let engine = bench.engine();
+    let notice = Notice::new(demo(), TEXT, u32::MAX).workflow(w());
+
+    let task = call(&engine, notice);
+    bench.fx.seen(START_K0).await;
+    bench.ends(K0, 5, exited(0));
+    bench.fx.seen(START_K1).await;
+    bench.ends(K1, 6, exited(0));
+    let report = report(task).await;
+
+    for command in commands_of(&report, &[key(0), key(1)]) {
+        assert!(command.succeeded(), "{command:?}");
+    }
+    // The id number 0 has the entropy of the notice, and the id number 1 wraps to 0.
+    assert_in_place(&bench, &bench.launch(K0), &RunId::new(t0(), u32::MAX));
+    assert_in_place(&bench, &bench.launch(K1), &RunId::new(at(5), 0));
+    assert_eq!(
+        bench.held(),
+        Vec::<String>::new(),
+        "COMMANDS after the answer"
+    );
+}
+
+#[tokio::test(flavor = "local")]
 async fn case_21_sixteen_taken_ids_end_one_command_and_the_count_goes_on() {
     let bench = Bench::with_space_file(S_PAIR);
     let mut taken = Vec::new();
@@ -301,5 +327,33 @@ async fn case_21_sixteen_taken_ids_end_one_command_and_the_count_goes_on() {
     assert_eq!(launch.run_id, id(0, 16));
     assert_eq!(launch.run_id, RunId::new(t0(), 23));
     assert_eq!(launch.run_id.to_string(), "2026-12-25T03-00-00Z_000n");
+    assert_eq!(bench.held(), taken, "COMMANDS after the answer");
+}
+
+#[tokio::test(flavor = "local")]
+async fn case_21_form_2_fifteen_taken_ids_leave_the_sixteenth() {
+    let bench = Bench::with_space_file(S_PAIR);
+    let mut taken = Vec::new();
+    for n in 0..15 {
+        bench.take(&id(0, n)).await;
+        taken.push(id(0, n).to_string());
+    }
+    taken.sort();
+    let engine = bench.engine();
+
+    let task = call(&engine, note());
+    bench.fx.seen(START_K0).await;
+    bench.ends(K0, 5, exited(0));
+    bench.fx.seen(START_K1).await;
+    bench.ends(K1, 6, exited(0));
+    let report = report(task).await;
+
+    for command in commands_of(&report, &[key(0), key(1)]) {
+        assert!(command.succeeded(), "{command:?}");
+    }
+    assert_eq!(bench.fx.names(), names(&[START_K0, START_K1]));
+    // The sixteenth id of `K0` is tried and is free.
+    assert_in_place(&bench, &bench.launch(K0), &id(0, 15));
+    assert_eq!(bench.launch(K1).run_id, id(5, 16));
     assert_eq!(bench.held(), taken, "COMMANDS after the answer");
 }
