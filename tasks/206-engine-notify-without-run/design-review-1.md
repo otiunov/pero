@@ -88,3 +88,128 @@ Verified by nobody: that the cases 27 and 28 pass with a real wrapper; the texts
 
 - `target/dr1-206/tree` and `target/dr1-206/logs`: my scratch copy and two logs, ignored by git. They can only be removed with `rm` and stay. The build folder `target/dr1-206/build` was cleared with `cargo clean`.
 - `target/design1-206/tree` and `target/design1-206/logs` of the designer are as they were; I wrote nothing there.
+
+## Ruling on the acceptance tests of step 2a
+Ruling: changes requested
+
+Ruled on: the commit d36f88a, which adds nine files of `tests/acceptance/tests/engine_notice/` and two of `tests/acceptance/tests/engine_notice_real/`, and the section “Acceptance tests” of `notes.md`. The verdict of design review 1 stands. I read all eleven files. No assertion has to go. The change asked is two added tests in one file, for two statements that an acceptance case can reach and that no case pins; nothing is removed.
+
+### A. The assertions beyond the words of the cases
+
+Every one is given by a statement, so a correct engine passes. Beside the reading there is a run: all 54 tests of `engine_notice` and both of `engine_notice_real` pass against the prototype of the designer, which the author did not read and which was written before the tests (“What was run for this ruling”).
+
+Through the kit:
+
+1. **The keys of the report in the order of the list.** Given by XC4 for every `Ok`. Stands.
+2. **`COMMANDS` is a folder.** Given by XN3 and by 117 CC1 and CD5: the store makes the folder with the first place and a removal leaves it. In every case that asks it, a place was made first. Stands.
+3. **Exactly one launch of a key.** Given by XL3 and XA4. Case 22, which has several launches of one key, does not use that function. Stands.
+4. **Attempts compared as whole values.** Given by the fixture text of `test-cases.md` (“A member that a case does not name is absent”), XA6 (“and nothing else”), XE3 and XE4. Stands.
+
+In single tests:
+
+- Case 1, two launches: the events of the case. Stands.
+- Case 3, first form, 32 turns before the comparison: XC1 (“no task”) and TN6. Stands.
+- Case 4, version 1 and a tree that is not empty: they check the start of the case, not the engine. Stand.
+- Cases 5 and 6, the map has 6 and 7 entries: they check the map of the test against the table of the case. Stand.
+- Case 7, the byte lengths of the inputs: they check the input. Stand.
+- Cases 9 and 26, the key `notify_failed.0`: XC4. Stand.
+- Cases 10 and 12, the launches are exactly `K0`, `K1`: XL3 and XA4. Stand.
+- Case 15, exactly one fetch: the events of the case. Stands.
+- Case 22, two and then three launches, and the key of each answer: XL3, XN4 and XC4. Stands.
+- Case 24. A clone equals its notice, and two more pairs of notices that are built alike are equal: 4.2 derives `Clone`, `PartialEq` and `Eq` for `Notice`. The `Debug` text is not empty: 4.2 derives `Debug`, and a derived text names the type; the assertion can fail only for a `Debug` that writes nothing, which the interface does not allow. An attempt with nothing but its start answers `succeeded()` with `true`: XE6 says “exactly when `attempt.reason` is `None`”. All stand.
+- Case 25, the events after the end: XT3 and XL3. Stands.
+- Case 27, no variable twice and the two checks by name: XV3, the environment is a map and nothing else is in it. Stand.
+
+What the author decided where a case leaves it open: the ends of the commands in the forms 2 to 4 of case 5 and the second form of case 11 (as in the first form; only `Ok` with both keys rests on them, XC4); row b of case 12 (only the id differs, so the refusal is the one of the store, 117 CR2); `started_at` of a result of TN5 (no statement reads it); the arguments of the two further calls of case 6; the values of `PERO_X` and `PERO_Y`; the members of the failing `WaitError::Wait` and the exit status 0 of a wait that ends (XE1: the result decides); “beside `APPS`” in case 28 as the folder that holds the apps root, which is the temporary folder of the sandbox. Each is a reading that the specification allows, and none has to change.
+
+What I found beyond the list of the author, all given:
+
+- `kit::call` takes an engine with any gate and any history, bounded by `'static` alone. So the target compiles only when the `impl` block of `notify_failed` has no bound on the gate and the history: 4.2, “The bounds are exactly these three”.
+- `EndLauncher::finish` fails when the launcher holds no open command with that id and key. A test calls it only after it has awaited the launch (TN5), and the frozen launcher records the launch and returns without a further await, so the entry is there whatever the engine does between the start and the wait. An end that comes before the engine awaits the wait is kept and not lost.
+- Case 14 compares the whole list of fetches, so it asks for exactly one: the events of the case.
+- Case 4 asks the fixture for the active runs and case 23 that the aborted handle answers “cancelled”: both are words of the cases.
+- Case 27 reads `seen.txt` line by line: no value has a line feed, because XV1 makes the text one line.
+
+`engine_notice_real/main.rs` takes `../engine_notice/told.rs` in with `#[path]`. That is inside TN2: the file is in one of the two new folders, and it keeps the two defaults of A2 and A3 in one place.
+
+### B. The four surviving faults
+
+My ruling below is the specification review for the two forms that it adds. `test-cases.md` is not changed; for these two forms and for the two additions to unit cases, this section is their text.
+
+1. **A secret value in a line of the log. To the developer, as a unit test.** No acceptance target has a logger, and a logger is one for the whole test program. Unit case 35 gets this in its start: one of its two commands names a secret, and the provider gives it a value that holds `not-real`. Its expectation “no line holds a secret value” then compares every captured line with that value. Statements: XS5, XI5. Reading case 42 stays.
+
+2. **Fifteen tries in place of sixteen. Added to the frozen tests now.** An acceptance case reaches it, and 9.3 leaves to unit tests only what the acceptance tests cannot reach.
+
+   **Case 21, second form.** *Start:* S_PAIR. The test calls `fixture.files.create_command` for `ID(0, 0)` to `ID(0, 14)`, fifteen ids. *Action:* the call with `NOTE`; `K0` ends with code 0 at T0 + 5 s; `K1` ends with code 0 at T0 + 6 s. *Expect:* `Ok` with the two commands in the order of the list, and both succeeded. The events are exactly `start notify_failed.0`, `start notify_failed.1`. The launch of `K0` has the id `ID(0, 15)` and the files of `PLACE(ID(0, 15))`: the sixteenth id of the command is tried and is free. The launch of `K1` has the id `ID(5, 16)`. After the answer `COMMANDS` holds exactly the fifteen entries of the test. *Catches:* an engine that gives a command up after fifteen ids. *Checks:* XP1, XP2.
+
+3. **The entropy added without wrapping. Added to the frozen tests now.** XP1 says wrapping, in words: the id number n is `RunId::new(now, entropy.wrapping_add(n))`. It is not a saturating sum and not an error.
+
+   **Case 20, second form.** *Start:* S_PAIR. *Action:* the call with `Notice::new(demo(), TEXT, u32::MAX).workflow(w())`; `K0` ends with code 0 at T0 + 5 s; `K1` ends with code 0 at T0 + 6 s. *Expect:* `Ok` with the two commands in the order of the list, and both succeeded. The launch of `K0` has the id `RunId::new(T0, u32::MAX)` and the files of its place. The launch of `K1` has the id `RunId::new(T0 + 5 s, 0)` and the files of its place. After the answer `COMMANDS` holds nothing. *Catches:* a sum that saturates, which gives `K1` the entropy of `K0` again, and a sum that overflows. *Checks:* XP1.
+
+4. **The same id number again after an error of the store that is not `IdTaken`. To the developer, as a unit test.** The author is right that no acceptance case can see it: by 117 CC1 anything at the name of a place is `IdTaken`, and the other errors of `create_command` come from `COMMANDS` itself or from a permission, so they meet every command of the call or need what TN7 forbids. The first form of unit case 32 also expects that the second command asks `create_command` for the id number 1. Statements: XP1 (an id that was made is counted, whatever the store answered) and XP3.
+
+Both added forms ran as probes of mine against the prototype: they pass; with fifteen tries seeded, the form of case 21 fails and the 54 tests of the author pass; with a saturating sum seeded, the form of case 20 fails and the 54 pass.
+
+### C. The real wrapper and TN9
+
+It was against the letter of the specification, twice. TN9 lets a tree with unfinished code of the crate run the unit tests and `engine_notice` only, and 200 Q6 adds that the real target waits until those are green. The first run of `engine_notice_real` came before `engine_notice` had run on that tree. And a tree with a seeded fault is a tree whose in-process target is red on purpose, so the eleven fault runs against the real target were runs that TN9 keeps away from a wrapper. The author says both itself, and the first was on the word of the main session.
+
+Neither did harm and neither touches the tests. TN8 holds for both cases: every command ends at once, the product sends no signal, and each command has a timeout of 30 s under its wrapper. Every run had its time limit, none was interrupted, and no wrapper was left. The results stand as evidence and nothing has to be repeated.
+
+What follows:
+
+- **For the developer.** TN9 and 200 Q6 hold as written. First `cargo test -p pero-engine --lib` and `cargo test -p pero-acceptance --test engine_notice`, until both are green. Only then `engine_notice_real`, with the three frozen `_real` targets as command case 48 says: a time limit of ten minutes at least, no interruption, `pgrep -fl "pero wrapper"` afterwards. Then `scripts/check.sh`.
+- **For the code reviewer.** No fault is seeded against the real target. A fault is tried against the unit tests and `engine_notice` only. The real target runs on the tree as the developer left it, after the in-process targets are green on it. What the two real cases catch is known from the table of the author, nine of eleven, and the other two are caught in the test process.
+- **For the next step 2a of an engine task.** A stand-in runs the in-process target first, and the real target after it is green.
+
+Case 28 cannot tell a `PERO_WORKFLOW` that is not set from an empty one, and that is enough. XV1 and XV3 are statements about `StepLaunch::env`, and the first form of case 5 and case 6 compare that map exactly, with the key and the empty text. That a variable of the launch reaches the process is what case 27 shows for a set one; how an empty one reaches it is the part of the launcher and the wrapper and no statement of this specification. `R_SRC` stays as it is.
+
+### D. The approval, the freeze, and task 203
+
+Nothing in the account of the author changes the approval. One thing that design review 1 listed as verified by nobody is now shown: the cases 27 and 28 pass with a real wrapper, against the stand-in of the author on macOS and on Linux and against the prototype of the designer on macOS.
+
+**The tests may be frozen after this change, and I need not see the result again when the four points below hold.**
+
+The change, made by the acceptance test author:
+
+- In `tests/acceptance/tests/engine_notice/start.rs`, two tests are added: `case_20_form_2_the_entropy_wraps` and `case_21_form_2_fifteen_taken_ids_leave_the_sixteenth`, with the start, the action and the expectations of B.3 and B.2. An id is made with `RunId::new`, not from a text. No existing test changes, and its name stays.
+- In `notes.md`: the two tests in the table of the cases 20 and 21, the count of 56, and the result of the author's run.
+
+What the main session checks with git:
+
+1. `git diff --stat d36f88a HEAD -- tests/acceptance` names one file, `tests/acceptance/tests/engine_notice/start.rs`.
+2. In that diff no line is removed, except a `use` line at the head of the file that comes back with more names in it.
+3. The file holds the two new names, each once, under `#[tokio::test(flavor = "local")]`.
+4. `notes.md` says that `engine_notice` has 56 tests, that all 56 passed against the stand-in, and that the faults “15 tries” and “the entropy added without wrapping” now fail the new tests. Those runs are in the test process only.
+
+If the author finds that one of the two forms cannot be written as given, the question comes back to me.
+
+**Task 203.** Nothing in the tests is touched by what 203 added. They name no member of `Engine`, build it with `Engine::new`, `with_gate` and `with_history` only, and their stand-ins implement `StepLauncher` and `HistoryStore` and use the frozen gate; the three trait methods of 203 have default bodies, and main changes no file of the harness and no frozen support file. Shown by a run: on the tree of main at 5f5a608, with the committed test folders copied in unchanged, 54 and 2 tests pass, and the lint and the format check of the acceptance crate are clean.
+
+What 203 touches is the code of the developer, as F1 said. On that tree the engine crate with the pattern of section 7 fails with one error, E0027 “pattern does not mention field `held`”. 203 is on main, so the second of the two tasks is 206: its developer updates the branch from main before the first line of code, names `held` in the pattern of `notify_failed` as `held: _`, and names it in the struct literal of unit case 36. The first line of the `impl` block stays as section 4.2 has it until 205 is on main.
+
+### What was run for this ruling
+
+On macOS only, offline and locked, in two scratch copies, with a build folder of my own that is cleared again.
+
+In a copy of the tracked tree at d36f88a, with the prototype of the designer in its five-parameter form. The prototype lacked three items of 4.2, which I added to my copy from the code block of the specification: `NoticeCommand::new`, `NoticeReport::new`, and `PartialEq` with `Eq` on `Notice`.
+
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67`, first and alone: 1 passed.
+- `cargo test -p pero-engine --lib`: 77 passed.
+- `cargo test -p pero-acceptance --test engine_notice`: 54 passed, twice, once with one test at a time.
+- After those were green: `cargo test -p pero-acceptance --test engine_notice_real`, with a limit of ten minutes and not interrupted: 2 passed. `pgrep -fl "pero wrapper"` before and after: nothing.
+- My two probe forms of B, in the test process only: results as B says. The fault run with fifteen tries ended its one failing test on the watchdog of the harness, after 60 s.
+
+In a copy of the tracked tree of main at 5f5a608, with the two committed test folders and the same prototype:
+
+- `cargo check -p pero-engine` with the pattern of section 7: the one error E0027 for `held`.
+- With `held: _` in the pattern: `case_67` 1 passed; `cargo test -p pero-engine --lib` 98 passed; `engine_notice` 54 passed; then `engine_notice_real` 2 passed, and no wrapper was left.
+- `cargo clippy -p pero-acceptance --all-targets -- -D warnings` and `cargo fmt --all --check`: clean.
+
+Not run by me: anything on Linux, where the author ran both targets; `scripts/check.sh`; the whole acceptance crate; any unit case of the task, because none is written.
+
+Verified by nobody: the two new forms as the author will write them, though my probes show that their rows are right; anything against the product, which does not exist yet.
+
+### Left on disk after the ruling
+
+All below `target/dr1-206/`, ignored by git, removable only with `rm`: the second and the third scratch copy `tree2` and `tree3`, the file `main-5f5a608.tar` from which the third was unpacked, and the logs of the runs above in `logs`. The build folder was cleared with `cargo clean`. I wrote nothing into `target/acc-206/` and `target/design1-206/`.
