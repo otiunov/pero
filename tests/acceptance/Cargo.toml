@@ -20,6 +20,7 @@ tokio = { workspace = true, features = ["rt", "net", "time"] }
 
 # Under [dependencies] Cargo would report them as unused: only the tests use them.
 [dev-dependencies]
+clap = { workspace = true }
 jiff = { workspace = true }
 jsonschema = { workspace = true }
 log = { workspace = true }
