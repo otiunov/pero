@@ -1,5 +1,5 @@
-//! What a run task waits for: the requests to the gate and the ends of attempts, as one set
-//! of futures that the task polls itself.
+//! What a run task waits for: the requests to the gate, the waits for a retry and the ends
+//! of attempts, as one set of futures that the task polls itself.
 //!
 //! The futures live inside the run task and not in tasks of their own, so a request that is
 //! dropped is dropped at that moment, and everything that is ready at the same moment is
@@ -49,7 +49,8 @@ impl Wake for Flag {
 
 struct Slot<T> {
     flag: Arc<Flag>,
-    /// Whether the future is a request to the gate, which `drop_requests` drops.
+    /// Whether the future is a request to the gate or a wait for a retry, which
+    /// `drop_requests` drops.
     request: bool,
     future: Pin<Box<dyn Future<Output = T>>>,
 }
@@ -73,7 +74,13 @@ impl<T> Pending<T> {
         self.push(true, Box::pin(future));
     }
 
-    /// Adds a future that is not a request: the end of an attempt.
+    /// Adds the wait for a retry. It is dropped with the requests to the gate, and with it
+    /// the sleep that it holds.
+    pub(crate) fn wait(&mut self, future: impl Future<Output = T> + 'static) {
+        self.push(true, Box::pin(future));
+    }
+
+    /// Adds a future that is not dropped before it completes: the end of an attempt.
     pub(crate) fn attempt(&mut self, future: impl Future<Output = T> + 'static) {
         self.push(false, Box::pin(future));
     }
@@ -94,7 +101,7 @@ impl<T> Pending<T> {
         self.slots.is_empty()
     }
 
-    /// Drops every request to the gate that has not completed.
+    /// Drops every request to the gate and every wait for a retry that has not completed.
     pub(crate) fn drop_requests(&mut self) {
         self.slots.retain(|slot| !slot.request);
     }

@@ -3,7 +3,9 @@
 //!
 //! One task drives one run. It holds the workflow, the context and the states of the run,
 //! and they are freed when it ends. Start sequences never overlap: the task does one thing
-//! at a time, and waits only for the gate and for the ends of attempts, all at once.
+//! at a time, and waits only for the gate, for the ends of attempts and for the moments at
+//! which a retry is due, all at once. A step that waits for its retry holds one sleep of
+//! the clock, and no permit, no task and no thread.
 
 use std::process::ExitStatus;
 use std::rc::Rc;
@@ -26,6 +28,7 @@ use crate::error::{DETAIL_BAD_RESULT, DETAIL_NO_RESULT, RunError, StepStartError
 use crate::gate::Gate;
 use crate::launch::{StartedAttempt, StepLaunch, StepLauncher};
 use crate::pending::Pending;
+use crate::retry::retry_at;
 
 /// What a run task starts with: the documents that `create_run` was given.
 pub(crate) struct Plan {
@@ -49,6 +52,8 @@ enum Arrival<Permit> {
         waited: Result<ExitStatus, WaitError>,
         permit: Permit,
     },
+    /// The retry of the step at this place of the file is due: its wait has completed.
+    Due { index: usize },
 }
 
 /// Who needs whom, by the place of a step in the file.
@@ -170,8 +175,10 @@ where
 
         while !self.pending.is_empty() {
             let mut permits = Vec::new();
+            let mut due = Vec::new();
             // The ends of attempts first, in the order in which their attempts were started;
-            // then the permits, in the order of the file.
+            // then the retries that are due, and then the permits, both in the order of the
+            // file.
             for arrival in self.pending.ready().await {
                 match arrival {
                     Arrival::Permit { index, permit } => permits.push((index, permit)),
@@ -181,7 +188,14 @@ where
                         waited,
                         permit,
                     } => self.end_attempt(index, number, waited, permit).await,
+                    Arrival::Due { index } => due.push(index),
                 }
+            }
+            // A retry that came due for a run that starts nothing more is not asked for: the
+            // step stays as it is on disk.
+            if !self.halted() {
+                due.sort_unstable();
+                self.request(&due);
             }
             permits.sort_by_key(|(index, _)| *index);
             for (index, permit) in permits {
@@ -226,7 +240,7 @@ where
     }
 
     /// Notes a failure of the engine itself. The first one breaks the run: nothing new
-    /// starts, and the requests that wait are dropped.
+    /// starts, and the requests and the waits for a retry are dropped.
     fn break_run(&mut self, error: RunError) {
         if self.broken.is_some() {
             log::warn!(
@@ -302,15 +316,15 @@ where
                     let mut attempt = open(number, started_at);
                     record_start_failure(&mut attempt, error_line(&error));
                     state.attempts.push(attempt);
-                    state.status = StepStatus::Failed;
                 }
-                self.step_failed(index, permit).await;
+                self.attempt_failed(index, permit).await;
                 return;
             }
         };
 
         if let Some(state) = self.steps.get_mut(index) {
             state.status = StepStatus::Running;
+            state.retry_at = None;
             state.invocation = Some(invocation);
             state.attempts.push(open(number, started_at));
         }
@@ -323,13 +337,14 @@ where
             Ok(started) => started,
             Err(source) => {
                 let error = StepStartError::Launch(Box::new(source));
-                if let Some(state) = self.steps.get_mut(index) {
-                    if let Some(attempt) = state.attempts.last_mut() {
-                        record_start_failure(attempt, error_line(&error));
-                    }
-                    state.status = StepStatus::Failed;
+                if let Some(attempt) = self
+                    .steps
+                    .get_mut(index)
+                    .and_then(|state| state.attempts.last_mut())
+                {
+                    record_start_failure(attempt, error_line(&error));
                 }
-                self.step_failed(index, permit).await;
+                self.attempt_failed(index, permit).await;
                 return;
             }
         };
@@ -506,8 +521,60 @@ where
                     self.pending.drop_requests();
                 }
             }
-            _ => self.step_failed(index, permit).await,
+            _ => self.attempt_failed(index, permit).await,
         }
+    }
+
+    /// The one write for an attempt that has ended with a reason, with the retry decision
+    /// in it: the step waits for its retry, or it has failed for good.
+    ///
+    /// The decision looks at the step state and the settings of the step and at nothing
+    /// else, so the document is the same in a run that starts nothing more. Such a run only
+    /// holds no wait for the step.
+    async fn attempt_failed(&mut self, index: usize, permit: G::StepPermit) {
+        let retry_at = match (self.steps.get(index), self.workflow.steps.get(index)) {
+            (Some(state), Some(step)) => retry_at(state, &self.workflow.step_settings(step)),
+            _ => None,
+        };
+        if let Some(state) = self.steps.get_mut(index) {
+            state.retry_at = retry_at;
+            state.status = match retry_at {
+                Some(_) => StepStatus::WaitingForRetry,
+                None => StepStatus::Failed,
+            };
+        }
+        let Some(retry_at) = retry_at else {
+            self.step_failed(index, permit).await;
+            return;
+        };
+
+        let written = self.write_step(index).await;
+        drop(permit);
+        if !written {
+            return;
+        }
+        let ended = self.steps.get(index).and_then(|state| {
+            let attempt = state.attempts.last()?;
+            Some((state.step.clone(), attempt.number, attempt.reason?))
+        });
+        if let Some((key, number, reason)) = ended {
+            // The reason and the moment only: the detail of the attempt stays in its state.
+            log::info!(
+                "run {} of the workflow {} in the space {}, step {key}, attempt {number}: ended with the reason {reason}, the next attempt is due at {retry_at}",
+                self.run.run_id,
+                self.run.workflow,
+                self.run.space
+            );
+        }
+        if self.halted() {
+            return;
+        }
+        // The one sleep of the step. It is dropped with the requests of the run.
+        let sleep = self.engine.clock.sleep_until(retry_at);
+        self.pending.wait(async move {
+            sleep.await;
+            Arrival::Due { index }
+        });
     }
 
     /// Writes the end of the last attempt of a step into its record and answers with the
