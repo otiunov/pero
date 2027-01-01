@@ -318,7 +318,7 @@ In the statements from here on, the log that a request is about is the log of th
 | 013, B1 to B3 and B5 | Kept, by `admit` (LC1 to LC3, LG2). `forbidden` cannot occur: the command needs `reader` |
 | 013, B4 | Kept (LR1, LR2, LR3, LR5) |
 | 013, B6 | Kept (LG3) |
-| 013, B7 | Not kept: the stub never answers `internal`. A log that does not read, a file that cannot be opened and a storage that fails do not exist in memory, and the check of a seed refuses the one log that the store reads and cannot answer for (112, A8) |
+| 013, B7 | Not kept: the stub never answers `internal`. A log that does not read, a file that cannot be opened and a storage that fails do not exist in memory, and the check of a seed refuses the one log that the store reads and cannot answer for (112, A8) (Text of 159: from the merge of 159 the stub answers `internal` in one case, ID3 of 159: a command that creates a run finds `RUN_ID_TRIES` addresses taken. It still answers none for a log.) |
 | 013, B8 | Relied on (LG2) |
 | 013, B12 | Kept (LR2 to LR4) |
 | 013, B13 | Kept for the first three sentences (LR4, LR5, LR6). “A log file that has no header yet” is the log with no entry. “Any other log file whose header `LogHeader::decode` refuses … `internal`” cannot occur: a seed states entries, not bytes |

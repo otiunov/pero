@@ -108,6 +108,23 @@ impl Client {
         let (status, body) = self.post(&command_path(C::NAME), body).await?;
         Ok(decode_response::<C>(status, &body)?)
     }
+
+    /// The version that the daemon names in its answer of `daemon_status`, read without the
+    /// rest of the answer. `None` when the daemon gives no such answer.
+    ///
+    /// It sends one request, `POST /v1/daemon_status` with the body `{}`. The version is that
+    /// of an answer with the status 200 whose body is an object with a member `version`; no
+    /// answer, another status and another body all give `None`. So a client can say that the
+    /// daemon is of another build also when it cannot read the rest of what that daemon says
+    /// (152-cli, V1).
+    pub async fn daemon_version(&self) -> Option<String> {
+        let target = command_path(<pero_contracts::api::DaemonStatusRequest as Command>::NAME);
+        let (status, body) = self.post(&target, b"{}".to_vec()).await.ok()?;
+        if status != 200 {
+            return None;
+        }
+        pero_contracts::api::daemon_version(&body)
+    }
 }
 
 /// Why a client has no answer.
