@@ -495,3 +495,98 @@ No command was refused. Slips, none with an effect on a file:
 Docker was asked four things and no other: the one `docker run`; `docker ps` once, at the pause, to see that no container of this step was left; `docker version` once, when the step was taken up again, which got no answer; and `docker version` once more after the ruling, which got no answer either.
 
 After the ruling: no command was refused, and I know of no slip. The changes are the five of section E of the ruling and no other; between `82c11f3` and the head the four files `tests/acceptance/tests/mcp/call.rs`, `tests/acceptance/tests/mcp/version.rs`, `tasks/153-mcp/test-cases.md` and this file differ, the two test files without a removed line and `test-cases.md` with one line changed.
+
+## Development 1
+
+Step 3, iteration 1, on the frozen tests of `df10de0`. The code is the commit `306123d`. The designer's prototype (`target/design1-153/`), the reviewer's probes (`target/dr1-153/`) and the stand-in of the acceptance test author (`target/acc-153/`) were not listed and not read. Of the frozen target I read `support.rs` whole and the test of case 12 in `lines.rs`.
+
+### What was built, file by file
+
+- `crates/pero-api/src/mcp.rs` (new, 102 lines): the public items of section 5.1 of the specification and no other (`McpArgs`, the seven constants, `INSTRUCTIONS`, `McpError`, `mcp`), and the loop: take one message, answer it, write the answer with one `write_all` (the object and its line feed) and one `flush`, and go on. `out` gets no other call: nothing in front of the first message, nothing for a message that is skipped, nothing when the input has ended. A `flush` stands only behind a `write_all` that succeeded. When the input ended behind a message without a line feed, the input is not asked again.
+- `crates/pero-api/src/mcp/lines.rs` (new, 104 lines): `next`, which takes the bytes up to the next line feed from the `BufRead` with `fill_buf` and `consume`, and `is_blank` (FR2). It returns as soon as it has consumed the line feed (B3). A read that was interrupted is made again (FR6). Of a message over the bound it keeps nothing: the flag is set, what was held is dropped, and the rest is consumed from the buffer of the input up to the line feed (FR3). The space that is reserved for a message grows by doubling and is capped at `MAX_MESSAGE_BYTES` (`keep`), so not only the bytes but also the reserved space stay within the bound (R3).
+- `crates/pero-api/src/mcp/message.rs` (new, 392 lines): the fifteen rows of 5.2 (`Fault`), the three forms of a message (`Answer`), the sorting of MS1 to MS9, the era of ER1 and ER2, the methods of ER3 and ER4, and the answers of `server/discover`, `initialize`, `ping`, `tools/list` and `subscriptions/listen`. `encode` is the one place of B7. Every object is built with `serde_json::Map` by hand (`object`), not with the macro `json!`, whose expansion holds an `unwrap`.
+- `crates/pero-api/src/mcp/tools.rs` (new, 171 lines): `list` (TL3 to TL5, from `COMMANDS` and `(info.request_schema)()` alone) and `call` (TC1 to TC6, TR1 to TR5, DV1 to DV3), with the three sentences of 5.4. It names no command: the one request for the version goes through `Client::daemon_version`.
+- `crates/pero-api/src/lib.rs`: the line `pub mod mcp;` and the sentence of the module documentation.
+- `crates/pero-api/src/tests.rs`: the line `mod mcp;` and one sentence of the documentation.
+- `crates/pero-api/src/tests/mcp.rs` (new, 731 lines): the unit tests below.
+
+The three private modules are `pub(crate)`, and so are the items that the unit tests call (`lines::next`, `Line`, `Read`, `message::{Answer, encode, shown, object, present, Fault}`, `tools::{list, call, note, large}`): the test module of the crate is no child of `crate::mcp`. Nothing of them is public outside the crate (R7).
+
+No dependency was added, `crates/pero-api/Cargo.toml` and `Cargo.lock` are unchanged, and nothing of `cli/`, `client.rs`, `server/`, `stub/`, `crates/pero/`, the contracts or `tests/acceptance/` was touched. `docs/open-questions.md` is unchanged: nothing was met that the concept and the specification leave undefined beyond the points below.
+
+### The unit tests, by case number
+
+All in `crates/pero-api/src/tests/mcp.rs`, each named by its case:
+
+| Case | Test |
+| --- | --- |
+| U1 | `u1_one_byte_for_each_read_gives_the_same_writes`: the conversation of case 14 against a served dispatch of the test, once from a `Cursor` and once one byte for each `fill_buf`; the two lists of calls of the writer are equal, and the 14 writes have the ids of case 14 |
+| U2 | `u2_an_interrupted_read_is_made_again` |
+| U3 | `u3_a_line_of_64_mib_is_refused_and_the_next_message_is_answered`, and `u3_the_reader_of_lines_keeps_nothing_of_a_message_over_the_bound`, which gives the reader of lines a message of the bound plus one and one of exactly the bound and asserts that the reserved space of the second is within the bound |
+| U4 | `u4_a_writer_of_one_byte_and_a_writer_that_fails_inside_a_message`: the second writer fails five bytes into the second message; the first message is whole, it was flushed once, and the third line of the input was not read |
+| U5 | `u5_the_table_of_commands_is_a_list_of_tools` |
+| U6 | `u6_the_note_is_the_tail_of_the_sentence_of_the_cli` |
+| U7 | `u7_the_sentence_of_a_large_request_is_the_one_of_decode_request` |
+| U8 | `u8_a_text_is_shown_by_its_first_128_characters` |
+| U9 | `u9_an_answer_that_cannot_be_written_is_the_internal_error`: `encode` is given a writer that fails once (the answer is `Internal error` with the id of the request) and one that always fails (the fixed line without an id) |
+| U10 | `u10_a_line_of_spaces_over_the_bound_is_answered_and_not_skipped`: the case of the ruling, and beside it a line of exactly the bound that holds only spaces, which is skipped |
+
+One test beside the list: `b4_the_writer_gets_one_write_and_one_flush_for_each_message_and_nothing_else`, which asserts that the writer gets no call at all for an input without a byte and for an input of blank messages, and exactly a write and a flush for each answer.
+
+### Departures and questions
+
+No departure from the specification, and no frozen test that I believe is wrong. What the specification leaves open and the code decides, for the code reviewer:
+
+1. **FR2 against FR3** (F9 of design review 1): FR3 decides, as the ruling says. The size of a line is looked at before its content (U10).
+2. **`E_TOOL` and `requested` of `E_UNSUPPORTED` do not go through `safe_text`.** 5.2 gives them as the first `SHOWN_CHARS` characters of what was asked for, and D9 speaks of the sentences of a tool result. `serde_json` escapes U+0000 to U+001F in the line; a character such as U+202E that the client sent in a name comes back in the error as it was sent.
+3. **An error of the input in the middle of a line** ends the bridge, and the bytes of that line that were read are dropped, not answered (FR6). Only the end of the input makes a message of the bytes behind the last line feed (FR1).
+4. **What `serde_json` does not read is `E_PARSE`** (FR4), and that includes a message nested deeper than its recursion limit of 128. So arguments nested that deep cannot be sent through the bridge. Of two members of the same name in one object the last counts, as `serde_json` reads it.
+5. **The body of a call** is the arguments as `serde_json` writes its map, which in this build is ordered by member name and not in the order of the agent. It is the same JSON value (TC5).
+6. **A body with a status that is not 200 is read twice**: as an `ErrorBody`, which decides between `BAD` and `UNREAD`, and as a value for `structuredContent`, so that the value is what stands in the body (TR5). When the second read fails, which nothing makes happen after the first passed, the result is `UNREAD` with the error of that read.
+7. **The text of `GOOD` and `BAD`** is made with `String::from_utf8_lossy`: a body that `serde_json` has read is UTF-8, so nothing is replaced, and no `unwrap` is needed.
+8. **B7.** `serde_json` can fail in three places: writing a request schema as a value (`tools/list`) and writing the arguments as a body (`tools/call`) answer the request with `E_INTERNAL`; writing the answer itself goes through `encode`, which answers `E_INTERNAL` with the id of the request and, when that cannot be written either, writes a fixed line without an id.
+9. **F7 of design review 1** (an id beyond 64 bits comes back as another text): the code follows the specification, which is `serde_json` as it reads a number.
+10. The other findings F1 to F10 name nothing that the code had to decide.
+
+### The runs
+
+On macOS on arm64, in the worktree's own `target`, one at a time, each under a time limit, the logs in `target/dev1-153/logs/`. The tests of points 3 and 4 ran on the tree before the two corrections of point 5, which change no behaviour (four places of formatting, and a closure replaced by the function it called); the whole check and everything behind it ran on the files of `306123d`.
+
+1. `ls -d ~/.pero`: no such folder, at the start and at the end.
+2. `df -h /System/Volumes/Data`: 148 GiB free at the start, 140 GiB before the container.
+3. `cargo test -p pero-acceptance --test ops_wire_prune case_67 --locked`, alone and first: 1 passed.
+4. `cargo test -p pero-api --locked`: 136 passed, the 13 new tests among them, green at the first build. `cargo test -p pero-acceptance --test mcp --locked`: 93 passed, at the first run. The same with `-- --test-threads=1`: 93 passed.
+5. `cargo fmt --all -- --check`: first four places, three in the new test file and one in `tools.rs`, corrected by hand; then clean. `cargo clippy --workspace --all-targets --locked -- -D warnings`: first `redundant_closure` at two places; then clean.
+6. `scripts/check.sh`, whole, in the background and waited for by its notification: exit code 0, “all checks passed”; 102 lines `test result: ok`, no line with `test result: FAILED`, `... FAILED` or `panicked at`.
+7. `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: clean.
+
+On Linux, apart from the above: one container `pero-linux-dev1-153` (`docker run --rm --init` under `timeout 3300`, `ubuntu:26.04`, kernel `7.0.12-linuxkit aarch64`, 12 processors, `rustc 1.101.0`, `--memory 12g`), on the code of `306123d`: the worktree read-only at `/src`, `pero-linux-cargo` at `/cargo`, `pero-linux-target-137` at `/tgt` with the build in `/tgt/u153d/t`, a tmpfs at `/t` for the temporary folders. `docker version` answered when it was asked, once. The root of the container installed a C linker and `procps` with `apt-get`, which uses the network, and made the user `tester` (1001); everything else ran as that user with `--locked --offline`, each command under `timeout 1500`:
+
+- `ops_wire_prune case_67`, alone and first: 1 passed.
+- `cargo test -p pero-api`: 136 passed.
+- `cargo test -p pero-acceptance --test mcp`: 93 passed; with `-- --test-threads=1`: 93 passed.
+- The home of the user has no `.pero` at the start and at the end; `/t` is empty at the end; no process named `pero` is left. The run ended with `failed 0` and `runner exit 0`. The log is `target/dev1-153/linux/run-1.log`, the scripts `outer.sh` and `inner.sh` beside it.
+
+So the frozen target `mcp` has now run on Linux once, with this code.
+
+### What has not run, and what nobody has verified
+
+- On Linux: the whole workspace, the formatter and `scripts/check.sh`. There ran the one case of `ops_wire_prune`, the tests of `pero-api` and the target `mcp`; the linter ran for the Linux target on the Mac.
+- No fault was seeded into the code, neither against the unit tests nor against the frozen target (F1 to F6 of `test-cases.md` are the code reviewer's).
+- No agent host and no MCP Inspector has talked to the bridge, and the bridge has never read a real standard input or written a real standard output: the command is not wired into the binary (175-mcp-wire). What section 13 of the specification and the end of design review 1 list as unverified stays so.
+- The size of the binary was not measured.
+- The `pero` binary was never started by hand, and `pero prune` was not run.
+
+### Left on disk
+
+None of these can be removed without `rm`, so they stay:
+
+- `target/dev1-153/` in the worktree, ignored by git: `logs/` with ten logs, and `linux/` with `outer.sh`, `inner.sh` and `run-1.log`.
+- The build output of the worktree's own `target` (the `debug` folder and `x86_64-unknown-linux-gnu`), which was not cleaned.
+- Docker: the empty folder `/tgt/u153d` in the volume `pero-linux-target-137`; its build folder `t` was removed with `cargo clean` inside the container (`Removed 5371 files, 2.2GiB total`). No container is left (`--rm`), and no new volume or image.
+
+### Rules and slips
+
+Nothing was pushed and no pull request was opened. No `rm`, no `kill`. No command was refused. Files were edited with the file tools only; the formatter ran as a check and its findings were corrected by hand. Docker was asked two things: `docker version` once and the one `docker run`. The container of the other session was left alone.
+
+Slips, none with an effect on a file: the first format check and the first run of the linter each failed on the new code, as point 5 says; and the first unit tests and the first two runs of the frozen target ran before those corrections and before the commit, where the whole check and the container ran on the files of the commit.
