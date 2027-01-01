@@ -378,3 +378,16 @@ None is tracked by git, and none can be removed with the commands that `CLAUDE.m
 - `target/dev1-037/` in the worktree of the task: `tree.tar` and `tree/` (the scratch copy with the seeded faults), `build/` (emptied by `cargo clean`, if the folder itself is still there), `out/` (the outputs of the runs), `linux/` (two scripts and `commit.txt`).
 - In the Docker volume `pero-linux-ext4`: the folder `dev1-037` with the empty folder `tmp`.
 - In the Docker volume `pero-linux-target-137`: the folder `u037`, emptied with `cargo clean`.
+
+## Publish
+
+Publish, attempt 1. Confirmed before the push, on the head `8c02449`:
+
+- `git fetch origin`: `origin/main` is `07828a7`, the commit the branch stands on. Main has not moved, so no merge was made and the check was not run again: integration 1 ran the whole `scripts/check.sh` on this tree (`integration-1.md`, row 2), and the one commit after it adds only `integration-1.md`.
+- The tree is clean: `git status --porcelain` prints nothing. The branch is 8 commits ahead of `origin/main`.
+- The frozen tests: `git diff --exit-code bbe0af4 HEAD -- tests/acceptance/` exits 0. `git diff --name-only origin/main...HEAD -- tests/acceptance/` names the seven files of `tests/acceptance/tests/platform_mode_slash/` (`atomic.rs`, `fixed.rs`, `main.rs`, `premise.rs`, `staged.rs`, `stagings.rs`, `support.rs`) and no other.
+- The added lines of the diff against main hold no path of a home folder, no account name, no name of an organization and no name of a session folder of the temp directory: the search found nothing. They hold the sign `@` twice, neither an address nor a mention: the path pattern `/.vol/<device>/@` in a table of `spec.md`, and the Rust binding `error @ AtomicWriteError::NoFileName { path }` in `tests/acceptance/tests/platform_mode_slash/atomic.rs`.
+
+This commit is the last one before the push. The results of the Linux check and of the run of `check-macos` (section 13 of `spec.md`) go to the main session in the report of the publish session, not into this file.
+
+Scratch of the publish session, not tracked: `target/publish-037/` in the worktree of the task (the saved diff, the body of the pull request, the logs of the runs).
