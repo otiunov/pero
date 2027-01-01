@@ -1,7 +1,7 @@
 //! Unit tests of `pero-api`. This file holds what the tests share and the tests of the client
 //! and of the command `pero run` (cases 58 to 60 of 020-skeleton); the tests of the server
 //! are in `tests/server.rs`, `tests/socket.rs` and `tests/limits.rs`, and the tests of the stub
-//! engine in `tests/stub.rs`.
+//! engine in `tests/stub.rs`. The unit cases of the `pero mcp` bridge are in `tests/mcp.rs`.
 //!
 //! No test waits for time: each waits for a future of its own process, and time is a
 //! `ManualClock`. A wait of a helper is bounded by a count of passes, `MAX_PASSES`, and reads
@@ -12,6 +12,7 @@
 
 mod cli_commands;
 mod limits;
+mod mcp;
 mod server;
 mod socket;
 mod stub;
