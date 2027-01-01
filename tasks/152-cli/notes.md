@@ -339,3 +339,64 @@ Under `target/cr1-152/`, which git ignores; only `rm` removes them, about 60 MB:
 - `target/cr1-152/out/`: the output of the check, of the lint and of every fault run.
 
 The build folder `target/cr1-152/build/` was cleared with `cargo clean` (17498 files, 2.4 GiB) and is gone. `cargo clean` was not run on the worktree's own `target`.
+
+## Development 2
+
+Development, iteration 2, on `d58fc1a` (code review 1, changes requested). The one blocking finding is P2-1: seven seeded faults passed every test. It is closed with five unit tests. No product line changed: the files under `crates/pero-api/src/cli/` and `crates/pero-api/src/client.rs` are byte for byte those of the reviewed commit (`git diff --exit-code d58fc1a -- crates/pero-api/src/cli crates/pero-api/src/client.rs` exits 0). No new test showed a fault of the code.
+
+### What was added
+
+Five tests at the end of `crates/pero-api/src/tests/cli_commands.rs`, each on the statement that the review names:
+
+| Fault of the review | Statement | Test that holds it |
+| --- | --- | --- |
+| 112, an administrator does not count for `R` | 5.7, RL5 | `a_reload_without_entries_by_an_administrator_says_that_nothing_changed`: the status names one folder-managed space with the caller as its administrator; the line is `nothing changed: …`, without a named space and with it |
+| 72, only the pools of the first space with one | 5.5, part 5 | `the_status_keeps_the_order_of_the_answer_and_writes_the_pools_of_every_space`: a status whose spaces are `zeta` and then `alpha`, both with pools, compared whole |
+| 73, the spaces with pools in the opposite order | 5.5, part 5 | the same test |
+| 67, the rows sorted by the name of the space | 5.5, parts 4 and 5 | the same test |
+| 44, versions equal by prefix | V3 | `a_version_that_differs_only_at_its_end_is_another_version`: a daemon that names `VERSION` and one more digit, and one that names `VERSION` without its last character, both give `OtherVersion` |
+| 119, `no accepted version` for every outcome | 5.7, part 4, last sentence | `only_a_rejected_entry_says_that_it_has_no_accepted_version`: an accepted, a removed and a rejected entry, each with a workflow and without a version |
+| 132, `VERSION` is another text | 5.1 | `the_version_of_the_client_is_the_version_of_the_package`: the constant equals `env!("CARGO_PKG_VERSION")` of the crate |
+
+Each of the seven is said by the specification; none was left for the reviewer.
+
+Also: the empty line before the heading `## 036-platform-walk-bound-macos-26` in `docs/open-questions.md` (code review 1, P3-4). The line before that heading is one that this branch added, so the fix is in the part of the branch. The other three P3 findings are not touched.
+
+### The faults, seeded one at a time
+
+Each fault was put into the product code alone, the unit tests of the module run (`cargo test -p pero-api --locked cli_commands`, 12 tests), and the code put back. Each time exactly one test failed and the other eleven passed:
+
+| Fault | How it was seeded | The test that failed | Output |
+| --- | --- | --- | --- |
+| 112 | `R` counts the level `member` only | `a_reload_without_entries_by_an_administrator_says_that_nothing_changed` | `target/dev2-152/fault-112.txt` |
+| 119 | the arm of `no accepted version` matches every outcome | `only_a_rejected_entry_says_that_it_has_no_accepted_version` | `target/dev2-152/fault-119.txt` |
+| 72 | the pool rows are taken from the first space that has a pool | `the_status_keeps_the_order_of_the_answer_and_writes_the_pools_of_every_space` | `target/dev2-152/fault-072.txt` |
+| 73 | the spaces are walked in reverse for the pool rows | the same test | `target/dev2-152/fault-073.txt` |
+| 67 | the spaces are sorted by name before both tables | the same test | `target/dev2-152/fault-067.txt` |
+| 44 | `!daemon.starts_with(VERSION)` in the place of `daemon != VERSION` | `a_version_that_differs_only_at_its_end_is_another_version` | `target/dev2-152/fault-044.txt` |
+| 132 | `VERSION` is the literal `0.1.0-fault` | `the_version_of_the_client_is_the_version_of_the_package` | `target/dev2-152/fault-132.txt` |
+
+After the last one `git diff --exit-code` against the staged state was empty, and so was the diff of the product files against `d58fc1a`, before anything else ran.
+
+### What ran
+
+All on macOS, in the worktree, output under `target/dev2-152/`:
+
+- `ls -d ~/.pero` at the start and at the end: the folder does not exist. `df -h /System/Volumes/Data`: 58 GB free at the start, 55 GB before the whole check.
+- `cargo test -p pero-api --locked cli_commands` without a fault: 12 passed. Seven more runs, one for each fault, as above.
+- `cargo test -p pero-acceptance --locked --test cli`, once: 54 passed.
+- `scripts/check.sh`, whole, once, after the faults were out: green, 117 test programs, 4376 tests passed, none failed, none ignored. No swap case of `platform_walk` answered `Changed`.
+- `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings`: clean.
+- `git diff --exit-code 1f4546d HEAD -- tests/acceptance`, after the commit: exit code 0.
+
+No command was chained with `;`.
+
+### Not verified
+
+- Nothing ran on Linux: the lint for the Linux target only.
+- The faults were seeded by my own edits at the places the review names, not with the switch of the reviewer's scratch copy, which I did not read; a fault of the review that differs in form from mine is the reviewer's to run again.
+- The frozen target `cli` ran once in this iteration, alone, and once more inside the whole check.
+
+### Leftovers
+
+Under `target/dev2-152/`, which git ignores; only `rm` removes them: `unit-clean.txt`, `fault-112.txt`, `fault-119.txt`, `fault-072.txt`, `fault-073.txt`, `fault-067.txt`, `fault-044.txt`, `fault-132.txt`, `cli.txt`, `check.txt`, `clippy-linux.txt`. The files of iteration 1 under `target/dev1-152/` stay. `cargo clean` was not run.

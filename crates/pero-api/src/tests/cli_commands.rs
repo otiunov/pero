@@ -578,3 +578,148 @@ async fn an_unreadable_answer_names_another_version_only_when_the_daemon_has_one
     assert_eq!(out.writes, 0);
     served.stop().await;
 }
+
+// The tests below close finding P2-1 of code review 1: each holds one statement that a seeded
+// fault of that review broke without failing a test.
+
+/// 5.1: `VERSION` is the version of the package, the text that a daemon of the same build
+/// names. Every other test takes the constant itself and so passes with any text.
+#[test]
+fn the_version_of_the_client_is_the_version_of_the_package() {
+    assert_eq!(VERSION, env!("CARGO_PKG_VERSION"));
+    assert!(!VERSION.is_empty());
+}
+
+/// V3: the two versions are compared as whole texts. A version that only starts with the
+/// version of this pero, or that is only its start, is another version.
+#[tokio::test(flavor = "local")]
+async fn a_version_that_differs_only_at_its_end_is_another_version() {
+    let unreadable = r#"{"space":"team","secrets":[],"added_later":true}"#;
+    let longer = format!("{VERSION}0");
+    let shorter = VERSION[..VERSION.len() - 1].to_owned();
+    for other in [longer, shorter] {
+        let status = format!(
+            r#"{{"version":"{other}","steps":{{"limit":8,"running":0,"waiting":0}},"spaces":[]}}"#
+        );
+        let dispatch = Rc::new(
+            Canned::default()
+                .answer("secret_names", 200, unreadable)
+                .answer("daemon_status", 200, status),
+        );
+        let served = start(Rc::clone(&dispatch)).await;
+        let args = SecretsArgs {
+            space: team(),
+            output: OutputArgs::default(),
+        };
+        let mut out = Counting::default();
+        let error = bounded("the command", secrets(args, &served.client(), &mut out))
+            .await
+            .unwrap_err();
+        match &error {
+            CliError::OtherVersion { daemon, client, .. } => {
+                assert_eq!((daemon.as_str(), *client), (other.as_str(), VERSION));
+            }
+            found => panic!("the daemon names {other:?}: expected OtherVersion, found {found:?}"),
+        }
+        assert!(chain(&error).ends_with(&format!(
+            ": the daemon has the version {other} and this pero has the version {VERSION}, so the daemon has to be restarted"
+        )));
+        assert_eq!(out.writes, 0);
+        served.stop().await;
+    }
+}
+
+/// 5.5, parts 4 and 5: the rows of both tables are in the order of the answer, not of the
+/// names, and the second table has one row for each pool of each space, the pools of a space
+/// in the order of their names.
+#[tokio::test(flavor = "local")]
+async fn the_status_keeps_the_order_of_the_answer_and_writes_the_pools_of_every_space() {
+    // `zeta` stands before `alpha`: an answer that `DaemonStatus::new` would not build. Both
+    // spaces have pools.
+    let body = r#"{"version":"0.9.0-test","steps":{"limit":8,"running":2,"waiting":1},"spaces":[{"space":"zeta","level":"member","managed_by":"folder","timezone":"UTC","schedules_on":true,"pools":{"io":{"limit":4,"running":0,"waiting":2}}},{"space":"alpha","level":"reader","managed_by":"api","parent":"zeta","timezone":"Europe/Berlin","schedules_on":false,"pools":{"db":{"limit":2,"running":1,"waiting":3},"cpu":{"limit":1,"running":0,"waiting":0}}}]}"#;
+    let served = start(Rc::new(Canned::default().answer(
+        "daemon_status",
+        200,
+        body,
+    )))
+    .await;
+    let mut out = Counting::default();
+    bounded(
+        "the command status",
+        status(StatusArgs::default(), &served.client(), &mut out),
+    )
+    .await
+    .unwrap();
+    assert_eq!(out.writes, 1);
+    assert_eq!(
+        String::from_utf8(out.bytes).unwrap(),
+        "daemon version 0.9.0-test\n\
+         steps: limit 8, running 2, waiting 1\n\
+         \n\
+         SPACE  LEVEL   MANAGED BY  PARENT  TIMEZONE       SCHEDULES\n\
+         zeta   member  folder      -       UTC            on\n\
+         alpha  reader  api         zeta    Europe/Berlin  off\n\
+         \n\
+         SPACE  POOL  LIMIT  RUNNING  WAITING\n\
+         zeta   io    4      0        2\n\
+         alpha  cpu   1      0        0\n\
+         alpha  db    2      1        3\n"
+    );
+    served.stop().await;
+}
+
+/// 5.7 and RL5: an administrator of a folder-managed space counts for `R` as a member does.
+#[tokio::test(flavor = "local")]
+async fn a_reload_without_entries_by_an_administrator_says_that_nothing_changed() {
+    // In `STATUS` the one folder-managed space is `team`, and the caller is its administrator.
+    for named in [None, Some(team())] {
+        let dispatch = Rc::new(canned(NO_ENTRIES));
+        let served = start(Rc::clone(&dispatch)).await;
+        let args = ReloadArgs {
+            space: named.clone(),
+            output: OutputArgs::default(),
+        };
+        let mut out = Counting::default();
+        bounded(
+            "the command reload",
+            reload(args, &served.client(), &mut out),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            String::from_utf8(out.bytes).unwrap(),
+            "nothing changed: every workflow file of the reloaded spaces is accepted as it is\n",
+            "named: {named:?}"
+        );
+        assert_eq!(out.writes, 1);
+        assert_eq!(dispatch.names(), ["daemon_reload", "daemon_status"]);
+        served.stop().await;
+    }
+}
+
+/// 5.7, part 4, last sentence: only a rejected entry that names a workflow and has no version
+/// says `no accepted version`. An accepted or a removed entry of that form, which no daemon
+/// gives, has the workflow alone as its tail.
+#[tokio::test(flavor = "local")]
+async fn only_a_rejected_entry_says_that_it_has_no_accepted_version() {
+    let body = r#"{"files":[{"space":"team","file":"/srv/a.yaml","workflow":"a","outcome":"accepted","findings":[]},{"space":"team","file":"/srv/b.yaml","workflow":"b","outcome":"removed","findings":[]},{"space":"team","file":"/srv/c.yaml","workflow":"c","outcome":"rejected","findings":[]}]}"#;
+    let served = start(Rc::new(canned(body))).await;
+    let mut out = Counting::default();
+    let result = bounded(
+        "the command reload",
+        reload(ReloadArgs::default(), &served.client(), &mut out),
+    )
+    .await;
+    match result {
+        Err(CliError::Rejected { rejected, entries }) => assert_eq!((rejected, entries), (1, 3)),
+        other => panic!("expected Rejected, found {other:?}"),
+    }
+    assert_eq!(
+        String::from_utf8(out.bytes).unwrap(),
+        "accepted  team  /srv/a.yaml  workflow a\n\
+         removed   team  /srv/b.yaml  workflow b\n\
+         rejected  team  /srv/c.yaml  workflow c, no accepted version\n\
+         1 accepted, 1 rejected, 1 removed\n"
+    );
+    served.stop().await;
+}
