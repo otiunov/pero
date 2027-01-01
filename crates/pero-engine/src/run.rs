@@ -26,15 +26,22 @@ use std::rc::Rc;
 use pero_config::SecretProvider;
 use pero_contracts::api::RunRef;
 use pero_contracts::state::{
-    Attempt, CommandList, FailureReason, Invocation, NotRunReason, RunContext, RunState, RunStatus,
-    StepKey, StepResult, StepState, StepStatus,
+    Attempt, CommandList, Exit, FailureReason, Invocation, NotRunReason, RunContext, RunState,
+    RunStatus, StepKey, StepResult, StepState, StepStatus,
 };
 use pero_contracts::workflow::{DEFAULT_GRACE, Hook, PoolName, SecretName, Workflow};
 use pero_contracts::{Duration, StepId, Timestamp};
 use pero_state::{HistoryStore, RunStore, WorkflowStore};
 use pero_wrapper::WaitError;
 
-use crate::attempt::{ensure_output_dir, open, record_lost, record_result, record_start_failure};
+use crate::attempt::{
+    ensure_output_dir, open, record_check_failure, record_lost, record_result, record_start_failure,
+};
+use crate::check::cut;
+use crate::checker::{
+    Asked, CHECK_TIME_LIMIT, CheckRequest, CheckVerdict, DETAIL_CHECK_NOT_MADE,
+    DETAIL_CHECK_TIMED_OUT, NotAsked, ResultChecker, ask,
+};
 use crate::engine::Engine;
 use crate::environment::{close_environment, error_line, is_reserved, step_environment};
 use crate::error::{DETAIL_BAD_RESULT, DETAIL_NO_RESULT, RunError, StepStartError};
@@ -239,8 +246,8 @@ struct Told {
     failed_step: Option<StepId>,
 }
 
-struct Driver<S, P, L, G: Gate, H> {
-    engine: Engine<S, P, L, G, H>,
+struct Driver<S, P, L, G: Gate, H, C> {
+    engine: Engine<S, P, L, G, H, C>,
     run: RunRef,
     workflow: Workflow,
     context: RunContext,
@@ -264,8 +271,8 @@ struct Driver<S, P, L, G: Gate, H> {
 
 /// Drives one run to the moment the engine stops driving it, and answers with the status
 /// that it left and with the run permit, which the caller keeps for a run that rests.
-pub(crate) async fn drive<S, P, L, G, H>(
-    engine: Engine<S, P, L, G, H>,
+pub(crate) async fn drive<S, P, L, G, H, C>(
+    engine: Engine<S, P, L, G, H, C>,
     plan: Plan,
 ) -> (Result<RunStatus, RunError>, G::RunPermit)
 where
@@ -274,6 +281,7 @@ where
     L: StepLauncher + 'static,
     G: Gate + 'static,
     H: HistoryStore + 'static,
+    C: ResultChecker + 'static,
 {
     let graph = Graph::new(&plan.workflow, &plan.steps);
     let driver = Driver {
@@ -303,13 +311,14 @@ where
     (driver.run_admitted(queued).await, run_permit)
 }
 
-impl<S, P, L, G, H> Driver<S, P, L, G, H>
+impl<S, P, L, G, H, C> Driver<S, P, L, G, H, C>
 where
     S: RunStore + WorkflowStore + 'static,
     P: SecretProvider + 'static,
     L: StepLauncher + 'static,
     G: Gate + 'static,
     H: HistoryStore + 'static,
+    C: ResultChecker + 'static,
 {
     async fn run_admitted(mut self, queued: bool) -> Result<RunStatus, RunError> {
         if queued {
@@ -959,13 +968,31 @@ where
             }
         }
 
+        // The result check, for an attempt that would otherwise succeed. It is awaited in
+        // place: from the read of the result to the one write of the end, the run task
+        // does nothing else for the run, and nothing says on disk that a check is under way.
+        let failed_check = match &read {
+            Ok(Some(result)) => self.check(index, &key, number, result).await,
+            _ => None,
+        };
+
         let found_at = self.engine.clock.now();
-        let status = record_end(
+        let mut status = record_end(
             self.steps.get_mut(index),
             number,
             read.map_err(|error| error_line(&error)),
             found_at,
         );
+        if status == StepStatus::Success
+            && let Some(detail) = failed_check
+            && let Some(attempt) = self
+                .steps
+                .get_mut(index)
+                .and_then(|state| state.attempts.last_mut())
+        {
+            record_check_failure(attempt, detail);
+            status = StepStatus::Failed;
+        }
         if let Some(state) = self.steps.get_mut(index) {
             state.status = status;
         }
@@ -1000,6 +1027,80 @@ where
             }
             _ => self.attempt_failed(index, permit).await,
         }
+    }
+
+    /// The result check of an attempt of the step at `index` whose wrapper wrote `result`.
+    /// `None`: no check is due, or the check passed. `Some`: the `detail` of the attempt,
+    /// whose reason is then `check_failed`.
+    ///
+    /// A check is due exactly when the attempt would otherwise succeed and its step has a
+    /// `check`: the result belongs to the last attempt of the state, the command exited
+    /// with 0, and the wrapper did not stop it. In every other case the checker is not
+    /// called and no sleep is created.
+    ///
+    /// The engine judges nothing itself. It passes on the output folder of the step, the
+    /// working directory that this attempt resolved to and the `check` of the workflow,
+    /// unchanged, and waits for the one answer of its checker under the time limit.
+    async fn check(
+        &self,
+        index: usize,
+        key: &StepKey,
+        number: u32,
+        result: &StepResult,
+    ) -> Option<String> {
+        if result.stop.is_some() || !matches!(result.exit, Exit::Exited { code: 0 }) {
+            return None;
+        }
+        let state = self.steps.get(index)?;
+        if state.attempts.last()?.number != number {
+            return None;
+        }
+        let check = self.workflow.steps.get(index)?.check.clone()?;
+
+        let Some(invocation) = &state.invocation else {
+            // The start of an attempt writes the invocation before every launch, so an
+            // attempt with a result has one. Without it nothing can be asked.
+            return Some(self.check_not_made(key, number, &NotAsked::NoWorkdir));
+        };
+        let request = CheckRequest::new(
+            self.engine.store.step_files(&self.run, key).output_dir,
+            invocation.workdir.clone(),
+            check,
+        );
+        match ask(&*self.engine.checker, &self.engine.clock, &request).await {
+            Asked::Answered(Ok(CheckVerdict::Passed)) => None,
+            // A check that was made logs nothing of its own.
+            Asked::Answered(Ok(CheckVerdict::Failed(failure))) => Some(failure.detail().to_owned()),
+            Asked::Answered(Err(error)) => Some(self.check_not_made(key, number, &error)),
+            Asked::TimedOut => {
+                log::warn!(
+                    "run {} of the workflow {} in the space {}, step {key}, attempt {number}: the result check gave no answer within {CHECK_TIME_LIMIT}",
+                    self.run.run_id,
+                    self.run.workflow,
+                    self.run.space
+                );
+                Some(DETAIL_CHECK_TIMED_OUT.to_owned())
+            }
+        }
+    }
+
+    /// The `detail` of an attempt whose check could not be made, and the one line of the
+    /// log for it. The line of the error holds nothing of either file, by the contract of
+    /// the checker.
+    fn check_not_made(
+        &self,
+        key: &StepKey,
+        number: u32,
+        error: &(dyn std::error::Error + 'static),
+    ) -> String {
+        let line = error_line(error);
+        log::warn!(
+            "run {} of the workflow {} in the space {}, step {key}, attempt {number}: the result check could not be made: {line}",
+            self.run.run_id,
+            self.run.workflow,
+            self.run.space
+        );
+        cut(format!("{DETAIL_CHECK_NOT_MADE}{line}"))
     }
 
     /// The restart decision for the last attempt of the step at `index`, lost or still

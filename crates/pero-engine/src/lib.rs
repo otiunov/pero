@@ -33,18 +33,33 @@
 //! every other lost attempt leaves the run in needs attention. Such a run rests in the
 //! engine, which keeps its run permit.
 //!
-//! What this crate does not do yet, each with a task of its own: the result check, rerun
-//! and resume, cancel. Until then a step with a `check` ends as a step without one,
-//! nothing here asks a wrapper to stop its command, and nothing drives a run that rests.
+//! A step with a `check` is checked when an attempt of it would otherwise succeed: the
+//! command exited with 0 and was not stopped. The engine never judges in its own process.
+//! It asks its [`ResultChecker`], the fourth seam, once for the attempt, and waits for the
+//! answer in the run task for at most [`CHECK_TIME_LIMIT`]; every answer but
+//! [`CheckVerdict::Passed`] gives the attempt the reason `check_failed`, which is retried
+//! like every other failure. The end of the attempt is still one write. An engine that was
+//! given no checker has [`NoChecker`], which fails every check and never passes one.
+//! [`check_result`] is the function that judges: a checker calls it where its time and its
+//! stack are bounded from outside, and nothing that runs for an engine calls it.
 //!
-//! The engine takes its time from the clock it was built with. It awaits two kinds of
-//! sleep: the wait of a step for its retry, and the wait of [`WATCH_POLL`] between two
-//! looks at an attempt that it watches. It touches the file system in two places only, the
-//! output folder of a command and the lookup of the working directory; everything else
-//! goes through the store, the read of the run history included.
+//! What this crate does not do yet, each with a task of its own: the checker that starts a
+//! process for a check, rerun and resume, cancel. Until then nothing here asks a wrapper
+//! to stop its command, and nothing drives a run that rests.
+//!
+//! The engine takes its time from the clock it was built with. It awaits three kinds of
+//! sleep: the wait of a step for its retry, the wait of [`WATCH_POLL`] between two looks
+//! at an attempt that it watches, and the time limit of a result check, which is alive
+//! only while its check is under way. The crate touches the file system in three places
+//! only: the output folder of a command, the lookup of the working directory, and
+//! [`check_result`], which opens its two files for reading and which no code that runs for
+//! an engine reaches. Everything else goes through the store, the read of the run history
+//! included.
 
 mod adopt;
 mod attempt;
+mod check;
+mod checker;
 mod engine;
 mod environment;
 mod error;
@@ -61,6 +76,14 @@ mod watch;
 mod tests;
 
 pub use adopt::Adoption;
+pub use check::{
+    CheckError, CheckField, JsonFault, MAX_CHECK_DETAIL_CHARS, MAX_RESULT_BYTES, MAX_SCHEMA_BYTES,
+    check_detail, check_result,
+};
+pub use checker::{
+    CHECK_TIME_LIMIT, CheckFailure, CheckRequest, CheckVerdict, DETAIL_CHECK_NOT_MADE,
+    DETAIL_CHECK_TIMED_OUT, NoChecker, NoCheckerError, ResultChecker,
+};
 pub use engine::{Engine, EngineSettings, RUN_ID_TRIES, RunStart, StartedRun};
 pub use environment::{
     base_environment, close_environment, error_line, is_reserved, param_text, step_environment,

@@ -16,6 +16,7 @@ use pero_state::{HistoryStore, RunStore, WorkflowStore};
 
 use super::{Command, Driver, Told, entry_is_due, list_has_fired, record_end};
 use crate::attempt::{open, record_start_failure};
+use crate::checker::ResultChecker;
 use crate::environment::error_line;
 use crate::error::{RunError, StepStartError};
 use crate::gate::Gate;
@@ -24,13 +25,14 @@ use crate::notify::{
     Health, LookBack, NOTIFY_LOOK_BACK, NotifyEvent, failed_step, look_back, notify_event,
 };
 
-impl<S, P, L, G, H> Driver<S, P, L, G, H>
+impl<S, P, L, G, H, C> Driver<S, P, L, G, H, C>
 where
     S: RunStore + WorkflowStore + 'static,
     P: SecretProvider + 'static,
     L: StepLauncher + 'static,
     G: Gate + 'static,
     H: HistoryStore + 'static,
+    C: ResultChecker + 'static,
 {
     /// Runs the close of a run that is at rest. `status` is the verdict, `success` or
     /// `failed`, in the close before the finished write, and `needs_attention` in the close
