@@ -4,7 +4,7 @@ Linux 7.0.12-linuxkit
 /e ext4 rw,relatime,discard
 /e2 ext4 rw,relatime,discard
 /t tmpfs rw,nosuid,nodev,relatime
-/ overlay rw,relatime,lowerdir=/var/lib/desktop-containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/1170/fs:/var/lib/desktop-containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/479/fs:/var/lib/desktop-containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/478/fs,upperdir=/var/lib/desktop-containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/1171/fs,workdir=/var/lib/desktop-containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/1171/work,nouserxattr
+/ overlay rw,relatime,lowerdir=<three layers of the container runtime>,upperdir=<one>,workdir=<one>,nouserxattr
 rustc 1.101.0 (4fe83d837 2026-12-22)
 1001
 1024
