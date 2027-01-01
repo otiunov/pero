@@ -284,3 +284,24 @@ Removable only with `rm`, so it stays, for the person; all of it below `target/`
 - `target/dev1-142-unit.log`.
 - In the volume `pero-linux-target-137`: the empty folder `/tgt/u142d`.
 - The worktree's own build folder `target/debug` was used and not cleared, as the rules of the session ask.
+
+## Publish
+
+Publish, attempt 1, on 2027-01-01. No code and no test was changed.
+
+### What was checked
+
+- `git fetch origin`: `origin/main` is still `1b86457`, and it is an ancestor of the branch. So main was not merged, and no second whole check ran: the check of integration 1 stands (macOS “all checks passed”, 4 598 tests; Linux in a container “all checks passed”, 4 595 tests), on the tree of `5514058`, which differs from the pushed head in this section alone.
+- The tree was clean in front of this section.
+- `git diff --exit-code 2a5b459 HEAD -- tests/acceptance/tests/config_system_space`: exit code 0.
+- `git diff --name-status origin/main...HEAD -- tests/acceptance/`: the eleven added files of `tests/acceptance/tests/config_system_space/` and no other.
+- A search of the added lines of `git diff origin/main...HEAD` for a home folder, a user name, a machine path or a mail address: four lines, all in this file, each with the text `ls -d ~/.pero`, which names no machine and no user. Nothing else.
+- `ls -d ~/.pero` at the start: no such folder.
+
+### What is pushed
+
+The head that is pushed is the commit that adds this section, directly on top of `5514058`; the branch has nine commits over main `1b86457`. One push, without force, then the pull request against main. Nothing is committed after the push, so the number of the pull request and the result of the check on GitHub are in the report to the main session and not here.
+
+### Left on disk
+
+Below `target/`, which git ignores, removable only with `rm`: `target/publish-142/` with the diff of the branch (`branch.diff`) and the text of the pull request (`pr-body.txt`).
