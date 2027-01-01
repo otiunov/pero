@@ -341,3 +341,88 @@ Nothing was removed with `rm`. The three build folders (two on macOS, one in the
 
 - `target/acc-201/` in the worktree, ignored by git: `ws/` and `branch/` (the two scratch copies, sources only; `ws/` also holds the two scripts of the container run, `acc201-linux-root.sh` and `acc201-linux-user.sh`), `head.tar` (the archive of the branch the copies were made from), `proto-run.rs` and `fault-switch-run.rs` (two copies of the prototype’s `run.rs` as the reviewer left it; the second is misnamed), and `out/` with the output files of the runs.
 - In the shared Docker volumes: the empty folder `u201` in `pero-linux-target-137`, and the folder `acc-201` with an empty `tmp` in `pero-linux-ext4`.
+
+## Development 1
+
+Step 3, iteration 1. Built from `spec.md`; the reviewer's prototype was not read and nothing was copied from it.
+
+### What was done
+
+All in `crates/pero-engine/src/`. No manifest and no lock file changed, and no file under `tests/acceptance/`.
+
+- `retry.rs`, new. `retry_delay`, the one new public item (4.2, DL1, DL2): a checked power and a checked product, no loop over the attempts. And `retry_at(state, settings)`, private to the crate: the decision of RT2 to RT5 and the moment of DL3 from a step state and the settings of the step alone. It answers with the moment of the next attempt, or with nothing when the step has failed for good. `check_failed` is among the retried reasons; `lost` and `stopped` are not.
+- `run.rs`. The three places of RT1 (200 A6 on an error of the launcher, 200 A7, 200 E6 for an attempt with a reason) go through one function, `attempt_failed`: it takes the decision, puts the status and `retry_at` into the state, and writes once. After a write of `waiting_for_retry` the permit is dropped, the line of LG1 is logged, and, in a run that neither needs attention nor is broken, one `Clock::sleep_until(retry_at)` is put into the set of the run task as a wait (WT1). The write of 200 A5 clears `retry_at` (WT4). A wait that completes arrives as `Arrival::Due`; after the ends of that poll the due retries are asked for in the order of the file, unless the run halted (WT3, HL1).
+- `pending.rs`. `wait` adds a future that `drop_requests` drops with the requests to the gate, so the sleep of a waiting step is dropped at the moment the run halts (HL1, HL3). No new type.
+- `lib.rs`. The module, the export of `retry_delay`, and the text of the crate.
+- WT7 and the row Z4 of 5.11 needed no code: the run task ends when its set is empty, and a wait is in the set.
+- Nothing reads `check` of a step (NC1, DS1); nothing calls `Clock::sleep` (DS2); no item of 200 section 4 changed (D20).
+
+Unit tests, in `tests/retries.rs` (15 new; the crate has 59, it had 44):
+
+| Case | Tests |
+| --- | --- |
+| 28 | Three tests of the decision from a state and the settings: every reason with an attempt left, with many left and without one; earlier start failures that use up the attempts; the moment from the end that the attempt names, up to `Timestamp::MAX`. One test at the engine: four attempts, delay 30 s, multiplier 2, and the waits 30 s, 60 s and 120 s, read from the state and from the deadline of the sleep. Two more: a state without an ended failed attempt, and the table of DL2 |
+| 29 | `a` is retried and fails for good while `b` succeeds: the results read are `a 1`, `b 1`, `a 2` |
+| 30 | The twin of the third test of `halted.rs` with a refused write; a retry that comes due in the poll in which an end is refused; the same with a lost attempt. One more: a wait that has not completed is dropped with its sleep when the run breaks. Each of the first three says in a comment which order no statement gives |
+| 31 | A run with a secret, a command text and a start failure whose detail names a folder: three lines at `info`, compared whole, and no line of the run holds the secret value, the command text or the detail |
+| 32 | Three steps whose attempts end in the order c, a, b: after one move of the clock the gate is asked a, b, c and the starts follow in that order |
+| 33 | A step with a `check` whose files do not exist: code 0 gives `success` with no reason, no detail, no wait and no sleep; code 1 gives `waiting_for_retry` with `exit_code` |
+
+Two changes to the test bench of 200, both in `tests/`: `TestLauncher::launch` answers with the last launch of a step, not the first, so `end` and `result` serve the latest attempt (the same for a step with one attempt); and the recording logger of `broken.rs` is visible to the other test modules, with a function that gives the lines of one run.
+
+### Departures from the specification
+
+None in behaviour. Two things that the specification leaves open were decided and are in `docs/open-questions.md` under `## 201-engine-retries-check`, marked as assumptions of development:
+
+1. The line of LG1 is written after the write of `waiting_for_retry` has passed, not when the store refuses it.
+2. The order inside one poll of the run task: ends, then the due retries are asked for, then the permits start.
+
+The wording of the line of LG1 is mine, since the specification names only what it holds: `run <id> of the workflow <w> in the space <s>, step <key>, attempt <n>: ended with the reason <reason>, the next attempt is due at <retry_at>`.
+
+### What ran, and where
+
+On macOS, in the worktree, at the commit of the code:
+
+| What | Result |
+| --- | --- |
+| `cargo test -p pero-engine` | 59 passed, four runs, one with one thread |
+| `engine_retries` | 27 passed, three runs, one with one thread |
+| `engine_retries_real` | 2 passed: first each case alone, then three runs with one thread and two with the default threads |
+| `engine_core`, `engine_core_real` | 72 and 8 passed |
+| `ops_wire_prune case_67`, alone, before the whole check | passed |
+| `scripts/check.sh` | green: “all checks passed”, 88 test programs, 4 293 tests passed, none failed, none ignored |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | clean |
+| The same with `--target x86_64-unknown-linux-gnu` | clean |
+
+On Linux, in one container (`ubuntu:26.04`, aarch64, an ordinary user, the worktree mounted read-only, the temporary folders on ext4): the unit tests of `pero-engine` 59 passed, `engine_retries` 27 passed, `engine_retries_real` 2 passed with one thread.
+
+After the runs with a real wrapper, on both systems, `pgrep -fl "pero wrapper|pero daemon"` found nothing. The folder `.pero` in the home directory did not exist at the start and does not exist at the end.
+
+### Seeded faults
+
+Each alone, in the scratch copy `target/dev1-201/ws/` with a build folder of its own, and taken out again: `diff -rq` of the engine crate against the worktree shows no difference afterwards. Only the unit tests of `pero-engine` were run against them.
+
+| Fault | Unit tests that failed |
+| --- | --- |
+| A retry that comes due in the pass in which the run halts is still asked for (the check for a halted run taken away before the request of the due retries) | Both tests of case 30 with a due retry: the gate was asked twice for `a` |
+| A linear delay, `delay × (1 + (n − 1)(backoff − 1))`, inside the decision, with `retry_delay` itself left right | `case_28_the_third_wait_of_a_run_is_a_power_of_the_multiplier` (at the engine) and `case_28_earlier_start_failures_use_up_the_attempts` (at the decision) |
+
+Nothing survived of the two. Not seeded: an output folder emptied between attempts, secrets or a working directory kept from the first attempt, and a run that finishes while a step waits. The acceptance cases 5, 11, 13 and 17 assert them; no unit test of mine covers them, and no fault of mine shows that those cases fail.
+
+### For the reviewer
+
+- In a halted run an attempt that fails is still written `waiting_for_retry` and logged, and no sleep is created for it (HL2).
+- `Pending::wait` and `Pending::request` differ by name only: both are dropped by `drop_requests`. The name says what the future is.
+- The sleep is created when the wait is added, before the run task polls it, so the clock holds it from the moment the write has passed.
+- Unit case 31 compares the `info` lines of its run whole, so a task that adds an `info` line to a run with retries changes that test.
+
+### Not run
+
+The night workflow and anything on GitHub; `scripts/check.sh` on Linux (the container ran the three engine targets only); the x86-64 tests (the Linux lint ran for that target, the container is aarch64); the acceptance targets against the seeded faults.
+
+### Leftovers
+
+Nothing was removed with `rm`. The scratch build folder on macOS and the one in the container were cleared with `cargo clean`.
+
+- `target/dev1-201/` in the worktree, ignored by git: `ws/` (the scratch copy, sources only), `head.tar` (the archive it was made from), `linux-root.sh` and `linux-user.sh` (the scripts of the container run), and `out/` with the output files of the runs.
+- In the shared Docker volumes: the folder `u201` in `pero-linux-target-137`, empty after `cargo clean`, and the folder `dev1-201` with an empty `tmp` in `pero-linux-ext4`.
