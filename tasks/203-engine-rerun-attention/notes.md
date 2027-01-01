@@ -463,5 +463,5 @@ Every run had a time limit (`timeout`), and its output went to a file under `tar
 ### Slips of the rules
 
 - Four searches printed long output to the terminal where the rules ask for a file (two `grep` over the store and the task notes, and the first two listings of lint errors).
-- Two `awk` programs that summed the counts of a check log held a `;` inside the quoted program.
+- One `awk` program that summed the counts of a check log held a `;` inside the quoted program.
 - One `grep` named two files that do not exist and ended with an error; nothing followed from it.
