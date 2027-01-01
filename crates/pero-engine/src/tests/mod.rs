@@ -6,6 +6,7 @@ mod checks;
 mod closing;
 mod ends;
 mod halted;
+mod notice;
 mod order;
 mod retries;
 mod starting;

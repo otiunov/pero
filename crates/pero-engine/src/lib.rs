@@ -33,6 +33,12 @@
 //! every other lost attempt leaves the run in needs attention. Such a run rests in the
 //! engine, which keeps its run permit.
 //!
+//! Something that is no run, such as a workflow file that the reload refused, is told with
+//! [`Engine::notify_failed`]: the default `failed` commands of a space, one at a time, each
+//! in a place of the command store that is removed when the command has ended. Nothing of
+//! it is kept, no gate, no history and no checker is asked, and the engine remembers no
+//! notice. That method exists on an engine whose store is a `pero_state::CommandStore`.
+//!
 //! A step with a `check` is checked when an attempt of it would otherwise succeed: the
 //! command exited with 0 and was not stopped. The engine never judges in its own process.
 //! It asks its [`ResultChecker`], the fourth seam, once for the attempt, and waits for the
@@ -50,11 +56,11 @@
 //! The engine takes its time from the clock it was built with. It awaits three kinds of
 //! sleep: the wait of a step for its retry, the wait of [`WATCH_POLL`] between two looks
 //! at an attempt that it watches, and the time limit of a result check, which is alive
-//! only while its check is under way. The crate touches the file system in three places
-//! only: the output folder of a command, the lookup of the working directory, and
-//! [`check_result`], which opens its two files for reading and which no code that runs for
-//! an engine reaches. Everything else goes through the store, the read of the run history
-//! included.
+//! only while its check is under way; a notice without a run awaits none. The crate
+//! touches the file system in three places only: the output folder of a command of a run,
+//! the lookup of the working directory, and [`check_result`], which opens its two files for
+//! reading and which no code that runs for an engine reaches. Everything else goes through
+//! the store, the read of the run history included.
 
 mod adopt;
 mod attempt;
@@ -66,6 +72,7 @@ mod error;
 mod gate;
 mod held;
 mod launch;
+mod notice;
 mod notify;
 mod pending;
 mod retry;
@@ -93,6 +100,10 @@ pub use error::{
 };
 pub use gate::{Gate, Unlimited};
 pub use launch::{StartedAttempt, StepLaunch, StepLauncher, StopFn};
+pub use notice::{
+    NOTICE_ID_TRIES, NOTICE_TEXT_MAX, Notice, NoticeCommand, NoticeCommandError, NoticeError,
+    NoticeReport, notice_environment,
+};
 pub use notify::{Health, NOTIFY_LOOK_BACK, NoHistory, NotifyEvent, notify_commands, notify_event};
 pub use retry::retry_delay;
 pub use watch::{LOST_ROOM, WATCH_POLL, lost_after, restart_after_loss, waits_until_lost};
