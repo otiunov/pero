@@ -198,7 +198,7 @@ Changed, one frozen file of task 203, by the ruling of design review 1 that desi
 
 - `tests/acceptance/tests/engine_adopt/adopting.rs`: the test `case_07_a_run_with_a_cancel_request_is_not_adopted` and its section comment are removed (lines 457 to 485 of the file on main), and the import lines 8, 17 and 18 are as section 9 gives them. Commit 6ca5751.
 
-Added, the in-process target `engine_cancel` (105 tests):
+Added, the in-process target `engine_cancel` (109 tests: 105 as first written, and four more by the ruling of the design reviewer on step 2a, in `steps.rs`, `undriven.rs` and `gate.rs`):
 
 - `tests/acceptance/tests/engine_cancel/main.rs`
 - `tests/acceptance/tests/engine_cancel/kit.rs`
@@ -236,7 +236,7 @@ Added, the target with real wrappers `engine_cancel_real` (3 tests):
 
 ### The tests, and the case each one covers
 
-`engine_cancel`, 105 tests for the 80 cases 1 to 63 and 88 to 104:
+`engine_cancel`, 109 tests for the 80 cases 1 to 63 and 88 to 104. Four of them are the further forms of the ruling of the design reviewer on step 2a (`design-review-2.md`, “Ruling on the acceptance tests of step 2a”, sections 2.1 to 2.3 and 4); the table marks them:
 
 | File | Test | Case |
 | --- | --- | --- |
@@ -260,6 +260,7 @@ Added, the target with real wrappers `engine_cancel_real` (3 tests):
 | | `case_16_a_start_sequence_after_its_open_attempt` | 16 |
 | | `case_17_a_wrapper_that_ended_with_the_exit_status_0_and_no_result` | 17 (a) |
 | | `case_17_a_wrapper_that_the_signal_9_ended_with_no_result` | 17 (b) |
+| | `case_17_a_step_that_is_safe_to_restart_is_not_started_again` | 17, third form, of the ruling 2.1 (EN5) |
 | | `case_18_a_step_that_waits_for_its_retry` | 18 |
 | | `case_19_an_attempt_that_fails_after_the_request_with_retries_left` | 19 |
 | | `case_20_an_attempt_that_ends_before_the_turn` | 20 |
@@ -295,6 +296,7 @@ Added, the target with real wrappers `engine_cancel_real` (3 tests):
 | | `case_45_the_store_refuses_the_last_write` | 45 |
 | | `case_46_a_run_that_is_given_up` | 46 |
 | | `case_47_given_up_for_its_workflow_copy` | 47 (a) |
+| | `case_47_a_stop_request_that_answers_an_error_does_not_end_the_others` | 47, a further form, of the ruling 2.2 (GU2) |
 | | `case_47_given_up_for_states_that_do_not_read` | 47 (b) |
 | | `case_47_given_up_with_an_open_always_entry` | 47, the form of N3 for GU2, by `cancel` |
 | | `case_47_adopt_gives_up_a_run_with_an_open_always_entry` | 47, the form of N3 for GU2, by `adopt` |
@@ -342,11 +344,13 @@ Added, the target with real wrappers `engine_cancel_real` (3 tests):
 | | `case_99_adopt_gives_a_run_up_and_the_write_is_refused` | 99 |
 | | `case_100_the_store_refuses_a_write_in_the_cancel_close` | 100 |
 | `gate.rs` | `case_101_the_permits_of_a_take_up_by_hand` | 101 |
+| | `case_101_a_request_before_the_take_up_of_a_run_with_a_failed_step` | 101, second form, of the ruling 2.3 (RQ6, D7) |
+| | `case_101_a_request_before_the_take_up_of_a_run_with_a_lost_step` | 101, third form, of the ruling 2.3 (RQ6, D7) |
 | | `case_102_a_launch_that_fails_after_the_request` | 102 |
 | | `case_103_an_entry_that_was_stopped_and_whose_wait_answers_an_error` | 103 |
 | | `case_104_a_watched_attempt_that_was_asked_to_stop_and_is_gone_without_a_result` | 104 |
 
-Per file: `answers.rs` 11, `steps.rs` 18, `watched.rs` 4, `found.rs` 10, `queued.rs` 2, `resting.rs` 5, `undriven.rs` 10, `hooks.rs` 17, `rest.rs` 2, `checks.rs` 7, `entries.rs` 9, `refused.rs` 6, `gate.rs` 4.
+Per file: `answers.rs` 11, `steps.rs` 19, `watched.rs` 4, `found.rs` 10, `queued.rs` 2, `resting.rs` 5, `undriven.rs` 11, `hooks.rs` 17, `rest.rs` 2, `checks.rs` 7, `entries.rs` 9, `refused.rs` 6, `gate.rs` 6. That is 109. Before the ruling `steps.rs` had 18, `undriven.rs` 10 and `gate.rs` 4, which was 105.
 
 `engine_cancel_real`, 3 tests, all in `cases.rs`:
 
@@ -356,7 +360,7 @@ Per file: `answers.rs` 11, `steps.rs` 18, `watched.rs` 4, `found.rs` 10, `queued
 | `case_65_the_grace` | 65 |
 | `case_66_a_watched_attempt_is_stopped_through_its_process` | 66 |
 
-**Cases with several tests**, one test for each form: 4 (2), 15 (2), 17 (2), 24 (2), 28 (2), 32 (2), 34 (2), 35 (2), 47 (4), 55 (2), 57 (4), 60 (2), 89 (3), 90 (2), 92 (3), 95 (4), 98 (2). That is 25 tests beyond one for each of the 80 cases.
+**Cases with several tests**, one test for each form: 4 (2), 15 (2), 17 (3), 24 (2), 28 (2), 32 (2), 34 (2), 35 (2), 47 (5), 55 (2), 57 (4), 60 (2), 89 (3), 90 (2), 92 (3), 95 (4), 98 (2), 101 (3). That is 29 tests beyond one for each of the 80 cases: 25 as first written, and the four of the ruling in the cases 17, 47 and 101.
 
 **The three forms of finding N3 of design review 2**, as the review gives them: for HK2 `case_57_an_always_entry_before_its_open_attempt`, with the workflow `ENDSEC` of the kit (one step `a`, one `always` entry that names the secret `TOKEN`); for HK9 `case_55_an_entry_of_the_attention_close_whose_wait_answers_an_error`; for GU2 `case_47_given_up_with_an_open_always_entry` and, for its last sentence, `case_47_adopt_gives_up_a_run_with_an_open_always_entry`.
 
@@ -431,6 +435,12 @@ Everything that a test does or asserts and that the text of its case does not sa
 
 **F. What could not be written as given.** Nothing. Every case from 1 to 66 and from 88 to 104 is written with the start, the action and the expectations of its text.
 
+**G. The four tests of the ruling.** Added after the design reviewer ruled on this list (`design-review-2.md`, “Ruling on the acceptance tests of step 2a”). They are forms that `test-cases.md` does not hold: their source is the ruling, whose sections 2.1 to 2.3 give the words of each form and say that the ruling is their specification review, and whose section 4 gives the code in which they ran for the reviewer. The code is taken as section 4 gives it, with no line of my own, and no line that was there before changes, no import either.
+
+- `case_17_a_step_that_is_safe_to_restart_is_not_started_again` (`steps.rs`; ruling 2.1; EN5, EN3, HO2, MK1, HO7): case 17 (a) with the workflow SAFE, through the function `a_wrapper_that_ended_without_a_result` that the two tests of case 17 use, so it asserts all that they assert; and then that no `a waiting_for_retry` was written, that `a` was launched once and that `b` is CANCELLED.
+- `case_47_a_stop_request_that_answers_an_error_does_not_end_the_others` (`undriven.rs`; ruling 2.2; GU2, GU3, GU4): the body of case 47 (a) with `request_stop` of P1 told to answer an error, through the function `a_seeded_run_is_given_up` with the records `request_stop P1`, `request_stop P2`.
+- `case_101_a_request_before_the_take_up_of_a_run_with_a_failed_step` and `case_101_a_request_before_the_take_up_of_a_run_with_a_lost_step` (`gate.rs`; ruling 2.3; RQ6, D7, MK1, TR3, HO3, HO5 to HO7, CA2, RS2), with the function `a_request_while_the_run_task_waits_for_its_place_again` for what they share: the gate by hand, `adopt` at T0 + 8 s answers `Driven`, `ask run` was seen, `cancel` at T0 + 10 s answers `Ok(Requested(_))`, `run` is granted, the run ends cancelled with the requests `[REQ(10)]`, no run state `needs_attention` was written, nothing was launched. The first seeds FAILB with `a: failed(5)` and `c: success(5)` and expects `b` and `d` CANCELLED; the second seeds CHAIN with `a: lost(5, P1)`, P1 gone, and expects `a` still `lost` and `b` and `c` CANCELLED. As the ruling says, they assert nothing about requests to the gate for steps and nothing about `request_stop`.
+
 ### The five checks of the change of the frozen file
 
 On the tree of the commit that holds these notes:
@@ -504,9 +514,47 @@ Six more changes were tried and are not counted, because no statement is broken 
 
 Two more things the fault run showed: case 4 has no form for a run that ended `failed`, so the fault “only `cancelled` answers `Finished`” was caught through its `success` form alone; and the cases accept both orders of reading 1 above.
 
+### The ruling on the faults, and the round after it
+
+The design reviewer ruled on the twelve survivors (`design-review-2.md`, “Ruling on the acceptance tests of step 2a”, section 2). The table above stays as it was written before the ruling; this is what became of each:
+
+| Fault | Ruling | Now |
+| --- | --- | --- |
+| 49 | 2.1: a further form of case 17 | Caught by `case_17_a_step_that_is_safe_to_restart_is_not_started_again` |
+| 20 | 2.2: a further form of case 47 | Caught by `case_47_a_stop_request_that_answers_an_error_does_not_end_the_others` |
+| 64 | 2.3: two further forms of case 101 | Caught by `case_101_a_request_before_the_take_up_of_a_run_with_a_failed_step`. The form with the lost step passes with the fault 64 alone, as the ruling expects: it fails for the faults 64 and 43 together, which the reviewer ran and I did not repeat |
+| 05 | 2.4: a unit test of the developer | Survives in `engine_cancel`. Case 64 of the target with real wrappers compares the whole request; that it catches the fault is reasoned, not shown |
+| 34 | 2.5: a unit test of the developer | Survives. The test of case 44 stays as it is |
+| 18, 19 | 2.6: nothing; the code reviewer reads the condition | Survive |
+| 29 | 2.6: nothing; unit case 70 holds it | Survives |
+| 32 | 2.6: nothing; the code reviewer reads the order | Survives |
+| 43 | 2.6: nothing; the unit cases 69 and 70 and reading case 80 hold it | Survives alone; together with 64 the third form of case 101 fails, by the run of the reviewer |
+| 47 | 2.6: nothing; the code reviewer reads it | Survives |
+| 56 | 2.6: nothing; the code reviewer reads HK3 for a finish close | Survives |
+
+So of the 62 faults 53 are now caught by `engine_cancel` and 9 survive, each with the ruling above. None of the further forms that the table of the survivors proposes for the faults 18, 19, 32, 34, 47 and 56 was written.
+
+**What was run in this round**, on macOS, in the scratch copy with the stand-in, `--locked --offline`, every engine run under an explicit time limit; `df` showed 148 GiB free before the build. The three faults were put into the stand-in with the file tools, as the diffs of the first fault run give them (`target/acc-204/logs/fault-49.diff`, `fault-20.diff`, `fault-64.diff`), one at a time, each taken out before the next, and run against `engine_cancel` only:
+
+| What | Result |
+| --- | --- |
+| `cargo test -p pero-acceptance --test ops_wire_prune case_67`, first and alone | 1 passed |
+| `engine_cancel` against the stand-in, with the four tests | 109 passed, 0 failed, no warning |
+| Fault 49 alone | 108 passed, 1 failed: `steps::case_17_a_step_that_is_safe_to_restart_is_not_started_again` |
+| Fault 20 alone | 108 passed, 1 failed: `undriven::case_47_a_stop_request_that_answers_an_error_does_not_end_the_others` |
+| Fault 64 alone | 108 passed, 1 failed: `gate::case_101_a_request_before_the_take_up_of_a_run_with_a_failed_step`; the form with the lost step passed |
+| `diff -r` of the baseline of the stand-in and the stand-in, after the last fault | prints nothing |
+| `engine_cancel` against the restored stand-in | 109 passed, 0 failed |
+| `cargo fmt --all -- --check`, in the worktree and in the copy | clean |
+| `cargo clippy -p pero-acceptance --all-targets -- -D warnings` on the copy | clean |
+| The lines that begin with `async fn case_` | `steps.rs` 19, `undriven.rs` 11, `gate.rs` 6 |
+| `git diff --numstat` against the commit 473e9b8 for `tests/acceptance` | three lines: `gate.rs` 58 added, `steps.rs` 8, `undriven.rs` 11, each with 0 removed |
+
+Not run in this round: the target with real wrappers, which the ruling does not ask again, because none of its files changes and it takes in no file of `engine_cancel`; no fault was seeded against it. The faults 64 and 43 together. Anything on Linux: `docker version` was asked once under a short time limit and this time it answered, but the brief of the round asks no Linux run, so no container was started. Nothing of the two targets has run on Linux.
+
 ### What was not run, and what nobody has shown
 
-- **Nothing on Linux.** A run of `engine_cancel` in a container was prepared (`target/acc-204/linux/outer.sh` and `inner.sh`), and no container was ever started: the loop was paused before the run, and after the pause the container daemon did not answer (`docker version`, once, under a time limit). The integration step runs Linux. The kit uses `std::os::unix::process::ExitStatusExt::from_raw` to build the wait status of a process that a signal ended, with the number of the signal as the raw status; that this reads as `signal() == Some(g)` was seen on macOS only.
+- **Nothing on Linux.** A run of `engine_cancel` in a container was prepared (`target/acc-204/linux/outer.sh` and `inner.sh`), and no container was ever started: the loop was paused before the run, and after the pause the container daemon did not answer (`docker version`, once, under a time limit). In the round after the ruling it answered, and no run was made because that round asks none. The integration step runs Linux. The kit uses `std::os::unix::process::ExitStatusExt::from_raw` to build the wait status of a process that a signal ended, with the number of the signal as the raw status; that this reads as `signal() == Some(g)` was seen on macOS only.
 - The two new targets against the real engine change: it does not exist yet. Every result above is against the stand-in, and a test that is wrong in the same way as the stand-in passes it.
 - The three cases with a real wrapper ran three times on one machine, and no fault was seeded against them, by the rule of the task. That case 64 catches a request with the wrong `by`, and that each of them fails for a wrong engine, is reasoned and not shown.
 - `scripts/check.sh`, the whole acceptance crate, the unit tests of `pero-engine` on the branch, and the `pero` binary by hand: not run. On the branch the acceptance crate does not compile until the developer has the interface.
@@ -522,10 +570,10 @@ All under `target/acc-204/` of the task worktree, which git ignores; nothing was
 
 - `tree.tar`, the archive the scratch copy was made from, and `copy/`, the scratch copy with the stand-in. In it `tests/acceptance/tests/engine_cancel` and `tests/acceptance/tests/engine_cancel_real` are links to the folders of the worktree; a link can only be removed with `rm`, so they stay.
 - `standin-base/`, the baseline of the stand-in for the fault run.
-- `logs/`: the logs of the runs, `faults.txt`, and a log and a diff for each fault.
+- `logs/`: the logs of the runs, `faults.txt`, and a log and a diff for each fault; of the round after the ruling `ruling-case67.log`, `ruling-cancel-1.log`, `ruling-fault-49.log`, `ruling-fault-20.log`, `ruling-fault-64.log`, `ruling-cancel-2.log` and `ruling-clippy.log`.
 - `linux/`: the two scripts of the run that was not made.
 - `fault.sh`, `fault2.sh`, `fault3.sh`: the scripts of the fault run.
-- `build/`: the build folder, cleared with `cargo clean` at the end.
+- `build/`: the build folder, cleared with `cargo clean` at the end, and again at the end of the round after the ruling.
 
 No process and no container of this step is left: `pgrep -fl "pero wrapper"` finds nothing, and no container was started.
 

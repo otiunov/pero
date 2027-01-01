@@ -189,6 +189,17 @@ async fn case_47_given_up_for_its_workflow_copy() {
 }
 
 #[tokio::test(flavor = "local")]
+async fn case_47_a_stop_request_that_answers_an_error_does_not_end_the_others() {
+    let rig = Rig::bare();
+    let states = states_that_can_be_taken_up(&rig);
+    rig.seed(PAR, RunStatus::Running, &states).await;
+    remove_file(&rig.workflow_copy());
+    rig.launcher.fail_request(&p1());
+
+    a_seeded_run_is_given_up(&rig, &["request_stop P1", "request_stop P2"]).await;
+}
+
+#[tokio::test(flavor = "local")]
 async fn case_47_given_up_for_states_that_do_not_read() {
     let rig = Rig::bare();
     rig.seed(ONE, RunStatus::Running, &[rig.open_with("a", &p1())])

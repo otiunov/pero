@@ -57,6 +57,64 @@ async fn case_101_the_permits_of_a_take_up_by_hand() {
     assert_eq!(rig.records(), names(&["request_stop P1"]));
 }
 
+/// A run that was seeded without the request is adopted with the gate by hand; `ask run`
+/// was seen; `cancel` at T0 + 10 s; `run` is granted. The run ends cancelled with the
+/// requests `[REQ(10)]`, no run state `needs_attention` was written and nothing was launched.
+async fn a_request_while_the_run_task_waits_for_its_place_again(rig: &Rig) {
+    let gate = rig.gate_by_hand();
+    let engine = rig.engine().with_gate(gate.clone());
+
+    let run = rig.driven_at(&engine, 8).await;
+    rig.fx.seen("ask run").await;
+    asked(rig.cancel_at(&engine, 10).await);
+    gate.grant("run");
+
+    rig.ends_cancelled(run, &[10]).await;
+    rig.fx.settle().await;
+    assert!(
+        !rig.run_statuses_written()
+            .contains(&RunStatus::NeedsAttention),
+        "{:?}",
+        rig.fx.names()
+    );
+    assert_eq!(rig.fx.launched_steps(), names(&[]));
+}
+
+#[tokio::test(flavor = "local")]
+async fn case_101_a_request_before_the_take_up_of_a_run_with_a_failed_step() {
+    let rig = Rig::bare();
+    rig.seed(
+        crate::kit::FAILB,
+        RunStatus::Running,
+        &[rig.failed("a", 5), rig.success("c", 5)],
+    )
+    .await;
+
+    a_request_while_the_run_task_waits_for_its_place_again(&rig).await;
+
+    // `b` is `cancelled`, and is not `step_failed`.
+    assert_cancelled(&rig.stored("b").await);
+    assert_cancelled(&rig.stored("d").await);
+}
+
+#[tokio::test(flavor = "local")]
+async fn case_101_a_request_before_the_take_up_of_a_run_with_a_lost_step() {
+    let rig = Rig::bare();
+    // `P1` is gone.
+    rig.seed(
+        crate::support::CHAIN,
+        RunStatus::Running,
+        &[rig.lost_with("a", 5, &p1())],
+    )
+    .await;
+
+    a_request_while_the_run_task_waits_for_its_place_again(&rig).await;
+
+    assert_eq!(rig.stored("a").await.status, StepStatus::Lost);
+    assert_cancelled(&rig.stored("b").await);
+    assert_cancelled(&rig.stored("c").await);
+}
+
 // ------------------------------------------------------------------ case 102
 
 #[tokio::test(flavor = "local")]

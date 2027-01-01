@@ -269,6 +269,14 @@ async fn case_17_a_wrapper_that_the_signal_9_ended_with_no_result() {
 }
 
 #[tokio::test(flavor = "local")]
+async fn case_17_a_step_that_is_safe_to_restart_is_not_started_again() {
+    let rig = a_wrapper_that_ended_without_a_result(SAFE, Wait::Exit0).await;
+    assert_eq!(rig.fx.count("a waiting_for_retry"), 0);
+    assert_eq!(rig.launches("a").len(), 1);
+    assert_cancelled(&rig.stored("b").await);
+}
+
+#[tokio::test(flavor = "local")]
 async fn case_22_a_lost_attempt_does_not_bring_the_run_to_need_attention() {
     let rig = a_wrapper_that_ended_without_a_result(CHAIN, Wait::Exit0).await;
     assert_cancelled(&rig.stored("b").await);
