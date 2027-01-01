@@ -290,3 +290,35 @@ The formatter and the linter asked for no other line.
 - `target/acc-027/logs/`, 2 MB: the logs and the four lists of names above. Ignored by git; it goes with the worktree.
 - `target/debug/`, about 7.2 GB: the build output of the worktree, which the code review and the integration run use again. It was not cleared: `cargo clean` would take the scratch folders of the other sessions below `target/` with it.
 - `crates/pero-dashboard/ui/node_modules/` and `crates/pero-dashboard/pages/dist/`, written by `scripts/check.sh`; ignored by git.
+
+## Publish
+
+Attempt 1, 2027-01-01. The publish session changed no code and no test.
+
+### What was merged
+
+The branch at `0017f4e`, which held main `07828a7`, was updated with main `cb0f7a7` by a local merge, commit `f51c4c5`. The merge was clean; git merged `docs/open-questions.md` by itself. Main brought 037 and 036 in `pero-platform` and 201 in `pero-engine`, with the new acceptance targets `platform_mode_slash`, `engine_retries` and `engine_retries_real` and two changed files of `platform_walk`.
+
+### What ran
+
+macOS 27.3 on arm64, an ordinary user, the pinned toolchain, in the worktree of the task, on the merged tree. The logs are below `target/publish-027/`, which git ignores.
+
+| Log | Command | Result |
+| --- | --- | --- |
+| `case67.log` | First and alone: `cargo test -p pero-acceptance --test ops_wire_prune case_67` | 1 passed, 46 filtered out |
+| `check.log` | `scripts/check.sh`, whole | Ended with 0, “all checks passed”: 89 test programs, 4310 tests passed, none failed, none ignored. The targets that main gained build against the changed harness and pass. The two unit tests of `exe::tests` and the documentation test passed. The swap cases 23 and 24 of `platform_walk`: 5 of 5 rounds each, 0 times `Changed` |
+| `clippy-linux.log` | `cargo clippy --workspace --all-targets --locked --target x86_64-unknown-linux-gnu -- -D warnings` | Ended with 0, no warning |
+
+### What was confirmed before the push
+
+- The tree is clean.
+- `git diff --exit-code af685bb HEAD` for the four frozen files: exit 0. `git diff --stat origin/main...HEAD -- tests/acceptance` names the four files and no other, 60 added and 30 removed lines.
+- The search of W5, `git grep -n "pero_exe" -- tests/acceptance crates`, on the merged tree: 13 lines, all in `tests/acceptance/src/`: `exe.rs` 18, 20, 90, 103, 109 and 110; `prune.rs` 36, 92 and 608; `sandbox.rs` 17 and 195; `wrapper.rs` 24 and 35. They are the lines that step 2a found. Nothing under `tests/acceptance/tests/` and nothing under `crates/`. None of the 33 files that main changed under `tests/acceptance/` and `crates/` since `07828a7` names the function.
+- The added lines of `git diff origin/main...HEAD` hold no machine path, no account name and no address. The only `@` are the seven hunk headers inside `frozen-change.diff`.
+- `ls -d ~/.pero` before the runs and after them: no such file or directory. `df -h /System/Volumes/Data`: 87 GiB free before the check, 82 GiB after it.
+
+No `rm`, no `kill`, no `cargo clean`, no Docker, no workflow started; no branch switched; no other worktree touched. The `pero` binary was never started by hand.
+
+### Leftovers of the publish
+
+`target/publish-027/` in the worktree, ignored by git: the logs above, the branch diff that was searched, and the text of the pull request. It goes with the worktree.
