@@ -707,3 +707,27 @@ No command was refused by the permission check. No `rm`, no push, no pull reques
 - `target/dev1-205/` of the worktree, which git ignores: the logs of the runs above and `linux/` with the three scripts and the log of the container. It goes with the worktree.
 - The build folder `target/` of the worktree itself, which was not cleared.
 - In the build volume `pero-linux-target-137` the empty folder `/tgt/u205d`; `cargo clean` ran there. No container is left (`--rm`), and no volume or image was made.
+
+## Publish
+
+Attempt 1, on the task branch at `156e92d`. No code and no test was changed.
+
+### What was checked
+
+- `git fetch origin` found `origin/main` still at `5f5a608`, which the branch already holds (merged in `41a0955`; `git merge-base --is-ancestor origin/main HEAD` exits 0). So nothing was merged, and the whole check was not run again: integration 1 ran `scripts/check.sh` on this very tree, on macOS and on Linux, and the only commit after it adds `integration-1.md`. No container was started.
+- The tree was clean before this section was written.
+- `git diff --exit-code 837cdd5 HEAD -- tests/acceptance/tests/engine_check` exits 0.
+- `git diff --name-status origin/main...HEAD -- tests/acceptance/` names only the six added files of `tests/acceptance/tests/engine_check/`: `function.rs`, `judging.rs`, `kit.rs`, `main.rs`, `scripted.rs` and `small.rs`.
+- A search of the changed lines of `git diff origin/main...HEAD` (with `-G`, case ignored) for home folder paths, temporary folder paths, account names and email addresses names no file.
+
+### What is pushed
+
+The head that is pushed is the commit of this section. It is pushed once, without force, and the pull request is opened against main after it. The result of `check (ubuntu-latest)` is in the report of the session, not here, so that the push stays the last change of the branch.
+
+### Rules
+
+No `rm`, no `kill`, no rerun of a check and no workflow started by hand. The `pero` binary was never started. `~/.pero` did not exist at the start.
+
+### What stays on disk
+
+- `target/publish-205/` of the worktree, which git ignores: the body of the pull request. It goes with the worktree.
