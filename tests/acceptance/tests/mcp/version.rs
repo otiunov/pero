@@ -115,6 +115,7 @@ fn unreadable() -> Vec<(u16, Vec<u8>)> {
         (200, Vec::new()),
         (200, vec![0xFF]),
         (500, b"oops".to_vec()),
+        (500, br#"{"ok":true}"#.to_vec()),
         (
             500,
             br#"{"error":{"code":"brand_new","message":"m"}}"#.to_vec(),

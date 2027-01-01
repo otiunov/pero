@@ -175,7 +175,7 @@ const RAW: &str = "{ \"b\" : 1.50,\n \"a\" : \"x\\u001b[31m\\nlin\u{e9}\u{2028}\
 | --- | --- | --- | --- | --- |
 | 53 | For each `code` of `ErrorCode::ALL` but `unknown_command` and `bad_request`: `canned` with `run_start` → `encode_error(&ApiError::new(code, "the request was refused"))`, whose body is `B`, and `daemon_status` → 200 `OTHER` | `call(1, "run_start", {"space":"team","workflow":"hello"})`; and once more on a new server of the same kind with `mcall` | `res(1, BAD(B))`, in which `structuredContent` is `{"error":{"code":"<code>","message":"the request was refused"}}`; with `mcall`, `res(1, M(BAD(B)))`. Requests: the one `run_start` and no other | TR2, D8, DV3 |
 | 54 | `canned` with `run_show` → the status 404 and the body `{"error":{"code":"conflict","message":"m"}}`; and `run_list` → the status 200 and the body `{"error":{"code":"internal","message":"m"}}` | `call(1, "run_show", {})`; `call(2, "run_list", {})` | `res(1, BAD(…))` with its body; `res(2, GOOD(…))` with its body | TR1, TR2 |
-| 55 | `canned` with `space_vars` → the status 404 and the body `{"error":{"code":"not_found","message":"no \u001b[31mspace\nhere \u202e"}}`, all four as escapes | `call(1, "space_vars", {"space":"team"})` | `BAD` of that body: the text is the body, and `structuredContent.error.message` is the text with the four real characters | TR2, TR5, D7 |
+| 55 | `canned` with `space_vars` → the status 404 and the body `{"error":{"code":"not_found","message":"no \u001b[31mspace\nhere \u202e"}}`, all three as escapes | `call(1, "space_vars", {"space":"team"})` | `BAD` of that body: the text is the body, and `structuredContent.error.message` is the text with the three real characters | TR2, TR5, D7 |
 
 ## The version of the daemon (A)
 

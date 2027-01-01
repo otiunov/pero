@@ -71,6 +71,13 @@ async fn case_45_arguments_that_are_not_there_are_the_empty_object() {
         ("daemon_status", json!({})),
         ("daemon_status", json!({})),
     ]);
+    // TC3 and TC5: the body of each request is the empty object as `serde_json` writes it,
+    // the two bytes `{}`, and not a body without a byte.
+    let calls = on.calls();
+    assert_eq!(calls.len(), 3, "the requests that the server got");
+    for (name, body) in &calls {
+        assert_eq!(body.as_slice(), b"{}".as_slice(), "the body of {name}");
+    }
     on.stop();
 }
 
@@ -220,6 +227,30 @@ async fn case_48_the_text_of_an_answer_is_the_body_character_for_character() {
     assert_eq!(result["isError"], json!(false));
     // The whole message: the result has no other member (5.4).
     assert_eq!(written[0], res(1, good(RAW)));
+    on.stop();
+}
+
+/// `ENDS` of the second form of case 48: one space, the object and one line feed, ten bytes.
+const ENDS: &str = " {\"ok\":1}\n";
+
+/// The ruling on the acceptance tests in design review 1, section D: TR5 says byte for byte,
+/// and no body of a case begins or ends with white space. This one has white space at both
+/// ends, so a bridge that trims one end fails too.
+#[tokio::test(flavor = "local")]
+async fn case_48_form_b_the_white_space_at_the_ends_of_a_body_stays_in_the_text() {
+    let on = canned(Canned::new().answer("run_show", 200, ENDS));
+
+    let talked = on.talk(&[call_with(1, "run_show", json!({}))]).await;
+
+    let written = talked.written(1);
+    let result = &written[0]["result"];
+    let content = match result["content"].as_array() {
+        Some(content) => content,
+        None => panic!("the result has no list `content`: {result}"),
+    };
+    assert_eq!(content.len(), 1, "{result}");
+    assert_eq!(content[0]["text"].as_str(), Some(ENDS));
+    assert_eq!(written[0], res(1, good(ENDS)));
     on.stop();
 }
 
