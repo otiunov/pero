@@ -185,3 +185,18 @@ Scratch below `target/design2-027/` in the worktree, ignored by git, about 55 MB
 - `target/design2-027/logs/`, the logs above, the lists of names, and four pieces of a `diff -u` with their sum, which have the text before the rewording.
 
 The leftovers of iteration 1 below `target/design1-027/` are as that section lists them.
+
+## Design review 2
+
+`design-review-2.md`: approved. F1 and F2 of review 1 are resolved and F3 to F8 taken. Three P3 findings for the backlog (F9 to F11); none asks for a change of `frozen-change.diff`. The seven hunks of the diff as they stand at `9cb1c89` may be applied by the acceptance test author, and no other line under `tests/acceptance/`. The review has the ruling on each hunk, what it ran, a section for the board and one for the person.
+
+For the acceptance test author: the instructions that hold are in `test-cases.md`, “Notes for the acceptance test author”, and in the section “Design pass 1, iteration 2” above. The sections of iteration 1 are a record (F11).
+
+### Leftovers of design review 2
+
+The build output of the reviewer’s scratch copy was cleared with `cargo clean`. What only `rm` could remove was left, about 62 MB below `target/dr2-027/` of the worktree, ignored by git; it goes with the worktree:
+
+- `target/dr2-027/ws.tar` and `target/dr2-027/ws/`, a scratch copy of main `3746d9f` with the diff applied and an emptied throwaway target `tests/acceptance/tests/dr2_probe/`;
+- `target/dr2-027/base.tar`, the four harness files of the branch;
+- `target/dr2-027/pristine/`, `target/dr2-027/applied/` and `target/dr2-027/merge/`, the harness files of main untouched, with the diff applied, and the files of a three-way trial;
+- `target/dr2-027/logs/`, fourteen logs, one of them `moved.log` of 8.6 MB, which is of no use.
