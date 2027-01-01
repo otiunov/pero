@@ -1,0 +1,15 @@
+# Design iteration 3. The Mac of the loop, as in mac.out: macOS 27, 12 processors, APFS.
+# What a symbolic link at rest counts (M22 of the specification). No probe was run: these are
+# five single commands of the system, made in an empty folder <folder> below the scratch folder
+# of the iteration, in this order. A line that starts with # is a remark of the design, and the
+# two other lines are what `stat` wrote. The count is the one of lstat, which is the question
+# about an entry; a handle of the link gives the count of the same object.
+
+# ln -s a <folder>/l
+# stat -f "the link count %l, %HT, the text %Y" <folder>/l
+the link count 1, Symbolic Link, the text a
+
+# ln -s b <folder>/l.next
+# mv -f -h <folder>/l.next <folder>/l
+# stat -f "the link count %l, %HT, the text %Y" <folder>/l
+the link count 1, Symbolic Link, the text b

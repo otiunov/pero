@@ -1,0 +1,190 @@
+Fri Jan  1 05:00:17 UTC 2027
+Linux 7.0.12-linuxkit
+12
+/e ext4 rw,relatime,discard
+/e2 ext4 rw,relatime,discard
+/t tmpfs rw,nosuid,nodev,relatime
+/ overlay rw,relatime,lowerdir=<three layers of the container runtime>,upperdir=<one>,workdir=<one>,nouserxattr
+rustc 1.101.0 (4fe83d837 2026-12-22)
+1001
+1024
+=== build the probe
+=== the premise of a file handle
+--- e
+premise handle: replacements=200000 numbers=2 a_number_again=199999 with_the_same_text=199999 with_the_same_change_date=0 with_the_same_text_and_change_date=0 with_the_same_file_handle=0 file_handles={"type 1, 8 bytes": 200001} no_file_handle_by_errno={}
+exit 0
+--- t
+premise handle: replacements=200000 numbers=200001 a_number_again=0 with_the_same_text=0 with_the_same_change_date=0 with_the_same_text_and_change_date=0 with_the_same_file_handle=0 file_handles={"type 1, 12 bytes": 200001} no_file_handle_by_errno={}
+exit 0
+--- tmp
+premise handle: replacements=200000 numbers=2 a_number_again=199999 with_the_same_text=199999 with_the_same_change_date=0 with_the_same_text_and_change_date=0 with_the_same_file_handle=0 file_handles={} no_file_handle_by_errno={95: 200001}
+exit 0
+=== the attempt with every link held (fewer than 41 links)
+--- swap on e
+swap scan-two late-scan paced=0 calls=500000 moves=3467670 wrong=0 refused=455096 no_text=0 seconds=24.9
+       455096  "REFUSED"
+          329  "m.yaml=1,w.yaml=1"
+        43297  "m.yaml=2,w.yaml=1"
+         1278  "m.yaml=2,w.yaml=2"
+exit 0
+--- swap on e
+swap scan-alt late-scan paced=0 calls=500000 moves=4853932 wrong=0 refused=499256 no_text=0 seconds=31.9
+       499256  "REFUSED"
+          443  "x.yaml=1,y.yaml=1"
+          301  "x.yaml=2,y.yaml=2"
+exit 0
+=== two links that each go there and back, behind 41 links: nothing of the scan is held
+--- swap on e
+swap late-two new2-scan paced=0 calls=500000 moves=37003110 wrong=0 refused=191357 no_text=0 seconds=224.9
+       191357  "REFUSED"
+         2009  "m.yaml=1,w.yaml=1"
+       287794  "m.yaml=2,w.yaml=1"
+        18840  "m.yaml=2,w.yaml=2"
+exit 0
+--- swap on e
+swap late-two late-scan paced=0 calls=500000 moves=38290046 wrong=0 refused=191001 no_text=0 seconds=234.7
+       191001  "REFUSED"
+         1372  "m.yaml=1,w.yaml=1"
+       286010  "m.yaml=2,w.yaml=1"
+        21617  "m.yaml=2,w.yaml=2"
+exit 0
+--- swap on e
+swap late-two latefh-scan paced=0 calls=500000 moves=49434135 wrong=0 refused=492708 no_text=0 seconds=289.5
+       492708  "REFUSED"
+         1707  "m.yaml=1,w.yaml=1"
+         3860  "m.yaml=2,w.yaml=1"
+         1725  "m.yaml=2,w.yaml=2"
+exit 0
+--- swap on t
+swap late-two late-scan paced=0 calls=500000 moves=103137494 wrong=0 refused=498484 no_text=0 seconds=257.2
+       498484  "REFUSED"
+          380  "m.yaml=1,w.yaml=1"
+          783  "m.yaml=2,w.yaml=1"
+          353  "m.yaml=2,w.yaml=2"
+exit 0
+--- swap on tmp
+swap late-two late-scan paced=0 calls=300000 moves=14896773 wrong=10 refused=82982 no_text=0 seconds=128.9
+        82982  "REFUSED"
+        29594  "m.yaml=1,w.yaml=1"
+           10  "m.yaml=1,w.yaml=2" <-- NOT ALLOWED
+       176478  "m.yaml=2,w.yaml=1"
+        10936  "m.yaml=2,w.yaml=2"
+exit 0
+--- swap on t
+swap late-two latefh-scan paced=0 calls=500000 moves=109368905 wrong=0 refused=499435 no_text=0 seconds=253.1
+       499435  "REFUSED"
+           28  "m.yaml=1,w.yaml=1"
+          526  "m.yaml=2,w.yaml=1"
+           11  "m.yaml=2,w.yaml=2"
+exit 0
+--- swap on tmp
+swap late-two latefh-scan paced=0 calls=300000 moves=19995766 wrong=0 refused=300000 no_text=0 seconds=158.3
+       300000  "REFUSED"
+exit 0
+=== one link under two mounts, behind 41 links
+--- swap on e
+swap late-alt new2-scan paced=0 calls=500000 moves=42938872 wrong=142405 refused=306539 no_text=0 seconds=244.5
+       306539  "REFUSED"
+        28307  "x.yaml=1,y.yaml=1"
+        71389  "x.yaml=1,y.yaml=2" <-- NOT ALLOWED
+        71016  "x.yaml=2,y.yaml=1" <-- NOT ALLOWED
+        22749  "x.yaml=2,y.yaml=2"
+exit 0
+--- swap on e
+swap late-alt late-scan paced=0 calls=500000 moves=42959921 wrong=127959 refused=283007 no_text=0 seconds=262.4
+       283007  "REFUSED"
+        43647  "x.yaml=1,y.yaml=1"
+        63719  "x.yaml=1,y.yaml=2" <-- NOT ALLOWED
+        64240  "x.yaml=2,y.yaml=1" <-- NOT ALLOWED
+        45387  "x.yaml=2,y.yaml=2"
+exit 0
+--- swap on e
+swap late-alt latefh-scan paced=0 calls=500000 moves=50475981 wrong=0 refused=491180 no_text=0 seconds=308.2
+       491180  "REFUSED"
+         4275  "x.yaml=1,y.yaml=1"
+         4545  "x.yaml=2,y.yaml=2"
+exit 0
+=== paced, behind 41 links
+--- swap on e
+swap late-two late-scan paced=1 calls=200000 moves=99992 wrong=0 refused=0 no_text=0 seconds=49.3
+        49998  "m.yaml=1,w.yaml=1"
+        99998  "m.yaml=2,w.yaml=1"
+        50004  "m.yaml=2,w.yaml=2"
+exit 0
+--- swap on e
+swap late-two latefh-scan paced=1 calls=200000 moves=99995 wrong=0 refused=0 no_text=0 seconds=52.8
+        50002  "m.yaml=1,w.yaml=1"
+       100000  "m.yaml=2,w.yaml=1"
+        49998  "m.yaml=2,w.yaml=2"
+exit 0
+--- swap on e
+swap late-alt late-scan paced=1 calls=200000 moves=99986 wrong=0 refused=0 no_text=0 seconds=50.8
+        99994  "x.yaml=1,y.yaml=1"
+       100006  "x.yaml=2,y.yaml=2"
+exit 0
+=== the cost, nothing moved
+--- cost on e
+cost scan-100 old-scan calls=20000 microseconds_per_call=63.76 questions_per_call=111.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," most_descriptors_at_an_end_check=0 max_rss=2192 (kilobytes on Linux, bytes on macOS)
+exit 0
+--- cost on e
+cost scan-100 new2-scan calls=20000 microseconds_per_call=64.69 questions_per_call=115.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," most_descriptors_at_an_end_check=0 max_rss=2192 (kilobytes on Linux, bytes on macOS)
+exit 0
+--- cost on e
+cost scan-100 late-scan calls=20000 microseconds_per_call=64.49 questions_per_call=115.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," most_descriptors_at_an_end_check=0 max_rss=2192 (kilobytes on Linux, bytes on macOS)
+exit 0
+--- cost on e
+cost scan-100links old-scan calls=5000 microseconds_per_call=442.21 questions_per_call=1011.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," most_descriptors_at_an_end_check=0 max_rss=2192 (kilobytes on Linux, bytes on macOS)
+exit 0
+--- cost on e
+cost scan-100links new2-scan calls=5000 microseconds_per_call=660.67 questions_per_call=1476.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," most_descriptors_at_an_end_check=0 max_rss=4112 (kilobytes on Linux, bytes on macOS)
+exit 0
+--- cost on e
+cost scan-100links late-scan calls=5000 microseconds_per_call=683.98 questions_per_call=1598.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," most_descriptors_at_an_end_check=0 max_rss=2220 (kilobytes on Linux, bytes on macOS)
+exit 0
+--- cost on e
+cost scan-100links latefh-scan calls=5000 microseconds_per_call=743.26 questions_per_call=1760.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," most_descriptors_at_an_end_check=0 max_rss=2344 (kilobytes on Linux, bytes on macOS)
+exit 0
+--- cost on e
+cost scan-100links l4-scan calls=5000 microseconds_per_call=1814.87 questions_per_call=4819.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," most_descriptors_at_an_end_check=0 max_rss=4000 (kilobytes on Linux, bytes on macOS)
+exit 0
+--- cost on t
+cost scan-100 old-scan calls=20000 microseconds_per_call=56.74 questions_per_call=110.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," most_descriptors_at_an_end_check=0 max_rss=2192 (kilobytes on Linux, bytes on macOS)
+exit 0
+--- cost on t
+cost scan-100 new2-scan calls=20000 microseconds_per_call=56.52 questions_per_call=114.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," most_descriptors_at_an_end_check=0 max_rss=2192 (kilobytes on Linux, bytes on macOS)
+exit 0
+--- cost on t
+cost scan-100 late-scan calls=20000 microseconds_per_call=57.30 questions_per_call=114.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," most_descriptors_at_an_end_check=0 max_rss=2192 (kilobytes on Linux, bytes on macOS)
+exit 0
+--- cost on t
+cost scan-100links old-scan calls=5000 microseconds_per_call=429.75 questions_per_call=1010.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," most_descriptors_at_an_end_check=0 max_rss=2192 (kilobytes on Linux, bytes on macOS)
+exit 0
+--- cost on t
+cost scan-100links new2-scan calls=5000 microseconds_per_call=609.74 questions_per_call=1475.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," most_descriptors_at_an_end_check=0 max_rss=4136 (kilobytes on Linux, bytes on macOS)
+exit 0
+--- cost on t
+cost scan-100links late-scan calls=5000 microseconds_per_call=644.38 questions_per_call=1597.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," most_descriptors_at_an_end_check=0 max_rss=2212 (kilobytes on Linux, bytes on macOS)
+exit 0
+--- cost on t
+cost scan-100links latefh-scan calls=5000 microseconds_per_call=689.36 questions_per_call=1759.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," most_descriptors_at_an_end_check=0 max_rss=2220 (kilobytes on Linux, bytes on macOS)
+exit 0
+--- cost on t
+cost scan-100links l4-scan calls=5000 microseconds_per_call=1739.02 questions_per_call=4818.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," most_descriptors_at_an_end_check=0 max_rss=2212 (kilobytes on Linux, bytes on macOS)
+exit 0
+--- cost on e
+cost scan-n old-scan calls=20 microseconds_per_call=48659.19 questions_per_call=100001.0 answer="w00000.yaml=1,w00001.yaml=1,w00002.yaml=1,w00003.yaml=1,w000" most_descriptors_at_an_end_check=4 max_rss=11400 (kilobytes on Linux, bytes on macOS)
+exit 0
+--- cost on e
+cost scan-n late-scan calls=20 microseconds_per_call=79005.84 questions_per_call=169881.0 answer="w00000.yaml=1,w00001.yaml=1,w00002.yaml=1,w00003.yaml=1,w000" most_descriptors_at_an_end_check=44 max_rss=50016 (kilobytes on Linux, bytes on macOS)
+exit 0
+--- cost on e
+cost scan-n latefh-scan calls=20 microseconds_per_call=85054.11 questions_per_call=189841.0 answer="w00000.yaml=1,w00001.yaml=1,w00002.yaml=1,w00003.yaml=1,w000" most_descriptors_at_an_end_check=44 max_rss=51184 (kilobytes on Linux, bytes on macOS)
+exit 0
+--- cost on t
+cost scan-n late-scan calls=20 microseconds_per_call=73888.68 questions_per_call=169880.0 answer="w00000.yaml=1,w00001.yaml=1,w00002.yaml=1,w00003.yaml=1,w000" most_descriptors_at_an_end_check=44 max_rss=49648 (kilobytes on Linux, bytes on macOS)
+exit 0
+=== cargo clean
+     Removed 35 files, 8.8MiB total
+=== done
+runner exit 0
+Fri Jan  1 05:44:25 UTC 2027

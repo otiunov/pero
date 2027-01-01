@@ -1,0 +1,116 @@
+# The Mac of the loop: macOS 27.3.1 (build 26C91), 12 processors, APFS, loaded by other
+# sessions. The lines of the single runs of the probe, in the order in which they were made.
+# A line that starts with # is a remark of the design.
+
+# premise-handle <folder> 200000
+premise handle: asked_every=1 replacements=200000 numbers=200001 a_number_again=0 with_the_same_text=0 with_the_same_change_date=0 with_the_same_text_and_change_date=0 with_the_same_file_handle=0 file_handles={} no_file_handle_by_errno={-1: 200001}
+
+# swap <folder> late-two late-scan 300000 0
+swap late-two late-scan paced=0 calls=300000 moves=7499804 wrong=0 refused=257032 no_text=0 seconds=918.2
+       257032  "REFUSED"
+          445  "m.yaml=1,w.yaml=1"
+        40833  "m.yaml=2,w.yaml=1"
+         1690  "m.yaml=2,w.yaml=2"
+
+# swap <folder> late-wide late-scan 60000 0 (60 links at rest between the two moving links)
+swap late-wide late-scan paced=0 calls=60000 moves=3938877 wrong=0 refused=59955 no_text=0 seconds=519.1
+        59955  "REFUSED"
+            7  "...058.yaml=1,a059.yaml=1,m.yaml=1,w.yaml=1"
+           17  "...058.yaml=1,a059.yaml=1,m.yaml=2,w.yaml=1"
+           21  "...058.yaml=1,a059.yaml=1,m.yaml=2,w.yaml=2"
+
+# PROBE_ALT=/System/Volumes/Data<folder> swap <folder> late-alt late-scan 100000 0
+swap late-alt late-scan paced=0 calls=100000 moves=2785176 wrong=0 refused=97300 no_text=0 seconds=400.2
+        97300  "REFUSED"
+         1378  "x.yaml=1,y.yaml=1"
+         1322  "x.yaml=2,y.yaml=2"
+
+# cost <folder> scan-100links <reader> 5000
+cost scan-100links late-scan calls=5000 microseconds_per_call=3425.82 questions_per_call=1443.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," calls_with_another_answer=0 most_descriptors_at_an_end_check=0 max_rss=3112960 (kilobytes on Linux, bytes on macOS)
+cost scan-100links latect-scan calls=5000 microseconds_per_call=3451.10 questions_per_call=1443.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," calls_with_another_answer=0 most_descriptors_at_an_end_check=0 max_rss=3080192 (kilobytes on Linux, bytes on macOS)
+cost scan-100links old-scan calls=5000 microseconds_per_call=1813.86 questions_per_call=1018.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," calls_with_another_answer=0 most_descriptors_at_an_end_check=0 max_rss=2932736 (kilobytes on Linux, bytes on macOS)
+
+# cost <folder> scan-100 <reader> 20000
+cost scan-100 late-scan calls=20000 microseconds_per_call=461.96 questions_per_call=121.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," calls_with_another_answer=0 most_descriptors_at_an_end_check=0 max_rss=2703360 (kilobytes on Linux, bytes on macOS)
+cost scan-100 old-scan calls=20000 microseconds_per_call=295.33 questions_per_call=118.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," calls_with_another_answer=0 most_descriptors_at_an_end_check=0 max_rss=2686976 (kilobytes on Linux, bytes on macOS)
+
+# PROBE_N=9999 PROBE_FDS=1 cost <folder> scan-n <reader> 20
+# The first line is of the probe that kept the buffer of every text (1 025 bytes on macOS).
+cost scan-n late-scan calls=20 microseconds_per_call=804727.27 questions_per_call=149928.0 answer="w00000.yaml=1,w00001.yaml=1,w00002.yaml=1,w00003.yaml=1,w000" calls_with_another_answer=0 most_descriptors_at_an_end_check=44 max_rss=30605312 (kilobytes on Linux, bytes on macOS)
+cost scan-n old-scan calls=20 microseconds_per_call=183137.23 questions_per_call=100008.0 answer="w00000.yaml=1,w00001.yaml=1,w00002.yaml=1,w00003.yaml=1,w000" calls_with_another_answer=0 most_descriptors_at_an_end_check=4 max_rss=16531456 (kilobytes on Linux, bytes on macOS)
+# The probe that keeps the text of a record at its own length:
+cost scan-n late-scan calls=20 microseconds_per_call=464083.22 questions_per_call=149928.0 answer="w00000.yaml=1,w00001.yaml=1,w00002.yaml=1,w00003.yaml=1,w000" calls_with_another_answer=0 most_descriptors_at_an_end_check=44 max_rss=15761408 (kilobytes on Linux, bytes on macOS)
+
+# From here on a call is one attempt (PROBE_ATTEMPTS=1), as in the swap cases of the design,
+# and REFUSED is an attempt that was out of date.
+
+# PROBE_ATTEMPTS=1 PROBE_BURST=1001 swap <folder> late-two latect-scan 50000 0
+swap late-two latect-scan paced=0 burst=1001 attempts=1 calls=50000 moves=674481 wrong=0 refused=44555 no_text=0 seconds=131.6
+        44555  "REFUSED"
+         1011  "m.yaml=1,w.yaml=1"
+         3451  "m.yaml=2,w.yaml=1"
+          983  "m.yaml=2,w.yaml=2"
+
+# PROBE_ATTEMPTS=1 swap <folder> late-two latect-scan 50000 0
+swap late-two latect-scan paced=0 burst=0 attempts=1 calls=50000 moves=749353 wrong=0 refused=47967 no_text=0 seconds=111.1
+        47967  "REFUSED"
+          131  "m.yaml=1,w.yaml=1"
+         1679  "m.yaml=2,w.yaml=1"
+          223  "m.yaml=2,w.yaml=2"
+
+# PROBE_ATTEMPTS=1 PROBE_ALT=/System/Volumes/Data<folder> swap <folder> scan-alt latect-scan 50000 0
+swap scan-alt latect-scan paced=0 burst=0 attempts=1 calls=50000 moves=92352 wrong=0 refused=49316 no_text=0 seconds=13.0
+        49316  "REFUSED"
+          348  "x.yaml=1,y.yaml=1"
+          336  "x.yaml=2,y.yaml=2"
+
+# PROBE_ATTEMPTS=1 PROBE_BURST=1001 PROBE_ALT=/System/Volumes/Data<folder> swap <folder> scan-alt latect-scan 50000 0
+swap scan-alt latect-scan paced=0 burst=1001 attempts=1 calls=50000 moves=86826 wrong=0 refused=47961 no_text=0 seconds=12.5
+        47961  "REFUSED"
+         1076  "x.yaml=1,y.yaml=1"
+          963  "x.yaml=2,y.yaml=2"
+
+# premise-back <folder> 20000
+premise back: pairs=20000 folder_asked=0 moves=60931 the_number_again=0 with_the_text=0 with_the_change_date=0 with_the_text_and_the_change_date=0 no_hold=0
+
+# The costs once more, one run after the other, when the machine was quieter.
+# cost <folder> scan-100 <reader> 20000, twice each
+cost scan-100 old-scan calls=20000 microseconds_per_call=150.07 questions_per_call=118.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," calls_with_another_answer=0 most_descriptors_at_an_end_check=0 max_rss=2637824 (kilobytes on Linux, bytes on macOS)
+cost scan-100 latect-scan calls=20000 microseconds_per_call=167.49 questions_per_call=121.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," calls_with_another_answer=0 most_descriptors_at_an_end_check=0 max_rss=2670592 (kilobytes on Linux, bytes on macOS)
+cost scan-100 old-scan calls=20000 microseconds_per_call=150.08 questions_per_call=118.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," calls_with_another_answer=0 most_descriptors_at_an_end_check=0 max_rss=2654208 (kilobytes on Linux, bytes on macOS)
+cost scan-100 latect-scan calls=20000 microseconds_per_call=168.78 questions_per_call=121.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," calls_with_another_answer=0 most_descriptors_at_an_end_check=0 max_rss=2686976 (kilobytes on Linux, bytes on macOS)
+# cost <folder> scan-100links <reader> 5000
+cost scan-100links old-scan calls=5000 microseconds_per_call=864.86 questions_per_call=1018.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," calls_with_another_answer=0 most_descriptors_at_an_end_check=0 max_rss=2850816 (kilobytes on Linux, bytes on macOS)
+cost scan-100links latect-scan calls=5000 microseconds_per_call=3357.96 questions_per_call=1443.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," calls_with_another_answer=0 most_descriptors_at_an_end_check=0 max_rss=2932736 (kilobytes on Linux, bytes on macOS)
+# PROBE_N=9999 PROBE_FDS=1 cost <folder> scan-n <reader> 20
+cost scan-n old-scan calls=20 microseconds_per_call=122001.24 questions_per_call=100008.0 answer="w00000.yaml=1,w00001.yaml=1,w00002.yaml=1,w00003.yaml=1,w000" calls_with_another_answer=0 most_descriptors_at_an_end_check=4 max_rss=15040512 (kilobytes on Linux, bytes on macOS)
+cost scan-n latect-scan calls=20 microseconds_per_call=475043.88 questions_per_call=149928.0 answer="w00000.yaml=1,w00001.yaml=1,w00002.yaml=1,w00003.yaml=1,w000" calls_with_another_answer=0 most_descriptors_at_an_end_check=44 max_rss=15761408 (kilobytes on Linux, bytes on macOS)
+
+# From here on with the rule of the link count (PROBE_NLINK=1): a hold whose handle says that
+# its link has no name any more is made again. This is the attempt of the design as it stands.
+
+# PROBE_NLINK=1 PROBE_ATTEMPTS=1 PROBE_BURST=1001 swap <folder> late-two latect-scan 50000 0
+swap late-two latect-scan paced=0 burst=1001 attempts=1 gone_rule=1 holds_of_a_link_without_a_name=10158 calls=50000 moves=657426 wrong=0 refused=45540 no_text=0 seconds=84.9
+        45540  "REFUSED"
+          356  "m.yaml=1,w.yaml=1"
+         3704  "m.yaml=2,w.yaml=1"
+          400  "m.yaml=2,w.yaml=2"
+
+# PROBE_NLINK=1 PROBE_ATTEMPTS=1 PROBE_BURST=1001 PROBE_ALT=/System/Volumes/Data<folder> swap <folder> scan-alt latect-scan 50000 0
+swap scan-alt latect-scan paced=0 burst=1001 attempts=1 gone_rule=1 holds_of_a_link_without_a_name=5668 calls=50000 moves=79808 wrong=0 refused=49550 no_text=0 seconds=9.5
+        49550  "REFUSED"
+          230  "x.yaml=1,y.yaml=1"
+          220  "x.yaml=2,y.yaml=2"
+
+# PROBE_NLINK=1 PROBE_ATTEMPTS=1 swap <folder> late-two latect-scan 50000 0
+swap late-two latect-scan paced=0 burst=0 attempts=1 gone_rule=1 holds_of_a_link_without_a_name=11176 calls=50000 moves=781245 wrong=0 refused=47476 no_text=0 seconds=118.0
+        47476  "REFUSED"
+          122  "m.yaml=1,w.yaml=1"
+         2014  "m.yaml=2,w.yaml=1"
+          388  "m.yaml=2,w.yaml=2"
+
+# PROBE_NLINK=1 PROBE_ATTEMPTS=1 PROBE_ALT=/System/Volumes/Data<folder> swap <folder> scan-alt latect-scan 50000 0
+swap scan-alt latect-scan paced=0 burst=0 attempts=1 gone_rule=1 holds_of_a_link_without_a_name=9519 calls=50000 moves=84017 wrong=0 refused=47685 no_text=0 seconds=12.9
+        47685  "REFUSED"
+         1032  "x.yaml=1,y.yaml=1"
+         1283  "x.yaml=2,y.yaml=2"
