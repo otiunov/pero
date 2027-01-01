@@ -188,3 +188,99 @@ This replaces the list of iteration 1.
 
 - `target/design2-231/` in the worktree, ignored by git: the scratch copy of the sources (`copy/`) and the four output files. Its build output was cleared with `cargo clean`; the sources of the copy and the outputs can only be removed with `rm`, so they stay. They go with the worktree.
 - `target/design1-231/`, as in iteration 1.
+
+## Design, iteration 3
+
+This iteration answers `design-review-2.md` (`Verdict: changes requested`: one P2, N1, and three P3, N2 to N4). It is the last design iteration that the process allows. The names N1 to N4 in this section are the findings of that review, not the statements N1 and N2 of the specification.
+
+### What was written
+
+- `test-cases.md`: N1. The value of `BUCKET` in `VARS_TEXT`, the expected pair of case 52, the start of case 60, a paragraph below `VARS_TEXT`, and the conventions of the block “`pero prune --step`”. No case was added or removed: 62 cases, 41 of them acceptance cases.
+- `spec.md`: the opening lines; in section 7 one sentence at the second case of the daemon (N2) and one paragraph for 300 (N3); in section 14 one sentence in A3 (N4); section 15, what ran. No decision, no statement and no interface changed. Section 8 has no changed line.
+- `docs/open-questions.md`, the section of this task: A3 names one more configuration (N4), A13 says what has run, and the opening paragraph says so.
+- `prune.yaml` is unchanged: 566 bytes and the hash of section 4.
+
+### The findings, one by one
+
+**N1 (P2). Case 60 cannot pass: the harness refuses its call before the command starts.** Resolved the first way that the review names. `BUCKET` of `VARS_TEXT` is now the plain word `backups`, and case 52 expects the pair (`BUCKET`, `backups`). One text still serves the cases 12, 13, 52, 60 and the unit case 62, so the pairs that case 52 holds in the test process are the pairs that case 60 hands to the command; a second text for case 60 alone would have been one more thing that can differ. What a value with a `/` showed, that it is passed on unchanged, stays with case 51, which is not changed and keeps `s3://b` in the test process.
+
+A second trap of the same kind showed while reading. Case 60 said that its main file lies below the temporary folder of `S`. `PruneSandbox::write_config` refuses lines that hold a `/`, and `VARS_TEXT` has two on purpose, the values `/bin/false` and `/` that must not win. So the case now says how the file is made: the test writes it with `std::fs::write` into a `TempDir` of its own, which is not the folder of `S`, and gives the path to `Config::load` alone. A file that the test itself writes below the folder of `S` would have passed the checks too: the check `link` accepts a regular file with one name, and the check `config` looks only at the files that a call names (the frozen case 63 of `ops_wire_prune` holds the refusal of a named one). Outside the folder no check of the sandbox looks at the file at all, and that is the form that ran.
+
+The conventions of the block now say once that every value handed to `PruneCall::env` is a plain word or a path of the sandbox, list the values of the three cases, and say what a call of these cases is made of.
+
+**The seven checks, value by value.** The checks are those of `PruneCall::checked` in `tests/acceptance/src/prune.rs` as the file is on this branch; it is the same as on main, as are `tests/acceptance/src/clock.rs`, the target `ops_wire_prune`, `crates/pero-ops` and `crates/pero-config` (`git diff --stat` between the branch and main is empty for them). The cases that hand anything to `PruneSandbox` or to `PruneCall::env` are 30, 31 and 60 and no other: the cases 25 to 29 use `pero_acceptance::Sandbox` with the launcher and a script, and the other acceptance cases start nothing. Each check was read, and then the three cases ran.
+
+1. `link`, every entry below the folder of `S` is a folder or a regular file with one name. The entries are the ones that `PruneSandbox::new()` makes (`spaces`, `apps`, `output`, `home` with `keep`, and `clock`) and the empty folder `data`, which the test creates. Nothing is at `bin`: `S.below("bin/pero")` builds a path and creates nothing. The main file of case 60 is not below the folder. Passes.
+2. `front`, what stands in front of the word `prune`. Nothing does. Passes.
+3. `text`, every argument and every value of a variable is a plain word or a path of the sandbox. The one argument is `--step`, a plain word. The values: `S.below("bin/pero")` for `PERO_VAR_PERO_EXE` and the text of `S.data_root()` for `PERO_VAR_PRUNE_DATA_ROOT`, both paths of the sandbox; `30d`, `90d` and `100` in case 30; `backups`, `m`, `kept` and `eu` in case 60; and the path of the clock file, which the sandbox sets itself as `PERO_TEST_CLOCK`. Passes for the three cases. With `s3://b` this is the check that refused case 60.
+4. `name`, the name of every pair is made of `A` to `Z`, `0` to `9` and `_`, does not begin with a digit and is not `PERO_TEST_CLOCK`. The names are `PERO_VAR_PERO_EXE`, `PERO_VAR_PRUNE_DATA_ROOT`, `PERO_VAR_PRUNE_KEEP_LOGS`, `PERO_VAR_PRUNE_KEEP_RUNS`, `PERO_VAR_PRUNE_MAX_SIZE_MB`, `PERO_VAR_BUCKET`, `PERO_VAR_MY_PRUNE_X`, `PERO_VAR_PRUNES` and `PERO_VAR_REGION`. Passes.
+5. `home`, `HOME` is a path of the sandbox, or absent through `without_home` alone. The calls use `.without_home()` and hand over no pair named `HOME`. Passes.
+6. `root`, a call with `--step` has `PERO_VAR_PRUNE_DATA_ROOT` with a path of the sandbox. It has: `step_vars` writes `Config::data_root()`, and `Config::load` keeps the text of a root as it was given, so the value is the text of `S.data_root()` byte for byte. Passes.
+7. `config`, every configuration file that the call names was written by `write_config` of this sandbox. The calls name none: no `--config` and no `PERO_CONFIG`. Passes.
+
+The other panics of the helper were looked at as well: `PruneSandbox::new()` refuses the user id 0, and the loop never runs as root; `S.below("bin/pero")` is a path of the sandbox without a quote, a backslash or a control character; `write_config` is not called; and every result is looked at, with `.unchanged()`.
+
+What the command makes of these values is held by frozen cases of 233: a `PERO_VAR_` name that does not begin with `PERO_VAR_PRUNE_` is ignored (case 19), a step without a rule removes nothing (case 20), a step without `HOME` works (case 66 (a)), and an empty data root stays unchanged with the exit code 0 (case 10).
+
+An implementation that let the `/bin/false` or the `/` of the main file win would hand that value to the sandbox, which takes the last value of a name and refuses it by the check `text`, and for the data root also by the check `root`, before anything is started. So the wrong form of case 60 fails without a cleanup of `/`.
+
+**N2 (P3). Section 7 does not say which of the daemon’s cases holds the gate.** Section 7 now says at its second case (no apps root, no `system/prune`; the folder is made, and the next start writes it) that this is the case that holds the wiring of the gate, why only a case under a daemon can, and that 300 does not drop it. The second case that the review offers, a default command without a secret whose program is not found, is named as possible and left to the design of 300: it is no new obligation of this specification.
+
+**N3 (P3). A refused definition is visible only in the log of the start.** Section 7 has a paragraph for 300, marked as a note and not a statement of this task: once the engine offers a notification without a run (202, which 222 needs for the same purpose), 300 could send the default failed notification of the system space when the answer is `Refused`. It says the two limits: it helps only where a command without a secret is configured, and not where that command is itself the finding. D8, D15 and step 7 are unchanged.
+
+**N4 (P3). A default command without a secret whose working directory starts with `./`.** A3 names the configuration for the person, in `docs/open-questions.md` and in one sentence of section 14: the system space takes such a command, the built-in workflow has no source, so the check finds it at every start, and that daemon has no cleanup workflow until the command is changed. `system_notify` and D18 are unchanged. To leave the command out as well would reopen a decision that the review confirmed, and it would take the command from a workflow that an administrator applies to the system space with a source; A3 says that this is the other way.
+
+### Changed beyond the four findings
+
+- Section 15 of the specification and A13 said that no `pero` binary was built and that the cases which need it were not run. Both are no longer true, so both now say what ran. No statement rests on them.
+- Nothing else. The decisions, the statements, the interface of section 5, sections 7 (but for the two additions) and 8, the board rows of section 13 and the 62 cases with their numbers are as design review 2 read them.
+
+### The prototype of iteration 3
+
+In `target/design3-231/copy/`, a copy of the scratch copy of iteration 2, with its own build folder. No file of the worktree’s own sources was changed. The copy differs from the worktree in the prototype of `pero-ops` of iteration 2 and in one new target, `tests/acceptance/tests/ops_system_space/`, with two files: the cases 30, 31 and 60 and a test for the value of iteration 2, and the cases 25 to 29 with a copy of what they need of the fixture of `engine_core_real`.
+
+What ran, each with the pinned toolchain, offline, with its output in a file below `target/design3-231/`:
+
+- `df -h /System/Volumes/Data` before the build: 82 GiB free.
+- `cargo build --workspace --bin pero`: exit code 0 (`build-pero.txt`).
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone and first: 1 passed (`case-67.txt`).
+- `cargo test -p pero-acceptance --test ops_system_space -- --nocapture --test-threads 1` with the first file: 4 passed (`proto-1.txt`). With the second file and the filter `wrapper::`: 5 passed (`proto-2.txt`). The whole target: 9 passed, 0 failed, in 0.56 s (`proto-3.txt`).
+
+What it showed is section 15 of the specification. In short: the eight cases with a real process pass as they are written, on macOS, and the value `s3://b` is refused by the sandbox with the message that design review 2 predicted.
+
+Its limits:
+
+- macOS alone. The `sh` of the cases 25 to 29 was the one of macOS; in case 28 it ended with 127, and the case asks only for a code that is not 0.
+- The tests of the prototype are shorter than the acceptance tests will be and use `unwrap`. They assert what the cases say, not more.
+- The space file of the fixture was written from the pairs as TOML basic strings, which holds for the paths of a temporary folder, also for the folder `a b$c` of case 26. An empty space file was accepted in case 28.
+
+### Not run
+
+- Nothing on Linux. No daemon. No whole check: a design changes no source of the worktree.
+- Sections 7 and 8: they are requirements on 300 and on `142-config-system-space`, and no `Space` named `system` exists yet.
+- The acceptance cases in the test process that iteration 2 did not run as written (case 58 (c) as one call, and `MY_PRUNE_X` outside case 60) were not run as such in this iteration either, apart from `MY_PRUNE_X`, which case 60 of the prototype passed on.
+
+### For the design reviewer
+
+- N1 is answered in `test-cases.md` alone, and the answer ran. N2 to N4 are each one addition at the place that the review named.
+- `git diff 5e2ce43 -- tasks/231-ops-system-space/spec.md` shows every changed line of the specification: the opening, two places of section 7, one line of section 14 and section 15. Section 8 is not among them.
+
+### For the acceptance test author
+
+This adds to the list of iteration 2, which stands.
+
+- Every value that a case hands to `PruneCall::env` is a plain word or a path of the sandbox; the block “`pero prune --step`” of the test cases lists them. The sandbox panics before it starts anything when one is not.
+- The main file of case 60 is written by the test into a `TempDir` of its own, not with `PruneSandbox::write_config` and not below the folder of the sandbox, and no call names it.
+- The calls of the cases 30, 31 and 60 use `.without_home()` and `.unchanged()`, and `S.below("bin/pero")` only builds the path.
+- In the fixture of the cases 25 to 29 the space file is TOML text that the test writes from the pairs of `system_vars`; `Spaces::load` comes after the file is written.
+
+### Safety
+
+- `ls -d ~/.pero` at the start and at the end of the session: the folder does not exist.
+- The `pero` binary of the scratch copy was built. It was started only by tests: as `pero wrapper` through the launcher of the harness, and as `pero prune --step` through `PruneSandbox` alone, in its own temporary folders. It was never started by hand. The program of the step in the cases 25 to 29 was a script, so no step of a test ran `pero`.
+- No `rm` was run, nothing was pushed, no pull request was opened, no process was stopped by hand, and none is left.
+
+### Leftovers
+
+- `target/design3-231/` in the worktree, ignored by git: the scratch copy of the sources (`copy/`) and five output files (`build-pero.txt`, `case-67.txt`, `proto-1.txt`, `proto-2.txt`, `proto-3.txt`). Its build output, 1.8 GiB, was cleared with `cargo clean`; the sources and the outputs can only be removed with `rm`, so they stay. They go with the worktree.
+- `target/design2-231/` and `target/design1-231/`, as before.

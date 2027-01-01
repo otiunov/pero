@@ -1,10 +1,12 @@
 # 231-ops-system-space: the built-in system space with the embedded prune workflow
 
-Design iteration 2. Crate: `pero-ops` (part “Operations” of the build plan).
+Design iteration 3. Crate: `pero-ops` (part “Operations” of the build plan).
 
 The row of the board: “The built-in system space with the embedded prune workflow, created at first start and never overwritten.” It depends on 230 (`pero prune`, merged), 131 (spaces, merged) and 027 (a guard of the acceptance harness, in design; it binds only step 2a of this task).
 
 Iteration 2 answers design review 1; `notes.md`, section “Design, iteration 2”, says for each finding what changed and where. Changed in their meaning: D8 (the write is behind the check), D9 (04:30), D12 and R4 (the variables of the main file), D13, D14, R1, R7, T6, the return type of `system_vars`, the signature of `ensure_built_in`, the two error sources, which are boxed, E2, E9, E10, section 7, and the bytes and the hash of section 4. New: D18, D19, `SystemVars`, `SystemNotify`, `system_notify`, `EnsureError::Refused`, W10, W11, V7, N1, N2 and E11 to E13. No other number changed its meaning, and none was removed.
+
+Iteration 3 answers design review 2; `notes.md`, section “Design, iteration 3”, says it finding by finding. No decision, no statement and no interface changed, and section 8 is as design review 2 confirmed it. The blocking finding of that review is a value of a test case and changes `test-cases.md` alone. Here, section 7 gains two notes for 300 (the findings N2 and N3 of the review: the case that holds the wiring of the gate, and a notification for a refused definition), A3 in section 14 names one more configuration for the person (the finding N4), and section 15 says what ran in iteration 3.
 
 ## 1. Scope
 
@@ -380,6 +382,8 @@ After the bind, and before the first connection is accepted:
 
 None of this refuses the start (D15). The start then goes on as for every space: the scheduler reads the workflows of the system space from the store.
 
+A note for 300, and no statement of this task: a refused definition shows in two places only, the log line of step 7 at every start and the system space without a workflow. The refusal at the start is the same gate as the one on reload, for which the concept says that the daemon sends the default failed notification of the space (“Preflight check”; “Notifications”). Once the engine offers a notification without a run (202, which 222 needs for the same purpose), 300 could send the default failed notification of the system space, the `commands` of step 3 for `failed`, when the answer is `Refused`. It helps only where a command without a secret is configured, and it is no use where that command is itself the finding. Nothing of this task depends on it.
+
 `ensure_built_in` runs at the start only, not at a reload. If the daemon ever builds its `Spaces` again after the start, which no task does today, it adds the system space again in the same way: with `system_vars` for the configuration that it builds from and the path of the executable that it read at its start, and with `system_notify` of the two lists of that configuration.
 
 What an administrator does afterwards needs nothing from this task: `pero apply` to the space `system` goes through `TargetSpace::of(&config, space)` like any other (the note of 221, “build the `TargetSpace` by hand”, is no longer needed once section 8 is built); a delete removes the workflow with its paused state, and the next start writes the definition again, not paused (A6).
@@ -387,7 +391,7 @@ What an administrator does afterwards needs nothing from this task: `pero apply`
 Cases that only a daemon can hold, owed by 300, each under a daemon of a `pero_acceptance::Sandbox` (233: a step of a test runs `pero prune` only there):
 
 - After the first start, `system/prune` exists with the version 1 and `through` = `built_in`; after a second start nothing below `workflows/system` has changed.
-- A daemon whose apps root does not exist has no `system/prune` after its start, and nothing is below `workflows/system`; when the folder is made and the daemon is started again, the workflow is there with the version 1.
+- A daemon whose apps root does not exist has no `system/prune` after its start, and nothing is below `workflows/system`; when the folder is made and the daemon is started again, the workflow is there with the version 1. This is the case that holds the wiring of the gate, and 300 does not drop it as one example among others: `ensure_built_in` takes any function as its check (D19), and the cases of this task pass checks of their own, so only a case under a daemon shows that the daemon passes the real check of step 6. A second case of the same form, with a default command without a secret whose program is not found and no `system/prune` after the start, would hold the third configuration of section 3; whether 300 adds it is left to its design.
 - A daemon whose main file has a default notification that names a secret and one that names none, and `[vars]` with a key that begins with `PRUNE_`: `system/prune` is written; the variables of the system space hold the other keys of the main file and not that one; `workflow_check` of the text of section 4 against the space `system` has no finding and lists the command without a secret and not the other.
 - A caller that is no administrator and no owner does not see the space; an administrator does.
 - A run of `system/prune` that an administrator starts ends `success`, its step log is the report of the cleanup for the data root of the sandbox, and the run itself is still there afterwards: a cleanup does not remove its own run, which has a marker while its step works (230, test cases, the row of ON1 to ON8, hands that to 231; W9 holds the marker with a program of the test, and this case holds it with the real cleanup).
@@ -469,7 +473,7 @@ The same list is in `docs/open-questions.md` under `## 231-ops-system-space`, wi
 
 - A1. The system space is an ordinary API-managed `Space` of `Spaces` with the values of the daemon; no part has a special case for it.
 - A2. Schedules are on in the system space, whatever `schedules_on` of the daemon says.
-- A3. The system space has no space file and no secrets. Its variables are the pairs of the daemon and the `[vars]` of the main file without the key `PERO_EXE` and the keys that begin with `PRUNE_`. Its default notifications are the commands of the main file that name no secret.
+- A3. The system space has no space file and no secrets. Its variables are the pairs of the daemon and the `[vars]` of the main file without the key `PERO_EXE` and the keys that begin with `PRUNE_`. Its default notifications are the commands of the main file that name no secret. Among them, a command whose `workdir` starts with `./` is taken and can never pass for the built-in workflow, which has no source: a daemon that configures one has no cleanup workflow until the command is changed (section 3, the third configuration).
 - A4. A version that is there is kept whatever it is, so an upgrade of the binary never replaces the definition, also one that nobody changed.
 - A5. A version that cannot be read is not replaced; the daemon logs an error, and no cleanup runs until an administrator acts.
 - A6. A deleted `system/prune` comes back at the next start, not paused. The lasting way to turn the cleanup off is to pause it, or to set no rule.
@@ -483,7 +487,7 @@ The same list is in `docs/open-questions.md` under `## 231-ops-system-space`, wi
 
 ## 15. What was run
 
-Two prototypes, each in a scratch copy of the worktree with its own build folder, on macOS; the second is that of iteration 2 and holds the interface of section 5 as it is written here. Its seven tests passed, and `cargo clippy -p pero-ops --lib -- -D warnings` passed on its library with the lints of the workspace. It showed:
+Three prototypes, each in a scratch copy of the worktree with its own build folder, on macOS. The second is that of iteration 2 and holds the interface of section 5 as it is written here. Its seven tests passed, and `cargo clippy -p pero-ops --lib -- -D warnings` passed on its library with the lints of the workspace. It showed:
 
 - W1: 566 bytes and the hash of section 4, which `shasum -a 256` of `tasks/231-ops-system-space/prune.yaml` confirms. W2 with the new hour. W3 with a `path` that names nothing. W5: the finding is `the working directory of a command that names none is not found: nothing is at …`, at the step `prune`.
 - W10 and W11: with a default command that names no secret and whose program is found, no finding and the three commands `prune`, `notify_failed.0` and `notify_recovered.0`, each in the apps root; with a command that names `CHAT_TOKEN`, the one finding `the secret CHAT_TOKEN is not defined in the space system`; with a program that is not found, `run starts with the program "tell", which is in no folder of the PATH that the configuration gives to steps`.
@@ -492,4 +496,10 @@ Two prototypes, each in a scratch copy of the worktree with its own build folder
 - E9: the text `not a workflow` is refused by the real check with the layer `file` alone, and written as it is with a check that passes.
 - The linter refused the first form of `EnsureError`, with the two sources unboxed (136 bytes); with the boxes of section 5.4 it passes.
 
-Not run: W6 to W9 and V6, which need the binary. They rest on reading: the environment of a step in `pero-engine`, the cases of `engine_core_real` and of `ops_wire_prune`, and the rules of `sh` for `exec` and for a quoted variable. Nothing ran on Linux. No daemon was started, and no `pero` binary was built or started. Sections 7 and 8 are requirements on other tasks and were not prototyped: no `Space` named `system` exists yet.
+A third prototype, of iteration 3, in a scratch copy with the library of the second: a target `ops_system_space` with the cases 25 to 31 and 60 as `test-cases.md` writes them. The `pero` binary of the scratch copy was built for it. It was started as `pero wrapper` by the launcher of the harness, and as `pero prune --step` only through `PruneSandbox`, never by hand. Its nine tests passed on macOS. It showed:
+
+- W6 to W8, the cases 25 to 28: the program is started with the two arguments `prune` and `--step`, also from a folder named `a b$c`. The environment of the step holds `PATH`, the six values of the run, the three variables `PERO_VAR_PERO_EXE`, `PERO_VAR_PRUNE_DATA_ROOT` and `PERO_VAR_PRUNE_KEEP_RUNS`, and what `sh` adds (`PWD`, `SHLVL`, `_`); it holds no `HOME`, no `PERO_CONFIG`, no `PERO_TEST_CLOCK` and no `PERO_DAEMON_` name. The working directory is the apps root. A program that ends with 1 gives a failed step with one attempt and the exit code 1. In a space without the variables the real check of `CheckEnvironment::of` answers with the two findings `the space ops has no variable PERO_EXE` and `the space ops has no variable PRUNE_DATA_ROOT`, and a run of the definition that was written past the check ends `failed` with the exit code 127 and the program not started.
+- W9, case 29: the marker of the run is there while the program works; with the clock file at 3 hours after the start the attempt ends with the reason `timeout`, and the marker is gone.
+- V6, the cases 30, 31 and 60: the exit code 0, an empty standard error, the line `cleanup of <data root> at 2027-03-20T03:00:00.000Z`, the `rules:` line of each case, nothing changed below the temporary folder of the sandbox, and one start. With the value of iteration 2 for `BUCKET`, `s3://b`, the sandbox refused the call of case 60 before any start, with `text: the value "s3://b" of the variable "PERO_VAR_BUCKET" is neither a plain word nor a path of the sandbox`, as design review 2 found by reading.
+
+Not run: nothing ran on Linux, so the shell of the cases 25 to 29 was the `sh` of macOS alone; their statements about it are weak on purpose (an exit code that is not 0 in case 28). No daemon was started. Sections 7 and 8 are requirements on other tasks and were not prototyped: no `Space` named `system` exists yet.

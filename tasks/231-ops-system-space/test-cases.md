@@ -1,6 +1,6 @@
 # 231-ops-system-space: test cases
 
-Design iteration 2. The statements are those of `spec.md`, sections 6 and 11. The cases 1 to 50 keep their numbers of iteration 1; the cases 51 to 62 are new. Changed in iteration 2: 1, 2, 8, 9, 12 to 24, the fixture of 25 to 29, 27 to 31, 34 to 38, 40, 43 and 47 to 49.
+Design iteration 3. The statements are those of `spec.md`, sections 6 and 11. The cases 1 to 50 keep their numbers of iteration 1; the cases 51 to 62 are new in iteration 2. Changed in iteration 2: 1, 2, 8, 9, 12 to 24, the fixture of 25 to 29, 27 to 31, 34 to 38, 40, 43 and 47 to 49. Changed in iteration 3, for design review 2, N1: the value of `BUCKET` in `VARS_TEXT`, with it the expected pair of case 52, the start of case 60, and the conventions of the block “`pero prune --step`”. No case was added or removed, and no statement changed.
 
 ## Kinds
 
@@ -40,7 +40,7 @@ Two texts of a main file. `VARS_TEXT`:
 
 ```toml
 [vars]
-BUCKET = "s3://b"
+BUCKET = "backups"
 MY_PRUNE_X = "m"
 PERO_EXE = "/bin/false"
 PRUNES = "kept"
@@ -49,6 +49,8 @@ PRUNE_EXTRA = "x"
 PRUNE_KEEP_RUNS = "1d"
 REGION = "eu"
 ```
+
+The four values of `VARS_TEXT` that the system space takes (`backups`, `m`, `kept`, `eu`) hold no `/`, because case 60 hands them to `PruneSandbox`, which refuses a value with a `/` that is no path below its own folder (the block of that case says the rule). The two values with a `/` belong to the keys `PERO_EXE` and `PRUNE_DATA_ROOT`, which the system space does not take from the main file (V7), so they reach no call. A value with a `/` that is passed on unchanged is held in the test process, by case 51.
 
 `NOTIFY_TEXT`:
 
@@ -124,7 +126,7 @@ exec sleep 25
 | 12 | `C` = `MAIN(VARS_TEXT, RULES)` | `system_vars(&C, "/opt/pero")`; look at every pair | `VarName::new` accepts every key; no key comes twice; no value holds a character for which `char::is_control` is true | V2, V4 |
 | 13 | (a) `C` = `CFG()`, (b) `C` = `CFG(RULES)`, (c) `C` = `MAIN(VARS_TEXT)` with no rule, (d) `C` = `MAIN(VARS_TEXT, RULES)` | `PruneSettings::from_step(PREFIXED(pairs))` with the `pairs` of `system_vars(&C, "/opt/a b/pero")` | `Ok` of a value that equals `PruneSettings::from_config(&C)`. In (c) that value has no rule: the `PRUNE_KEEP_RUNS` of the main file did not become one. (Fails when the key of the executable begins with `PRUNE_`, and when a key of the main file with that prefix is passed on: the strict reading of 230 refuses an unknown name with it and reads a known one) | V5 |
 | 51 | `C` = `MAIN(text)` where `text` is `[vars]` with `REGION = "eu"` and `BUCKET = "s3://b"`, in this order | `system_vars(&C, "/opt/pero")` | `pairs` are exactly four, in this order: `PERO_EXE`; `PRUNE_DATA_ROOT`; (`BUCKET`, `s3://b`); (`REGION`, `eu`). `reserved` is empty | V2, V7 |
-| 52 | `C` = `MAIN(VARS_TEXT)` with no rule | `system_vars(&C, "/opt/pero")` | `pairs` are exactly six, in this order: (`PERO_EXE`, `/opt/pero`); (`PRUNE_DATA_ROOT`, the data root of `C`); (`BUCKET`, `s3://b`); (`MY_PRUNE_X`, `m`); (`PRUNES`, `kept`); (`REGION`, `eu`). `reserved` is exactly `PERO_EXE`, `PRUNE_DATA_ROOT`, `PRUNE_EXTRA`, `PRUNE_KEEP_RUNS`, in this order. (Fails when the value `/bin/false` or `/` of the main file wins, and when `PRUNE_KEEP_RUNS` or `PRUNE_EXTRA` is a pair) | V2, V7, D12 |
+| 52 | `C` = `MAIN(VARS_TEXT)` with no rule | `system_vars(&C, "/opt/pero")` | `pairs` are exactly six, in this order: (`PERO_EXE`, `/opt/pero`); (`PRUNE_DATA_ROOT`, the data root of `C`); (`BUCKET`, `backups`); (`MY_PRUNE_X`, `m`); (`PRUNES`, `kept`); (`REGION`, `eu`). `reserved` is exactly `PERO_EXE`, `PRUNE_DATA_ROOT`, `PRUNE_EXTRA`, `PRUNE_KEEP_RUNS`, in this order. (Fails when the value `/bin/false` or `/` of the main file wins, and when `PRUNE_KEEP_RUNS` or `PRUNE_EXTRA` is a pair) | V2, V7, D12 |
 | 53 | (a) no command; (b) the list `TELL`, `CHAT`, `TELL` with the `workdir` `tools`, `CHAT` with a second secret `CHAT_ROOM`; (c) the list `CHAT`, `CHAT`; (d) `C` = `MAIN(NOTIFY_TEXT)` | `system_notify` of the list; in (d) of `C.notify_failed()` and of `C.notify_recovered()` | (a) both members are empty. (b) `commands` are the entries 0 and 2, each equal to the entry; `with_secrets` is `[1, 3]`. (c) `commands` is empty; `with_secrets` is `[0, 1]`. (d) for `failed`: one command, whose `run` is `tell mail`, and `with_secrets` equal to `[0]`; for `recovered`: no command, and `with_secrets` equal to `[0]` | N1, N2 |
 
 ### The built-in definition in the store
@@ -165,11 +167,23 @@ No case of this block starts the cleanup: the program of the step is a script of
 
 The command is started only through `pero_acceptance::PruneSandbox` (T2). `S` is `PruneSandbox::new()` with its clock set to `2027-03-20T03:00:00.000Z`; the test creates the data root of `S` as an empty folder. `C` is `Config::load` with the three roots of `S` and what the case names. `VARS` are the `pairs` of `system_vars(&C, E)`, where `E` is the text of `S.below("bin/pero")`, at which nothing is.
 
+Every value that a case hands to `PruneCall::env` is a plain word or a path of the sandbox. A plain word is a text without `/` that is not `.` and not `..`; a path of the sandbox is a path below the temporary folder of `S`. The sandbox refuses a call with any other value by a panic, before it starts anything (233, the check `text` of `PruneSandbox`; the frozen case 37 of `ops_wire_prune` holds that refusal). The values of these three cases:
+
+- `E` and the data root of `S` are paths of the sandbox. `Config::load` keeps the text of a root as it is given, so the value of `PRUNE_DATA_ROOT` is the text of `S.data_root()`.
+- `30d`, `90d` and `100`, the rules of case 30, and `backups`, `m`, `kept` and `eu`, the values of the main file in case 60, are plain words.
+- The names are `PERO_VAR_` in front of the keys `PERO_EXE`, `PRUNE_DATA_ROOT`, `PRUNE_KEEP_LOGS`, `PRUNE_KEEP_RUNS`, `PRUNE_MAX_SIZE_MB`, `BUCKET`, `MY_PRUNE_X`, `PRUNES` and `REGION`: upper-case letters, digits and `_`, as the check `name` asks, and none of them is `HOME`, `PERO_CONFIG`, `PERO_TEST_CLOCK` or a `PERO_DAEMON_` name.
+
+A call of these cases has nothing in front of the word `prune` and the one argument `--step` behind it, names no configuration file and sets no `HOME`: it is made with `.without_home()`, as the step of a workflow has none. The test writes nothing below the temporary folder of `S` but the empty data root.
+
+The main file of case 60 is not written with `PruneSandbox::write_config`, which refuses a line that holds a `/`, and `VARS_TEXT` has two. The test writes it with `std::fs::write` into a `tempfile::TempDir` of its own, which is not the folder of `S`, and gives its path to `Config::load` alone. No call names the file, so no check of the sandbox looks at it.
+
+An implementation that let the `/bin/false` or the `/` of the main file win fails case 60 without harm: the sandbox refuses the value before it starts the command.
+
 | # | Start | Action | Expected | Statement |
 | --- | --- | --- | --- | --- |
 | 30 | `C` with `RULES` and no main file | `S.call().behind(&["--step"])`, with `.env(name, value)` for every pair of `PREFIXED(VARS)` and `.without_home()`; `.run().unchanged()` | The exit code is 0 and standard error is empty. The first two lines of standard output are `cleanup of <data root of S> at 2027-03-20T03:00:00.000Z` and `rules: keep_logs=30d keep_runs=90d max_size_bytes=104857600`. `S.started()` is 1 | V6 |
 | 31 | `C` with no rule and no main file | The same | The exit code is 0, standard error is empty, and the second line is `rules: keep_logs=none keep_runs=none max_size_bytes=none`. (Both cases fail when a key of `system_vars` is not the name that the command reads, and when the variable of the executable trips the strict reading) | V6 |
-| 60 | `C` with no rule and a main file below the temporary folder of `S` that holds `VARS_TEXT` | The same | The exit code is 0, standard error is empty, the first line names the data root of `S`, and the second line is `rules: keep_logs=none keep_runs=none max_size_bytes=none`. Among the variables that the test set are `PERO_VAR_REGION` and `PERO_VAR_MY_PRUNE_X`, and none is named `PERO_VAR_PRUNE_KEEP_RUNS` or `PERO_VAR_PRUNE_EXTRA`. (Fails, with a rule of one day or with a refusal, when a `PRUNE_` key of the main file reaches the step) | V6, V7, D12 |
+| 60 | `C` with no rule and a main file that holds `VARS_TEXT`, written as said above the table | The same | The exit code is 0, standard error is empty, the first line names the data root of `S`, and the second line is `rules: keep_logs=none keep_runs=none max_size_bytes=none`. Among the variables that the test set are `PERO_VAR_REGION` and `PERO_VAR_MY_PRUNE_X`, and none is named `PERO_VAR_PRUNE_KEEP_RUNS` or `PERO_VAR_PRUNE_EXTRA`. (Fails, with a rule of one day or with a refusal, when a `PRUNE_` key of the main file reaches the step) | V6, V7, D12 |
 
 ## Unit cases
 
