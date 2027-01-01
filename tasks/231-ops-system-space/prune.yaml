@@ -1,0 +1,19 @@
+# The built-in cleanup workflow of Pero.
+#
+# The daemon writes this definition when the system space has no workflow named
+# prune, and never replaces a version that is there. To change the schedule,
+# apply your own version with pero apply. The two variables are set by the daemon.
+format: 1
+name: prune
+description: Deletes old runs and logs
+vars: [PERO_EXE, PRUNE_DATA_ROOT]
+schedule:
+  cron: "30 4 * * *"
+concurrency:
+  max_runs: 1
+  on_overlap: skip
+steps:
+  - id: prune
+    run: exec "$PERO_VAR_PERO_EXE" prune --step
+    timeout: 3h
+    safe_to_restart: true
