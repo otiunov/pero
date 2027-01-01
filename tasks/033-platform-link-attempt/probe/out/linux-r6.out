@@ -1,0 +1,273 @@
+Fri Jan  1 08:49:01 UTC 2027
+Linux 7.0.12-linuxkit
+12
+0:64 / overlay rw,lowerdir=<three layers of the container runtime>,upperdir=<one>,workdir=<one>,nouserxattr
+0:73 /proc proc rw
+0:74 /dev tmpfs rw,size=65536k,mode=755
+0:75 /dev/pts devpts rw,gid=5,mode=620,ptmxmode=666
+0:76 /sys sysfs ro
+0:41 /sys/fs/cgroup cgroup rw
+0:71 /dev/mqueue mqueue rw
+0:77 /dev/shm shm rw,size=65536k
+0:78 /t tmpfs rw
+254:1 /cargo ext4 /dev/vda1 rw,discard
+254:1 /e ext4 /dev/vda1 rw,discard
+254:1 /e2 ext4 /dev/vda1 rw,discard
+254:1 /tgt ext4 /dev/vda1 rw,discard
+0:79 /proc/scsi tmpfs ro,size=4k,nr_inodes=1
+0:79 /sys/firmware tmpfs ro,size=4k,nr_inodes=1
+rustc 1.101.0 (4fe83d837 2026-12-22)
+1001
+=== build the probe
+=== nothing moved
+--- cost on e
+cost scan-100links latect-scan calls=5000 microseconds_per_call=732.60 questions_per_call=1598.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," calls_with_another_answer=0 most_descriptors_at_an_end_check=0 max_rss=2192 (kilobytes on Linux, bytes on macOS)
+exit 0
+--- cost on t
+cost scan-100links latect-scan calls=5000 microseconds_per_call=670.34 questions_per_call=1597.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," calls_with_another_answer=0 most_descriptors_at_an_end_check=0 max_rss=2192 (kilobytes on Linux, bytes on macOS)
+exit 0
+--- cost on tmp
+cost scan-100links latect-scan calls=5000 microseconds_per_call=770.52 questions_per_call=1597.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," calls_with_another_answer=0 most_descriptors_at_an_end_check=0 max_rss=2192 (kilobytes on Linux, bytes on macOS)
+exit 0
+=== two attempts for a call; the swapper paced
+--- swap on e
+swap scan-two latect-scan paced=1 burst=0 attempts=2 gone_rule=2 holds_of_a_link_without_a_name=0 late_holds_taken=214 tick_ns=0 calls=200000 moves=99616 wrong=0 refused=0 no_text=0 seconds=4.4
+        49974  "m.yaml=1,w.yaml=1"
+       100065  "m.yaml=2,w.yaml=1"
+        49961  "m.yaml=2,w.yaml=2"
+    refused calls right after a refused call: 0
+    refused calls by the reasons of their two attempts: {}
+exit 0
+--- swap on t
+swap scan-two latect-scan paced=1 burst=0 attempts=2 gone_rule=2 holds_of_a_link_without_a_name=0 late_holds_taken=8249 tick_ns=0 calls=200000 moves=99723 wrong=0 refused=0 no_text=0 seconds=3.8
+        50132  "m.yaml=1,w.yaml=1"
+        99924  "m.yaml=2,w.yaml=1"
+        49944  "m.yaml=2,w.yaml=2"
+    refused calls right after a refused call: 0
+    refused calls by the reasons of their two attempts: {}
+exit 0
+--- swap on tmp
+swap scan-two latect-scan paced=1 burst=0 attempts=2 gone_rule=2 holds_of_a_link_without_a_name=0 late_holds_taken=341 tick_ns=0 calls=200000 moves=99393 wrong=0 refused=0 no_text=0 seconds=4.6
+        50043  "m.yaml=1,w.yaml=1"
+       100077  "m.yaml=2,w.yaml=1"
+        49880  "m.yaml=2,w.yaml=2"
+    refused calls right after a refused call: 0
+    refused calls by the reasons of their two attempts: {}
+exit 0
+--- swap on e
+swap scan-alt latect-scan paced=1 burst=0 attempts=2 gone_rule=2 holds_of_a_link_without_a_name=0 late_holds_taken=224 tick_ns=0 calls=200000 moves=99860 wrong=0 refused=0 no_text=0 seconds=6.9
+       100007  "x.yaml=1,y.yaml=1"
+        99993  "x.yaml=2,y.yaml=2"
+    refused calls right after a refused call: 0
+    refused calls by the reasons of their two attempts: {}
+exit 0
+--- swap on e
+swap late-two latect-scan paced=1 burst=0 attempts=2 gone_rule=2 holds_of_a_link_without_a_name=1 late_holds_taken=0 tick_ns=0 calls=200000 moves=99999 wrong=0 refused=0 no_text=0 seconds=50.4
+        50000  "m.yaml=1,w.yaml=1"
+       100000  "m.yaml=2,w.yaml=1"
+        50000  "m.yaml=2,w.yaml=2"
+    refused calls right after a refused call: 0
+    refused calls by the reasons of their two attempts: {}
+exit 0
+--- swap on e
+swap late-alt latect-scan paced=1 burst=0 attempts=2 gone_rule=2 holds_of_a_link_without_a_name=0 late_holds_taken=0 tick_ns=0 calls=100000 moves=49999 wrong=0 refused=0 no_text=0 seconds=25.5
+        50002  "x.yaml=1,y.yaml=1"
+        49998  "x.yaml=2,y.yaml=2"
+    refused calls right after a refused call: 0
+    refused calls by the reasons of their two attempts: {}
+exit 0
+=== two attempts for a call; the swapper never rests
+--- swap on e
+swap scan-two latect-scan paced=0 burst=0 attempts=2 gone_rule=2 holds_of_a_link_without_a_name=0 late_holds_taken=61620 tick_ns=0 calls=200000 moves=1416955 wrong=0 refused=175851 no_text=0 seconds=9.1
+       175851  "REFUSED"
+          664  "m.yaml=1,w.yaml=1"
+        22210  "m.yaml=2,w.yaml=1"
+         1275  "m.yaml=2,w.yaml=2"
+    refused calls right after a refused call: 154705
+    refused calls by the reasons of their two attempts: {(17, 17): 175851}
+exit 0
+--- swap on e
+swap scan-alt latect-scan paced=0 burst=0 attempts=2 gone_rule=2 holds_of_a_link_without_a_name=0 late_holds_taken=79879 tick_ns=0 calls=200000 moves=1943021 wrong=0 refused=199400 no_text=0 seconds=12.3
+       199400  "REFUSED"
+          310  "x.yaml=1,y.yaml=1"
+          290  "x.yaml=2,y.yaml=2"
+    refused calls right after a refused call: 198862
+    refused calls by the reasons of their two attempts: {(17, 17): 199400}
+exit 0
+--- swap on e
+swap late-two latect-scan paced=0 burst=0 attempts=2 gone_rule=2 holds_of_a_link_without_a_name=43824 late_holds_taken=0 tick_ns=0 calls=100000 moves=9135429 wrong=0 refused=99923 no_text=0 seconds=55.2
+        99923  "REFUSED"
+            8  "m.yaml=1,w.yaml=1"
+           54  "m.yaml=2,w.yaml=1"
+           15  "m.yaml=2,w.yaml=2"
+    refused calls right after a refused call: 99850
+    refused calls by the reasons of their two attempts: {(2, 13): 2, (3, 3): 2160, (3, 11): 1777, (3, 12): 6774, (3, 13): 7036, (11, 3): 1410, (11, 11): 533, (11, 12): 1886, (11, 13): 3957, (12, 3): 7203, (12, 11): 1870, (12, 12): 8849, (12, 13): 13581, (13, 2): 1, (13, 3): 7114, (13, 11): 3372, (13, 12): 14126, (13, 13): 18272}
+exit 0
+--- swap on e
+swap late-alt latect-scan paced=0 burst=0 attempts=2 gone_rule=2 holds_of_a_link_without_a_name=122071 late_holds_taken=0 tick_ns=0 calls=100000 moves=9545631 wrong=0 refused=99744 no_text=0 seconds=55.0
+        99744  "REFUSED"
+          147  "x.yaml=1,y.yaml=1"
+          109  "x.yaml=2,y.yaml=2"
+    refused calls right after a refused call: 99603
+    refused calls by the reasons of their two attempts: {(2, 2): 5, (2, 4): 3, (2, 11): 4, (2, 12): 1, (2, 13): 4, (3, 2): 1, (3, 3): 37, (3, 4): 346, (3, 11): 285, (3, 12): 645, (3, 13): 305, (4, 2): 3, (4, 3): 325, (4, 4): 4019, (4, 11): 3342, (4, 12): 8268, (4, 13): 3345, (11, 2): 3, (11, 3): 267, (11, 4): 3395, (11, 11): 3396, (11, 12): 7497, (11, 13): 3588, (12, 2): 2, (12, 3): 622, (12, 4): 7815, (12, 11): 7776, (12, 12): 17683, (12, 13): 7480, (13, 2): 1, (13, 3): 323, (13, 4): 3374, (13, 11): 3561, (13, 12): 7342, (13, 13): 4681}
+exit 0
+=== a call is one attempt; the swapper in bursts of 1001 moves, with a rest of two calls
+--- swap on e
+swap scan-plain latect-scan paced=0 burst=1001 attempts=1 gone_rule=2 holds_of_a_link_without_a_name=0 late_holds_taken=14513 tick_ns=0 calls=200000 moves=391792 wrong=0 refused=191393 no_text=0 seconds=2.4
+       191393  "REFUSED"
+         3924  "a.yaml=1,b.yaml=1"
+         4683  "a.yaml=2,b.yaml=2"
+    refused calls right after a refused call: 183632
+    refused calls by the reasons of their two attempts: {(17, 0): 191393}
+exit 0
+--- swap on e
+swap scan-two latect-scan paced=0 burst=1001 attempts=1 gone_rule=2 holds_of_a_link_without_a_name=0 late_holds_taken=32723 tick_ns=0 calls=200000 moves=730752 wrong=0 refused=187393 no_text=0 seconds=4.4
+       187393  "REFUSED"
+          314  "m.yaml=1,w.yaml=1"
+        11744  "m.yaml=2,w.yaml=1"
+          549  "m.yaml=2,w.yaml=2"
+    refused calls right after a refused call: 175958
+    refused calls by the reasons of their two attempts: {(17, 0): 187393}
+exit 0
+--- swap on e
+swap scan-alt latect-scan paced=0 burst=1001 attempts=1 gone_rule=2 holds_of_a_link_without_a_name=0 late_holds_taken=33986 tick_ns=0 calls=200000 moves=967187 wrong=0 refused=198667 no_text=0 seconds=5.8
+       198667  "REFUSED"
+          598  "x.yaml=1,y.yaml=1"
+          735  "x.yaml=2,y.yaml=2"
+    refused calls right after a refused call: 197611
+    refused calls by the reasons of their two attempts: {(17, 0): 198667}
+exit 0
+--- swap on e
+swap late-two latect-scan paced=0 burst=1001 attempts=1 gone_rule=2 holds_of_a_link_without_a_name=7686 late_holds_taken=0 tick_ns=0 calls=40000 moves=1704550 wrong=0 refused=36906 no_text=0 seconds=10.6
+        36906  "REFUSED"
+          769  "m.yaml=1,w.yaml=1"
+         1549  "m.yaml=2,w.yaml=1"
+          776  "m.yaml=2,w.yaml=2"
+    refused calls right after a refused call: 35198
+    refused calls by the reasons of their two attempts: {(3, 0): 7126, (11, 0): 2593, (12, 0): 11069, (13, 0): 16118}
+exit 0
+--- swap on t
+swap late-two latect-scan paced=0 burst=1001 attempts=1 gone_rule=2 holds_of_a_link_without_a_name=10507 late_holds_taken=0 tick_ns=0 calls=40000 moves=3578378 wrong=0 refused=33314 no_text=0 seconds=9.7
+        33314  "REFUSED"
+         1662  "m.yaml=1,w.yaml=1"
+         3351  "m.yaml=2,w.yaml=1"
+         1673  "m.yaml=2,w.yaml=2"
+    refused calls right after a refused call: 29700
+    refused calls by the reasons of their two attempts: {(2, 0): 3, (11, 0): 3224, (12, 0): 30087}
+exit 0
+--- swap on tmp
+swap late-two latect-scan paced=0 burst=1001 attempts=1 gone_rule=2 holds_of_a_link_without_a_name=9036 late_holds_taken=0 tick_ns=0 calls=40000 moves=1229686 wrong=0 refused=37727 no_text=0 seconds=10.3
+        37727  "REFUSED"
+          561  "m.yaml=1,w.yaml=1"
+         1138  "m.yaml=2,w.yaml=1"
+          574  "m.yaml=2,w.yaml=2"
+    refused calls right after a refused call: 36488
+    refused calls by the reasons of their two attempts: {(3, 0): 6051, (11, 0): 1760, (12, 0): 5007, (13, 0): 24909}
+exit 0
+--- swap on e
+swap late-alt latect-scan paced=0 burst=1001 attempts=1 gone_rule=2 holds_of_a_link_without_a_name=20743 late_holds_taken=0 tick_ns=0 calls=40000 moves=1766168 wrong=0 refused=36781 no_text=0 seconds=10.9
+        36781  "REFUSED"
+         1616  "x.yaml=1,y.yaml=1"
+         1603  "x.yaml=2,y.yaml=2"
+    refused calls right after a refused call: 35016
+    refused calls by the reasons of their two attempts: {(2, 0): 1, (3, 0): 493, (4, 0): 7256, (11, 0): 6245, (12, 0): 14905, (13, 0): 7881}
+exit 0
+=== a call is one attempt; the swapper never rests
+--- swap on e
+swap scan-plain latect-scan paced=0 burst=0 attempts=1 gone_rule=2 holds_of_a_link_without_a_name=0 late_holds_taken=13531 tick_ns=0 calls=200000 moves=389726 wrong=0 refused=191861 no_text=0 seconds=2.3
+       191861  "REFUSED"
+         3698  "a.yaml=1,b.yaml=1"
+         4441  "a.yaml=2,b.yaml=2"
+    refused calls right after a refused call: 184295
+    refused calls by the reasons of their two attempts: {(17, 0): 191861}
+exit 0
+--- swap on e
+swap scan-two latect-scan paced=0 burst=0 attempts=1 gone_rule=2 holds_of_a_link_without_a_name=0 late_holds_taken=30736 tick_ns=0 calls=200000 moves=728371 wrong=0 refused=187518 no_text=0 seconds=4.3
+       187518  "REFUSED"
+           47  "m.yaml=1,w.yaml=1"
+        11921  "m.yaml=2,w.yaml=1"
+          514  "m.yaml=2,w.yaml=2"
+    refused calls right after a refused call: 175971
+    refused calls by the reasons of their two attempts: {(17, 0): 187518}
+exit 0
+--- swap on e
+swap scan-alt latect-scan paced=0 burst=0 attempts=1 gone_rule=2 holds_of_a_link_without_a_name=0 late_holds_taken=45416 tick_ns=0 calls=200000 moves=957750 wrong=0 refused=199893 no_text=0 seconds=5.7
+       199893  "REFUSED"
+           49  "x.yaml=1,y.yaml=1"
+           58  "x.yaml=2,y.yaml=2"
+    refused calls right after a refused call: 199829
+    refused calls by the reasons of their two attempts: {(17, 0): 199893}
+exit 0
+--- swap on e
+swap late-alt latect-scan paced=0 burst=0 attempts=1 gone_rule=2 holds_of_a_link_without_a_name=59216 late_holds_taken=0 tick_ns=0 calls=100000 moves=4701137 wrong=0 refused=97442 no_text=0 seconds=30.3
+        97442  "REFUSED"
+         1143  "x.yaml=1,y.yaml=1"
+         1415  "x.yaml=2,y.yaml=2"
+    refused calls right after a refused call: 96533
+    refused calls by the reasons of their two attempts: {(2, 0): 212, (3, 0): 1788, (4, 0): 22752, (11, 0): 15596, (12, 0): 37231, (13, 0): 19863}
+exit 0
+=== the change date cut to a tick of 4 ms; two attempts for a call; the swapper never rests
+--- swap on e
+swap late-alt latect-scan paced=0 burst=0 attempts=2 gone_rule=2 holds_of_a_link_without_a_name=118050 late_holds_taken=0 tick_ns=4000000 calls=100000 moves=9133126 wrong=14133 refused=72107 no_text=0 seconds=52.7
+        72107  "REFUSED"
+         7263  "x.yaml=1,y.yaml=1"
+         7250  "x.yaml=1,y.yaml=2" <-- NOT ALLOWED
+         6883  "x.yaml=2,y.yaml=1" <-- NOT ALLOWED
+         6497  "x.yaml=2,y.yaml=2"
+    refused calls right after a refused call: 53089
+    refused calls by the reasons of their two attempts: {(2, 2): 7, (2, 11): 2, (2, 12): 4, (3, 3): 45, (3, 11): 307, (3, 12): 722, (3, 13): 1, (3, 14): 119, (4, 3): 3, (4, 11): 25, (4, 12): 60, (4, 14): 10, (11, 3): 328, (11, 4): 28, (11, 11): 5097, (11, 12): 11792, (11, 13): 45, (11, 14): 1598, (12, 2): 4, (12, 3): 724, (12, 4): 74, (12, 11): 11803, (12, 12): 29255, (12, 13): 72, (12, 14): 3751, (13, 3): 1, (13, 11): 31, (13, 12): 77, (13, 14): 13, (14, 2): 1, (14, 3): 115, (14, 4): 9, (14, 11): 1534, (14, 12): 3894, (14, 13): 7, (14, 14): 549}
+exit 0
+--- swap on e
+swap late-alt old-scan paced=0 burst=0 attempts=2 gone_rule=2 holds_of_a_link_without_a_name=0 late_holds_taken=0 tick_ns=4000000 calls=100000 moves=6179875 wrong=1799 refused=71386 no_text=0 seconds=33.4
+        71386  "REFUSED"
+        12841  "x.yaml=1,y.yaml=1"
+          921  "x.yaml=1,y.yaml=2" <-- NOT ALLOWED
+          878  "x.yaml=2,y.yaml=1" <-- NOT ALLOWED
+        13974  "x.yaml=2,y.yaml=2"
+    refused calls right after a refused call: 51156
+    refused calls by the reasons of their two attempts: {(0, 0): 71386}
+exit 0
+--- swap on e
+swap late-two latect-scan paced=0 burst=0 attempts=2 gone_rule=2 holds_of_a_link_without_a_name=38686 late_holds_taken=0 tick_ns=4000000 calls=100000 moves=7604754 wrong=0 refused=44410 no_text=0 seconds=43.6
+        44410  "REFUSED"
+          216  "m.yaml=1,w.yaml=1"
+        53224  "m.yaml=2,w.yaml=1"
+         2150  "m.yaml=2,w.yaml=2"
+    refused calls right after a refused call: 20426
+    refused calls by the reasons of their two attempts: {(2, 2): 1, (3, 3): 4165, (3, 11): 2586, (3, 12): 7171, (3, 13): 48, (3, 14): 646, (11, 3): 1846, (11, 11): 1273, (11, 12): 3691, (11, 13): 32, (11, 14): 223, (12, 2): 1, (12, 3): 6102, (12, 11): 3452, (12, 12): 10546, (12, 13): 79, (12, 14): 724, (13, 3): 48, (13, 11): 21, (13, 12): 74, (13, 14): 13, (14, 3): 618, (14, 11): 262, (14, 12): 727, (14, 13): 1, (14, 14): 60}
+exit 0
+--- swap on e
+swap late-two old-scan paced=0 burst=0 attempts=2 gone_rule=2 holds_of_a_link_without_a_name=0 late_holds_taken=0 tick_ns=4000000 calls=100000 moves=4963302 wrong=4 refused=30370 no_text=0 seconds=26.7
+        30370  "REFUSED"
+        13639  "m.yaml=1,w.yaml=1"
+            4  "m.yaml=1,w.yaml=2" <-- NOT ALLOWED
+        44542  "m.yaml=2,w.yaml=1"
+        11445  "m.yaml=2,w.yaml=2"
+    refused calls right after a refused call: 9065
+    refused calls by the reasons of their two attempts: {(0, 0): 30370}
+exit 0
+=== the change date cut to a tick of 4 ms; a call is one attempt; the swapper in bursts
+--- swap on e
+swap late-alt latect-scan paced=0 burst=1001 attempts=1 gone_rule=2 holds_of_a_link_without_a_name=22679 late_holds_taken=0 tick_ns=4000000 calls=40000 moves=1806508 wrong=3332 refused=30112 no_text=0 seconds=11.8
+        30112  "REFUSED"
+         3318  "x.yaml=1,y.yaml=1"
+         1701  "x.yaml=1,y.yaml=2" <-- NOT ALLOWED
+         1631  "x.yaml=2,y.yaml=1" <-- NOT ALLOWED
+         3238  "x.yaml=2,y.yaml=2"
+    refused calls right after a refused call: 23962
+    refused calls by the reasons of their two attempts: {(2, 0): 56, (3, 0): 574, (4, 0): 34, (11, 0): 7800, (12, 0): 18790, (13, 0): 70, (14, 0): 2788}
+exit 0
+--- swap on e
+swap late-two latect-scan paced=0 burst=1001 attempts=1 gone_rule=2 holds_of_a_link_without_a_name=10373 late_holds_taken=0 tick_ns=4000000 calls=40000 moves=1672615 wrong=0 refused=23389 no_text=0 seconds=12.6
+        23389  "REFUSED"
+         1246  "m.yaml=1,w.yaml=1"
+        13537  "m.yaml=2,w.yaml=1"
+         1828  "m.yaml=2,w.yaml=2"
+    refused calls right after a refused call: 14945
+    refused calls by the reasons of their two attempts: {(2, 0): 87, (3, 0): 5777, (11, 0): 3906, (12, 0): 12819, (13, 0): 133, (14, 0): 667}
+exit 0
+=== cargo clean
+     Removed 35 files, 8.9MiB total
+=== done
+runner exit 0
+Fri Jan  1 08:57:49 UTC 2027

@@ -1,0 +1,211 @@
+Fri Jan  1 05:45:20 UTC 2027
+Linux 7.0.12-linuxkit
+12
+rustc 1.101.0 (4fe83d837 2026-12-22)
+1001
+=== build the probe
+=== the premise of a file handle, with the handle that identifies only where the plain one is refused
+--- e
+premise handle: asked_every=1 replacements=200000 numbers=2 a_number_again=199999 with_the_same_text=199999 with_the_same_change_date=0 with_the_same_text_and_change_date=0 with_the_same_file_handle=0 file_handles={"type 1, 8 bytes": 200001} no_file_handle_by_errno={}
+exit 0
+--- tmp
+premise handle: asked_every=1 replacements=200000 numbers=2 a_number_again=199999 with_the_same_text=199999 with_the_same_change_date=0 with_the_same_text_and_change_date=0 with_the_same_file_handle=0 file_handles={"type 1000248, 32 bytes": 200001} no_file_handle_by_errno={}
+exit 0
+=== the premise of the change date: only every second and every fourth link is asked
+--- e, every 2
+premise handle: asked_every=2 replacements=400000 numbers=1 a_number_again=200000 with_the_same_text=200000 with_the_same_change_date=0 with_the_same_text_and_change_date=0 with_the_same_file_handle=0 file_handles={"type 1, 8 bytes": 200001} no_file_handle_by_errno={}
+exit 0
+--- e, every 4
+premise handle: asked_every=4 replacements=400000 numbers=1 a_number_again=100000 with_the_same_text=100000 with_the_same_change_date=0 with_the_same_text_and_change_date=0 with_the_same_file_handle=0 file_handles={"type 1, 8 bytes": 100001} no_file_handle_by_errno={}
+exit 0
+--- t, every 2
+premise handle: asked_every=2 replacements=400000 numbers=200001 a_number_again=0 with_the_same_text=0 with_the_same_change_date=0 with_the_same_text_and_change_date=0 with_the_same_file_handle=0 file_handles={"type 1, 12 bytes": 200001} no_file_handle_by_errno={}
+exit 0
+--- t, every 4
+premise handle: asked_every=4 replacements=400000 numbers=100001 a_number_again=0 with_the_same_text=0 with_the_same_change_date=0 with_the_same_text_and_change_date=0 with_the_same_file_handle=0 file_handles={"type 1, 12 bytes": 100001} no_file_handle_by_errno={}
+exit 0
+--- tmp, every 2
+premise handle: asked_every=2 replacements=400000 numbers=1 a_number_again=200000 with_the_same_text=200000 with_the_same_change_date=0 with_the_same_text_and_change_date=0 with_the_same_file_handle=0 file_handles={"type 1000248, 32 bytes": 200001} no_file_handle_by_errno={}
+exit 0
+--- tmp, every 4
+premise handle: asked_every=4 replacements=400000 numbers=1 a_number_again=100000 with_the_same_text=100000 with_the_same_change_date=0 with_the_same_text_and_change_date=0 with_the_same_file_handle=0 file_handles={"type 1000248, 32 bytes": 100001} no_file_handle_by_errno={}
+exit 0
+=== nothing moved: number and text, and with the change date
+--- cost on e
+cost scan-100links late-scan calls=5000 microseconds_per_call=691.73 questions_per_call=1598.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," calls_with_another_answer=0 most_descriptors_at_an_end_check=0 max_rss=2192 (kilobytes on Linux, bytes on macOS)
+exit 0
+--- cost on e
+cost scan-100links latect-scan calls=5000 microseconds_per_call=686.69 questions_per_call=1598.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," calls_with_another_answer=0 most_descriptors_at_an_end_check=0 max_rss=2192 (kilobytes on Linux, bytes on macOS)
+exit 0
+--- cost on t
+cost scan-100links late-scan calls=5000 microseconds_per_call=644.08 questions_per_call=1597.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," calls_with_another_answer=0 most_descriptors_at_an_end_check=0 max_rss=2192 (kilobytes on Linux, bytes on macOS)
+exit 0
+--- cost on t
+cost scan-100links latect-scan calls=5000 microseconds_per_call=644.97 questions_per_call=1597.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," calls_with_another_answer=0 most_descriptors_at_an_end_check=0 max_rss=3904 (kilobytes on Linux, bytes on macOS)
+exit 0
+--- cost on tmp
+cost scan-100links late-scan calls=5000 microseconds_per_call=740.21 questions_per_call=1597.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," calls_with_another_answer=0 most_descriptors_at_an_end_check=0 max_rss=2192 (kilobytes on Linux, bytes on macOS)
+exit 0
+--- cost on tmp
+cost scan-100links latect-scan calls=5000 microseconds_per_call=744.48 questions_per_call=1597.0 answer="w000.yaml=1,w001.yaml=1,w002.yaml=1,w003.yaml=1,w004.yaml=1," calls_with_another_answer=0 most_descriptors_at_an_end_check=0 max_rss=2192 (kilobytes on Linux, bytes on macOS)
+exit 0
+=== one link under two mounts, behind 41 links, with the change date; and the walk of 137
+--- swap on e, PROBE_WIDE=60
+swap late-alt latect-scan paced=0 calls=300000 moves=28654507 wrong=0 refused=297275 no_text=0 seconds=164.0
+       297275  "REFUSED"
+         1503  "x.yaml=1,y.yaml=1"
+         1222  "x.yaml=2,y.yaml=2"
+exit 0
+--- swap on e, PROBE_WIDE=60
+swap late-alt latect-scan paced=1 calls=100000 moves=50000 wrong=0 refused=0 no_text=0 seconds=25.2
+        49998  "x.yaml=1,y.yaml=1"
+        50002  "x.yaml=2,y.yaml=2"
+exit 0
+--- swap on e, PROBE_WIDE=60
+swap late-alt old-scan paced=0 calls=200000 moves=12199462 wrong=3355 refused=135784 no_text=0 seconds=64.3
+       135784  "REFUSED"
+        31836  "x.yaml=1,y.yaml=1"
+         1676  "x.yaml=1,y.yaml=2" <-- NOT ALLOWED
+         1679  "x.yaml=2,y.yaml=1" <-- NOT ALLOWED
+        29025  "x.yaml=2,y.yaml=2"
+exit 0
+--- swap on e, PROBE_WIDE=60
+swap late-two old-scan paced=0 calls=200000 moves=10459639 wrong=5 refused=62021 no_text=0 seconds=58.3
+        62021  "REFUSED"
+        20401  "m.yaml=1,w.yaml=1"
+            5  "m.yaml=1,w.yaml=2" <-- NOT ALLOWED
+        92149  "m.yaml=2,w.yaml=1"
+        25424  "m.yaml=2,w.yaml=2"
+exit 0
+--- swap on tmp, PROBE_WIDE=60
+swap late-two old-scan paced=0 calls=200000 moves=7083192 wrong=6 refused=72500 no_text=0 seconds=54.3
+        72500  "REFUSED"
+        39539  "m.yaml=1,w.yaml=1"
+            6  "m.yaml=1,w.yaml=2" <-- NOT ALLOWED
+        87464  "m.yaml=2,w.yaml=1"
+          491  "m.yaml=2,w.yaml=2"
+exit 0
+=== the layout of run 1 that gave a mix on overlayfs, again
+--- swap on tmp, PROBE_WIDE=60
+swap late-two late-scan paced=0 calls=300000 moves=15358638 wrong=2 refused=95066 no_text=0 seconds=121.9
+        95066  "REFUSED"
+        15443  "m.yaml=1,w.yaml=1"
+            2  "m.yaml=1,w.yaml=2" <-- NOT ALLOWED
+       174603  "m.yaml=2,w.yaml=1"
+        14886  "m.yaml=2,w.yaml=2"
+exit 0
+--- swap on tmp, PROBE_WIDE=60
+swap late-two latect-scan paced=0 calls=300000 moves=19378296 wrong=0 refused=299867 no_text=0 seconds=153.6
+       299867  "REFUSED"
+           27  "m.yaml=1,w.yaml=1"
+           78  "m.yaml=2,w.yaml=1"
+           28  "m.yaml=2,w.yaml=2"
+exit 0
+--- swap on tmp, PROBE_WIDE=60
+swap late-two latefh-scan paced=0 calls=300000 moves=21807768 wrong=0 refused=299890 no_text=0 seconds=171.4
+       299890  "REFUSED"
+           24  "m.yaml=1,w.yaml=1"
+           66  "m.yaml=2,w.yaml=1"
+           20  "m.yaml=2,w.yaml=2"
+exit 0
+--- swap on e, PROBE_WIDE=60
+swap late-two latect-scan paced=0 calls=300000 moves=27538024 wrong=0 refused=292059 no_text=0 seconds=174.6
+       292059  "REFUSED"
+         2263  "m.yaml=1,w.yaml=1"
+         3995  "m.yaml=2,w.yaml=1"
+         1683  "m.yaml=2,w.yaml=2"
+exit 0
+=== two moving links with 60 links at rest between them, behind 41 links
+--- swap on e, PROBE_WIDE=60
+swap late-wide new2-scan paced=0 calls=100000 moves=19850835 wrong=34 refused=39578 no_text=0 seconds=120.1
+        39578  "REFUSED"
+         6303  "...058.yaml=1,a059.yaml=1,m.yaml=1,w.yaml=1"
+           34  "...058.yaml=1,a059.yaml=1,m.yaml=1,w.yaml=2" <-- NOT ALLOWED
+        41333  "...058.yaml=1,a059.yaml=1,m.yaml=2,w.yaml=1"
+        12752  "...058.yaml=1,a059.yaml=1,m.yaml=2,w.yaml=2"
+exit 0
+--- swap on e, PROBE_WIDE=60
+swap late-wide late-scan paced=0 calls=100000 moves=21681621 wrong=0 refused=50324 no_text=0 seconds=127.1
+        50324  "REFUSED"
+         6396  "...058.yaml=1,a059.yaml=1,m.yaml=1,w.yaml=1"
+        37334  "...058.yaml=1,a059.yaml=1,m.yaml=2,w.yaml=1"
+         5946  "...058.yaml=1,a059.yaml=1,m.yaml=2,w.yaml=2"
+exit 0
+--- swap on e, PROBE_WIDE=60
+swap late-wide latect-scan paced=0 calls=100000 moves=23192269 wrong=0 refused=99553 no_text=0 seconds=132.4
+        99553  "REFUSED"
+          141  "...058.yaml=1,a059.yaml=1,m.yaml=1,w.yaml=1"
+          212  "...058.yaml=1,a059.yaml=1,m.yaml=2,w.yaml=1"
+           94  "...058.yaml=1,a059.yaml=1,m.yaml=2,w.yaml=2"
+exit 0
+--- swap on e, PROBE_WIDE=60
+swap late-wide latefh-scan paced=0 calls=100000 moves=24591841 wrong=0 refused=99991 no_text=0 seconds=138.4
+        99991  "REFUSED"
+            4  "...058.yaml=1,a059.yaml=1,m.yaml=1,w.yaml=1"
+            4  "...058.yaml=1,a059.yaml=1,m.yaml=2,w.yaml=1"
+            1  "...058.yaml=1,a059.yaml=1,m.yaml=2,w.yaml=2"
+exit 0
+--- swap on t, PROBE_WIDE=60
+swap late-wide late-scan paced=0 calls=100000 moves=50973138 wrong=0 refused=99748 no_text=0 seconds=123.0
+        99748  "REFUSED"
+           66  "...058.yaml=1,a059.yaml=1,m.yaml=1,w.yaml=1"
+          121  "...058.yaml=1,a059.yaml=1,m.yaml=2,w.yaml=1"
+           65  "...058.yaml=1,a059.yaml=1,m.yaml=2,w.yaml=2"
+exit 0
+--- swap on tmp, PROBE_WIDE=60
+swap late-wide late-scan paced=0 calls=60000 moves=8602870 wrong=0 refused=23732 no_text=0 seconds=73.4
+        23732  "REFUSED"
+         2056  "...058.yaml=1,a059.yaml=1,m.yaml=1,w.yaml=1"
+        32356  "...058.yaml=1,a059.yaml=1,m.yaml=2,w.yaml=1"
+         1856  "...058.yaml=1,a059.yaml=1,m.yaml=2,w.yaml=2"
+exit 0
+--- swap on tmp, PROBE_WIDE=60
+swap late-wide latect-scan paced=0 calls=60000 moves=9454084 wrong=0 refused=59919 no_text=0 seconds=82.6
+        59919  "REFUSED"
+           17  "...058.yaml=1,a059.yaml=1,m.yaml=1,w.yaml=1"
+           34  "...058.yaml=1,a059.yaml=1,m.yaml=2,w.yaml=1"
+           30  "...058.yaml=1,a059.yaml=1,m.yaml=2,w.yaml=2"
+exit 0
+--- swap on tmp, PROBE_WIDE=60
+swap late-wide latefh-scan paced=0 calls=60000 moves=10711939 wrong=0 refused=59361 no_text=0 seconds=92.9
+        59361  "REFUSED"
+          151  "...058.yaml=1,a059.yaml=1,m.yaml=1,w.yaml=1"
+          317  "...058.yaml=1,a059.yaml=1,m.yaml=2,w.yaml=1"
+          171  "...058.yaml=1,a059.yaml=1,m.yaml=2,w.yaml=2"
+exit 0
+=== the same with 300 links at rest between them
+--- swap on e, PROBE_WIDE=300
+swap late-wide late-scan paced=0 calls=30000 moves=22747331 wrong=0 refused=14711 no_text=0 seconds=127.4
+        14711  "REFUSED"
+         1665  "...298.yaml=1,a299.yaml=1,m.yaml=1,w.yaml=1"
+        11933  "...298.yaml=1,a299.yaml=1,m.yaml=2,w.yaml=1"
+         1691  "...298.yaml=1,a299.yaml=1,m.yaml=2,w.yaml=2"
+exit 0
+--- swap on e, PROBE_WIDE=300
+swap late-wide latect-scan paced=0 calls=30000 moves=23860823 wrong=0 refused=29907 no_text=0 seconds=140.3
+        29907  "REFUSED"
+           16  "...298.yaml=1,a299.yaml=1,m.yaml=1,w.yaml=1"
+           46  "...298.yaml=1,a299.yaml=1,m.yaml=2,w.yaml=1"
+           31  "...298.yaml=1,a299.yaml=1,m.yaml=2,w.yaml=2"
+exit 0
+=== 9 999 links, with the text of a record at its own length, and once with its buffer kept
+--- cost on e
+cost scan-n old-scan calls=20 microseconds_per_call=49895.91 questions_per_call=100001.0 answer="w00000.yaml=1,w00001.yaml=1,w00002.yaml=1,w00003.yaml=1,w000" calls_with_another_answer=0 most_descriptors_at_an_end_check=4 max_rss=12948 (kilobytes on Linux, bytes on macOS)
+exit 0
+--- cost on e
+cost scan-n late-scan calls=20 microseconds_per_call=78756.60 questions_per_call=169881.0 answer="w00000.yaml=1,w00001.yaml=1,w00002.yaml=1,w00003.yaml=1,w000" calls_with_another_answer=0 most_descriptors_at_an_end_check=44 max_rss=13348 (kilobytes on Linux, bytes on macOS)
+exit 0
+--- cost on e
+cost scan-n latect-scan calls=20 microseconds_per_call=81644.39 questions_per_call=169881.0 answer="w00000.yaml=1,w00001.yaml=1,w00002.yaml=1,w00003.yaml=1,w000" calls_with_another_answer=0 most_descriptors_at_an_end_check=44 max_rss=12532 (kilobytes on Linux, bytes on macOS)
+exit 0
+--- cost on e
+cost scan-n late-scan calls=20 microseconds_per_call=81702.18 questions_per_call=169881.0 answer="w00000.yaml=1,w00001.yaml=1,w00002.yaml=1,w00003.yaml=1,w000" calls_with_another_answer=0 most_descriptors_at_an_end_check=44 max_rss=49560 (kilobytes on Linux, bytes on macOS)
+exit 0
+--- cost on t
+cost scan-n late-scan calls=20 microseconds_per_call=75847.33 questions_per_call=169880.0 answer="w00000.yaml=1,w00001.yaml=1,w00002.yaml=1,w00003.yaml=1,w000" calls_with_another_answer=0 most_descriptors_at_an_end_check=44 max_rss=13320 (kilobytes on Linux, bytes on macOS)
+exit 0
+=== cargo clean
+     Removed 35 files, 8.8MiB total
+=== done
+runner exit 0
+Fri Jan  1 06:22:05 UTC 2027

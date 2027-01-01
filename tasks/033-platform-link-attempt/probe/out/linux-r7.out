@@ -1,0 +1,18 @@
+Fri Jan  1 09:50:14 UTC 2027
+Linux 7.0.12-linuxkit
+1001
+--- ext4: the folder is on ext2/ext3
+a link that was just made: the link count 1, symbolic link, the text a
+the link that replaced it by a rename: the link count 1, symbolic link, the text b
+exit 0
+--- tmpfs: the folder is on tmpfs
+a link that was just made: the link count 1, symbolic link, the text a
+the link that replaced it by a rename: the link count 1, symbolic link, the text b
+exit 0
+--- overlayfs: the folder is on overlayfs
+a link that was just made: the link count 1, symbolic link, the text a
+the link that replaced it by a rename: the link count 1, symbolic link, the text b
+exit 0
+=== done
+runner exit 0
+Fri Jan  1 09:50:14 UTC 2027
