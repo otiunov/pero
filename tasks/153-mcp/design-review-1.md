@@ -204,3 +204,129 @@ The build folder `target/dr1-153/build/` was cleared with `cargo clean` and is g
 ## Slips and refused commands
 
 No command was refused. Four searches named files of task folders that do not exist under the names I typed; each ended with the code 2 for those names and answered for the others, with no effect. Two pages of the protocol schema came back cut at the size limit of the fetch and were read on in parts.
+
+## Ruling on the acceptance tests of step 2a
+Ruling: changes requested
+
+Ruled on: the tree at the commit e33d73e, with the twelve new files of `tests/acceptance/tests/mcp/` and the section “Acceptance tests” of `notes.md`. The verdict at the top of this file stands. I read all twelve files against `spec.md` and `test-cases.md`. No assertion has to go, and no test changes its meaning. The change asked is three additions in two test files, one for each of the three surviving faults, and two words of one case text. I do not need to see the result: the main session may record the freeze when the four conditions of section F hold.
+
+### A. The assertions beyond the words of the cases
+
+Each of the 29 entries is given by a statement of the approved specification, so a bridge that keeps the specification passes. All 29 stand.
+
+Through `support.rs`:
+
+1. **Exactly one `flush` behind every write. It stands, and the tests must not allow more.** B4 says “followed by one call of `flush`”, and the convention of `test-cases.md` says “followed in the list by one `flush` before the next write”. One is a number here and not a lower bound. A further call has no place in the specification either: FR7 makes every failed `flush` the end `McpError::Output`, and FR5 with 5.5 makes the end of the input `Ok(())`, so a `flush` at the end of the input that fails would have to break one of the two. Nothing needs such a call, because every message is flushed when it is written. A bridge that calls `flush` once more when the input has ended is therefore not right in everything else, and the 82 tests fail it rightly. The helper is milder than B4 in one place, and that stays: it lets a `flush` pass that stands in front of the first write, and so one lone `flush` in the cases 3, 4, 18 and 19. B4 gives that call no place either; the code reviewer reads it (the list for the board).
+2. **One input for a case, and ids counted from 1.** B2 and B3, and the word “each” of the cases. Stands.
+3. **“Requests” as 152 has it, a body of zero bytes counted as `{}`.** The conventions of `test-cases.md` give the helper the meaning of 152, and 152 says it in these words. Stands. What it leaves open for TC5 is closed by the first item of section D.
+4. **A `Canned` without an answer answers `internal`.** The same convention of 152. Stands.
+5. **Every test that serves ends with `stop()`.** It asks nothing of the bridge. Stands.
+6. **`TOOLS` without `description` where the schema has none.** TL3. Stands.
+7. **The unsafe characters.** The list of `support.rs` is the one of 152, section 5.4; I compared the two. Stands.
+
+In single tests:
+
+8. Case 9 (b) and (d), the line feeds: FR1 and FR3. Stands.
+9. Case 12, the one write is clean: the convention and FR6. Stands.
+10. Case 13, exactly one call of `write`: FR7 and B4. The writer of the test takes every byte or fails, so one `write_all` is one `write`. Stands.
+11. Case 16, the ids as texts: MS7. Stands.
+12. **Case 47, form e. It stands as a frozen test.** `META` passes ER2, ER3 has `tools/call`, TC1 to TC4 give the three answers and no request, and 5.2 gives an error one form: ER5 speaks of a result only. It is the line that F9 asked for. `test-cases.md` is not changed for it; entry 12 of the notes and this paragraph are its text.
+13. Cases 26 and 28 (c), the error with `data` and `supported`: 5.2. Stands.
+14. Case 32, the letters of ASCII: it is the rule of the protocol, which I read again for this ruling (revision `2025-11-25`, page “Tools”, “Tool Names”: “uppercase and lowercase ASCII letters (A-Z, a-z), digits (0-9), underscore (_), hyphen (-), and dot (.)”). It asks nothing of the bridge, because the names are those of `COMMANDS`. Stands.
+15. Cases 40 and 42, answers compared whole: DI1, DI2, TL2 and 5.3 (“A result has exactly the members that its row names”). Stands.
+16. Case 47 (b) and (c), the error has two members: 5.2. Stands.
+17. Case 48, the whole message: 5.4 and TR5. Stands.
+18. Case 51, the constant and the two lengths: they check the start of the case; the one request of `workflow_check` is TC5. Stands.
+19. **Case 53, `ErrorCode::ALL.len() - 2`.** It checks the start of the case, asks nothing of the bridge and pins no number of codes. Stands.
+20. Case 56, the note against `note_text`: it checks the helper. Stands.
+21. Case 58, the whole message and the note against `safe_text`: 5.4, DV2 and D9. `safe_text` is merged code of 152 and not of this task. Stands.
+22. Case 59, the two checks on the computed texts: the words of the case. Stands.
+23. Cases 60 to 63, the result compared whole as `FAIL` of the text that was found: 5.3, 5.4, ER5 and TR4. `safe_text` works character by character, so the start of a text stays its start. Stands.
+24. Case 61, the socket file is there: it checks the start of the case. Stands.
+25. Case 62, the listener that does not block: the form of case 14 of 166; B6 and DV3. Stands.
+26. Case 64, the seven requests of the test first: B2 and TR5. Stands.
+27. Case 65, the first answer whole: TR1 and TR5. Stands.
+28. Case 66, the id 2 and the entries of `content`: TR2, DV1 to DV3 and ID2. Stands.
+29. Case 67, the status 200: it checks the start of the case. Stands.
+
+The bullets “What a case leaves open”. The seeds of 64 to 67 are `ME`, `rec` and `HELLO` as the conventions of 152 write them; I compared them. Case 8 puts the byte where the case says, inside the method. Case 14 compares what the case names and no more, as the case itself asks. Case 25 gives `tools/call` its name. Case 54 asserts no requests, and the case names none. Case 55 is section B. Case 63 uses the two functions of the harness, as this review said. Each is a reading that the case allows, and none has to change.
+
+Beyond the list of the author I found nothing that fixes what the specification leaves open. Two things of the same kind as the list, both given: case 53 asserts `structuredContent` on the expected value before it compares the message whole (the words of the case), and case 64 asserts that the name of each pair is the `NAME` of the command it is read as (it checks the table of the test).
+
+### B. Case 55
+
+Three. The body has three escapes, `\u001b`, `\n` and `\u202e`, and the test compares with the three real characters. “Four” is a slip of the case text and changes nothing in what is expected. The test stands as it is. The case text changes in two words (change 4 of section E).
+
+### C. The first item of F9
+
+A unit test for the developer, and nothing in the frozen tests. FR2 and FR3 both speak of a line over the bound that holds nothing but white space, and the specification does not say which of them decides. A frozen test would fix what the specification leaves open. The reading of F9 holds until the designer says otherwise: FR3 decides, because the size is known before the content. The developer writes that down as one more unit case, and the code reviewer reads that it is there:
+
+- **U10.** A line of `MAX_MESSAGE_BYTES + 1` spaces and a line feed, then `req(1, "ping")`. Answers: `[err0(E_LONG), res(1, {})]`. (FR3 in front of FR2; F9 of this review.)
+
+### D. The three surviving faults
+
+All three go into the frozen tests now. Each is a statement of section 6 that an acceptance case reaches with the helpers that are there, the expected value is fixed by the statement, and a unit test would be written by the session whose fault it has to catch. Each addition ran as a probe of mine against the stand-in (section G): it passes without a fault, and the fault fails it.
+
+1. **A call without arguments sends a body of zero bytes. Into the frozen tests now, as one more assertion of case 45.** TC3 makes arguments that are not there the empty object, and TC5 makes the body that object as `serde_json` writes it, which is the two bytes `{}`. The daemon reads a body without a byte as `{}` (013, `decode_request`), so the fault does no harm today; TC5 and ID1 still say what is sent. Change 1 of section E.
+2. **The text of a result is the body without the white space at its ends. Into the frozen tests now, as a second form of case 48.** TR5 says byte for byte, and no body of a case begins or ends with white space. The form has white space at both ends, so that a bridge that trims one end fails too. Change 2.
+3. **A status that is not 200 with a body that is an object and no error is read as a success. Into the frozen tests now, as a ninth pair of case 59.** The sentence above TR1 reads every status but 200 as an `ErrorBody`, and TR3 makes a read that fails `UNREAD`. Of the three this one matters: it shows an agent a failure of the daemon as a result with `isError` false. Change 3.
+
+`test-cases.md` is not changed for the three; for them this section and section E are the text, and the author lists them in the notes behind entry 29.
+
+### E. The changes asked of the acceptance test author
+
+1. `tests/acceptance/tests/mcp/call.rs`, the test of case 45: behind `on.assert_requests(…)` and in front of `on.stop()`, assert that `on.calls()` has three entries and that the body of each is exactly the two bytes `b"{}"`. Nothing else of the test changes.
+2. `tests/acceptance/tests/mcp/call.rs`, one new test behind the test of case 48, named `case_48_form_b_the_white_space_at_the_ends_of_a_body_stays_in_the_text`. A constant `ENDS` with the Rust literal `" {\"ok\":1}\n"`: one space, the object and one line feed, ten bytes. `canned` with `run_show` → 200 `ENDS`; `talk([call(1, "run_show", {})])`; one write; the text of the one entry of `content` equals `ENDS`; the whole message equals `res(1, GOOD(ENDS))`; `stop()`. The test of case 48 that is there keeps its name and every line.
+3. `tests/acceptance/tests/mcp/version.rs`, the function `unreadable()`: one more pair, the status 500 and the body `{"ok":true}`, directly behind the pair of 500 and `oops`. The list then has nine pairs, and its first and its last are the two of today, so the second form of the case is unchanged. No other line of the file changes.
+4. `tasks/153-mcp/test-cases.md`, the row of case 55: “all four as escapes” becomes “all three as escapes”, and “the four real characters” becomes “the three real characters”. No other line of the file changes.
+5. `tasks/153-mcp/notes.md`, the section “Acceptance tests”: the counts (`call.rs` 14 tests, 93 in all), the row of case 48 in the table of tests, three entries behind entry 29 for the changes 1 to 3, each with its statement and this ruling, the three faults with the test that now fails each, what was run on the new commit, and the questions marked as answered here.
+
+The author runs, in its scratch copy against its stand-in and on the committed files: the format check and the linter; `cargo test -p pero-acceptance --test mcp` three times and once on one thread; and the test program once with each of the three faults. The other 143 faults need no second run: an added assertion cannot let a fault through that was caught. A run on Linux is welcome when Docker answers and is no condition: the added lines hold nothing that depends on the system, and the integration step runs Linux.
+
+### F. When the freeze may be recorded
+
+The main session may record the freeze, without a further word of mine, when all four hold:
+
+1. Between the commit of this ruling and the new head of the branch exactly four files differ: `tests/acceptance/tests/mcp/call.rs`, `tests/acceptance/tests/mcp/version.rs`, `tasks/153-mcp/test-cases.md` and `tasks/153-mcp/notes.md`.
+2. `git diff --numstat` of that range shows no removed line for `call.rs` and for `version.rs`, and one added and one removed line for `test-cases.md`.
+3. The section “Acceptance tests” of `notes.md` says of the committed files: 93 passed, three times and once on one thread; the format check and the linter clean; and each of the three faults of section D fails at least one test.
+4. Against main the branch changes under `tests/acceptance/` the twelve files of `tests/mcp/` and no other.
+
+If one of them does not hold, the tests come back to me.
+
+### G. Whether the tests cover the cases, and what I ran
+
+**The cover.** Yes. Every case from 1 to 67 has its tests, 92 in all (2, 16, 15, 13, 9, 13, 4, 7, 4 and 9 in the ten files), each with the input and the expectation of its case; where a test says more, it is an entry of section A. One test stands beside the list, form e of case 47. After the changes there are 93.
+
+**By running**, on macOS. A scratch copy of the tracked tree at e33d73e under `target/dr1-153/tree/`, with the stand-in of the author copied in and the line that names its module, built offline and locked into a build folder of its own; 150 GiB were free; every run had a time limit.
+
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone and first: 1 passed.
+- `cargo test -p pero-acceptance --test mcp` on the committed files: 92 passed. So the state after the last change of `errors.rs` passes on a second build.
+- The same with the three additions of section E in the copy: 93 passed.
+- With the fault of the zero-byte body seeded: 92 passed and 1 failed, case 45. With the trimmed text: 92 and 1, the new form of case 48. With the status that is not 200 read as a success: 92 and 1, the first form of case 59.
+- `cargo fmt --all -- --check` in the copy with the additions: clean.
+
+The stand-in is the one of the author and shares the reading of the author; there is no second bridge to run against, because the design has a sketch of one conversation and no whole bridge (section 13 of the specification). So the run shows that the committed files pass on another build and that the three additions do what section D says, and no more. Not run: the linter, the other 143 faults, `scripts/check.sh`, anything on Linux, and the tests in the tracked tree, which cannot compile them before development.
+
+**By reading the protocol specification.** The rule for tool names of entry 14, on the page named there.
+
+**By reading the repository.** The twelve test files; the section “Acceptance tests” of the notes; `spec.md` and `test-cases.md` again; the conventions of `tasks/152-cli/test-cases.md` and section 5.4 of its specification; `decode_request` and `ErrorBody` of the contracts; the list of the faults of the author and the three places of the stand-in that seed the survivors.
+
+### H. Left on disk, and slips
+
+- `target/dr1-153/tree/`: the scratch copy, with the stand-in and my three additions in two test files. `target/dr1-153/logs/`: six logs. Both are ignored by git and only `rm` removes them, so they stay, beside the probe of the review.
+- The build folder `target/dr1-153/build/` was cleared with `cargo clean` (7142 files, 1.4 GiB) and is gone. The folder `.pero` of the home folder did not exist at the start and does not exist at the end. I started no `pero` process and no container.
+- `target/acc-153/` of the author was read and not changed.
+
+No command was refused, and I know of no slip.
+
+### For the board
+
+- The freeze of 153 waits for one more commit of the acceptance test author, with the five changes of section E of this ruling. The main session records it when the four conditions of section F hold. The target then has 93 tests.
+- For the developer: B4 is exact. One call of write_all and one call of flush for each message, and no other call on the writer, none in front of the first message and none when the input has ended. The frozen tests count the calls.
+- For the developer, one more unit case beside U1 to U9, named U10: a line of MAX_MESSAGE_BYTES plus one spaces and a line feed, then a ping with the id 1. The answers are E_LONG without an id and then the result of the ping. FR3 decides for every line over the bound, also for one that holds only white space.
+- For the code reviewer: U10 is among the unit tests. The code calls flush only behind a write, because the frozen tests let one flush pass that stands in front of the first write.
+- For the integration tester: the frozen state of the target mcp has run on macOS only. The run of the integration step is its first on Linux. A failure there that is a fault of a test and not of the bridge goes to specification review.
+- P3, for the next change of the specification of 153: FR2 and FR3 do not say which of them decides for a line over the bound that holds only white space. The design review reads it as FR3.
+- P3, for the same change: form e of case 47, the second form of case 48, the ninth pair of case 59 and the check of the bodies in case 45 are in the frozen tests and in the notes and not in the list of cases.
+- Left on disk by this ruling in the worktree of 153: target/dr1-153/tree and target/dr1-153/logs. Only rm removes them.
