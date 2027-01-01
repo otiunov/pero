@@ -96,3 +96,90 @@ The build output of the reviewer’s scratch copy was cleared with `cargo clean`
 - `target/dr1-027/ws.tar` and `target/dr1-027/ws/`, a scratch copy of main `f0ba9cf` in the form of F1, with a throwaway target `tests/acceptance/tests/dr1_probe/`;
 - `target/dr1-027/main-harness.rs`, one file of main, for a count of lines;
 - `target/dr1-027/logs/`, fifteen logs.
+
+## Design pass 1, iteration 2 (2027-01-01)
+
+Written anew: `spec.md`, `test-cases.md` and `frozen-change.diff`; this section; and the section `## 027-harness-exe-callers` of `docs/open-questions.md`. The sections above are the record of iteration 1 and of its review and are left as they were; what they say of the list, of the method and of the three files is no longer the design. No file under `crates/`, `tests/` or `scripts/` was changed. The branch was not updated with main: the design is judged against main `630e6e6`, and the diff is written against it.
+
+### Answers to design review 1
+
+- **F1 (P2), the list at run time:** resolved. `pero_exe` is `pub(crate)` and `lib.rs` no longer exports it; one assertion of case 37 and the whole of case 39 of 020 move word for word into unit tests in `src/exe.rs`; one `compile_fail` documentation test holds that the name is not public (specification, D1 to D5, G1 to G5, M1 to M5, sections 5 and 8; test cases 1 to 3).
+- **F2 (P2), the method for the `PATH` of a step:** resolved. `sandbox-1`, P1 to P4, D8, D9, A1 and the cases 8, 18 and 33 of design 1 are out; the text is kept as a proposal in section 12, with the advice of the review for 231.
+- **F3 (P3), the head says more than D11:** taken. The title and the first lines say what the task holds, the function, and what it does not, the path (specification, head and D8).
+- **F4 (P3), section 11 was stale:** taken. Searched again on main `630e6e6` and on the three open branches.
+- **F5 (P3), the one return to design:** taken. Another line under `tests/acceptance/` goes through a specification review of that line, in a `test-change-N.md`, and does not use the return up (section 10).
+- **F6 (P3), nobody shows that the tests can fail:** taken. The code reviewer seeds two faults in a scratch copy (section 10; test cases 17 and 18). The design ran both.
+- **F7 (P3), the copy of `exe.rs`:** taken. Section 9 has the row: not closed. As two lines it does not build, which is a side effect of where the moved tests stand; with three lines more it returns the path (run).
+- **F8 (P3), only for the list:** it falls with the list. Of its three points one is taken all the same: the run on Linux in a container is a duty of the integration tester, without “if the session has no container” (test case 14).
+
+What differs from the scratch form of the reviewer, which the review calls evidence and not a text to copy: the two moved tests stand in `src/exe.rs` and not in `src/sandbox.rs`, so `sandbox.rs` is not touched and the freeze names four files (D3, A7); the header of the test file is reworded, because “Cases 33 to 41” would be untrue; the line of the documentation test is the import that a test file writes; and the comment of `src/prune.rs` is part of the diff.
+
+### What was read
+
+- `design-review-1.md`, whole, and the section that the review added to this file.
+- The form of F1 in the reviewer’s scratch copy, `target/dr1-027/ws/`, by a comparison with the files of main; nothing was written there.
+- On main `630e6e6`: `tests/acceptance/src/exe.rs`, `lib.rs`, the head of `prune.rs`, `tests/acceptance/tests/skeleton/harness.rs`, `tests/acceptance/Cargo.toml`; the list of the public functions of the library.
+- Of 020: the rows 37 and 39 of `test-cases.md`, H3 and H5 and the note “All tasks that use the harness” of `spec.md`, the lines of `notes.md` on the two cases. Of 233: WT1 and the proposed task in section 11 of its specification.
+
+### The searches
+
+`git grep -n pero_exe <ref> -- tests/acceptance crates scripts` for `main` (`630e6e6`), `task/035-platform-open-slash-macos-26` (`d49b35f`), `task/159-api-stub-run-changes` (`d7d6957`) and `task/201-engine-retries-check` (`630e6e6`): the same thirteen lines on each, in `src/exe.rs`, `src/lib.rs`, `src/prune.rs`, `src/sandbox.rs`, `src/wrapper.rs` and `tests/skeleton/harness.rs` (specification, section 11). `git diff --stat main <branch> -- tests/acceptance`: 035 adds the six files of one target, 159 the fifteen files of one target, and neither changes another file. `git diff --stat dcafbb5 main` for the harness: `lib.rs`, `daemon.rs`, `wait.rs`, the new `within.rs`, the manifest, and one line of `tests/skeleton/harness.rs`. Uncommitted work of other worktrees was not looked at.
+
+On main, for section 9: `get_program`, `get_envs`, `current_exe` and `CARGO_BIN_EXE` stand where iteration 1 found them; a `Command` from the sandbox is taken in the same three test files; and of all `Command::new` in test files, line 329 of `tests/skeleton/harness.rs` is the one that is built on a path of the binary.
+
+### What was run
+
+Everything ran on macOS 27.3 (arm64) as an ordinary user, with the pinned toolchain 1.101.0, below `target/design2-027/` of the worktree, which git ignores. The scratch copy is `target/design2-027/ws/`, a `git archive` of main `630e6e6` unpacked from `target/design2-027/ws.tar`, with its own build folder. The logs are in `target/design2-027/logs/`. Each command was `cargo … --offline --locked -p pero-acceptance …`, started in the scratch copy. The `pero` binary was never started by hand; it ran only inside tests of the harness, in the scratch copy. Nothing ran on Linux, in a container or on GitHub.
+
+| Log | Command, in the copy | Result |
+| --- | --- | --- |
+| `before-list.log` | Before any change: `cargo test -p pero-acceptance -- --list` | 3095 names in 57 test programs; the library 8, `skeleton` 43, no documentation test |
+| `case67-1.log` | With the change: `cargo test -p pero-acceptance --test ops_wire_prune case_67`, first and alone | 1 passed |
+| `lib-1.log` | `cargo test -p pero-acceptance --lib` | 10 passed, with `exe::tests::case_37_…` and `exe::tests::case_39_…` |
+| `doc-1.log` | `cargo test -p pero-acceptance --doc` | 1 passed: `tests/acceptance/src/exe.rs - exe::pero_exe (line 17) - compile fail` |
+| `skeleton-1.log`, `wrapper-run-1.log`, `ops-wire-prune-1.log` | The three targets | 42, 22 and 47 passed |
+| `clippy-1.log`, `fmt-1.log` | `cargo clippy -p pero-acceptance --all-targets -- -D warnings`; `cargo fmt --all -- --check` | Both ended with 0 |
+| `after-list.log` | `cargo test -p pero-acceptance -- --list` | 3097 names in 57 test programs. Against the list of before, sorted: one name gone, `harness::case_39_the_executable_is_built_once_and_runs`, and three new, the two unit tests and the documentation test |
+| `probe-names-1.log` | A throwaway target `tests/d2_names/` with the four lines of section 7, built with `--no-run` | Not built: E0432, E0425, E0603 and E0425, as the table of section 7 says |
+| `probe-path-copy-1.log` | The same target with `#[path = "../../src/exe.rs"] mod exe;` and one test | Not built: `error[E0432]: unresolved import crate::sandbox`, from the unit tests of the copy |
+| `probe-path-copy-2.log` | The same with a module `sandbox` that exports `pero_acceptance::Sandbox`; only the one test of the target, which asks the copy for the path and starts nothing | 1 passed: the copy returns an absolute path of a file named `pero` |
+| `doc-2-seeded.log` | The function `pub` and exported again; `--doc` | Failed: “Test compiled successfully, but it’s marked `compile_fail`.” |
+| `doc-3-pub-not-exported.log` | The function `pub`, not exported; `--doc` | 1 passed |
+| `doc-4-exported-not-pub.log` | The function `pub(crate)`, exported; `--doc` | The library did not build: E0364 |
+| `whole-1.log` | The seeded changes taken out and the throwaway target emptied: `cargo test -p pero-acceptance --no-fail-fast` | 58 test programs ended well, 3097 tests passed, none failed, none ignored. The 58th program is the emptied throwaway target, with no test |
+| `lib-2-final.log`, `doc-5-final.log`, `skeleton-2-final.log`, `clippy-2-final.log`, `fmt-2-final.log` | After two comments of the diff were reworded: the library, the documentation test, `skeleton`, the linter, the formatter | 10, 1 and 42 passed; both ended with 0 |
+| `clean-1.log` | `cargo clean` | 4.4 GiB removed |
+
+**The diff.** `frozen-change.diff` was written with the file tool from a `diff -u` of the four files. The file tool does not keep a line that holds one space, so a context line that is empty in the source is an empty line in the diff, where `diff` writes a space; `git apply` reads both. `git apply --directory=target/design2-027/apply2` of the final diff on the four files of main, unpacked from `ws.tar`: every hunk applied cleanly, and `diff -r` between the result and the scratch copy shows nothing. `git apply --numstat`: 47 and 1, 0 and 1, 6 and 4, 7 and 24. `git apply --check` in the worktree, on the branch as made from `dcafbb5`: passes, with the hunk of `lib.rs` three lines higher and the last hunk of the test file one line higher.
+
+**Not run.** `scripts/check.sh` as a whole; the whole acceptance crate before the change, of which only the names were listed; anything on Linux; anything on the branch as it stands but `git apply --check`.
+
+### Checks of the session
+
+- `ls -d ~/.pero` at the start, after case 67, after the whole run and at the end: no such file or directory, each time.
+- `df -h /System/Volumes/Data` before the first build: 47 GiB free.
+- No `rm`, no push, no pull request, no workflow started; no branch switched; no other worktree touched; nothing written into `target/dr1-027/`.
+
+### For the acceptance test author
+
+- The diff holds the tests. Apply it with `git apply tasks/027-harness-exe-callers/frozen-change.diff` from the root of the worktree and write no other line under `tests/acceptance/`.
+- The order: case 4 alone; the whole crate into a file, before the diff; the diff; the whole crate into a second file; then the other commands.
+- The whole acceptance crate took a few minutes here on a loaded machine; give it a generous time limit.
+
+### For the main session
+
+- The branch is behind main by the merges of 032, 030, 028 and 200. The diff applies either way. The counts of the test cases 5 to 8 are the same on the branch as it stands; only the two numbers of names in case 9 are those of a tree with main `630e6e6`.
+- The freeze of this task names four files, all of them frozen files of 020 and 233: `tests/acceptance/src/exe.rs`, `src/lib.rs`, `src/prune.rs` and `tests/acceptance/tests/skeleton/harness.rs`. The library file that takes the moved tests is `src/exe.rs`, so there is no fifth.
+- Test case 16 is yours.
+- The design of 231 needs nothing from this task; its acceptance tests wait for the merge (specification, section 12).
+
+### Leftovers of iteration 2
+
+Scratch below `target/design2-027/` in the worktree, ignored by git, about 55 MB; it goes with the worktree. `cargo clean` was run in the scratch copy, so no build output is left. What only `rm` could remove, and was left:
+
+- `target/design2-027/ws.tar` and `target/design2-027/ws/`, the scratch copy of main `630e6e6` with the diff applied and the emptied throwaway target `tests/acceptance/tests/d2_names/`;
+- `target/design2-027/pristine/`, the harness files of main, untouched;
+- `target/design2-027/apply/` and `target/design2-027/apply2/`, the harness files of main with the diff applied, the first with its text before two comments were reworded and the second with the final text;
+- `target/design2-027/logs/`, the logs above, the lists of names, and four pieces of a `diff -u` with their sum, which have the text before the rewording.
+
+The leftovers of iteration 1 below `target/design1-027/` are as that section lists them.

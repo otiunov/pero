@@ -1,122 +1,26 @@
 # 027-harness-exe-callers: test cases
 
-33 cases: 8 H, 10 A, 10 C, 5 R. The statements are those of `spec.md`, section 6.
+25 cases: 2 H, 1 D, 13 C, 2 S, 7 R. The statements are those of `spec.md`, section 6. Line numbers of `tests/acceptance/src/exe.rs` are those of the file with `frozen-change.diff` applied to main `630e6e6`.
 
 **Kinds.**
 
-- **H**: a unit test of the harness library, in a module `tests` below the last line of `tests/acceptance/src/exe.rs` (cases 1 to 7) or of `tests/acceptance/src/sandbox.rs` (case 8). The acceptance test author writes them; they are frozen with the file.
-- **A**: an acceptance test, in the new target `tests/acceptance/tests/harness_exe_callers/`, with the files `main.rs` and `support.rs`. The acceptance test author writes them; they are frozen.
+- **H**: a unit test of the harness library, in the module `tests` at the end of `tests/acceptance/src/exe.rs`. Both are tests of 020 that move there word for word (specification, section 8). They are in `frozen-change.diff`; the acceptance test author applies them and does not write them anew. They are frozen with the file.
+- **D**: the documentation test of the library, in the comment of `pero_exe`. It is in `frozen-change.diff` too, and frozen with the file.
 - **C**: a command, with what it must show. Who runs it is named in the case.
+- **S**: a seeded fault. The code reviewer makes it in a scratch copy of the branch under `target/` (a `git archive` of the branch unpacked there, with its own build folder), never in the tree of the worktree, and takes it out again. It shows that a test of this task can fail.
 - **R**: a point that is read in review.
 
-This task has no developer, so no case is left to a developer’s unit tests.
+**Which are acceptance tests, and which are left to unit tests.** The task has no developer and no product code, so no case is left to a developer’s unit tests. It adds no test target either: a target cannot hold “this does not compile”, and the other two tests name a function that a target can no longer name. So the three tests of the task (the cases 1 to 3) are tests of the harness library, and the acceptance test author adds them by applying the diff.
 
-**No case starts the `pero` binary outside the harness.** The cases 1 to 7 and 9 to 16 start no process and build nothing. Case 8 and case 17 have the harness build the binary and start nothing. Case 18 starts a daemon and two commands through `Sandbox`. Nobody runs the binary by hand (W6).
+**No case starts the `pero` binary outside the harness.** Case 1 builds a command and starts nothing. Case 2 runs the binary with `--version` through `Sandbox::run`, as the case did in the test file. Case 3 is not compiled. The seeded faults start nothing. Nobody runs the binary by hand (W6).
 
-## Conventions
-
-- `REFUSAL` is the text `pero_exe() gives the path of the pero executable to the harness only: `, with one space at its end.
-- `ADVICE` is the text ` is not one of its callers; a test starts pero through Sandbox, and pero prune through PruneSandbox`, with one space at its beginning.
-- **The message of a call** is the value of its panic, taken with `std::panic::catch_unwind`, as a `String`. A call that returns, or a panic whose value is no `String`, fails the case.
-- **The place of a message** is what stands between `REFUSAL` and `ADVICE`, split at its last colon into a file and a line. A message that does not begin with `REFUSAL` or does not end with `ADVICE` fails the case.
-- **This file** is `file!()` of the file in which the test is written.
-- **Between the markers**: the test takes `line!()` on a line of its own before the call and on a line of its own after it, and the line of the place is greater than the first and smaller than the second.
-- **A closure and a value are different calls.** `catch_unwind(|| pero_exe())` is a call written in the file of the closure. `catch_unwind(pero_exe)` hands the function on as a value, and the place is then a file of the standard library (specification, section 7, rows 2 and 8). Each case says which form it uses.
-- No case compares a path of this machine: not the folder of the workspace, not the folder of the toolchain. A file is compared with `file!()` or by its ending.
-- The texts of the two fixed parts are written out in the target; the constants of `exe.rs` are private.
-
-## H: unit tests of the library
+## H and D: the tests of the library
 
 | # | Kind | Starting state | Action | Expected | Statement |
 | --- | --- | --- | --- | --- | --- |
-| 1 | H | None | `is_caller(own, file)` for each row of table 1a | `true` for every row | G2, G3 |
-| 2 | H | None | `is_caller(own, file)` for each row of table 2a | `false` for every row | G2, G7 |
-| 3 | H | None | Take `file!()` in `exe.rs` | It ends with `src/exe.rs`. With `folder` its rest in front of that ending, `is_caller(file!(), folder + entry)` is `true` for each of the four entries, and `is_caller(file!(), file!())` is `false` | G2, G7 |
-| 4 | H | None | Look at `CALLERS` and read the four files below `env!("CARGO_MANIFEST_DIR")` | The list is exactly `src/prune.rs`, `src/sandbox.rs`, `src/wrapper.rs`, `tests/skeleton/harness.rs`, in that order; sorting it changes nothing and no entry stands twice; it holds neither `src/exe.rs` nor `src/lib.rs`. Each of the four files can be read, holds the text `pero_exe()` and does not hold the text `track_caller` | G3, G8 |
-| 5 | H | None | A test with `#[should_panic(expected = "pero_exe() gives the path of the pero executable to the harness only: ")]` whose body is `let _ = pero_exe();` | The test passes | G2, G4 |
-| 6 | H | None | The message of `pero_exe()` called in a closure that is written in `exe.rs`, `catch_unwind(\|\| pero_exe())` | It is exactly `REFUSAL`, this file, a colon, a line between the markers, and `ADVICE` | G2, G4 |
-| 7 | H | None | The message of the function called through a pointer, `let pointer: fn() -> &'static Path = pero_exe; catch_unwind(pointer)`, and of the function handed on as a value, `catch_unwind(pero_exe)` | Each begins with `REFUSAL` and ends with `ADVICE`. The file that is named is not compared | G2, G3 |
-| 8 | H | `let sb = Sandbox::new()` | `let plain = sb.command(&["daemon", "x"]); let with = sb.command_with_pero_on_path(&["daemon", "x"]);`, neither started | Both have the same program, which is `pero_exe()`, the same two arguments and no working directory. Both have seven variables with the same names, none removed. Every value is the same in both, but for `PERO_DAEMON_PATH`: in `plain` it is `/usr/bin:/bin`, and in `with` it is the parent folder of `pero_exe()` as text, a colon and `/usr/bin:/bin`. That folder begins with `/` | P1, P4, K1 |
-
-**Table 1a.** `REL` is `tests/acceptance/src/exe.rs`, and `ABS` is `/work/pero/tests/acceptance/src/exe.rs`.
-
-| `own` | `file` |
-| --- | --- |
-| `REL` | `tests/acceptance/src/prune.rs` |
-| `REL` | `tests/acceptance/src/sandbox.rs` |
-| `REL` | `tests/acceptance/src/wrapper.rs` |
-| `REL` | `tests/acceptance/tests/skeleton/harness.rs` |
-| `ABS` | `/work/pero/tests/acceptance/src/prune.rs` |
-| `ABS` | `/work/pero/tests/acceptance/src/sandbox.rs` |
-| `ABS` | `/work/pero/tests/acceptance/src/wrapper.rs` |
-| `ABS` | `/work/pero/tests/acceptance/tests/skeleton/harness.rs` |
-| `src/exe.rs` | `src/sandbox.rs` |
-
-**Table 2a.**
-
-| `own` | `file` | What it is |
-| --- | --- | --- |
-| `REL` | `tests/acceptance/src/exe.rs` | The file of the function, which a function pointer reports |
-| `REL` | `tests/acceptance/src/lib.rs` | The file that exports the name |
-| `REL` | `tests/acceptance/src/child.rs` | Another file of the library |
-| `REL` | `tests/acceptance/tests/skeleton/main.rs` | Another file of the target of the listed test file |
-| `REL` | `tests/acceptance/tests/skeleton/run.rs` | The same |
-| `REL` | `tests/acceptance/tests/ops_wire_prune/helper.rs` | A file of another target |
-| `REL` | `crates/pero/src/sandbox.rs` | A file of that name in another crate |
-| `REL` | `src/sandbox.rs` | An entry without the folder |
-| `REL` | `/work/pero/tests/acceptance/src/sandbox.rs` | An absolute spelling in a build that spells relative |
-| `ABS` | `tests/acceptance/src/sandbox.rs` | The reverse |
-| `ABS` | `/work/other/tests/acceptance/src/sandbox.rs` | The same crate in another folder |
-| `ABS` | `/work/pero/tests/acceptance/src/exe.rs` | The file of the function, absolute |
-| `REL` | `tests/acceptance/tests/x/tests/acceptance/src/sandbox.rs` | A mirror of the whole path below a target; it ends with a listed text |
-| `REL` | `tests/acceptance/tests/x/src/sandbox.rs` | A mirror below a target |
-| `REL` | `tests/acceptance/tests/x/../../src/sandbox.rs` | A path with `..` |
-| `REL` | `tests/acceptance/./src/sandbox.rs` | A path with `.` |
-| `REL` | `tests/acceptance//src/sandbox.rs` | Two slashes |
-| `REL` | `tests/acceptance/src/sandbox.rs/` | A slash at the end |
-| `REL` | `tests\acceptance\src\sandbox.rs` | Backslashes |
-| `REL` | `Tests/acceptance/src/sandbox.rs` | Another case of a letter |
-| `REL` | `/rustc/0000/library/core/src/ops/function.rs` | A file of the standard library |
-| `REL` | the empty text | Nothing |
-| `tests/acceptance/src/other.rs` | `tests/acceptance/src/sandbox.rs` | `own` does not end with `src/exe.rs` |
-| the empty text | `src/sandbox.rs` | The same |
-| the empty text | the empty text | The same |
-
-## A: the target `harness_exe_callers`
-
-`support.rs` is a support file of the target and is not on the list. It holds three things and nothing that starts a process:
-
-- `pub fn plain() -> &'static Path`, a function without an attribute whose body is `pero_exe()`;
-- `#[track_caller] pub fn tracking() -> &'static Path`, whose body is `pero_exe()`;
-- a `macro_rules!` macro without arguments that expands to `pero_acceptance::pero_exe()`, made visible to `main.rs`.
-
-No case uses the value that `pero_exe()` returns: every call of it in this target is refused.
-
-| # | Kind | Starting state | Action | Expected | Statement |
-| --- | --- | --- | --- | --- | --- |
-| 9 | A | None | The message of `pero_exe()` called in a closure written in `main.rs` | It is exactly `REFUSAL`, this file, a colon, a line between the markers, and `ADVICE`. This file ends with `tests/harness_exe_callers/main.rs` | G1, G2, G4 |
-| 10 | A | None | A test with `#[should_panic(expected = "pero_exe() gives the path of the pero executable to the harness only: ")]` whose body is `let _ = pero_exe();` | The test passes | G2, G4 |
-| 11 | A | None | The message of `support::plain()` | The file of its place ends with `tests/harness_exe_callers/support.rs` | G2 |
-| 12 | A | None | The message of `support::tracking()` called in a closure written in `main.rs` | The file of its place is this file, and the line is between the markers | G2 |
-| 13 | A | None | The message of the macro of `support.rs` used in a closure written in `main.rs` | The file of its place is this file | G2 |
-| 14 | A | None | The message of the function under another name, `use pero_acceptance::pero_exe as other;` and `other()` in a closure, and by its full path, `pero_acceptance::pero_exe()` in a closure | The file of each place is this file | G1, G2 |
-| 15 | A | None | The message of the function called through a pointer: `let pointer: fn() -> &'static Path = pero_exe;` and the pointer handed to `catch_unwind` | It begins with `REFUSAL` and ends with `ADVICE`. The file that is named is not compared | G2, G3 |
-| 16 | A | None | The message of the function handed on as a value, three times: `catch_unwind(pero_exe)`; `std::thread::spawn(pero_exe).join()`, whose error is the value of the panic; and a `Box<dyn Fn() -> &'static Path>` made of the function, called inside `catch_unwind` | Each begins with `REFUSAL` and ends with `ADVICE`. The file that is named is not compared | G2 |
-| 17 | A | `let sb = Sandbox::new()` | In this order: (1) the message of `pero_exe()` in a closure; (2) `sb.command(&["--version"])`, not started; (3) `launcher(&sb)`; (4) the message of `pero_exe()` in a closure again | (1) and (4): the file of the place is this file. (2) returns a command whose arguments are `["--version"]`, and (3) returns: the harness gives this file a command and a launcher, and the binary is built by then. (4) is refused after the build. Nothing is started | G5, G6 |
-| 18 | A | `let sb = Sandbox::new()`; the workflow file `ver` below, written with `sb.write_workflow("demo", "ver", …)` | `let mut daemon = sb.spawn_daemon_with(sb.command_with_pero_on_path(&["daemon"])); daemon.wait_ready();` then `let id = sb.run_start("demo", "ver");` and `sb.wait_finished(&id)`; then `sb.pero(&["--version"])` | The run ends with `RunStatus::Success`. The step `ver` has one attempt with the exit code 0. Its `invocation.env` has a `PATH` that is a folder, a colon and `/usr/bin:/bin`; the folder begins with `/` and holds no colon. The file `where.txt` of the apps root is that folder, `/pero` and a line feed. `sb.pero(&["--version"])` ends with the code 0, and the file `version.txt` of the apps root is its standard output | P3, P1 |
-
-The workflow file of case 18:
-
-```yaml
-format: 1
-name: ver
-steps:
-  - id: ver
-    run: command -v pero > where.txt && pero --version > version.txt
-    timeout: 1m
-```
-
-That a step of the plain daemon gets `PATH=/usr/bin:/bin` is held by the frozen cases 14, 15 and 37 of 020, which do not change (K1). No case of this task expects that such a step finds no `pero`: on a machine with an installed `pero` in `/usr/bin` it would.
+| 1 | H | `let sb = Sandbox::new()` | `let command = sb.command(&["daemon"]);`, not started | `Path::new(command.get_program())` equals `pero_exe()`. The test is `exe::tests::case_37_a_command_of_the_sandbox_has_the_executable_as_its_program`; its assertion is line 160 of `tests/skeleton/harness.rs` of main, character for character | M3, G4 |
+| 2 | H | None | `let p = pero_exe(); let q = pero_exe();`, then a `Command` on `p` with the argument `--version`, run with `Sandbox::run` of a new sandbox | `p` is absolute, is a file and has the file name `pero`; `q` equals `p`; the run ends with the code 0. The test is `exe::tests::case_39_the_executable_is_built_once_and_runs`; its name and its body are those of the lines 318 to 332 of `tests/skeleton/harness.rs` of main, character for character but for the indentation | M3, G4 |
+| 3 | D | None | The compiler is given the one line `use pero_acceptance::pero_exe;`, as a code block marked `compile_fail` in the comment of `pero_exe` | The line does not compile, so the test passes. The test program names it `tests/acceptance/src/exe.rs - exe::pero_exe (line 17) - compile fail` | G1, G2, G3 |
 
 ## C: commands
 
@@ -124,58 +28,72 @@ Each is run in the worktree of the task, as a user that is not root, with a time
 
 | # | Kind | Who | Command | Expected | Statement |
 | --- | --- | --- | --- | --- | --- |
-| 19 | C | Everybody, as the first command on a tree on which the whole check has not run | `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone | 1 passed | W4 |
-| 20 | C | Author, integration tester | `cargo test -p pero-acceptance --lib` | Every test passes: the eight of main (the cases 44 to 46 of 020 and 69 to 73 of 233) and the cases 1 to 8 | G1 to G8, P1, K3 |
-| 21 | C | Author, integration tester | `cargo test -p pero-acceptance --test harness_exe_callers` | Every test passes: the cases 9 to 18 | G1 to G6, P3 |
-| 22 | C | Author, integration tester | `cargo test -p pero-acceptance --test skeleton`, then `--test ops_wire_prune`, then `--test wrapper_run` | All pass with the tests they have on main; `skeleton` has 43, and its cases 37 and 39 call the function from the listed test file. The three targets go through `sandbox.rs`, `prune.rs` and `wrapper.rs` | G2, G6, K1, K3 |
-| 23 | C | Author | Before the change of the harness and after it: `cargo test -p pero-acceptance --no-fail-fast`, each into a file. From each file take the lines that begin with `test ` and end with `... ok`, `... FAILED` or `... ignored`, and sort them | Every line of the first list stands in the second as often as in the first. The second has in addition exactly the tests of the cases 1 to 18. No line names a failure | K3, W3 |
-| 24 | C | Code reviewer | `git apply --check --reverse tasks/027-harness-exe-callers/frozen-change.diff`, and `git diff --stat main...HEAD` | The first passes, or `notes.md` names every line that differs. The second names the files of W1 and no other | W1, W2 |
-| 25 | C | Author on the day of the change; publish session after the update with main | `git grep -n pero_exe -- tests/acceptance crates scripts` on the branch, and with `main` and every local task branch as the ref | On the branch the name stands in `src/exe.rs`, `src/lib.rs`, the four files of the list and the two files of the new target, and nowhere else. On every other ref it stands in `src/exe.rs`, `src/lib.rs` and the four files of the list. Another file is reported to the main session and is not put on the list | G3, W5 |
-| 26 | C | Author, integration tester, publish session | `scripts/check.sh`, after case 19 | Green | K4 |
-| 27 | C | Integration tester | On Linux in a container, as an ordinary user, as the integration runs of 230 and 233 were made: the commands of the cases 19 to 22 | All pass. If the session has no container, it says so, and case 28 is the first run on Linux | G2, G7; specification, section 8 |
-| 28 | C | Publish session | The check of the pull request on Linux | Green. A red library test or a red target `harness_exe_callers` there is a finding, reported with the message it printed, which names the spelling of the files on the runner | G7; specification, section 8 |
+| 4 | C | Everybody, as the first command on a tree on which the whole check has not run | `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone | 1 passed | W4 |
+| 5 | C | Author, integration tester | `cargo test -p pero-acceptance --lib` | 10 passed: the eight of main (the cases 44 to 46 of 020 in `daemon::tests` and 69 to 73 of 233 in `prune::tests`) and the two tests of the cases 1 and 2 in `exe::tests` | M3, M5, K3 |
+| 6 | C | Author, integration tester | `cargo test -p pero-acceptance --doc` | 1 passed, the test of case 3 | G3, M5 |
+| 7 | C | Author, integration tester | `cargo test -p pero-acceptance --test skeleton` | 42 passed. No test has `case_39` in its name. `harness::case_37_a_sandbox_has_its_paths_its_clock_and_its_environment` is among them | M1, M2, M5, K3 |
+| 8 | C | Author, integration tester | `cargo test -p pero-acceptance --test wrapper_run`, then `--test ops_wire_prune` | 22 passed and 47 passed, as on main. With `skeleton` these targets go through the three files of the library that call the function: `sandbox.rs`, `wrapper.rs` and `prune.rs` | G4, K1, K3 |
+| 9 | C | Author | Before the diff is applied and after it: `cargo test -p pero-acceptance --no-fail-fast`, each into a file. From each file take the lines that begin with `test ` and end with `... ok`, `... FAILED` or `... ignored`, and sort them | No line names a failure. The second list is the first without one line, `test harness::case_39_the_executable_is_built_once_and_runs ... ok`, and with three lines more: the two tests of the cases 1 and 2 and the documentation test of case 3. Every other line stands in the second list as often as in the first. On a tree that has main `630e6e6` the design counted 3095 names before and 3097 afterwards; on the branch as it was made from `dcafbb5` the numbers are smaller and the four differences are the same | K3, W3 |
+| 10 | C | Code reviewer | `git apply --check --reverse tasks/027-harness-exe-callers/frozen-change.diff`, and `git diff --numstat main...HEAD -- tests/acceptance` | The first passes. The second names four files and no other, with these numbers: `src/exe.rs` 47 and 1, `src/lib.rs` 0 and 1, `src/prune.rs` 6 and 4, `tests/skeleton/harness.rs` 7 and 24 | W1, W2, K1, K2 |
+| 11 | C | Author; publish session after the update with main | `cargo clippy -p pero-acceptance --all-targets -- -D warnings` | Ends with 0. Every target of the acceptance crate is built, so no test file of the tree names the function, and no import of the changed test file is left unused | G2, M4 |
+| 12 | C | Author on the day of the change; publish session after the update with main | On the branch: `git grep -n pero_exe -- tests/acceptance/tests crates scripts`, and `git grep -n pero_exe -- tests/acceptance/src`. With `main` and every local task branch as the ref: `git grep -n pero_exe <ref> -- tests/acceptance/tests crates scripts` | On the branch the first search finds nothing. The second finds `exe.rs` (lines 18, 20, 90, 103, 109 and 110), `prune.rs` (36, 92 and 608), `sandbox.rs` (17 and 195) and `wrapper.rs` (24 and 35), and no other file. On a ref that does not have this task the third search finds `tests/skeleton/harness.rs` and no other file. Another file is reported to the main session: after the merge of this task its target does not build | M4, W5 |
+| 13 | C | Author, code reviewer, integration tester, publish session | `scripts/check.sh`, after case 4 | Green | K4 |
+| 14 | C | Integration tester | On Linux in a container, as an ordinary user, as the integration runs of 230 and 233 were made: the commands of the cases 4 to 8 | All pass, with the counts of those cases | K3; specification, section 16 |
+| 15 | C | Publish session | The check of the pull request on Linux | Green | K4 |
+| 16 | C | Main session | When step 2a ends, and before the merge: `git diff --exit-code <recorded commit> HEAD --` with the four files of the specification, section 10, and `git diff --stat main...HEAD -- tests/acceptance` | The first ends with 0. The second names the four files and no other | W1, K1; `CLAUDE.md`, “Tests” |
+
+## S: seeded faults
+
+| # | Kind | The fault, in a scratch copy | Command | Expected | Statement |
+| --- | --- | --- | --- | --- | --- |
+| 17 | S | In `tests/acceptance/src/exe.rs` the function is `pub fn pero_exe()` again, and `tests/acceptance/src/lib.rs` has the line `pub use exe::pero_exe;` again | `cargo test -p pero-acceptance --doc` | The test of case 3 fails, with the text “Test compiled successfully, but it’s marked `compile_fail`” | G1, G3 |
+| 18 | S | A new file `tests/acceptance/tests/<a name>/main.rs` with the line `use pero_acceptance::pero_exe;` and one test whose body is `let _ = pero_exe();` | `cargo test -p pero-acceptance --test <that name> --no-run` | The target is not built. The compiler reports the import as unresolved; on the pinned toolchain that is `error[E0432]`, “no `pero_exe` in the root”. Nothing is started | G2 |
+
+The design ran both, and two more trees for the documentation test (specification, section 7).
 
 ## R: reading
 
 | # | Kind | What is read | Expected | Statement |
 | --- | --- | --- | --- | --- |
-| 29 | R | The body of `pero_exe()` | The check is its first statement, in front of the stored path. Nothing is read, built or started before it, and the function returns only behind it. The design saw this with a build program that does not exist (`notes.md`) | G5 |
-| 30 | R | The four files of the list | No function carries `#[track_caller]`. `pero_exe` is called as `pero_exe()` and never handed on as a value. No public function, macro or public value gives the path or the folder of the binary to a caller as a path or a text | G8, P4 |
-| 31 | R | The diff of the three library files against main | It is `frozen-change.diff` and the two modules of unit tests. In `prune.rs` only comment lines differ. `Sandbox::command`, `STEP_PATH` and `lib.rs` are untouched | K1, K2, W1 |
-| 32 | R | The new target and the new unit tests | No `Command` is built on a path of the binary, and none is started outside `Sandbox`. No test reads a program or a variable off a command, but case 8, which is inside the library and starts nothing. Case 18 takes the folder from the step state only to compare two texts. Nothing sleeps, reads the time or uses the network; there is no `unsafe` and no `cfg(target_os)` | W6; `CLAUDE.md`, “Code rules” |
-| 33 | R | `command_with_pero_on_path` | It panics with the message of section 4.2 of the specification when the parent folder of the path is missing or empty, is not valid UTF-8 or holds a colon, and sets nothing else than the one variable. No test can stage it | P2 |
+| 19 | R | The lines that `frozen-change.diff` removes from `tests/skeleton/harness.rs`, against the lines that it adds to `src/exe.rs` | The assertion of case 37 and the 14 lines of the body of case 39 are the same characters in both places, but for four more spaces in front of each line that is not empty. The test of case 39 has the same name. The unit test of case 37 has the two statements in front of its assertion that the case has in the test file | M1, M2, M3 |
+| 20 | R | `tests/skeleton/harness.rs` after the change | Case 37 has every line it had but line 160. No assertion but that one and those of case 39 is gone from the file. `std::process::Command` had no user but case 39, and `std::path::Path` still has users | M1, M2, M4 |
+| 21 | R | `src/exe.rs` and `src/lib.rs` after the change | The function is `pub(crate)`, and nothing else of its signature or of its body differs. The lines between the function and the module of tests are those of main. `lib.rs` differs by the one line, and it has `mod exe;` and no `pub use` of that module | G1, G4 |
+| 22 | R | The public items of the library | None returns the path or the folder of the binary as a path or as a text. The task adds no public item | G5 |
+| 23 | R | The module comment of `src/prune.rs` | Only the lines 34 to 37 of main differ, and they are comment lines. What they say is so: the library gives a test no function for the path; a path from `Command::get_program`, from `std::env::current_exe()` or written out is refused by no code | K2 |
+| 24 | R | The three tests of the task | None starts a process but case 2, and that one through `Sandbox::run`. None reads a path off a command but case 1, which is inside the library and only compares it. Nothing sleeps, reads the time or uses the network; there is no `unsafe` and no `cfg(target_os)` | W6; `CLAUDE.md`, “Code rules” |
+| 25 | R | The comments that the diff adds: of the function, of the module of tests and of its two tests, and the header of the test file | Each says what is so after the change. The header names the cases that the file still holds, 33 to 38, 40, 41 and 43, and where case 39 and the assertion are. No file under `tests/acceptance/tests/` holds the text `pero_exe` | G3, M4 |
 
 ## Coverage
 
 | Statement | Cases |
 | --- | --- |
-| G1 | 9, 14, 20 |
-| G2 | 1, 2, 3, 5 to 7, 9 to 16, 22, 27 |
-| G3 | 1, 4, 7, 15, 25 |
-| G4 | 5, 6, 9, 10 |
-| G5 | 17, 29 |
-| G6 | 17, 22 |
-| G7 | 2, 3, 27, 28 |
-| G8 | 4, 30 |
-| P1 | 8, 18 |
-| P2 | 33 |
-| P3 | 18 |
-| P4 | 8, 30 |
-| K1 | 8, 22, 31 |
-| K2 | 31 |
-| K3 | 20, 22, 23 |
-| K4 | 26 |
-| W1 | 24, 31 |
-| W2 | 24 |
-| W3 | 23 |
-| W4 | 19 |
-| W5 | 25 |
-| W6 | 32 |
+| G1 | 3, 17, 21 |
+| G2 | 3, 11, 18 |
+| G3 | 3, 6, 17, 25 |
+| G4 | 1, 2, 8, 21 |
+| G5 | 22 |
+| M1 | 7, 19, 20 |
+| M2 | 7, 19, 20 |
+| M3 | 1, 2, 5, 19 |
+| M4 | 11, 12, 20, 25 |
+| M5 | 5, 6, 7 |
+| K1 | 8, 10, 16 |
+| K2 | 10, 23 |
+| K3 | 5, 7, 8, 9, 14 |
+| K4 | 13, 15 |
+| W1 | 10, 16 |
+| W2 | 10 |
+| W3 | 9 |
+| W4 | 4 |
+| W5 | 12 |
+| W6 | 24 |
+
+G5 is held by reading alone: no test can say that a library has no function of some kind.
 
 ## Notes for the acceptance test author
 
-- The tests pass with `frozen-change.diff` applied and not without it: on main the cases 1 to 4, 8 and 18 do not compile, and the cases 5 to 7 and 9 to 17 fail, because the function returns.
-- A refused call prints its panic to the standard error of the test program. That is expected; do not install a panic hook, which is one for the whole process.
-- The linter of the pinned toolchain did not report `|| pero_exe()` as a needless closure in the run of the design. Should it, keep the closure and allow the lint on that line with a reason: the closure is the case.
-- The module of unit tests in `sandbox.rs` is inside a listed file, so it may call `pero_exe()`; the one in `exe.rs` is not, and every call there is refused. Neither module may hold the word `track_caller`, nor may anything else in the four files (case 4).
-- Test names carry the number of their case, as in the other targets.
+- The tests of this task are in the diff. Apply it from the root of the worktree with `git apply tasks/027-harness-exe-callers/frozen-change.diff` and write no other line under `tests/acceptance/` (W2). On a branch that has main `630e6e6` every hunk lands without an offset; on the branch as it was made from `dcafbb5` two hunks land three lines and one line higher.
+- The run “before” of case 9 is made before the diff is applied, and case 4 comes before both runs.
+- `cargo fmt --all -- --check` passed on the applied diff in the run of the design. If the formatter or the linter of your run wants another line, do not change it: say so in `notes.md`, and the line goes through a specification review (specification, section 10).
+- The two unit tests carry the numbers of their cases of 020, 37 and 39, not numbers of this document: they are those cases.
+- In `notes.md`, list the three tests by the names of the cases 1 to 3, and say that `harness::case_39_the_executable_is_built_once_and_runs` is gone from `skeleton`.

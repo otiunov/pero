@@ -1,82 +1,77 @@
 --- a/tests/acceptance/src/exe.rs
 +++ b/tests/acceptance/src/exe.rs
-@@ -1,18 +1,72 @@
--//! Finding the `pero` executable by building it (H3, decision D12 of 020-skeleton).
-+//! Finding the `pero` executable by building it (H3, decision D12 of 020-skeleton), and
-+//! giving its path to the harness only (027-harness-exe-callers, G1 to G8).
-
- use std::ffi::OsString;
-+use std::panic::Location;
- use std::path::{Path, PathBuf};
- use std::process::Command;
- use std::sync::OnceLock;
-
+@@ -8,7 +8,16 @@
  use serde_json::Value;
 
-+/// The files that may call [`pero_exe`], each by its path below the folder of this crate.
-+///
-+/// A test starts `pero` through `Sandbox` and `pero prune` through `PruneSandbox`, and never
-+/// asks for the path. A file comes onto this list only through the specification review of a
-+/// task. No function of a listed file carries `#[track_caller]`: it would hand the place of
-+/// its file on the list to its own caller.
-+const CALLERS: [&str; 4] = [
-+    "src/prune.rs",
-+    "src/sandbox.rs",
-+    "src/wrapper.rs",
-+    "tests/skeleton/harness.rs",
-+];
-+
-+/// This file, by its path below the folder of this crate. It is not one of [`CALLERS`]: a
-+/// call through a function pointer is reported as a call from this file.
-+const THIS_FILE: &str = "src/exe.rs";
-+
-+/// How the panic of a refused call begins.
-+const REFUSAL: &str = "pero_exe() gives the path of the pero executable to the harness only: ";
-+
  /// The path of the `pero` executable of this workspace, built on the first call.
+-pub fn pero_exe() -> &'static Path {
 +///
-+/// Only a file of the list `CALLERS` of this file may call it. A call from any other place
-+/// panics before anything is built, with a message that begins with the text `REFUSAL` of
-+/// this file and names the file and the line of the call.
-+#[track_caller]
- pub fn pero_exe() -> &'static Path {
-+    let caller = Location::caller();
-+    if !is_caller(file!(), caller.file()) {
-+        panic!(
-+            "{REFUSAL}{}:{} is not one of its callers; a test starts pero through Sandbox, \
-+             and pero prune through PruneSandbox",
-+            caller.file(),
-+            caller.line()
-+        );
-+    }
-+
++/// Private to this library since 027-harness-exe-callers: the harness gives a test no
++/// function for this path. A test starts `pero` through `Sandbox` and `pero prune` through
++/// `PruneSandbox` (the module comment of `prune.rs`, WT1). The test below fails when the
++/// name is public again.
++///
++/// ```compile_fail
++/// use pero_acceptance::pero_exe;
++/// ```
++pub(crate) fn pero_exe() -> &'static Path {
      static EXECUTABLE: OnceLock<PathBuf> = OnceLock::new();
      EXECUTABLE.get_or_init(build_pero)
  }
-
-+/// Whether a call from the file `file` is a call from one of [`CALLERS`].
-+///
-+/// `own` is the name of this file and `file` the name of the file of the call, both as the
-+/// compiler wrote them into this build: relative to the root of the workspace when the
-+/// workspace builds this crate, absolute otherwise. What stands before [`THIS_FILE`] in
-+/// `own` is the folder of this crate in that spelling, and `file` must be that folder
-+/// followed by exactly one entry of the list. The texts are compared as bytes and nothing is
-+/// normalized: a path with `..`, a path in another spelling and a file with the name of a
-+/// caller in another folder are no callers.
-+fn is_caller(own: &str, file: &str) -> bool {
-+    let Some(folder) = own.strip_suffix(THIS_FILE) else {
-+        return false;
-+    };
-+    file.strip_prefix(folder)
-+        .is_some_and(|rest| CALLERS.contains(&rest))
-+}
+@@ -76,3 +85,40 @@
+     }
+     Some(PathBuf::from(message.get("executable")?.as_str()?))
+ }
 +
- /// Runs the nested build and takes the path of the executable from its messages.
- fn build_pero() -> PathBuf {
-     // The root of the workspace is two levels above the manifest of the acceptance crate.
++/// The two places of the frozen test file `tests/skeleton/harness.rs` of 020-skeleton that
++/// named `pero_exe`, moved here unchanged by 027-harness-exe-callers, because a test file
++/// can no longer name the function.
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::sandbox::Sandbox;
++
++    /// The assertion of case 37 of 020-skeleton on the program of a command of the sandbox
++    /// (H5). The other assertions of the case are still in the test file.
++    #[test]
++    fn case_37_a_command_of_the_sandbox_has_the_executable_as_its_program() {
++        let sb = Sandbox::new();
++        let command = sb.command(&["daemon"]);
++        assert_eq!(Path::new(command.get_program()), pero_exe());
++    }
++
++    /// Case 39 of 020-skeleton (H3), whole.
++    #[test]
++    fn case_39_the_executable_is_built_once_and_runs() {
++        let p = pero_exe();
++        let q = pero_exe();
++
++        assert!(p.is_absolute(), "{}", p.display());
++        assert!(p.is_file(), "{}", p.display());
++        assert_eq!(p.file_name().unwrap(), "pero");
++        assert_eq!(q, p);
++
++        // Run through a sandbox, as every `pero` process of a test is.
++        let sb = Sandbox::new();
++        let mut command = Command::new(p);
++        command.arg("--version");
++        let out = sb.run(command);
++        assert_eq!(out.code, Some(0), "{out:?}");
++    }
++}
+--- a/tests/acceptance/src/lib.rs
++++ b/tests/acceptance/src/lib.rs
+@@ -37,7 +37,6 @@
+
+ pub use clock::{TestClock, t0};
+ pub use daemon::Daemon;
+-pub use exe::pero_exe;
+ pub use http::{HttpAnswer, http_request};
+ pub use prune::{PruneCall, PruneSandbox, Pruned};
+ pub use sandbox::{CANARY_ENV, Output, STEP_PATH, Sandbox};
 --- a/tests/acceptance/src/prune.rs
 +++ b/tests/acceptance/src/prune.rs
-@@ -31,11 +31,13 @@
+@@ -31,10 +31,12 @@
  //!     refused. It is held inside that sandbox by what `Sandbox::command` sets, a cleared
  //!     environment without `HOME` and the three roots of the sandbox as variables; it stays
  //!     forbidden by this rule and is found by reading;
@@ -84,41 +79,72 @@
 -//!     the path comes from `pero_exe()`, from `Command::get_program` of a command that
 -//!     `Sandbox::command` built, from `std::env::current_exe()` or is written out: it
 -//!     inherits the environment of the test, and **no code refuses it**. It is forbidden by
--//!     this rule and by the rule of the library, and it is found by reading;
 +//!   - by a `Command` that a test builds on a path of the binary and starts itself: it
-+//!     inherits the environment of the test. `pero_exe()` gives the path only to the files
-+//!     of its list and panics for a call from any other file (027-harness-exe-callers). A
-+//!     path that the test takes from `Command::get_program` of a command that
-+//!     `Sandbox::command` built, from `std::env::current_exe()` or writes out is its own,
-+//!     and **no code refuses** the `Command` it builds on it. It is forbidden by this rule
-+//!     and by the rule of the library, and it is found by reading;
++//!     inherits the environment of the test. The library gives a test no function for that
++//!     path: `pero_exe` is private to it (027-harness-exe-callers), so a test file that names
++//!     the function does not compile. A path that a test takes from `Command::get_program`
++//!     of a command that `Sandbox::command` built or from `std::env::current_exe()`, or
++//!     that it writes out, is still there, and **no code refuses it**. It is forbidden by
+ //!     this rule and by the rule of the library, and it is found by reading;
  //!   - by the command of a step of a workflow that a daemon of a test runs: the daemon builds
  //!     the environment of a step and hands on nothing of its own, so such a step has no
- //!     `HOME` and only the variables that the workflow names, and its daemon is the daemon of
---- a/tests/acceptance/src/sandbox.rs
-+++ b/tests/acceptance/src/sandbox.rs
-@@ -206,6 +206,24 @@
-         command
-     }
+--- a/tests/acceptance/tests/skeleton/harness.rs
++++ b/tests/acceptance/tests/skeleton/harness.rs
+@@ -1,17 +1,19 @@
+-//! Cases 33 to 41 and 43: the harness itself (specification, H1 to H6, H9, H12 to H14).
+-//! Cases 44 to 46 are unit tests of the harness, in `tests/acceptance/src/daemon.rs`.
++//! Cases 33 to 38, 40, 41 and 43: the harness itself (specification, H1 to H6, H9, H12 to H14).
++//! Cases 44 to 46 are unit tests of the harness, in `tests/acceptance/src/daemon.rs`. So are
++//! case 39 and the assertion of case 37 on the program of a command, in
++//! `tests/acceptance/src/exe.rs`: the function that they name is private to the library since
++//! 027-harness-exe-callers.
 
-+    /// `command(args)` with the folder of the `pero` executable in front of the `PATH` of the
-+    /// steps: `PERO_DAEMON_PATH` is that folder, a colon and [`STEP_PATH`]. A step of a
-+    /// daemon that was started from this command finds `pero` by its name
-+    /// (027-harness-exe-callers, P1 to P4). The folder is set here and no function returns
-+    /// it.
-+    pub fn command_with_pero_on_path(&self, args: &[&str]) -> Command {
-+        let folder = match pero_exe().parent().and_then(Path::to_str) {
-+            Some(folder) if !folder.is_empty() && !folder.contains(':') => folder,
-+            _ => panic!(
-+                "the folder of the pero executable cannot stand in a PATH: it is empty, is not \
-+                 valid UTF-8 or holds a colon"
-+            ),
-+        };
-+        let mut command = self.command(args);
-+        command.env("PERO_DAEMON_PATH", format!("{folder}:{STEP_PATH}"));
-+        command
-+    }
-+
-     /// Runs the command to its end.
-     pub fn run(&self, mut command: Command) -> Output {
-         let capture = self.capture();
+ use std::collections::BTreeMap;
+ use std::io::{Read, Write};
+ use std::os::unix::net::{UnixListener, UnixStream};
+ use std::panic::{AssertUnwindSafe, catch_unwind};
+ use std::path::Path;
+-use std::process::Command;
+ use std::sync::Mutex;
+
+ use pero_acceptance::{
+-    CANARY_ENV, STEP_PATH, Sandbox, StateDocs, TestClock, WATCHDOG, http_request, pero_exe, t0,
+-    tree, wait_for,
++    CANARY_ENV, STEP_PATH, Sandbox, StateDocs, TestClock, WATCHDOG, http_request, t0, tree,
++    wait_for,
+ };
+ use pero_contracts::state::{
+     ActiveRunMarker, Actor, Exit, RunContext, RunState, RunStatus, StateFile, StepResult,
+@@ -157,7 +159,6 @@
+     assert_eq!(sb.clock().now(), t0());
+
+     let command = sb.command(&["daemon"]);
+-    assert_eq!(Path::new(command.get_program()), pero_exe());
+     assert_eq!(command.get_args().collect::<Vec<_>>(), ["daemon"]);
+     let envs: BTreeMap<String, String> = command
+         .get_envs()
+@@ -315,24 +316,6 @@
+ }
+
+ #[test]
+-fn case_39_the_executable_is_built_once_and_runs() {
+-    let p = pero_exe();
+-    let q = pero_exe();
+-
+-    assert!(p.is_absolute(), "{}", p.display());
+-    assert!(p.is_file(), "{}", p.display());
+-    assert_eq!(p.file_name().unwrap(), "pero");
+-    assert_eq!(q, p);
+-
+-    // Run through a sandbox, as every `pero` process of a test is.
+-    let sb = Sandbox::new();
+-    let mut command = Command::new(p);
+-    command.arg("--version");
+-    let out = sb.run(command);
+-    assert_eq!(out.code, Some(0), "{out:?}");
+-}
+-
+-#[test]
+ fn case_40_http_request_sends_one_request_and_reads_one_answer() {
+     // The socket path of a sandbox is in a temporary folder and short enough to bind.
+     let sb = Sandbox::new();
