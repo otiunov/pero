@@ -352,3 +352,116 @@ The survivor:
 - Several searches printed long output to the terminal where the rules ask for a file, and one typed command on the Mac used a pipe (`sort` and `uniq -c`, into a file).
 - A few read-only commands ended with a non-zero exit code for a file that did not exist (`wc`, `which`, two `grep`).
 - The four fault runs that were started at the same time ran one after the other, because `cargo` holds the lock of the build folder; no more than one test program ran at a time on the Mac.
+
+## Development 1
+
+Development, iteration 1, on the branch at 0d69635 (main 2cc2ba2 merged). The code is commit 518ae6c. Only `crates/pero-engine/src/` changed: no file under `tests/acceptance/`, no other crate, no `Cargo.toml`, no `Cargo.lock`, no contract.
+
+Not read: nothing under `target/design*-203/`, `target/dr1-203/`, `target/dr2-203/` or `target/acc-203/`.
+
+### What was built, file by file
+
+| File | What |
+| --- | --- |
+| `gate.rs` | `Gate::run_again` and `Gate::step_again`, with the bodies of 4.3 |
+| `launch.rs` | `StepLauncher::is_alive`, with the body of 4.2; the one place that names `wrapper_is_alive` |
+| `error.rs` | `AdoptError`, as 4.6 has it, every cause boxed |
+| `watch.rs` (new) | `WATCH_POLL`, `LOST_ROOM`, `lost_after`, `waits_until_lost`, `restart_after_loss`; `finds_result` (WA1); `WatchEnd` with `is_certain` (LS1); `TimeRule`, the count of WA4 and WA5; `Watch`, the loop of a watch (WA1 to WA3, WA12) and of the settling of a lost entry (CT6) |
+| `held.rs` (new) | The private list of RG1 to RG5: `HeldRuns`, and `Hold`, the place of one run, which leaves the list when it is dropped unless the run was put to rest with its run permit (kept as `Box<dyn Any>`, RG4) |
+| `adopt.rs` (new) | `Adoption` and `Engine::adopt` (AD1 to AD13, in the order of 5.1); `first_unusable`, the check of AD8; `sorted`, which gives the run task the step states in the order of the file and the entry states in the order of their keys |
+| `engine.rs` | The field `held`; `Engine::spawn`, which starts a run task and keeps the run permit of a run that ends at rest; `start_run` notes its run in the list; `with_gate` and `with_history` give an engine with an empty list, and say so (RG6) |
+| `run.rs` | `drive` asks `run` for a queued run and `run_again` otherwise (TU1) and hands the run permit back to its caller; `take_up` (TU2 to TU7); `Graph::new` counts the needs from the step states, with `reused` as met (TU8); `watch`, `settle`, `end_watched`; `end_attempt` takes how the end was learnt and decides the certainty (LS1), with the one question and the second read after a wait that failed; `restarts_after_loss` and `restart_lost` (LS2, LS3, LS5); `finish` reads `reused` as an end |
+| `run/close.rs` | `run_list` passes over an entry that is not due (CT1, CT2); the notification is not decided again for a list that has fired (CT3) and for a run found at rest (CT5); `end_entry` is also the end of a watched entry (CT8) |
+| `run/tests.rs` (new) | Unit cases 52 and 53, and TU8 |
+| `tests/mod.rs` | The bench module is `pub(crate)`, so that the unit tests next to the code can use it |
+| `lib.rs` | The new exports and the crate documentation |
+
+### Where the specification was read one way of two
+
+1. **TU3, the order of the writes.** “In the order of the workflow file” is read within one failed step: for every failed step in the order of the file, the steps that need it in the order of the file, as 200 N1 writes them. With two failed steps whose dependents interleave in the file, the writes are not globally in the order of the file. No case has such a workflow.
+2. **TU3 and 200 N1.** The take-up marks a step that is `waiting` and has no attempt, as TU3 words it. `step_failed` (200 N1) is unchanged and looks at the status alone; no state of this task is `waiting` with an attempt.
+3. **CT1 to CT5 hold for every close, not only for one of an adopted run.** 5.5 says “in the run task of an adopted run”, and “a run that `start_run` started closes as 202 says, unchanged”. The code has one rule for both, because for a started run it gives what 202 gives: its entries have no state when its one close begins, so every entry is due and no list has fired; and its attention close is always brought by its own run task, which wrote `needs_attention`. The frozen targets of 202 pass unchanged.
+4. **CT3, “an entry of that list has a state”.** Read as: a state whose key names the list, whatever its index. The other reading, only an index that today's list has, differs only for states beyond the end of today's list with none before them, which no daemon leaves, because entries run from the index 0.
+5. **CT5, “recorded the end of an attempt of the run”.** Read as an attempt of a step or of an entry, also one that a watch ended.
+6. **WA6, “read at that moment”.** The times of an entry are taken when its watch or its settling is set up, at the take-up. The `Spaces` value of an engine does not change while it lives, so every moment gives the same list.
+7. **TU4 in a run that starts nothing more.** Open attempts are watched in every run, also in one that needs attention and in one that broke at its first write: an attempt that runs is never left alone (WA11). TU5, TU6 and TU7 are skipped for a run that is broken as for one that needs attention; TU5 names only needs attention, and a broken run finishes nothing either.
+8. **TU2 after TU1.** A run found `queued` with a lost step, which no daemon leaves, is written `running` and then `needs_attention`.
+9. **LS1, third clause, an unknown answer.** When `is_alive` answers an error after a wait that failed, the loss is not certain, and the error is logged at `warn`, as WA12 does for a watch. The settling of a lost entry logs an unknown liveness in the same way.
+10. **AL1.** The line for an adoption is written by `adopt`, at AD9, with the status of the run state it read.
+11. **RG1 for `start_run`.** The run is noted when its run task is started. If the list already held that address, which cannot be because the store has just created the run, the run is driven without an entry and its permit is dropped at the end.
+12. **AD8, entries.** Only entries that have a state are checked; a state whose key names no command of the workflow is checked like any other, and a missing entry state is never a refusal.
+13. **The watch of a key without a time.** A step key always has the timeout of its settings; an entry key that names no command of the workflow or of today's list has none, and WA5 ends its watch at the first blind look.
+
+### Departures
+
+None from the specification. Three things a reviewer may want to know:
+
+- `AdoptError::Take` has no unit test (N4): the store of the unit bench passes `take_run` on to the `FileStore` and cannot refuse it, and a stand-in store of its own would need every method of `RunStore` and `WorkflowStore`. It stays with the reading case 59; the test of the texts below builds the value.
+- The count “each once” of AD10 is held by reading, as case 57 says: `adopt` is one straight sequence with one call of each read.
+- `docs/open-questions.md` is unchanged: every point above is a reading of the specification, not a question that the concept leaves open.
+
+### Unit tests added
+
+All call a function and compare its answer, but for the one of N6, which awaits `adopt` alone; `adopt` waits for nothing but the store. None waits on the bench for an event of a run task (10.4, case 61).
+
+| Case | Test | File |
+| --- | --- | --- |
+| 49 | `case_49_lost_after_and_waits_until_lost_at_their_edges` | `watch.rs` |
+| 50 | `case_50_restart_after_loss_for_every_input` (85 lists of attempts, both flags) | `watch.rs` |
+| 53a | `case_53a_what_a_look_found` | `watch.rs` |
+| WA4 | `the_time_rule_counts_the_waits_from_the_first_blind_look` | `watch.rs` |
+| WA5 | `a_blind_look_without_a_time_ends_the_watch_not_known` | `watch.rs` |
+| LS1 | `only_a_result_and_a_wrapper_that_is_gone_make_a_loss_certain` | `watch.rs` |
+| 51 | `case_51_the_three_refusals`, `case_51_the_first_in_the_order_of_the_file_and_then_of_the_keys`, `case_51_a_state_of_a_step_that_the_workflow_does_not_have` | `adopt.rs` |
+| AD8, TU4 | `the_states_are_sorted_by_the_file_and_the_entries_by_their_keys` | `adopt.rs` |
+| 59 | `the_texts_of_the_adopt_errors_name_the_run` | `adopt.rs` |
+| N6 | `a_run_with_a_cancel_request_and_no_context_answers_cancel_requested` | `adopt.rs` |
+| 52 | `case_52_a_chain_behind_a_failed_step_is_marked_in_the_order_of_the_file`, `case_52_a_step_names_the_first_of_two_failed_steps_and_is_marked_once`, `case_52_a_step_that_is_marked_or_has_an_attempt_is_left_as_it_is` | `run/tests.rs` |
+| TU8 | `a_need_is_met_by_success_and_by_reused` | `run/tests.rs` |
+| 53 | `case_53_an_entry_is_due_without_a_state_and_without_an_attempt`, `case_53_a_list_has_fired_when_an_entry_of_it_has_a_state` | `run/tests.rs` |
+| TU4 | `only_the_last_attempt_of_a_state_can_be_open` | `run/tests.rs` |
+| RG1, RG2, RG5 | `a_run_is_held_once_and_leaves_the_list_with_its_hold` | `held.rs` |
+| RG3, RG4 | `a_run_that_rests_keeps_its_permit_until_the_list_is_dropped` | `held.rs` |
+
+The unit tests of the crate are 98, of which 21 are new.
+
+### Acceptance test defects
+
+None found. Both new targets passed at their first run against this code.
+
+### What was run
+
+Every run had a time limit (`timeout`), and its output went to a file under `target/dev1-203/`.
+
+**Mac** (macOS 27, arm64), in the worktree:
+
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67` alone, before anything of the acceptance crate: 1 passed.
+- `cargo test -p pero-engine --lib`: 98 passed on the committed code (an earlier run had one failure, a wrong expectation of my own test for case 49, which was corrected).
+- `cargo test -p pero-acceptance --test engine_adopt`: 117 of 117 in the first run, and in three more runs on the committed code.
+- `cargo test -p pero-acceptance --test engine_adopt_real`: 3 of 3 in the first run, and in three more runs on the committed code. No `pero wrapper` process was left after them.
+- `scripts/check.sh` on the committed code 518ae6c: exit code 0, “all checks passed”; 97 test programs, 4739 tests passed, none failed (`check-2.log`). A first run, before the unit test of the texts was added, had 97 programs and 4738 tests.
+- `git diff --stat 0d69635 HEAD -- tests/acceptance Cargo.lock` shows nothing.
+
+**Linux**, one container `pero-linux-dev1-203` (`docker run --rm --init`, `ubuntu:26.04`, kernel `7.0.12-linuxkit aarch64`, `rustc 1.101.0`), on the committed code: the worktree read-only at `/src`, `pero-linux-cargo` at `/cargo`, `pero-linux-target-137` at `/tgt` with the build in `/tgt/u203d/t`, a tmpfs at `/t` for the temporary folders. The root of the container installed a C linker with apt and made the user `tester` (1001); everything else ran as that user, with `--locked --offline`, each command under `timeout`:
+
+- `cargo fmt --all -- --check`: clean.
+- `cargo clippy --workspace --all-targets --locked --offline -- -D warnings`: clean.
+- `ops_wire_prune case_67` alone: 1 passed.
+- `cargo test -p pero-engine --lib`: 98 passed.
+- Three rounds of `engine_adopt` (117 of 117 each) and `engine_adopt_real` (3 of 3 each). After every round no `pero` process was left, and the home of the user has no `.pero` at the start and at the end.
+- The run ended with `runner exit 0`. The log is `target/dev1-203/linux/run-1.log`, the scripts `docker.sh`, `outer.sh` and `inner.sh` beside it.
+
+**Not run:** the whole workspace test on Linux (only the lint, the unit tests of `pero-engine` and the two new targets ran there); the six frozen engine targets on Linux (they ran on the Mac, inside `scripts/check.sh`); no fault was seeded into the code; no `pero` binary was started by hand.
+
+### Left on disk
+
+- `target/dev1-203/` in the worktree, ignored by git: the logs and, in `linux/`, the three scripts and the log of the container. It can only be removed with `rm`, or goes with the worktree.
+- The build output of the worktree's own `target`, which was not cleaned.
+- Docker: the empty folder `/tgt/u203d` in the volume `pero-linux-target-137`; its build folder `t` was removed with `cargo clean`. No container is left (`--rm`), and no new volume or image.
+- `~/.pero` does not exist, at the start and at the end.
+
+### Slips of the rules
+
+- Four searches printed long output to the terminal where the rules ask for a file (two `grep` over the store and the task notes, and the first two listings of lint errors).
+- Two `awk` programs that summed the counts of a check log held a `;` inside the quoted program.
+- One `grep` named two files that do not exist and ended with an error; nothing followed from it.
