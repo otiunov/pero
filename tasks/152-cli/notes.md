@@ -413,3 +413,14 @@ Under `target/`, which git ignores; only `rm` removes them:
 - `target/cr1-152/`, as code review 1 left it, with two changes in `target/cr1-152/copy/`: the test file of the new head, and eight more faults behind the switch, all switched off.
 
 The build folder `target/cr2-152/build/` was cleared with `cargo clean` (3076 files, 664.5 MiB) and is gone. `cargo clean` was not run on the worktree's own `target`.
+
+## Integration 1
+
+The report is `tasks/152-cli/integration-1.md`: approved, on macOS and on Linux, with one P3 for 166 (the help line of `pero run`).
+
+### Leftovers
+
+- Under `target/it1-152/`, which git ignores; only `rm` removes them, about 2 MB: the outputs of the runs, the two scripts of the container and its log (`target/it1-152/linux/`).
+- In the Docker volume `pero-linux-target-137`: the folder `/tgt/u152`, whose build folder was cleared with `cargo clean` (22294 files, 11.3 GiB). Only `docker volume rm` or `rm` inside a container removes the folder itself; neither was run.
+
+`cargo clean` was not run on the worktree's own `target`.
