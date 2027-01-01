@@ -711,3 +711,31 @@ Left in place, because only `rm` removes it:
 - The first whole check on the Mac was started before the last `cargo fmt`, and stopped at the formatting step; it cost one run.
 
 Nothing was pushed, no pull request was opened, no GitHub workflow was started, no `rm` was run, nothing ran as root on the Mac, nothing was killed, and the `pero` binary was never started.
+
+## Publish
+
+Publish, attempt 1, on 2027-01-01, written before the push. This step changes no code and no test.
+
+### What is pushed
+
+The branch `task/033-platform-link-attempt`, once and without force. Its head is the commit that adds this section; its parent is `0489da3` (integration 1 approved). The tree of the code and of the tests is that of the merge commit `586096e`, which merged main `2cc2ba2` into the branch: the commits after it add only `integration-1.md` and this section.
+
+### What was checked before the push
+
+- `git fetch origin`: `origin/main` is still `2cc2ba2`, an ancestor of the head. So nothing was merged in this step and the check was not run again: it ran on this tree.
+- The tree was clean.
+- The freeze: `git diff --exit-code b8d2526 HEAD -- tests/acceptance/tests/platform_attempt` is empty, and `git diff --name-only origin/main...HEAD -- tests/acceptance/` names only the eleven files of `tests/acceptance/tests/platform_attempt/`.
+- No changed line of `git diff origin/main...HEAD` holds a user name, a home folder or a machine path. The only `@` of the difference are the hunk marks of the two probe differences under `tasks/033-platform-link-attempt/probe/`.
+
+### What ran locally, and where
+
+Nothing ran in this step. What stands behind the push is the integration step, on the tree of `586096e` (`integration-1.md`):
+
+- macOS 27.3.1 (build 26C91), APFS: `scripts/check.sh` green, 96 test programs, 4 646 tests passed; `platform_attempt` 21 passed there and in 20 runs more.
+- Linux, a container of `ubuntu:26.04`, kernel 7.0.12-linuxkit: `scripts/check.sh` green on tmpfs, 96 test programs, 4 643 tests passed; `platform_attempt` 21 passed on tmpfs and four times on ext4 with two mount points.
+
+### What is not verified at the push
+
+- macOS 26. It is tried by one run of `check-macos` for the pushed branch, started by this step after the pull request is open, as V2 of section 7 of the specification says. Its result and the lines of V3 and of row 76 go to the main session in the report of this step, because nothing is committed after the push.
+- The kernel and the volume of the runner of the pull request check, whose lines of the cases 25 and 26 are reported in the same way.
+- A kernel before 6.13.
