@@ -57,8 +57,11 @@ const OTHERS_WRITE: u32 = 0o002;
 /// file that the path named at no moment. When one link is reached under two paths (two
 /// spellings on a volume that ignores case, a second mount) and replaced twice during each of
 /// the two attempts, or two links of one folder are both replaced during each, the answer can
-/// be [`WalkError::Changed`]. When the old target of a replaced link is removed, the call
-/// walks once more and answers for the new target.
+/// be [`WalkError::Changed`]. It can be too on a system that gives no answer for a link that
+/// is replaced during a hold (the sixth behaviour below): there a link that is replaced at
+/// least sixteen times during each of the two attempts can be answered so, and one
+/// replacement during a call never is. When the old target of a replaced link is removed,
+/// the call walks once more and answers for the new target.
 ///
 /// **What that rests on in the system.** Six behaviours; unit tests of this crate ask them of
 /// the system itself, on every machine that runs the tests, and print what it answered:
@@ -72,13 +75,17 @@ const OTHERS_WRITE: u32 = 0o002;
 ///    number while it is held.
 /// 5. A question about an entry that is replaced by a rename, and the open of such an entry,
 ///    answer for one of the two entries or give no answer.
-/// 6. No question, no hold and no open gives no answer sixteen times in a row.
+/// 6. A question, a hold or an open gives no answer only while the entry that it asks is
+///    being replaced: every one that gives none has a replacement of its own, and one that
+///    no replacement meets answers.
 ///
 /// "No answer" is an error of the kind `InvalidInput` from the system. It is never read as a
 /// property of an entry and never ends a call as an [`WalkError::Io`]: the question, the hold
 /// or the open is made again at once, at most sixteen times, and then the attempt counts as
 /// out of date. So an entry for which a system gives that error when nothing moves is
-/// `Changed`.
+/// `Changed`. And where a system gives a hold no answer when its link is replaced during
+/// that hold, as a macOS was seen to give the text of such a link none, a link that is
+/// replaced during sixteen holds in a row puts an attempt out of date.
 ///
 /// **Limits.** A folder on the way that gives way to a link within the call is followed by
 /// the system. Two different links of one path that are both replaced within one call, the
@@ -256,9 +263,11 @@ pub enum WalkError {
     /// The links of the path changed during each of the two attempts: an entry changed its
     /// kind under the walk, one link under two paths or two links of one folder were replaced
     /// again and again, or the system gave no answer (an error of the kind `InvalidInput`)
-    /// sixteen times in a row. The last cause is the one that need not be a change: an entry
-    /// for which a system gives that error when nothing moves is answered so too, and trying
-    /// again does not help there.
+    /// sixteen times in a row. Under a replacement the last cause is a change too: the link
+    /// was replaced at least sixteen times during each attempt, and a caller may try again
+    /// later. It is also the one cause that need not be a change: an entry for which a system
+    /// gives that error when nothing moves is answered so too, and trying again does not help
+    /// there.
     #[error(
         "the symbolic links on the path {path} changed during each of the two attempts to walk it"
     )]
@@ -2572,11 +2581,8 @@ mod tests {
                     regular += 1;
                     no_question.answered();
                 }
-                Err(error) if error.kind() == io::ErrorKind::InvalidInput => {
-                    no_question.none().map_err(|()| {
-                        "premise 4: the question about the entry gave no answer sixteen times in a row".to_owned()
-                    })?;
-                }
+                // No answer is counted and fails nothing, however many came in a row.
+                Err(error) if error.kind() == io::ErrorKind::InvalidInput => no_question.none(),
                 Ok(about) => {
                     return Err(format!(
                         "premise 4: the question about the entry answered {:?}, which is no regular file",
@@ -2615,28 +2621,37 @@ mod tests {
                 Err(OpenError::Io { source, .. })
                     if source.kind() == io::ErrorKind::InvalidInput =>
                 {
-                    no_open.none().map_err(|()| {
-                        "premise 4: the open gave no answer sixteen times in a row".to_owned()
-                    })
+                    no_open.none();
+                    Ok(())
                 }
                 Err(other) => Err(format!("premise 4: the open answered {other:?}")),
             }
         });
-        let moves = swapper.moves();
+        // The moves are those that the stop returns: every move that can have met a call is
+        // made when the second thread has ended. The count read before stands in only when
+        // the stop failed, and that fails the case below.
+        let read = swapper.moves();
         let stopped = swapper.stop();
+        let moves = *stopped.as_ref().unwrap_or(&read);
         premise::say(&format!(
-            "pero-platform: premise 4 (a file whose name is replaced): {} of {ROUNDS} rounds passed; {} calls, {moves} moves; the question: {regular} times a regular file, {} times no answer, at most {} in a row; the open: {file_x} times the file x, {file_yy} times the file yy, {} times no answer, at most {} in a row",
+            "pero-platform: premise 4 (a file whose name is replaced): {} of {ROUNDS} rounds passed; {} calls, {moves} moves; the question: {regular} times a regular file, {} times no answer, at most {} in a row, the runs by their length: {}; the open: {file_x} times the file x, {file_yy} times the file yy, {} times no answer, at most {} in a row, the runs by their length: {}",
             done.passed,
             done.calls,
             no_question.times,
             no_question.most,
+            no_question.runs(),
             no_open.times,
-            no_open.most
+            no_open.most,
+            no_open.runs()
         ));
         if let Some(failure) = done.failure {
             panic!("{failure}");
         }
         stopped.unwrap();
+        // The questions and the opens without an answer are counted together.
+        if let Err(unpaid) = premise::paid("premise 4", no_question.times + no_open.times, moves) {
+            panic!("{unpaid}");
+        }
     }
 
     /// The layout of acceptance case 20: the link `cur` above the file `f`, and the decoy

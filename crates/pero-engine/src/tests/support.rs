@@ -435,11 +435,12 @@ impl TestLauncher {
         self.wait_fails.borrow_mut().insert(step.to_owned());
     }
 
+    /// The last launch of a step: that of its latest attempt.
     pub(crate) fn launch(&self, step: &str) -> StepLaunch {
         let launches = self.launches.borrow();
         launches
             .iter()
-            .find(|launch| launch.step == key(step))
+            .rfind(|launch| launch.step == key(step))
             .unwrap()
             .clone()
     }
@@ -452,7 +453,7 @@ impl TestLauncher {
             .collect()
     }
 
-    /// The result of attempt 1 of a launched step, started at T0 and ended now.
+    /// The result of the latest attempt of a launched step, started at T0 and ended now.
     pub(crate) fn result(&self, step: &str, exit: Exit) -> StepResult {
         let launch = self.launch(step);
         StepResult {

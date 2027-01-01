@@ -1,6 +1,6 @@
 //! The stub engine of the tasks 154-api-stub, 156-api-stub-apply, 151-api-runs,
-//! 158-api-stub-run-log and 155-api-stub-reload: a [`Backend`](pero_contracts::api::Backend) in
-//! memory, for the tests of the clients.
+//! 158-api-stub-run-log, 155-api-stub-reload and 159-api-stub-run-changes: a
+//! [`Backend`](pero_contracts::api::Backend) in memory, for the tests of the clients.
 //!
 //! A test builds a [`Seed`] through its functions, gives it to [`Stub::new`], serves the stub
 //! with `Commands::new(stub)` and reads back with [`Stub::snapshot`] what a command changed.
@@ -14,22 +14,27 @@
 //! reads the time zone database of the system. A caller passes `pero_access::admit`, with the
 //! users, the administrators and the grants of the seed.
 //!
-//! Fifteen commands are served: `workflow_list`, `workflow_show`, `workflow_schema`,
-//! `workflow_check`, `workflow_apply`, `workflow_delete`, `workflow_pause`, `workflow_resume`,
-//! `daemon_status`, `daemon_reload`, `secret_names`, `space_vars`, `run_list`, `run_show` and
-//! `run_log`. The check is in the module `check`, the apply and the delete in the module
-//! `change`, the reload in the module `reload`, the list and the view of runs in the module
-//! `list`, the log of an attempt in the module `log`. The other four, `run_start`,
-//! `run_rerun`, `run_resume` and `run_cancel`, are answered `unavailable` until the task 159
-//! serves them.
+//! Every command is served, all nineteen of the table of the commands. The check is in the
+//! module `check`, the apply and the delete in the module `change`, the reload in the module
+//! `reload`, the list and the view of runs in the module `list`, the log of an attempt in the
+//! module `log`, the start and the rerun of a run in the module `start`, and the resume and
+//! the cancel of a run in the module `request`.
 //!
 //! Runs do not execute. A run is a set of documents that a test stated through the builders of
 //! the module `runs` ([`RunSeed`], [`StepSeed`], [`AttemptSeed`]), with the text of the workflow
-//! file that it started from and, for every attempt, the entries of its log. Nothing changes a
-//! run but [`Stub::set_run`], which stands in for everything that a daemon does to a run by
-//! itself, a command that writes on to its log among it; no time that passes on the clock
-//! does. `pero_workflow::parse` reads the copy of a run in `Stub::new` and in `set_run`, and
-//! nothing but its argument.
+//! file that it started from and, for every attempt, the entries of its log, or a run that
+//! `run_start` or `run_rerun` created: a `queued` run with its two documents, the accepted
+//! text as its copy and no state of a step. `run_resume` and `run_cancel` add a request to a
+//! run and change nothing else of it. Nothing happens after a command, and nothing else
+//! changes a run but [`Stub::set_run`], which stands in for everything that a daemon does to a
+//! run by itself, a command that writes on to its log among it; no time that passes on the
+//! clock does. `pero_workflow::parse` reads the copy of a run in `Stub::new` and in `set_run`,
+//! and nothing but its argument.
+//!
+//! The id of a created run is `RunId::new` of the clock and of an entropy that the seed
+//! states with [`Seed::entropy`] and that counts up with every created run, so a test fixes
+//! the ids with its seed and its clock. After [`RUN_ID_TRIES`] addresses that are taken the
+//! answer is `internal`, the one case in which the stub answers so.
 //!
 //! Layer 1 of a check is the code of the daemon. Layers 2 and 3 are a model over the seed: the
 //! names of the variables, the secrets and the pools of the space, the working directory as a
@@ -54,11 +59,10 @@ use pero_access::{
 };
 use pero_contracts::api::{
     AccessLevel, ApiError, Caller, Command, DaemonStatus, DaemonStatusRequest, ErrorCode, Handle,
-    ManagedBy, RunCancelRequest, RunRef, RunRerunRequest, RunResumeRequest, RunStartRequest,
-    SecretNamesRequest, SecretNamesResponse, SpaceStatus, SpaceVarsRequest, SpaceVarsResponse,
-    StepLoad, WorkflowDetail, WorkflowListRequest, WorkflowListResponse, WorkflowPauseRequest,
-    WorkflowResumeRequest, WorkflowSchemaRequest, WorkflowSchemaResponse, WorkflowShowRequest,
-    WorkflowSummary,
+    ManagedBy, RunRef, SecretNamesRequest, SecretNamesResponse, SpaceStatus, SpaceVarsRequest,
+    SpaceVarsResponse, StepLoad, WorkflowDetail, WorkflowListRequest, WorkflowListResponse,
+    WorkflowPauseRequest, WorkflowResumeRequest, WorkflowSchemaRequest, WorkflowSchemaResponse,
+    WorkflowShowRequest, WorkflowSummary,
 };
 use pero_contracts::state::{AcceptedWorkflow, PausedState};
 use pero_contracts::workflow::{PoolName, SecretName, VarName, Workflow};
@@ -74,7 +78,9 @@ mod folder;
 mod list;
 mod log;
 mod reload;
+mod request;
 mod runs;
+mod start;
 
 pub use folder::FolderSeed;
 pub use log::SeedLogError;
@@ -101,6 +107,9 @@ pub const RUN_LIST_SLACK: u32 = 2;
 /// the answer: one answer examines at most `limit() + 1 + RUN_LOG_SLACK` entries, where
 /// `limit()` is that of `LogBudget::of(&request)`.
 pub const RUN_LOG_SLACK: u32 = 2;
+
+/// How many addresses a command that creates a run tries before it answers `internal`.
+pub const RUN_ID_TRIES: u32 = 16;
 
 /// The apps root of the stub: the folder under which a working directory is looked for
 /// that is not relative to the source of its workflow.
@@ -202,6 +211,8 @@ pub struct Seed {
     /// here does not make it a space that the seed names: the space of a run is looked at
     /// after the checks of everything else.
     runs: BTreeMap<RunKey, RunSlot>,
+    /// The entropy of the run id that the next created run tries first.
+    entropy: u32,
 }
 
 impl Default for Seed {
@@ -227,6 +238,7 @@ impl Seed {
             probes: BTreeMap::new(),
             removed: BTreeMap::new(),
             runs: BTreeMap::new(),
+            entropy: 0,
         }
     }
 
@@ -384,6 +396,13 @@ impl Seed {
     #[must_use]
     pub fn unusable_run(mut self, run: &RunRef) -> Seed {
         self.runs.insert(run_key(run), RunSlot::Unusable);
+        self
+    }
+
+    /// The entropy of the run id of the next run that a command creates. 0 without a call.
+    #[must_use]
+    pub fn entropy(mut self, entropy: u32) -> Seed {
+        self.entropy = entropy;
         self
     }
 
@@ -1086,37 +1105,6 @@ fn no_workflow((space, workflow): &WorkflowKey) -> ApiError {
         format!("the workflow {workflow} has no accepted version in the space {space}"),
     )
 }
-
-/// The answer of a command that the stub does not serve.
-fn not_served<C: Command>() -> ApiError {
-    ApiError::new(
-        ErrorCode::Unavailable,
-        format!("the stub engine does not serve the command {}", C::NAME),
-    )
-}
-
-/// The commands that the stub does not serve yet: the same answer to every caller. The task
-/// that serves a command takes its type out of this list.
-macro_rules! not_served {
-    ($($request:ty),+ $(,)?) => {
-        $(impl Handle<$request> for Stub {
-            async fn handle(
-                &self,
-                _caller: &Caller,
-                _request: $request,
-            ) -> Result<<$request as Command>::Response, ApiError> {
-                Err(not_served::<$request>())
-            }
-        })+
-    };
-}
-
-not_served!(
-    RunStartRequest,
-    RunRerunRequest,
-    RunResumeRequest,
-    RunCancelRequest,
-);
 
 impl Handle<WorkflowListRequest> for Stub {
     async fn handle(

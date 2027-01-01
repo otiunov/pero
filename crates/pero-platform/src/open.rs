@@ -7,6 +7,7 @@
 
 use std::fmt;
 use std::fs::{File, FileType, Metadata, OpenOptions};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
@@ -14,6 +15,11 @@ use crate::sys;
 
 /// The twelve permission bits of a mode.
 const PERMISSION_BITS: u32 = 0o7777;
+
+/// The text of the error that [`open_regular`] and [`crate::set_socket_mode`] make
+/// themselves, for a path that asks for a folder when what the system opened or named is not
+/// one.
+pub(crate) const NOT_A_FOLDER: &str = "the path asks for a folder and the entry is not a folder";
 
 /// What [`open_regular`] does with a symbolic link at the last component of the path.
 ///
@@ -23,7 +29,8 @@ pub enum LastLink {
     /// The link is followed: what it leads to is opened.
     Follow,
     /// The link is not followed: the call fails with [`EntryKind::Link`]. A path that ends in
-    /// `/` or `/.` does not have the link as its last component; the system resolves it.
+    /// `/` or `/.` does not have the link as its last component; the system resolves it, and
+    /// [`open_regular`] gives no file for a path that asks for a folder.
     Refuse,
 }
 
@@ -164,8 +171,18 @@ pub enum OpenError {
 /// third limit below applies on Linux, to the error and to the file that is opened, and the
 /// fourth on macOS, to the error.
 ///
+/// A path that asks for a folder gets no file. It asks for one when its text ends in `/`, or
+/// when its last part is `.` or `..`; the function reads that from the text and asks the
+/// system nothing for it. When the system opens a folder for such a path, or names one after
+/// an open that failed, the call is `NotRegular` with [`EntryKind::Folder`]. When the system
+/// opens anything else for it, a regular file too, the handle is closed and the call is an
+/// `Io` whose source the function makes itself: an error of the kind
+/// [`std::io::ErrorKind::NotADirectory`] that has no number of the system. After an open
+/// that failed, such a path is an `Io` with the error of the open unless it names a folder.
+/// The fifth limit below says why the function does not leave this to the system.
+///
 /// The call checks no mode, no owner and no folder above the file, reads no byte and may be
-/// called on the thread of the daemon. Four limits:
+/// called on the thread of the daemon. Five limits:
 ///
 /// - It takes the time of the file system: finding the path, the open and one question. On a
 ///   volume that hangs, the call hangs with it.
@@ -196,6 +213,16 @@ pub enum OpenError {
 ///   opens once and does not open again, and it cannot tell this error from another of that
 ///   kind: a caller that reads through such a link may call again. Not seen for a path
 ///   without a symbolic link, nor for a link at the last part that is not followed.
+/// - On macOS, a path that ends in `/` can be resolved through a symbolic link as if it did
+///   not end so. Seen, on one release of macOS and not on the next: for such a path behind a
+///   link to a regular file the system opened that file, with [`LastLink::Refuse`] too, where
+///   it has to refuse the path because the file is not a folder. So the function judges a
+///   path that asks for a folder by its text, as said above, and hands the file out on no
+///   system. What it cannot judge is a text that it does not read: with
+///   [`LastLink::Follow`], the system follows a link at the last part, and when the text of
+///   that link ends in `/` and leads on through another link, the system can, by what was
+///   read of its sources, open a regular file in the same way. With [`LastLink::Refuse`] the
+///   system follows no link at the last part of a path that does not ask for a folder.
 pub fn open_regular(path: &Path, last_link: LastLink) -> Result<OpenedFile, OpenError> {
     let refuse = matches!(last_link, LastLink::Refuse);
     match OpenOptions::new()
@@ -203,7 +230,7 @@ pub fn open_regular(path: &Path, last_link: LastLink) -> Result<OpenedFile, Open
         .custom_flags(sys::open_flags(refuse))
         .open(path)
     {
-        Ok(file) => look(file, path),
+        Ok(file) => opened_answer(file, path),
         Err(source) => {
             // The one question about the path. Its answer only chooses the error.
             let named = if refuse {
@@ -211,17 +238,67 @@ pub fn open_regular(path: &Path, last_link: LastLink) -> Result<OpenedFile, Open
             } else {
                 std::fs::metadata(path)
             };
-            match named.ok().and_then(|metadata| not_regular(&metadata)) {
-                Some(kind) => Err(OpenError::NotRegular {
-                    path: path.to_path_buf(),
-                    kind,
-                }),
-                None => Err(OpenError::Io {
-                    path: path.to_path_buf(),
-                    source,
-                }),
+            let named = named.ok().and_then(|metadata| not_regular(&metadata));
+            Err(failed_answer(path, named, source))
+        }
+    }
+}
+
+/// Whether the text of a path asks for a folder: it ends in `/`, or its last part, which is
+/// the bytes behind its last `/` or the whole path when it has none, is `.` or `..`. The
+/// empty path asks for none. Asks the system nothing.
+pub(crate) fn asks_for_a_folder(path: &Path) -> bool {
+    let bytes = path.as_os_str().as_bytes();
+    match bytes.rsplit(|byte| *byte == b'/').next() {
+        Some(last) => (last.is_empty() && !bytes.is_empty()) || last == b"." || last == b"..",
+        None => false,
+    }
+}
+
+/// The answer for a handle that the system opened: what [`look`] says of it, but for a path
+/// that asks for a folder never a file and no kind other than a folder. Whatever the system
+/// opened for such a path that is not a folder was closed by `look` or is closed here, and
+/// the answer is the error that the function makes itself. The only caller of `look`.
+fn opened_answer(file: File, path: &Path) -> Result<OpenedFile, OpenError> {
+    let answer = look(file, path);
+    if !asks_for_a_folder(path) {
+        return answer;
+    }
+    match answer {
+        Ok(_)
+        | Err(OpenError::NotRegular {
+            kind:
+                EntryKind::NamedPipe
+                | EntryKind::Socket
+                | EntryKind::Device
+                | EntryKind::Link
+                | EntryKind::Other,
+            ..
+        }) => Err(OpenError::Io {
+            path: path.to_path_buf(),
+            source: std::io::Error::new(std::io::ErrorKind::NotADirectory, NOT_A_FOLDER),
+        }),
+        folder_or_io => folder_or_io,
+    }
+}
+
+/// The error after an open that failed. `named` is the kind that the one question about the
+/// path named, `None` when the question failed or named a regular file; `source` is the
+/// error of the open. A path that asks for a folder is named only as a folder: the system
+/// that opens a file for such a path can answer the question wrongly in the same way.
+/// Asks the system nothing.
+fn failed_answer(path: &Path, named: Option<EntryKind>, source: std::io::Error) -> OpenError {
+    match named {
+        Some(kind) if kind == EntryKind::Folder || !asks_for_a_folder(path) => {
+            OpenError::NotRegular {
+                path: path.to_path_buf(),
+                kind,
             }
         }
+        _ => OpenError::Io {
+            path: path.to_path_buf(),
+            source,
+        },
     }
 }
 
@@ -258,6 +335,7 @@ fn look(file: File, path: &Path) -> Result<OpenedFile, OpenError> {
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsStr;
     use std::fs;
     use std::io::Read;
     use std::os::unix::fs::PermissionsExt;
@@ -325,5 +403,273 @@ mod tests {
         let file = dir.path().join("f");
         fs::write(&file, b"x").unwrap();
         assert_eq!(not_regular(&fs::metadata(&file).unwrap()), None);
+    }
+
+    /// The number that both systems give the error "not a directory".
+    const NOT_A_DIRECTORY_NUMBER: i32 = 20;
+
+    const ALL_KINDS: [EntryKind; 6] = [
+        EntryKind::Folder,
+        EntryKind::NamedPipe,
+        EntryKind::Socket,
+        EntryKind::Device,
+        EntryKind::Link,
+        EntryKind::Other,
+    ];
+
+    fn path_of(bytes: &[u8]) -> PathBuf {
+        PathBuf::from(OsStr::from_bytes(bytes))
+    }
+
+    /// `t/<rest>`: the path of the folder, a `/` and `rest`, joined as bytes, so that a `/`
+    /// or a `.` at the end is kept.
+    fn below(t: &Path, rest: &[u8]) -> PathBuf {
+        let mut bytes = t.as_os_str().as_bytes().to_vec();
+        bytes.push(b'/');
+        bytes.extend_from_slice(rest);
+        path_of(&bytes)
+    }
+
+    /// `==` of two paths does not see a `/` or a `.` at the end, so paths are compared here.
+    fn assert_same_bytes(path: &Path, text: &Path) {
+        assert_eq!(
+            path.as_os_str().as_bytes(),
+            text.as_os_str().as_bytes(),
+            "the path in the answer for {text:?}"
+        );
+    }
+
+    /// The error that the function makes itself (F5).
+    fn assert_made_refusal(answer: Result<OpenedFile, OpenError>, text: &Path) {
+        match answer {
+            Err(OpenError::Io { path, source }) => {
+                assert_same_bytes(&path, text);
+                assert_eq!(source.kind(), std::io::ErrorKind::NotADirectory, "{text:?}");
+                assert_eq!(source.raw_os_error(), None, "{text:?}");
+                assert_eq!(source.to_string(), NOT_A_FOLDER, "{text:?}");
+            }
+            other => panic!("{text:?}: {other:?}"),
+        }
+    }
+
+    fn assert_not_regular(answer: Result<OpenedFile, OpenError>, text: &Path, expected: EntryKind) {
+        match answer {
+            Err(OpenError::NotRegular { path, kind }) => {
+                assert_same_bytes(&path, text);
+                assert_eq!(kind, expected, "{text:?}");
+            }
+            other => panic!("{text:?}: {other:?}"),
+        }
+    }
+
+    /// An `Io` whose source is the error that was given, with its number.
+    fn assert_io_with_number(answer: OpenError, text: &Path, number: i32) {
+        match answer {
+            OpenError::Io { path, source } => {
+                assert_same_bytes(&path, text);
+                assert_eq!(source.raw_os_error(), Some(number), "{text:?}");
+            }
+            other => panic!("{text:?}: {other:?}"),
+        }
+    }
+
+    // Case 7 of 035 (F2): the text rule, read from the bytes alone.
+    #[test]
+    fn asks_for_a_folder_reads_the_end_of_the_text() {
+        let asking: [&[u8]; 17] = [
+            b"/",
+            b"//",
+            b"a/",
+            b"a//",
+            b"/a/b/",
+            b".",
+            b"..",
+            b"a/.",
+            b"a/..",
+            b"/.",
+            b"/..",
+            b"./",
+            b"../",
+            b"a/./",
+            b"a/../",
+            &[0xff, b'/'],
+            &[0xff, b'/', b'.'],
+        ];
+        for bytes in asking {
+            let text = path_of(bytes);
+            assert!(asks_for_a_folder(&text), "{text:?} asks for a folder");
+        }
+        let not_asking: [&[u8]; 17] = [
+            b"",
+            b"a",
+            b"/a",
+            b"a/b",
+            b"./a",
+            b"../a",
+            b"a/.b",
+            b"a/b.",
+            b"a/...",
+            b"...",
+            b".a",
+            b"a.",
+            b"a/..b",
+            b"a/. ",
+            b"a/ .",
+            &[0xff],
+            &[b'a', b'/', 0xff],
+        ];
+        for bytes in not_asking {
+            let text = path_of(bytes);
+            assert!(!asks_for_a_folder(&text), "{text:?} asks for no folder");
+        }
+    }
+
+    // Case 8 of 035 (F3, F5, P1): what a system with the fault gives the function, a handle
+    // of a regular file for a path that asks for a folder. The text need not name the file.
+    // The last text is not UTF-8: the path in the error is the given one, byte for byte.
+    #[test]
+    fn opened_answer_refuses_a_regular_file_for_a_path_that_asks_for_a_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let t = dir.path();
+        let real = below(t, b"real");
+        fs::write(&real, b"body").unwrap();
+        let texts = [
+            below(t, b"l/"),
+            below(t, b"real/"),
+            below(t, b"real//"),
+            below(t, b"real/."),
+            below(t, b"real/./"),
+            below(t, b"real/.."),
+            path_of(b"."),
+            path_of(b".."),
+            path_of(&[0xff, b'/']),
+            below(t, &[0xff, b'/', b'.']),
+        ];
+        for text in &texts {
+            let handle = File::open(&real).unwrap();
+            assert_made_refusal(opened_answer(handle, text), text);
+        }
+    }
+
+    // Case 9 of 035 (F4, F5): a folder handle stays a folder; any other handle that is not
+    // a regular file is refused as the regular file is.
+    #[test]
+    fn opened_answer_names_only_a_folder_for_a_path_that_asks_for_a_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let t = dir.path();
+        let folders = [
+            below(t, b""),
+            below(t, b"."),
+            below(t, b"x/.."),
+            path_of(b"."),
+        ];
+        for text in &folders {
+            let handle = File::open(t).unwrap();
+            assert_not_regular(opened_answer(handle, text), text, EntryKind::Folder);
+        }
+        let devices = [path_of(b"/dev/null/"), below(t, b"n/.")];
+        for text in &devices {
+            let handle = File::open("/dev/null").unwrap();
+            assert_made_refusal(opened_answer(handle, text), text);
+        }
+    }
+
+    // Case 10 of 035 (F8, F11): for a path that asks for no folder the answer is that of
+    // `look`, unchanged.
+    #[test]
+    fn opened_answer_is_the_look_for_a_path_that_asks_for_no_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let t = dir.path();
+        let real = below(t, b"real");
+        fs::write(&real, b"body").unwrap();
+        let names: [&[u8]; 4] = [b"real", b"...", b"a.", b"..c"];
+        for name in names {
+            let text = below(t, name);
+            let handle = File::open(&real).unwrap();
+            match opened_answer(handle, &text) {
+                Ok(opened) => assert_eq!(opened.size(), 4, "{text:?}"),
+                other => panic!("{text:?}: {other:?}"),
+            }
+        }
+        let handle = File::open(t).unwrap();
+        assert_not_regular(opened_answer(handle, t), t, EntryKind::Folder);
+        let null = path_of(b"/dev/null");
+        let handle = File::open(&null).unwrap();
+        assert_not_regular(opened_answer(handle, &null), &null, EntryKind::Device);
+    }
+
+    // Case 11 of 035 (F7, F8): after an open that failed, a path that asks for a folder is
+    // named only as a folder, and every other answer is the error of the open, unchanged.
+    #[test]
+    fn failed_answer_names_only_a_folder_for_a_path_that_asks_for_a_folder() {
+        let asking: [&[u8]; 5] = [b"a/", b"a//", b"a/.", b"a/..", b".."];
+        for bytes in asking {
+            let text = path_of(bytes);
+            let answer = failed_answer(&text, None, std::io::Error::from_raw_os_error(13));
+            assert_io_with_number(answer, &text, 13);
+            for kind in ALL_KINDS {
+                let source = std::io::Error::from_raw_os_error(13);
+                let answer = failed_answer(&text, Some(kind), source);
+                if kind == EntryKind::Folder {
+                    assert_not_regular(Err(answer), &text, EntryKind::Folder);
+                } else {
+                    assert_io_with_number(answer, &text, 13);
+                }
+            }
+        }
+        let name = path_of(b"a");
+        let answer = failed_answer(&name, None, std::io::Error::from_raw_os_error(13));
+        assert_io_with_number(answer, &name, 13);
+        for kind in ALL_KINDS {
+            let source = std::io::Error::from_raw_os_error(13);
+            assert_not_regular(Err(failed_answer(&name, Some(kind), source)), &name, kind);
+        }
+    }
+
+    // A row of case 11 of 035 (F7): when the system itself refused the open with "not a
+    // directory", the call has that error with its number, not the error that the function
+    // makes. A caller tells the two apart by the number.
+    #[test]
+    fn failed_answer_keeps_a_not_a_directory_error_of_the_system() {
+        let asking: [&[u8]; 6] = [b"a/", b"a//", b"a/.", b"a/..", b"..", &[0xff, b'/']];
+        let named = std::iter::once(None).chain(
+            ALL_KINDS
+                .into_iter()
+                .filter(|kind| *kind != EntryKind::Folder)
+                .map(Some),
+        );
+        for named in named {
+            for bytes in asking {
+                let text = path_of(bytes);
+                let source = std::io::Error::from_raw_os_error(NOT_A_DIRECTORY_NUMBER);
+                assert_eq!(source.kind(), std::io::ErrorKind::NotADirectory);
+                match failed_answer(&text, named, source) {
+                    OpenError::Io { path, source } => {
+                        assert_same_bytes(&path, &text);
+                        assert_eq!(source.kind(), std::io::ErrorKind::NotADirectory);
+                        assert_eq!(source.raw_os_error(), Some(NOT_A_DIRECTORY_NUMBER));
+                        assert_ne!(source.to_string(), NOT_A_FOLDER, "{text:?}, {named:?}");
+                    }
+                    other => panic!("{text:?}, {named:?}: {other:?}"),
+                }
+            }
+        }
+    }
+
+    // Finding 9 of the design review of 035 (L2 of 135; section 16 of 035): a link at the
+    // last part whose own text ends in `/` does not ask for a folder by the text of the
+    // path, and with `Refuse` the system does not follow it.
+    #[test]
+    fn a_link_whose_own_text_ends_in_a_slash_is_refused_as_a_link() {
+        let dir = tempfile::tempdir().unwrap();
+        let t = dir.path();
+        let real = below(t, b"real");
+        fs::write(&real, b"body").unwrap();
+        std::os::unix::fs::symlink(&real, below(t, b"l")).unwrap();
+        let ls = below(t, b"ls");
+        std::os::unix::fs::symlink("l/", &ls).unwrap();
+        assert_eq!(fs::read_link(&ls).unwrap().as_os_str().as_bytes(), b"l/");
+
+        assert_not_regular(open_regular(&ls, LastLink::Refuse), &ls, EntryKind::Link);
     }
 }

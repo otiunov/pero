@@ -31,10 +31,12 @@
 //!     refused. It is held inside that sandbox by what `Sandbox::command` sets, a cleared
 //!     environment without `HOME` and the three roots of the sandbox as variables; it stays
 //!     forbidden by this rule and is found by reading;
-//!   - by a `Command` that a test builds on a path of the binary and starts itself, whether
-//!     the path comes from `pero_exe()`, from `Command::get_program` of a command that
-//!     `Sandbox::command` built, from `std::env::current_exe()` or is written out: it
-//!     inherits the environment of the test, and **no code refuses it**. It is forbidden by
+//!   - by a `Command` that a test builds on a path of the binary and starts itself: it
+//!     inherits the environment of the test. The library gives a test no function for that
+//!     path: `pero_exe` is private to it (027-harness-exe-callers), so a test file that names
+//!     the function does not compile. A path that a test takes from `Command::get_program`
+//!     of a command that `Sandbox::command` built or from `std::env::current_exe()`, or
+//!     that it writes out, is still there, and **no code refuses it**. It is forbidden by
 //!     this rule and by the rule of the library, and it is found by reading;
 //!   - by the command of a step of a workflow that a daemon of a test runs: the daemon builds
 //!     the environment of a step and hands on nothing of its own, so such a step has no

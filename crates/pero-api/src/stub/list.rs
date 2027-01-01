@@ -38,8 +38,9 @@ fn in_scope(admitted: &Admitted, request: &RunListRequest, (space, workflow, _):
             .is_none_or(|named| named == workflow)
 }
 
-/// The answer for an address at which the state has no run.
-fn no_run(run: &RunRef) -> ApiError {
+/// The answer for an address at which the state has no run, for every command that names a
+/// run by its address.
+pub(super) fn no_run(run: &RunRef) -> ApiError {
     ApiError::new(
         ErrorCode::NotFound,
         format!(
