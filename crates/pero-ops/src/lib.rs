@@ -62,11 +62,48 @@
 //! ## What the crate does not do
 //!
 //! It removes nothing itself, renames nothing and creates nothing: everything below the data
-//! root that goes, goes through the store. It reads no clock and no date of a file, starts
+//! root that goes, goes through the store, and the built-in definition of the system space,
+//! too, is written by the store. It reads no clock and no date of a file, starts
 //! no process, sends no signal, uses no randomness, and neither logs nor prints: the report
 //! goes to the writer that the command is given.
+//!
+//! # The system space
+//!
+//! The system space is the built-in, API-managed space named `pero_config::SYSTEM_SPACE`.
+//! It holds one built-in workflow, [`PRUNE_WORKFLOW_NAME`], whose definition,
+//! [`PRUNE_WORKFLOW_YAML`], is embedded in the binary: once a day, one run at a time, one
+//! step that runs `pero prune --step` from the binary of the daemon.
+//!
+//! ## When the definition is written
+//!
+//! [`ensure_built_in`] writes the definition only when the store has no such workflow and
+//! the check that the caller passes in finds nothing, with both the layer `file` and the
+//! layer `environment` run. A version that is there is kept whatever its text is, also the
+//! definition of an earlier binary, and the check is not called for it. What cannot be read
+//! is not replaced, and a refused check writes nothing, not even a folder: the next start
+//! tries again. The crate does not depend on the preflight part; the check is a function.
+//!
+//! ## The variables and the notifications of the space
+//!
+//! The step needs two variables of its space, and the daemon sets both: [`PERO_EXE_VAR`],
+//! the path of the executable of the daemon, and [`DATA_ROOT_VAR`], the data root. The
+//! retention rules that are set follow as the other pairs of [`step_vars`]. [`system_vars`]
+//! gives these pairs and, after them, the `[vars]` of the main file, without the key
+//! `PERO_EXE` and without every key that begins with `PRUNE_`: those names belong to the
+//! daemon there, and the keys that are left out are returned.
+//!
+//! The system space has no secrets. [`system_notify`] takes, of a default notification list
+//! of the main file, the commands that name no secret, and returns the places of the others.
+//!
+//! ## What the daemon does
+//!
+//! At its start the daemon calls [`system_vars`] once, [`system_notify`] once for each of
+//! the two lists, builds the system space from the answers, and then calls
+//! [`ensure_built_in`] with the preflight check of that space, before it accepts its first
+//! connection. It logs what the three functions return; none of it refuses the start.
 
 mod prune;
+mod system;
 
 pub use prune::{
     ByAge, BySize, CleanupError, DAEMON_LOG_FILE, DAEMON_LOG_KEEP_BYTES, DAEMON_LOG_MAX_BYTES,
@@ -74,4 +111,8 @@ pub use prune::{
     KEEP_RUNS_VAR, KeptCounts, KeptRun, MAX_SIZE_MB_VAR, PruneArgs, PruneContext, PruneReport,
     PruneSettings, REPORT_NOTES_MAX, RootError, STEP_VAR_PREFIX, SettingsError, StepVarsError,
     StopError, Swept, daemon_log_path, prune, step_vars,
+};
+pub use system::{
+    EnsureError, Ensured, Kept, PERO_EXE_VAR, PRUNE_WORKFLOW_NAME, PRUNE_WORKFLOW_YAML,
+    SystemNotify, SystemVars, SystemVarsError, ensure_built_in, system_notify, system_vars,
 };
