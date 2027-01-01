@@ -816,9 +816,11 @@ dependencies = [
 name = "pero-engine"
 version = "0.1.0"
 dependencies = [
+ "jsonschema",
  "log",
  "pero-config",
  "pero-contracts",
+ "pero-platform",
  "pero-state",
  "pero-workflow",
  "pero-wrapper",

@@ -538,38 +538,48 @@ async fn case_32_retries_that_are_due_together_go_in_the_order_of_the_file() {
     assert_eq!(order, names(&["a 1", "b 1", "c 1", "a 2", "b 2", "c 2"]));
 }
 
-/// The workflow of case 33: neither file of the `check` exists.
+/// The workflow of case 44 of 205: neither file of the `check` exists.
 const CHECKED: &str = "steps:\n  - {id: a, run: echo a, check: {file: result.json, schema: schema.json}, retries: {attempts: 2, delay: 30s}}\n";
 
-/// Case 33 (NC1, NC2): a step with a `check` is not checked. An attempt that exits with 0
-/// makes the step `success`, whatever its output folder holds. Task 205 replaces this case.
+/// Case 44 of 205, in the place of case 33 of 201 (CK13, CK1, 201 RT2): an engine without
+/// a checker fails the check of an attempt that exits with 0, with a reason that says so,
+/// and the reason is retried like any other.
+///
+/// The test compares at the write `a waiting_for_retry` and does not await the end of the
+/// run: the step waits for its retry on a clock that nobody moves.
 #[tokio::test(flavor = "local")]
-async fn case_33_a_step_with_a_check_succeeds_unchecked() {
+async fn case_44_an_engine_without_a_checker_fails_the_check_and_the_step_is_retried() {
     let bench = Bench::new(CHECKED).await;
-    let run = bench.engine().start_run(start()).await.unwrap();
+    let _run = bench.engine().start_run(start()).await.unwrap();
     bench.events.seen_times("a running", 2).await;
     bench.clock.set(at(5));
     bench.launcher.end("a", 0);
-    assert_eq!(run.end().await.unwrap(), RunStatus::Success);
+    bench.events.seen("a waiting_for_retry").await;
 
     let state = bench.step("a").await;
-    assert_eq!(state.status, StepStatus::Success);
-    assert_eq!(state.retry_at, None);
+    assert_eq!(state.status, StepStatus::WaitingForRetry);
+    assert_eq!(state.retry_at, Some(at(35)));
     assert_eq!(state.attempts.len(), 1);
+    assert_eq!(state.attempts[0].ended_at, Some(at(5)));
     assert_eq!(state.attempts[0].exit_code, Some(0));
-    assert_eq!(state.attempts[0].reason, None);
-    assert_eq!(state.attempts[0].detail, None);
-    assert_eq!(bench.events.count("a waiting_for_retry"), 0);
-    assert_eq!(bench.clock.pending_sleeps(), 0);
+    assert_eq!(state.attempts[0].signal, None);
+    assert_eq!(state.attempts[0].reason, Some(FailureReason::CheckFailed));
+    assert_eq!(
+        state.attempts[0].detail.as_deref(),
+        Some("the result check could not be made: this engine has no result checker")
+    );
+    // The sleep of the check is gone: the one that is left is the wait for the retry.
+    assert_eq!(bench.clock.pending_sleeps(), 1);
+    assert_eq!(bench.clock.next_deadline(), Some(at(35)));
     assert_eq!(bench.launcher.launched(), ["a"]);
 }
 
-/// Case 33 (NC1): an attempt of such a step that fails is retried as that of a step
-/// without a `check`, with the reason that its exit gives. Task 205 replaces this case.
+/// Case 44 of 205 (CK1): the same start with the code 1. No check is due for an attempt
+/// that failed anyway: the reason is that of the exit, and there is no `detail`.
 #[tokio::test(flavor = "local")]
-async fn case_33_a_failed_attempt_of_a_step_with_a_check_is_retried() {
+async fn case_44_an_attempt_that_failed_anyway_is_not_checked() {
     let bench = Bench::new(CHECKED).await;
-    let run = bench.engine().start_run(start()).await.unwrap();
+    let _run = bench.engine().start_run(start()).await.unwrap();
     bench.events.seen_times("a running", 2).await;
     bench.clock.set(at(5));
     bench.launcher.end("a", 1);
@@ -579,15 +589,7 @@ async fn case_33_a_failed_attempt_of_a_step_with_a_check_is_retried() {
     assert_eq!(state.status, StepStatus::WaitingForRetry);
     assert_eq!(state.retry_at, Some(at(35)));
     assert_eq!(state.attempts.len(), 1);
+    assert_eq!(state.attempts[0].exit_code, Some(1));
     assert_eq!(state.attempts[0].reason, Some(FailureReason::ExitCode));
     assert_eq!(state.attempts[0].detail, None);
-
-    bench.clock.set(at(35));
-    bench.events.seen_times("a running", 4).await;
-    bench.launcher.end("a", 0);
-    assert_eq!(run.end().await.unwrap(), RunStatus::Success);
-    let state = bench.step("a").await;
-    assert_eq!(state.attempts.len(), 2);
-    assert_eq!(state.attempts[1].reason, None);
-    assert_eq!(state.retry_at, None);
 }

@@ -15,6 +15,7 @@ use pero_contracts::{
 use pero_state::{CreateRunError, HistoryStore, NewRun, RunStore, WorkflowStore};
 use tokio::task::JoinHandle;
 
+use crate::checker::{NoChecker, ResultChecker};
 use crate::error::{RunError, StartRunError};
 use crate::gate::{Gate, Unlimited};
 use crate::held::{HeldRuns, Hold};
@@ -137,7 +138,7 @@ impl StartedRun {
 /// thread, and holds nothing but the values it was built with. A run that rests in needs
 /// attention costs one entry of a private list: its address and its run permit, which the
 /// engine keeps until it is dropped.
-pub struct Engine<S, P, L, G = Unlimited, H = NoHistory> {
+pub struct Engine<S, P, L, G = Unlimited, H = NoHistory, C = NoChecker> {
     pub(crate) store: Rc<S>,
     pub(crate) spaces: Rc<Spaces>,
     pub(crate) secrets: Rc<P>,
@@ -145,14 +146,16 @@ pub struct Engine<S, P, L, G = Unlimited, H = NoHistory> {
     pub(crate) gate: Rc<G>,
     /// The run history that the notifications read.
     pub(crate) history: Rc<H>,
+    /// Who makes the result checks. The engine holds it as a value and starts nothing for it.
+    pub(crate) checker: Rc<C>,
     pub(crate) clock: SharedClock,
     pub(crate) settings: Rc<EngineSettings>,
     /// The runs that this engine drives, adopts or holds at rest.
     pub(crate) held: Rc<HeldRuns>,
 }
 
-impl<S, P, L, G, H> Clone for Engine<S, P, L, G, H> {
-    fn clone(&self) -> Engine<S, P, L, G, H> {
+impl<S, P, L, G, H, C> Clone for Engine<S, P, L, G, H, C> {
+    fn clone(&self) -> Engine<S, P, L, G, H, C> {
         Engine {
             store: Rc::clone(&self.store),
             spaces: Rc::clone(&self.spaces),
@@ -160,6 +163,7 @@ impl<S, P, L, G, H> Clone for Engine<S, P, L, G, H> {
             launcher: Rc::clone(&self.launcher),
             gate: Rc::clone(&self.gate),
             history: Rc::clone(&self.history),
+            checker: Rc::clone(&self.checker),
             clock: SharedClock::clone(&self.clock),
             settings: Rc::clone(&self.settings),
             held: Rc::clone(&self.held),
@@ -167,13 +171,14 @@ impl<S, P, L, G, H> Clone for Engine<S, P, L, G, H> {
     }
 }
 
-impl<S, P, L> Engine<S, P, L, Unlimited, NoHistory>
+impl<S, P, L> Engine<S, P, L, Unlimited, NoHistory, NoChecker>
 where
     S: RunStore + WorkflowStore + 'static,
     P: SecretProvider + 'static,
     L: StepLauncher + 'static,
 {
-    /// An engine with the gate that admits everything and the history that knows no run.
+    /// An engine with the gate that admits everything, the history that knows no run and
+    /// no result checker: every result check of such an engine fails, and says why.
     pub fn new(
         store: Rc<S>,
         spaces: Rc<Spaces>,
@@ -181,7 +186,7 @@ where
         launcher: Rc<L>,
         clock: SharedClock,
         settings: EngineSettings,
-    ) -> Engine<S, P, L, Unlimited, NoHistory> {
+    ) -> Engine<S, P, L, Unlimited, NoHistory, NoChecker> {
         Engine {
             store,
             spaces,
@@ -189,6 +194,7 @@ where
             launcher,
             gate: Rc::new(Unlimited),
             history: Rc::new(NoHistory),
+            checker: Rc::new(NoChecker),
             clock,
             settings: Rc::new(settings),
             held: Rc::default(),
@@ -210,13 +216,14 @@ pub(crate) struct Accepted {
     pub(crate) workflow: Workflow,
 }
 
-impl<S, P, L, G, H> Engine<S, P, L, G, H>
+impl<S, P, L, G, H, C> Engine<S, P, L, G, H, C>
 where
     S: RunStore + WorkflowStore + 'static,
     P: SecretProvider + 'static,
     L: StepLauncher + 'static,
     G: Gate + 'static,
     H: HistoryStore + 'static,
+    C: ResultChecker + 'static,
 {
     /// The same engine with another gate.
     ///
@@ -224,7 +231,7 @@ where
     /// no run. It has a list of its own, which is empty, so it would adopt a run that the
     /// first engine still drives, and a run that rests in the first engine would stay
     /// there with its run permit.
-    pub fn with_gate<G2: Gate + 'static>(self, gate: Rc<G2>) -> Engine<S, P, L, G2, H> {
+    pub fn with_gate<G2: Gate + 'static>(self, gate: Rc<G2>) -> Engine<S, P, L, G2, H, C> {
         Engine {
             store: self.store,
             spaces: self.spaces,
@@ -232,6 +239,7 @@ where
             launcher: self.launcher,
             gate,
             history: self.history,
+            checker: self.checker,
             clock: self.clock,
             settings: self.settings,
             held: Rc::default(),
@@ -247,7 +255,7 @@ where
     pub fn with_history<H2: HistoryStore + 'static>(
         self,
         history: Rc<H2>,
-    ) -> Engine<S, P, L, G, H2> {
+    ) -> Engine<S, P, L, G, H2, C> {
         Engine {
             store: self.store,
             spaces: self.spaces,
@@ -255,6 +263,31 @@ where
             launcher: self.launcher,
             gate: self.gate,
             history,
+            checker: self.checker,
+            clock: self.clock,
+            settings: self.settings,
+            held: Rc::default(),
+        }
+    }
+
+    /// The same engine with the checker that makes its result checks.
+    ///
+    /// Call it before the engine starts or adopts a run: the engine that it returns holds
+    /// no run. It has a list of its own, which is empty, so it would adopt a run that the
+    /// first engine still drives, and a run that rests in the first engine would stay
+    /// there with its run permit.
+    pub fn with_checker<C2: ResultChecker + 'static>(
+        self,
+        checker: Rc<C2>,
+    ) -> Engine<S, P, L, G, H, C2> {
+        Engine {
+            store: self.store,
+            spaces: self.spaces,
+            secrets: self.secrets,
+            launcher: self.launcher,
+            gate: self.gate,
+            history: self.history,
+            checker,
             clock: self.clock,
             settings: self.settings,
             held: Rc::default(),
