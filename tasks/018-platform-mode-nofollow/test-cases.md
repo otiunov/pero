@@ -2,6 +2,8 @@
 
 Design iteration 3. Against iteration 2: the cases 1 to 49 keep their numbers, and their rows are unchanged but for the cases 39, 46, 48 and 49. Two cases are new and are numbered after the others: 50, of kind A, and 51, of kind U (design review 2, findings E and F). The convention “The swap” names case 50, the times of iteration 3 and, in its last rule, the counts that a round waits for. The statement numbers refer to `spec.md`: M, K, L, P, B, E, S and W to its section 5, T to section 7, C to section 8, R to section 9, D to section 3 and Q to section 2.
 
+Task 037-platform-mode-slash-macos-26 changed no case of this file. Statement L2, which case 15 holds, got a second half, and the new statement L5 says that a path that asks for a folder changes no mode. Case 15 is unchanged and still passes: its seven answers are those of L5. The other cases of L5 are the cases 2 to 5 and 7 to 11 of `tasks/037-platform-mode-slash-macos-26/test-cases.md`, in the target `platform_mode_slash` and in the unit tests of `src/mode.rs`; one new row of the coverage table names them. The old and the new text stand in section 11 of `tasks/037-platform-mode-slash-macos-26/spec.md`. This file holds the new text, and it holds from the merge of 037.
+
 Kinds, as 135 and 017 use them:
 
 - **A**: acceptance test, written before development from the specification alone. Frozen. The cases 1 to 26 and 50. In the new target `tests/acceptance/tests/platform_mode/`, with a `main.rs` that lists its modules (T1). No file of the targets `platform`, `platform_group_members` and `platform_open` is changed.
@@ -211,6 +213,7 @@ They are written by the developer, next to the code. The cases 27 to 29 run on b
 | K5 | 9 |
 | L1 | 14, 23, 26 |
 | L2 | 15 |
+| L5 | 15; the cases 2 to 5 and 7 to 11 of 037 (text of 037) |
 | L3 | 7 |
 | L4 | 20 |
 | P1 | 16 |
