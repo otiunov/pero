@@ -2,6 +2,7 @@
 //! the rules that the acceptance test author asked a unit test for (`notes.md` of the task).
 
 mod broken;
+mod closing;
 mod ends;
 mod halted;
 mod order;

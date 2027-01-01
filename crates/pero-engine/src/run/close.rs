@@ -1,0 +1,312 @@
+//! The close of a run: the hooks and the notification, when nothing of the steps runs or
+//! waits any more.
+//!
+//! A close is one straight sequence inside the run task. Its commands, the entries, run
+//! one at a time: an entry starts only when the end of the entry before it is written. An
+//! entry is an attempt like that of a step, with the same start and the same end, but
+//! nothing follows from its end: it is not retried, it marks nothing, and it changes
+//! neither the verdict nor the status of the run. Only a failure of the engine itself ends
+//! a close early: a refused write, or an entry without a result whose wrapper was not seen
+//! to end before a run would be finished.
+
+use pero_config::SecretProvider;
+use pero_contracts::state::{CommandList, RunStatus, StateFile, StepKey, StepState, StepStatus};
+use pero_contracts::workflow::{DEFAULT_GRACE, Hook};
+use pero_state::{HistoryStore, RunStore, WorkflowStore};
+
+use super::{Command, Driver, Told, record_end};
+use crate::attempt::{open, record_start_failure};
+use crate::environment::error_line;
+use crate::error::{RunError, StepStartError};
+use crate::gate::Gate;
+use crate::launch::{StartedAttempt, StepLauncher};
+use crate::notify::{
+    Health, LookBack, NOTIFY_LOOK_BACK, NotifyEvent, failed_step, look_back, notify_commands,
+    notify_event,
+};
+
+impl<S, P, L, G, H> Driver<S, P, L, G, H>
+where
+    S: RunStore + WorkflowStore + 'static,
+    P: SecretProvider + 'static,
+    L: StepLauncher + 'static,
+    G: Gate + 'static,
+    H: HistoryStore + 'static,
+{
+    /// Runs the close of a run that is at rest. `status` is the verdict, `success` or
+    /// `failed`, in the close before the finished write, and `needs_attention` in the close
+    /// of a run that has a lost step. A close without an entry does nothing at all.
+    pub(super) async fn close(&mut self, status: RunStatus) {
+        let Some(now) = Health::of(status) else {
+            return;
+        };
+        // The hooks of this close, in their order. `always` belongs to the end of a run,
+        // and a run that needs attention has not ended.
+        let hooks: Vec<(CommandList, Vec<Hook>)> = match status {
+            RunStatus::Success => vec![
+                (CommandList::OnSuccess, self.workflow.on_success.clone()),
+                (CommandList::Always, self.workflow.always.clone()),
+            ],
+            RunStatus::Failed => vec![
+                (CommandList::OnFailure, self.workflow.on_failure.clone()),
+                (CommandList::Always, self.workflow.always.clone()),
+            ],
+            _ => vec![(CommandList::OnFailure, self.workflow.on_failure.clone())],
+        };
+        let failed_step = failed_step(&self.steps);
+        for (list, commands) in hooks {
+            let told = Told {
+                list,
+                status,
+                failed_step: failed_step.clone(),
+            };
+            if !self.run_list(&commands, &told).await {
+                return;
+            }
+        }
+
+        // The notification comes last. Its list is read now, from the space as the engine
+        // holds it; an empty list asks the history nothing.
+        let event = NotifyEvent::of(now);
+        let defaults: Vec<Hook> = self
+            .engine
+            .spaces
+            .get(&self.run.space)
+            .map(|space| match event {
+                NotifyEvent::Failed => space.notify_failed().to_vec(),
+                NotifyEvent::Recovered => space.notify_recovered().to_vec(),
+            })
+            .unwrap_or_default();
+        let commands = notify_commands(&self.workflow, event, &defaults);
+        if commands.is_empty() {
+            return;
+        }
+        // One look-back for the close, whatever the number of commands.
+        let before = match look_back(self.engine.history.as_ref(), &self.run).await {
+            LookBack::Before(before) => before,
+            LookBack::Bound => {
+                log::warn!(
+                    "run {} of the workflow {} in the space {}: no earlier run with an outcome within {NOTIFY_LOOK_BACK} pages of the run history, the notification is decided as for a first run",
+                    self.run.run_id,
+                    self.run.workflow,
+                    self.run.space
+                );
+                None
+            }
+            LookBack::Failed(error) => {
+                log::warn!(
+                    "run {} of the workflow {} in the space {}: cannot read the run history, the notification is decided as for a first run: {}",
+                    self.run.run_id,
+                    self.run.workflow,
+                    self.run.space,
+                    error_line(&error)
+                );
+                None
+            }
+        };
+        if notify_event(before, now) != Some(event) {
+            return;
+        }
+        let list = event.list();
+        log::info!(
+            "run {} of the workflow {} in the space {}: the notification {list} fires with {} commands",
+            self.run.run_id,
+            self.run.workflow,
+            self.run.space,
+            commands.len()
+        );
+        let told = Told {
+            list,
+            status,
+            failed_step,
+        };
+        self.run_list(&commands, &told).await;
+    }
+
+    /// Runs the entries of one list, from the index 0, one after the other. The answer is
+    /// `false` when the run is broken: nothing more starts then.
+    async fn run_list(&mut self, commands: &[Hook], told: &Told) -> bool {
+        for (index, hook) in (0u32..).zip(commands) {
+            if self.broken.is_some() {
+                return false;
+            }
+            self.run_entry(index, hook, told).await;
+        }
+        self.broken.is_none()
+    }
+
+    /// One entry from the request to the gate to the write of its end.
+    async fn run_entry(&mut self, index: u32, hook: &Hook, told: &Told) {
+        let key = StepKey::Entry {
+            list: told.list,
+            index,
+        };
+        // Dropped when this function returns: after the last write of the entry.
+        let _permit = self.engine.gate.step(&self.run, &key, None).await;
+
+        // An entry has a state only when it starts: the first write creates its folder.
+        let place = match self.entries.iter().position(|state| state.step == key) {
+            Some(place) => place,
+            None => {
+                self.entries.push(StepState {
+                    format: StepState::FORMAT,
+                    run_id: self.run.run_id.clone(),
+                    step: key.clone(),
+                    status: StepStatus::Waiting,
+                    not_run: None,
+                    reused_from: None,
+                    retry_at: None,
+                    invocation: None,
+                    attempts: Vec::new(),
+                });
+                let place = self.entries.len() - 1;
+                if !self.write_entry(place).await {
+                    return;
+                }
+                place
+            }
+        };
+        let attempts = self
+            .entries
+            .get(place)
+            .map_or(0, |state| state.attempts.len());
+        let number = u32::try_from(attempts).unwrap_or(u32::MAX - 1) + 1;
+        let started_at = self.engine.clock.now();
+
+        let command = Command {
+            key: &key,
+            run: &hook.run,
+            workdir: hook.workdir.as_deref(),
+            secrets: &hook.secrets,
+            timeout: self.workflow.hook_timeout(hook),
+            grace: DEFAULT_GRACE,
+            told: Some(told),
+        };
+        let (launch, invocation) = match self.prepare(&command, number).await {
+            Ok(prepared) => prepared,
+            Err(error) => {
+                // No invocation is written: the attempt never came to a launch.
+                if let Some(state) = self.entries.get_mut(place) {
+                    let mut attempt = open(number, started_at);
+                    record_start_failure(&mut attempt, error_line(&error));
+                    state.attempts.push(attempt);
+                }
+                self.end_entry(place, StepStatus::Failed).await;
+                return;
+            }
+        };
+
+        if let Some(state) = self.entries.get_mut(place) {
+            state.status = StepStatus::Running;
+            state.invocation = Some(invocation);
+            state.attempts.push(open(number, started_at));
+        }
+        // The state with the open attempt is on disk before the launcher is called.
+        if !self.write_entry(place).await {
+            return;
+        }
+
+        let started = match self.engine.launcher.start(launch).await {
+            Ok(started) => started,
+            Err(source) => {
+                let error = StepStartError::Launch(Box::new(source));
+                if let Some(attempt) = self
+                    .entries
+                    .get_mut(place)
+                    .and_then(|state| state.attempts.last_mut())
+                {
+                    record_start_failure(attempt, error_line(&error));
+                }
+                self.end_entry(place, StepStatus::Failed).await;
+                return;
+            }
+        };
+
+        if let Some(process) = started.process()
+            && let Some(attempt) = self
+                .entries
+                .get_mut(place)
+                .and_then(|state| state.attempts.last_mut())
+        {
+            attempt.process = Some(process.clone());
+            // A refusal breaks the run; the entry runs all the same and is awaited, and
+            // the write of its end is tried.
+            self.write_entry(place).await;
+        }
+
+        let waited = started.wait().await;
+        if let Err(error) = &waited {
+            log::warn!(
+                "run {} of the workflow {} in the space {}, step {key}, attempt {number}: the wait for the wrapper failed, the result decides: {}",
+                self.run.run_id,
+                self.run.workflow,
+                self.run.space,
+                error_line(error)
+            );
+        }
+        // The result is read once and decides.
+        let read = self.engine.store.step_result(&self.run, &key, number).await;
+        let found_at = self.engine.clock.now();
+        let status = record_end(
+            self.entries.get_mut(place),
+            number,
+            read.map_err(|error| error_line(&error)),
+            found_at,
+        );
+        self.end_entry(place, status).await;
+
+        // Without a result and without an end of the wrapper that was seen, the wrapper
+        // may still write: a run must not be finished over it. A run that needs attention
+        // is not finished here, so its close goes on.
+        if status == StepStatus::Lost && waited.is_err() && told.status != RunStatus::NeedsAttention
+        {
+            self.break_run(RunError::Unsettled {
+                run: self.run.clone(),
+                step: key,
+            });
+        }
+    }
+
+    /// Writes the end of an entry, once, and logs an attempt that ended with a reason.
+    /// Nothing else follows from the end of an entry.
+    async fn end_entry(&mut self, place: usize, status: StepStatus) {
+        let Some(state) = self.entries.get_mut(place) else {
+            return;
+        };
+        state.status = status;
+        if let Some(attempt) = state.attempts.last()
+            && let Some(reason) = attempt.reason
+        {
+            // The reason only: the detail of the attempt stays in its state.
+            log::warn!(
+                "run {} of the workflow {} in the space {}, step {}, attempt {}: ended with the reason {reason}",
+                self.run.run_id,
+                self.run.workflow,
+                self.run.space,
+                state.step,
+                attempt.number
+            );
+        }
+        self.write_entry(place).await;
+    }
+
+    /// Writes the state of one entry. A refusal breaks the run; the answer says whether it
+    /// was written.
+    async fn write_entry(&mut self, place: usize) -> bool {
+        let Some(state) = self.entries.get(place) else {
+            return false;
+        };
+        match self.engine.store.write_step_state(&self.run, state).await {
+            Ok(()) => true,
+            Err(source) => {
+                let step = state.step.clone();
+                self.break_run(RunError::WriteStepState {
+                    run: self.run.clone(),
+                    step,
+                    source: Box::new(source),
+                });
+                false
+            }
+        }
+    }
+}
