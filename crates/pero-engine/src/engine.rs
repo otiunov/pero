@@ -17,6 +17,7 @@ use tokio::task::JoinHandle;
 
 use crate::error::{RunError, StartRunError};
 use crate::gate::{Gate, Unlimited};
+use crate::held::{HeldRuns, Hold};
 use crate::launch::StepLauncher;
 use crate::notify::NoHistory;
 use crate::run::{Plan, drive};
@@ -99,15 +100,17 @@ impl RunStart {
     }
 }
 
-/// A run that the engine created and drives. Dropping it changes nothing: the run goes on.
+/// A run that the engine drives: one that it created, or one that it adopted. Dropping it
+/// changes nothing: the run goes on.
 #[derive(Debug)]
 pub struct StartedRun {
-    summary: RunSummary,
-    task: JoinHandle<Result<RunStatus, RunError>>,
+    pub(crate) summary: RunSummary,
+    pub(crate) task: JoinHandle<Result<RunStatus, RunError>>,
 }
 
 impl StartedRun {
-    /// The run as it was created: status `queued`.
+    /// The run as it was created, with the status `queued`; for an adopted run, the run as
+    /// `Engine::adopt` read it.
     pub fn summary(&self) -> &RunSummary {
         &self.summary
     }
@@ -130,8 +133,10 @@ impl StartedRun {
 
 /// The run engine. A clone is the same engine.
 ///
-/// An engine that drives no run has no task, no timer and no thread, and holds nothing but
-/// the values it was built with.
+/// An engine that drives no run and holds no run at rest has no task, no timer and no
+/// thread, and holds nothing but the values it was built with. A run that rests in needs
+/// attention costs one entry of a private list: its address and its run permit, which the
+/// engine keeps until it is dropped.
 pub struct Engine<S, P, L, G = Unlimited, H = NoHistory> {
     pub(crate) store: Rc<S>,
     pub(crate) spaces: Rc<Spaces>,
@@ -142,6 +147,8 @@ pub struct Engine<S, P, L, G = Unlimited, H = NoHistory> {
     pub(crate) history: Rc<H>,
     pub(crate) clock: SharedClock,
     pub(crate) settings: Rc<EngineSettings>,
+    /// The runs that this engine drives, adopts or holds at rest.
+    pub(crate) held: Rc<HeldRuns>,
 }
 
 impl<S, P, L, G, H> Clone for Engine<S, P, L, G, H> {
@@ -155,6 +162,7 @@ impl<S, P, L, G, H> Clone for Engine<S, P, L, G, H> {
             history: Rc::clone(&self.history),
             clock: SharedClock::clone(&self.clock),
             settings: Rc::clone(&self.settings),
+            held: Rc::clone(&self.held),
         }
     }
 }
@@ -183,6 +191,7 @@ where
             history: Rc::new(NoHistory),
             clock,
             settings: Rc::new(settings),
+            held: Rc::default(),
         }
     }
 }
@@ -210,6 +219,11 @@ where
     H: HistoryStore + 'static,
 {
     /// The same engine with another gate.
+    ///
+    /// Call it before the engine starts or adopts a run: the engine that it returns holds
+    /// no run. It has a list of its own, which is empty, so it would adopt a run that the
+    /// first engine still drives, and a run that rests in the first engine would stay
+    /// there with its run permit.
     pub fn with_gate<G2: Gate + 'static>(self, gate: Rc<G2>) -> Engine<S, P, L, G2, H> {
         Engine {
             store: self.store,
@@ -220,10 +234,16 @@ where
             history: self.history,
             clock: self.clock,
             settings: self.settings,
+            held: Rc::default(),
         }
     }
 
     /// The same engine with the run history that the notifications read.
+    ///
+    /// Call it before the engine starts or adopts a run: the engine that it returns holds
+    /// no run. It has a list of its own, which is empty, so it would adopt a run that the
+    /// first engine still drives, and a run that rests in the first engine would stay
+    /// there with its run permit.
     pub fn with_history<H2: HistoryStore + 'static>(
         self,
         history: Rc<H2>,
@@ -237,7 +257,32 @@ where
             history,
             clock: self.clock,
             settings: self.settings,
+            held: Rc::default(),
         }
+    }
+
+    /// Starts the run task of a run and answers with its handle. `hold` is the place of
+    /// the run in the list of this engine: the run leaves the list when its task ends, in
+    /// whatever way, unless it ends at rest in needs attention. Then the run stays in the
+    /// list, with its run permit.
+    pub(crate) fn spawn(
+        &self,
+        plan: Plan,
+        hold: Option<Hold>,
+    ) -> JoinHandle<Result<RunStatus, RunError>> {
+        let engine = self.clone();
+        tokio::task::spawn_local(async move {
+            let (answer, permit) = drive(engine, plan).await;
+            match (&answer, hold) {
+                (Ok(RunStatus::NeedsAttention), Some(hold)) => hold.rest(Box::new(permit)),
+                (_, hold) => {
+                    // The run permit goes back first, and then the run leaves the list.
+                    drop(permit);
+                    drop(hold);
+                }
+            }
+            answer
+        })
     }
 
     /// Creates a run and starts driving it. Must be called on the local runtime.
@@ -404,8 +449,12 @@ where
             context: new.context,
             state: new.state,
             steps: new.steps,
+            entries: Vec::new(),
         };
-        let task = tokio::task::spawn_local(drive(self.clone(), plan));
+        // The run is in the list from this moment. The list cannot hold it already: the
+        // store has just created the run, so no run of this address had a folder.
+        let hold = Hold::take(&self.held, &plan.run);
+        let task = self.spawn(plan, hold);
         Ok(StartedRun { summary, task })
     }
 }

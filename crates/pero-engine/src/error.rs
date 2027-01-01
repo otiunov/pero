@@ -7,7 +7,9 @@ use pero_contracts::api::RunRef;
 use pero_contracts::state::StepKey;
 use pero_contracts::workflow::{ParamName, ParamValueError, SecretName};
 use pero_contracts::{SpaceName, WorkflowName};
-use pero_state::{CreateRunError, ReadWorkflowError, WriteStateError};
+use pero_state::{
+    CreateRunError, ReadStateError, ReadWorkflowError, StorageError, WriteStateError,
+};
 use pero_workflow::FileError;
 use pero_wrapper::StartError;
 
@@ -149,6 +151,85 @@ pub enum RunError {
     Gone {
         /// The run.
         run: RunRef,
+    },
+}
+
+/// Why a run was not adopted.
+#[derive(Debug, thiserror::Error)]
+pub enum AdoptError {
+    /// The engine drives the run, holds it at rest, or another `adopt` of it is under way.
+    #[error("the run {} is already held by this engine", .run.run_id)]
+    Held {
+        /// The run.
+        run: RunRef,
+    },
+    /// The store could not take the run.
+    #[error("cannot take the run {}", .run.run_id)]
+    Take {
+        /// The run.
+        run: RunRef,
+        /// The answer of the store.
+        #[source]
+        source: Box<StorageError>,
+    },
+    /// The configuration has no space of the run.
+    #[error("the space {} of the run {} is not known", .run.space, .run.run_id)]
+    UnknownSpace {
+        /// The run.
+        run: RunRef,
+    },
+    /// A document of the run could not be read.
+    #[error("cannot read the documents of the run {}", .run.run_id)]
+    Read {
+        /// The run.
+        run: RunRef,
+        /// The answer of the store.
+        #[source]
+        source: Box<ReadStateError>,
+    },
+    /// The run has a marker and a run folder and no run state.
+    #[error("the run {} has no run state", .run.run_id)]
+    NoRunState {
+        /// The run.
+        run: RunRef,
+    },
+    /// The run has no context.
+    #[error("the run {} has no run context", .run.run_id)]
+    NoContext {
+        /// The run.
+        run: RunRef,
+    },
+    /// The workflow copy of the run does not pass the check of the workflow format.
+    #[error("the workflow copy of the run {} is not valid", .run.run_id)]
+    Workflow {
+        /// The run.
+        run: RunRef,
+        /// The answer of the check.
+        #[source]
+        source: Box<FileError>,
+    },
+    /// A step of the run has no state, or a state that the engine does not write.
+    #[error("the state of the step {step} of the run {} cannot be taken up", .run.run_id)]
+    StepState {
+        /// The run.
+        run: RunRef,
+        /// The first such command, in the order of the workflow file and then of the keys.
+        step: StepKey,
+    },
+    /// The run state holds a cancel request. Until 204 such a run is not adopted.
+    #[error("the run {} has a cancel request", .run.run_id)]
+    CancelRequested {
+        /// The run.
+        run: RunRef,
+    },
+    /// The run was found finished, and the store refused the write that removes its marker.
+    #[error("cannot write the finished state of the run {}", .run.run_id)]
+    Write {
+        /// The run.
+        run: RunRef,
+        /// The answer of the store.
+        #[source]
+        source: Box<WriteStateError>,
     },
 }
 

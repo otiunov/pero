@@ -14,15 +14,14 @@ use pero_contracts::state::{CommandList, RunStatus, StateFile, StepKey, StepStat
 use pero_contracts::workflow::{DEFAULT_GRACE, Hook};
 use pero_state::{HistoryStore, RunStore, WorkflowStore};
 
-use super::{Command, Driver, Told, record_end};
+use super::{Command, Driver, Told, entry_is_due, list_has_fired, record_end};
 use crate::attempt::{open, record_start_failure};
 use crate::environment::error_line;
 use crate::error::{RunError, StepStartError};
 use crate::gate::Gate;
 use crate::launch::{StartedAttempt, StepLauncher};
 use crate::notify::{
-    Health, LookBack, NOTIFY_LOOK_BACK, NotifyEvent, failed_step, look_back, notify_commands,
-    notify_event,
+    Health, LookBack, NOTIFY_LOOK_BACK, NotifyEvent, failed_step, look_back, notify_event,
 };
 
 impl<S, P, L, G, H> Driver<S, P, L, G, H>
@@ -68,17 +67,26 @@ where
         // The notification comes last. Its list is read now, from the space as the engine
         // holds it; an empty list asks the history nothing.
         let event = NotifyEvent::of(now);
-        let defaults: Vec<Hook> = self
-            .engine
-            .spaces
-            .get(&self.run.space)
-            .map(|space| match event {
-                NotifyEvent::Failed => space.notify_failed().to_vec(),
-                NotifyEvent::Recovered => space.notify_recovered().to_vec(),
-            })
-            .unwrap_or_default();
-        let commands = notify_commands(&self.workflow, event, &defaults);
+        let commands = self.notify_list(event);
         if commands.is_empty() {
+            return;
+        }
+        let list = event.list();
+        let told = Told {
+            list,
+            status,
+            failed_step,
+        };
+        // An entry of the list has a state: an earlier daemon decided that the event
+        // fires. The decision stands, the entries that are due run, and the history is
+        // not read.
+        if list_has_fired(&self.entries, list) {
+            self.run_list(&commands, &told).await;
+            return;
+        }
+        // A run that was found at rest in needs attention is not decided again: only the
+        // run task that brought the run to its attention close decides.
+        if status == RunStatus::NeedsAttention && !self.brought {
             return;
         }
         // One look-back for the close, whatever the number of commands.
@@ -107,7 +115,6 @@ where
         if notify_event(before, now) != Some(event) {
             return;
         }
-        let list = event.list();
         log::info!(
             "run {} of the workflow {} in the space {}: the notification {list} fires with {} commands",
             self.run.run_id,
@@ -115,36 +122,39 @@ where
             self.run.space,
             commands.len()
         );
-        let told = Told {
-            list,
-            status,
-            failed_step,
-        };
         self.run_list(&commands, &told).await;
     }
 
-    /// Runs the entries of one list, from the index 0, one after the other. The answer is
-    /// `false` when the run is broken: nothing more starts then.
+    /// Runs the entries of one list that are due, from the index 0, one after the other.
+    /// An entry that has an attempt is passed over: it started in an earlier daemon, and
+    /// no entry is started twice. The answer is `false` when the run is broken: nothing
+    /// more starts then.
     async fn run_list(&mut self, commands: &[Hook], told: &Told) -> bool {
         for (index, hook) in (0u32..).zip(commands) {
             if self.broken.is_some() {
                 return false;
             }
-            self.run_entry(index, hook, told).await;
+            let key = StepKey::Entry {
+                list: told.list,
+                index,
+            };
+            if entry_is_due(&self.entries, &key) {
+                self.run_entry(key, hook, told).await;
+            }
         }
         self.broken.is_none()
     }
 
     /// One entry from the request to the gate to the write of its end.
-    async fn run_entry(&mut self, index: u32, hook: &Hook, told: &Told) {
-        let key = StepKey::Entry {
-            list: told.list,
-            index,
-        };
+    async fn run_entry(&mut self, key: StepKey, hook: &Hook, told: &Told) {
+        if told.list == CommandList::OnFailure {
+            self.brought = true;
+        }
         // Dropped when this function returns: after the last write of the entry.
         let _permit = self.engine.gate.step(&self.run, &key, None).await;
 
-        // An entry has a state only when it starts: the first write creates its folder.
+        // An entry gets its first state when it starts, unless an earlier daemon wrote it
+        // and did not get to the start: the first write creates its folder.
         let place = match self.entries.iter().position(|state| state.step == key) {
             Some(place) => place,
             None => {
@@ -269,7 +279,8 @@ where
 
     /// Writes the end of an entry, once, and logs an attempt that ended with a reason.
     /// Nothing else follows from the end of an entry.
-    async fn end_entry(&mut self, place: usize, status: StepStatus) {
+    pub(super) async fn end_entry(&mut self, place: usize, status: StepStatus) {
+        self.brought = true;
         let Some(state) = self.entries.get_mut(place) else {
             return;
         };
