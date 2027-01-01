@@ -8,7 +8,7 @@ name: prune
 description: Deletes old runs and logs
 vars: [PERO_EXE, PRUNE_DATA_ROOT]
 schedule:
-  cron: "30 2 * * *"
+  cron: "30 4 * * *"
 concurrency:
   max_runs: 1
   on_overlap: skip
