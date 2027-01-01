@@ -789,6 +789,14 @@ async fn case_21_a_reused_step_and_a_state_that_the_workflow_does_not_know() {
         &[run_state(RunStatus::Running, None)],
     )
     .await;
+    // 207 LK3: the run that `reused_from` names holds the output folder of `a`.
+    let origin = crate::support::run_of("2026-12-24T03-00-00Z_0007");
+    let output =
+        pero_state::RunStore::step_files(&*kit.fx.store, &origin, &crate::support::key("a"))
+            .output_dir;
+    if let Err(error) = std::fs::create_dir_all(&output) {
+        panic!("cannot create the folder {output}: {error}");
+    }
     let engine = kit.engine();
 
     let run = kit.driven_at(&engine, 100).await;
