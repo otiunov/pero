@@ -54,7 +54,8 @@ impl fmt::Debug for StepLaunch {
     }
 }
 
-/// Asks the wrapper of one started attempt to stop its command. Nothing in this task calls it.
+/// Asks the wrapper of one started attempt to stop its command. The run task that started
+/// the attempt calls it at most once, when its run is cancelled.
 pub type StopFn = Box<dyn Fn() -> Result<StopRequest, StopError>>;
 
 /// Starts attempts.
@@ -69,6 +70,12 @@ pub trait StepLauncher {
     /// "unknown", never "gone".
     fn is_alive(&self, process: &ProcessRef) -> Result<bool, ProcessRefError> {
         pero_wrapper::wrapper_is_alive(process)
+    }
+
+    /// Asks the wrapper process that a step state names to stop its command, when that
+    /// process still runs. It does not wait for the command to end, and it is never a kill.
+    fn request_stop(&self, process: &ProcessRef) -> Result<StopRequest, StopError> {
+        pero_wrapper::request_stop(process)
     }
 }
 

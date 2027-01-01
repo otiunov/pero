@@ -15,24 +15,36 @@
 //!
 //! When nothing of the steps runs or waits any more, the task closes the run (the module
 //! `close`): the hooks and the notification, one command after the other, in place.
+//!
+//! The run state of a run is not the task's own: it is the one value that the task shares
+//! with `Engine::cancel` (`held::Shared`), and every write of it is made under the lock of
+//! that value. A cancel request is recorded there by `cancel`, and only the run task acts
+//! on it, at its next turn: it looks at the request at its start, whenever it waits, after
+//! every start sequence and every end sequence, once inside a start sequence, and a last
+//! time before the run rests or is finished. The first look that finds the request makes
+//! the cancel turn: the stops, through the wrappers, and the marks. From then on nothing
+//! new starts; the attempts that run are ended and recorded, what was lost is settled, the
+//! `always` hooks run, and the last write is `cancelled`.
 
 mod close;
 #[cfg(test)]
 mod tests;
 
+use std::any::Any;
+use std::future::Future;
 use std::process::ExitStatus;
 use std::rc::Rc;
 
 use pero_config::SecretProvider;
 use pero_contracts::api::RunRef;
 use pero_contracts::state::{
-    Attempt, CommandList, Exit, FailureReason, Invocation, NotRunReason, RunContext, RunState,
-    RunStatus, StepKey, StepResult, StepState, StepStatus,
+    Attempt, CommandList, Exit, FailureReason, Invocation, NotRunReason, ProcessRef, RunContext,
+    RunState, RunStatus, StepKey, StepResult, StepState, StepStatus,
 };
 use pero_contracts::workflow::{DEFAULT_GRACE, Hook, PoolName, SecretName, Workflow};
 use pero_contracts::{Duration, StepId, Timestamp};
-use pero_state::{HistoryStore, RunStore, WorkflowStore};
-use pero_wrapper::WaitError;
+use pero_state::{HistoryStore, ReadStateError, RunStore, WorkflowStore};
+use pero_wrapper::{StopError, StopRequest, WaitError};
 
 use crate::attempt::{
     ensure_output_dir, open, record_check_failure, record_lost, record_result, record_start_failure,
@@ -44,9 +56,12 @@ use crate::checker::{
 };
 use crate::engine::Engine;
 use crate::environment::{close_environment, error_line, is_reserved, step_environment};
-use crate::error::{DETAIL_BAD_RESULT, DETAIL_NO_RESULT, RunError, StepStartError};
+use crate::error::{
+    DETAIL_BAD_RESULT, DETAIL_NO_RESULT, DETAIL_STOPPED_EARLY, RunError, StepStartError,
+};
 use crate::gate::Gate;
-use crate::launch::{StartedAttempt, StepLaunch, StepLauncher};
+use crate::held::{Hold, Shared};
+use crate::launch::{StartedAttempt, StepLaunch, StepLauncher, StopFn};
 use crate::notify::{NotifyEvent, notify_commands};
 use crate::pending::Pending;
 use crate::retry::retry_at;
@@ -69,7 +84,7 @@ pub(crate) struct Plan {
 
 /// A command of the run by its place in the run task: a step by its place in the file, an
 /// entry by its place in the list of the entries.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Target {
     Step(usize),
     Entry(usize),
@@ -95,8 +110,71 @@ enum Arrival<Permit> {
         end: WatchEnd,
         permit: Permit,
     },
-    /// An entry that was recorded as lost is settled: its wrapper writes nothing more.
-    Settled,
+    /// A command that was recorded as lost is settled: its wrapper writes nothing more.
+    Settled { key: StepKey, end: WatchEnd },
+}
+
+/// How the run task came to hold a lost attempt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Loss {
+    /// It found the loss in the documents of the run.
+    Found,
+    /// It recorded the loss after a wait for the wrapper that answered `Ok`.
+    AfterWait,
+    /// It recorded the loss after a wait for the wrapper that answered an error.
+    AfterFailedWait,
+    /// It recorded the loss at the end of a watch.
+    AfterWatch,
+    /// The launcher answered `Ok(false)` to `is_alive` for the attempt.
+    Gone,
+}
+
+/// Whether a command with such a lost attempt must be settled before a cancelled run is
+/// finished: the run task does not know that the wrapper of the attempt has ended.
+pub(crate) fn must_be_settled(loss: Loss) -> bool {
+    match loss {
+        Loss::Found | Loss::AfterFailedWait => true,
+        Loss::AfterWait | Loss::AfterWatch | Loss::Gone => false,
+    }
+}
+
+/// Whether an attempt that left no result was stopped before its wrapper started the
+/// command: this run task started the attempt and called its stop handle, the wait for the
+/// wrapper answered that the termination signal ended it, and the one read of the result
+/// found no file. Only a parent of a wrapper sees how it ended, so this is never the
+/// answer for a watched attempt, which has no wait.
+pub(crate) fn stopped_early(
+    stop_called: bool,
+    waited: Option<&Result<ExitStatus, WaitError>>,
+    read: &Result<Option<StepResult>, ReadStateError>,
+) -> bool {
+    use std::os::unix::process::ExitStatusExt;
+    stop_called
+        && matches!(waited, Some(Ok(status)) if status.signal() == Some(TERMINATION_SIGNAL))
+        && matches!(read, Ok(None))
+}
+
+/// The number of the termination signal, which the wrapper gets when it is asked to stop.
+const TERMINATION_SIGNAL: i32 = 15;
+
+/// Awaits `future` unless the run has a cancel request. `None`: the request was recorded
+/// before the future completed, and the future is dropped. A future that is ready is taken
+/// before the request is looked at again.
+pub(super) async fn unless_requested<T>(
+    shared: &Shared,
+    future: impl Future<Output = T>,
+) -> Option<T> {
+    tokio::pin!(future);
+    loop {
+        if shared.requested() {
+            return None;
+        }
+        tokio::select! {
+            biased;
+            output = &mut future => return Some(output),
+            () = shared.woken() => {}
+        }
+    }
 }
 
 /// How the run task learnt that an attempt of a step has ended.
@@ -250,8 +328,17 @@ struct Driver<S, P, L, G: Gate, H, C> {
     engine: Engine<S, P, L, G, H, C>,
     run: RunRef,
     workflow: Workflow,
-    context: RunContext,
-    state: RunState,
+    context: Rc<RunContext>,
+    /// The run state, its order of writes and the request, shared with `Engine::cancel`.
+    shared: Rc<Shared>,
+    /// The place of the run in the list of the engine, until the run leaves it or rests.
+    hold: Option<Hold>,
+    /// The run permit, from the admission of the run until the run task ends or the run
+    /// rests. A run that was cancelled as a queued run never has one.
+    run_permit: Option<G::RunPermit>,
+    /// The status that the run state had when this task began, and after every write of
+    /// the run state that this task made: what the task decides by. It is never written.
+    status: RunStatus,
     steps: Vec<StepState>,
     /// The states of the entries of the run: those that the run had when it was adopted,
     /// in the order of their keys, and after them those that this run task has started,
@@ -267,14 +354,46 @@ struct Driver<S, P, L, G: Gate, H, C> {
     brought: bool,
     /// The first failure of the engine itself: nothing new starts and nothing is finished.
     broken: Option<RunError>,
+    /// The cancel turn was made: the run is cancelling.
+    cancelling: bool,
+    /// The stop handle of every attempt that this run task started and whose end it has
+    /// not recorded, with the place of its command.
+    stoppers: Vec<(Target, StopFn)>,
+    /// The commands whose stop handle this run task called.
+    stop_called: Vec<Target>,
+    /// The commands that were asked to stop, through a stop handle or through the process
+    /// of their state. No command is asked twice in a run task.
+    asked: Vec<StepKey>,
+    /// The commands whose open attempt the take-up found and whose watch has not ended.
+    watched: Vec<Target>,
+    /// How this run task came to hold each lost attempt that it recorded or settled. A
+    /// lost command that is not here was found in the documents of the run.
+    losses: Vec<(StepKey, Loss)>,
+    /// The lost commands that are being settled or were settled.
+    settling: Vec<StepKey>,
+}
+
+/// What a write of the run state with a new status came to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Wrote {
+    /// The store took the state.
+    Written,
+    /// The store refused the write, and the run is broken.
+    Refused,
+    /// The state holds a cancel request, and nothing was written.
+    Requested,
 }
 
 /// Drives one run to the moment the engine stops driving it, and answers with the status
-/// that it left and with the run permit, which the caller keeps for a run that rests.
-pub(crate) async fn drive<S, P, L, G, H, C>(
+/// that it left. `hold` is the place of the run in the list of the engine: the run is
+/// noted there as driven before this returns, so a `cancel` that follows at once finds the
+/// run state that the task shares. `kept` is the run permit of a run that rested.
+pub(crate) fn drive<S, P, L, G, H, C>(
     engine: Engine<S, P, L, G, H, C>,
     plan: Plan,
-) -> (Result<RunStatus, RunError>, G::RunPermit)
+    hold: Option<Hold>,
+    kept: Option<Box<dyn Any>>,
+) -> impl Future<Output = Result<RunStatus, RunError>>
 where
     S: RunStore + WorkflowStore + 'static,
     P: SecretProvider + 'static,
@@ -284,31 +403,41 @@ where
     C: ResultChecker + 'static,
 {
     let graph = Graph::new(&plan.workflow, &plan.steps);
-    let driver = Driver {
+    let status = plan.state.status;
+    let context = Rc::new(plan.context);
+    let shared = Rc::new(Shared::new(plan.state, Rc::clone(&context)));
+    if let Some(hold) = &hold {
+        hold.drive(&shared);
+    }
+    let mut driver = Driver {
         engine,
         run: plan.run,
         workflow: plan.workflow,
-        context: plan.context,
-        needs_attention: plan.state.status == RunStatus::NeedsAttention,
-        state: plan.state,
+        context,
+        shared,
+        hold,
+        run_permit: None,
+        status,
+        needs_attention: status == RunStatus::NeedsAttention,
         steps: plan.steps,
         entries: plan.entries,
         graph,
         pending: Pending::new(),
         brought: false,
         broken: None,
+        cancelling: false,
+        stoppers: Vec::new(),
+        stop_called: Vec::new(),
+        asked: Vec::new(),
+        watched: Vec::new(),
+        losses: Vec::new(),
+        settling: Vec::new(),
     };
-
-    // A run that no daemon admitted waits for its place. A run that an earlier daemon
-    // admitted already has one, and the gate is told of it.
-    let queued = driver.state.status == RunStatus::Queued;
-    let gate = Rc::clone(&driver.engine.gate);
-    let run_permit = if queued {
-        gate.run(&driver.run, &driver.workflow).await
-    } else {
-        gate.run_again(&driver.run, &driver.workflow).await
-    };
-    (driver.run_admitted(queued).await, run_permit)
+    async move {
+        let answer = driver.run(kept).await;
+        driver.leave();
+        answer
+    }
 }
 
 impl<S, P, L, G, H, C> Driver<S, P, L, G, H, C>
@@ -320,20 +449,99 @@ where
     H: HistoryStore + 'static,
     C: ResultChecker + 'static,
 {
-    async fn run_admitted(mut self, queued: bool) -> Result<RunStatus, RunError> {
-        if queued {
-            self.state.status = RunStatus::Running;
-            self.write_run().await;
+    /// The whole of the run task.
+    async fn run(&mut self, kept: Option<Box<dyn Any>>) -> Result<RunStatus, RunError> {
+        let gate = Rc::clone(&self.engine.gate);
+        let shared = Rc::clone(&self.shared);
+        if self.status == RunStatus::Queued {
+            // A run that no daemon admitted waits for its place. A request ends the wait,
+            // and one that is there at the start keeps the gate from being asked at all.
+            let asked = unless_requested(&shared, gate.run(&self.run, &self.workflow)).await;
+            let Some(permit) = asked else {
+                return self.cancel_queued().await;
+            };
+            // The look before `running`, under the order of the writes: a `cancel` records
+            // its request before this look or finds the run as it is after the write.
+            let mut state = shared.state.lock().await;
+            if shared.requested() {
+                drop(state);
+                // The gate answered in the turn in which the request was found.
+                drop(permit);
+                return self.cancel_queued().await;
+            }
+            self.run_permit = Some(permit);
+            let mut next = state.clone();
+            next.status = RunStatus::Running;
+            match self.engine.store.write_run_state(&next).await {
+                Ok(()) => {
+                    *state = next;
+                    self.status = RunStatus::Running;
+                }
+                Err(source) => self.break_run(RunError::WriteRunState {
+                    run: self.run.clone(),
+                    source: Box::new(source),
+                }),
+            }
+            drop(state);
+        } else {
+            // A run that an earlier daemon admitted already has its place, and the gate is
+            // told of it. A run that rested kept its run permit, and no gate is asked. A
+            // request does not end the wait for the place of a run that runs.
+            let permit = match kept.map(|kept| kept.downcast::<G::RunPermit>()) {
+                Some(Ok(permit)) => *permit,
+                Some(Err(other)) => {
+                    // One engine has one gate, so this does not happen. The value goes
+                    // back to whoever made it, and the run asks for its place again.
+                    drop(other);
+                    log::error!(
+                        "run {} of the workflow {} in the space {}: the run permit that the run kept at rest is not of the gate of this engine, the gate is asked again",
+                        self.run.run_id,
+                        self.run.workflow,
+                        self.run.space
+                    );
+                    gate.run_again(&self.run, &self.workflow).await
+                }
+                None => gate.run_again(&self.run, &self.workflow).await,
+            };
+            self.run_permit = Some(permit);
         }
-        self.take_up().await;
 
+        self.take_up().await;
+        self.look().await;
+        loop {
+            self.wait().await;
+            if self.cancelling {
+                return self.finish_cancelled().await;
+            }
+            if let Some(answer) = self.finish().await {
+                return answer;
+            }
+        }
+    }
+
+    /// The main wait of the run task: for permits, ends of attempts, retries and watches,
+    /// until nothing is left to wait for. A request that is recorded ends a wait at once.
+    async fn wait(&mut self) {
         while !self.pending.is_empty() {
+            let arrivals = if self.cancelling {
+                self.pending.ready().await
+            } else {
+                let shared = Rc::clone(&self.shared);
+                match unless_requested(&shared, self.pending.ready()).await {
+                    Some(arrivals) => arrivals,
+                    None => {
+                        self.cancel_turn().await;
+                        continue;
+                    }
+                }
+            };
             let mut permits = Vec::new();
             let mut due = Vec::new();
             // The ends of attempts first, in the order in which their attempts were started
             // or their watches were begun; then the retries that are due, and then the
-            // permits, both in the order of the file.
-            for arrival in self.pending.ready().await {
+            // permits, both in the order of the file. The requests are looked at after
+            // every sequence.
+            for arrival in arrivals {
                 match arrival {
                     Arrival::Permit { index, permit } => permits.push((index, permit)),
                     Arrival::End {
@@ -344,6 +552,7 @@ where
                     } => {
                         self.end_attempt(index, number, Ended::Waited(waited), permit)
                             .await;
+                        self.look().await;
                     }
                     Arrival::Due { index } => due.push(index),
                     Arrival::Watched {
@@ -351,10 +560,17 @@ where
                         number,
                         end,
                         permit,
-                    } => self.end_watched(target, number, end, permit).await,
-                    // Nothing is written for an entry that is settled: it only held the
+                    } => {
+                        self.end_watched(target, number, end, permit).await;
+                        self.look().await;
+                    }
+                    // Nothing is written for a command that is settled: it only held the
                     // run open.
-                    Arrival::Settled => {}
+                    Arrival::Settled { key, end } => {
+                        if end == WatchEnd::Gone {
+                            self.note_loss(&key, Loss::Gone);
+                        }
+                    }
                 }
             }
             // A retry that came due for a run that starts nothing more is not asked for: the
@@ -368,15 +584,66 @@ where
                 // A permit that came for a run that starts nothing more is given back.
                 if !self.halted() {
                     self.start_attempt(index, permit).await;
+                    self.look().await;
                 }
             }
         }
-        self.finish().await
     }
 
     /// Whether the run starts nothing more.
     fn halted(&self) -> bool {
-        self.needs_attention || self.broken.is_some()
+        self.needs_attention || self.broken.is_some() || self.shared.requested()
+    }
+
+    /// A look at the requests: the first one that finds the request makes the cancel turn.
+    async fn look(&mut self) {
+        if !self.cancelling && self.shared.requested() {
+            self.cancel_turn().await;
+        }
+    }
+
+    /// The run task stops driving the run: the run permit goes back first, and then the
+    /// run leaves the list. Nothing happens for a run that was put to rest.
+    fn leave(&mut self) {
+        drop(self.run_permit.take());
+        drop(self.hold.take());
+        self.shared.end();
+    }
+
+    /// The run rests in needs attention: it stays in the list, with its run permit.
+    fn rest(&mut self) {
+        if let (Some(hold), Some(permit)) = (self.hold.take(), self.run_permit.take()) {
+            hold.rest(Box::new(permit));
+        }
+        self.shared.end();
+    }
+
+    /// Writes the run state with the status `needs_attention`, under the order of the
+    /// writes, unless the state holds the request: a run with the request never comes to
+    /// need attention.
+    async fn write_needs_attention(&mut self) -> Wrote {
+        let shared = Rc::clone(&self.shared);
+        let mut state = shared.state.lock().await;
+        if shared.requested() {
+            return Wrote::Requested;
+        }
+        let mut next = state.clone();
+        next.status = RunStatus::NeedsAttention;
+        match self.engine.store.write_run_state(&next).await {
+            Ok(()) => {
+                *state = next;
+                self.status = RunStatus::NeedsAttention;
+                Wrote::Written
+            }
+            Err(source) => {
+                drop(state);
+                self.break_run(RunError::WriteRunState {
+                    run: self.run.clone(),
+                    source: Box::new(source),
+                });
+                Wrote::Refused
+            }
+        }
     }
 
     // ------------------------------------------------------------ the take-up
@@ -385,22 +652,33 @@ where
     /// had. Every write of it is one that such a task would have made at this place, and a
     /// take-up that finds nothing to repair writes nothing. For a run that was just
     /// created it only asks for the steps that are ready.
+    ///
+    /// The requests are looked at first: the gate has just answered, and nothing of the
+    /// take-up is written yet. A take-up with the request only watches the attempts that
+    /// were left open; the cancel turn, which follows at once, does the rest.
     async fn take_up(&mut self) {
         // A lost step that a daemon did not get to answer with the status of the run.
         let lost = self
             .steps
             .iter()
             .any(|state| state.status == StepStatus::Lost);
-        if self.broken.is_none() && self.state.status == RunStatus::Running && lost {
+        if !self.shared.requested()
+            && self.broken.is_none()
+            && self.status == RunStatus::Running
+            && lost
+            && self.write_needs_attention().await != Wrote::Requested
+        {
             self.needs_attention = true;
             self.brought = true;
-            self.state.status = RunStatus::NeedsAttention;
-            self.write_run().await;
         }
 
-        // What a failed step leaves not run. A broken run marks nothing.
-        if self.broken.is_none() {
+        // What a failed step leaves not run. A broken run marks nothing, and from the
+        // request on nothing is marked for a failed step.
+        if self.broken.is_none() && !self.shared.requested() {
             for (index, failed) in unmarked_after_failures(&self.graph, &self.steps) {
+                if self.shared.requested() {
+                    break;
+                }
                 if let Some(state) = self.steps.get_mut(index) {
                     state.status = StepStatus::NotRun;
                     state.not_run = Some(NotRunReason::StepFailed { step: failed });
@@ -442,7 +720,7 @@ where
             })
             .collect();
         for place in lost_entries {
-            self.settle(place);
+            self.settle(Target::Entry(place));
         }
 
         // The steps that wait for their retry, in the order of the file.
@@ -562,6 +840,7 @@ where
         };
         let gate = Rc::clone(&self.engine.gate);
         let number = watch.number;
+        self.watched.push(target);
         self.pending.attempt(async move {
             let permit = gate.step_again(&watch.run, &watch.key, pool.as_ref()).await;
             let end = watch.watch().await;
@@ -574,19 +853,31 @@ where
         });
     }
 
-    /// Holds the run open until the wrapper of an entry that was recorded as lost is gone
-    /// or its time is up. Nothing is written for it.
-    fn settle(&mut self, place: usize) {
-        let Some(watch) = self
-            .entries
-            .get(place)
-            .and_then(|state| self.watch_of(state))
-        else {
+    /// The state of a command by its place in the run task.
+    fn state_of(&self, target: Target) -> Option<&StepState> {
+        match target {
+            Target::Step(index) => self.steps.get(index),
+            Target::Entry(place) => self.entries.get(place),
+        }
+    }
+
+    /// Holds the run open until the wrapper of a command that was recorded as lost is gone
+    /// or its time is up. Nothing is written for it, and no command is settled twice.
+    fn settle(&mut self, target: Target) {
+        let Some(state) = self.state_of(target) else {
             return;
         };
+        if self.settling.contains(&state.step) {
+            return;
+        }
+        let Some(watch) = self.watch_of(state) else {
+            return;
+        };
+        let key = state.step.clone();
+        self.settling.push(key.clone());
         self.pending.attempt(async move {
-            watch.settle().await;
-            Arrival::Settled
+            let end = watch.settle().await;
+            Arrival::Settled { key, end }
         });
     }
 
@@ -598,11 +889,8 @@ where
         end: WatchEnd,
         permit: G::StepPermit,
     ) {
-        let key = match target {
-            Target::Step(index) => self.steps.get(index),
-            Target::Entry(place) => self.entries.get(place),
-        }
-        .map(|state| state.step.clone());
+        self.watched.retain(|watched| *watched != target);
+        let key = self.state_of(target).map(|state| state.step.clone());
         if end == WatchEnd::NotKnown
             && let Some(key) = &key
         {
@@ -630,6 +918,9 @@ where
                     read.map_err(|error| error_line(&error)),
                     found_at,
                 );
+                if status == StepStatus::Lost {
+                    self.note_loss(&key, Loss::AfterWatch);
+                }
                 // An entry is never started again, and its end changes nothing of the run.
                 self.end_entry(place, status).await;
                 drop(permit);
@@ -687,20 +978,6 @@ where
         self.pending.drop_requests();
     }
 
-    /// Writes the run state. A refusal breaks the run; the answer says whether it was written.
-    async fn write_run(&mut self) -> bool {
-        match self.engine.store.write_run_state(&self.state).await {
-            Ok(()) => true,
-            Err(source) => {
-                self.break_run(RunError::WriteRunState {
-                    run: self.run.clone(),
-                    source: Box::new(source),
-                });
-                false
-            }
-        }
-    }
-
     /// Writes the state of one step. A refusal breaks the run; the answer says whether it
     /// was written.
     async fn write_step(&mut self, index: usize) -> bool {
@@ -719,6 +996,229 @@ where
                 false
             }
         }
+    }
+
+    // ------------------------------------------------------------ the cancel turn
+
+    /// The cancel turn, once in a run task: the requests to the gate and the waits for a
+    /// retry are dropped, every command that runs is asked to stop through its wrapper,
+    /// and the steps that have not started are marked. From here on the run is cancelling:
+    /// no start sequence of a step begins, and nothing waits for a retry.
+    ///
+    /// A request to `Gate::step_again` is not dropped and no watch is: both belong to an
+    /// attempt that runs. The engine sends no signal and sets no timer: the grace and the
+    /// kill of the group are the wrapper's.
+    async fn cancel_turn(&mut self) {
+        self.cancelling = true;
+        self.pending.drop_requests();
+
+        // The stops: first the steps in the order of the workflow file, then the entries
+        // in the order of their keys.
+        for index in 0..self.steps.len() {
+            self.stop(Target::Step(index));
+        }
+        let mut places: Vec<usize> = (0..self.entries.len()).collect();
+        places.sort_by(|one, other| {
+            let key = |place: &usize| self.entries.get(*place).map(|state| &state.step);
+            key(one).cmp(&key(other))
+        });
+        for place in places {
+            self.stop(Target::Entry(place));
+        }
+
+        // The marks come after the stops. A broken run makes none.
+        if self.broken.is_none() {
+            self.mark_cancelled().await;
+        }
+    }
+
+    /// The stop of one command at the cancel turn; for each command at most one request.
+    fn stop(&mut self, target: Target) {
+        // An attempt that this run task started and whose end it has not recorded: its
+        // stop handle. Its wrapper may have ended already; the call then changes nothing.
+        if let Some((_, stopper)) = self.stoppers.iter().find(|(place, _)| *place == target) {
+            let Some(key) = self.state_of(target).map(|state| state.step.clone()) else {
+                return;
+            };
+            if self.asked.contains(&key) {
+                return;
+            }
+            let answer = stopper();
+            self.asked.push(key.clone());
+            self.stop_called.push(target);
+            self.log_stop(&key, answer);
+            return;
+        }
+
+        let Some(state) = self.state_of(target) else {
+            return;
+        };
+        let key = state.step.clone();
+        let process = state
+            .attempts
+            .last()
+            .and_then(|attempt| attempt.process.clone());
+        if self.watched.contains(&target) {
+            // An open attempt that the take-up found, whether or not its permit is there.
+            self.stop_through_process(&key, process.as_ref());
+        } else if self.is_unsettled(target) {
+            // An attempt that was recorded as lost while its wrapper may live: it is asked
+            // to stop before the first look of its settle.
+            self.stop_through_process(&key, process.as_ref());
+            self.settle(target);
+        }
+    }
+
+    /// Whether a command must be settled: it is `lost`, and this run task does not know
+    /// that the wrapper of its last attempt has ended. A step that waits for its restart
+    /// after a loss is not among them: a restart is decided only for a loss that is
+    /// certain, so its wrapper has ended.
+    fn is_unsettled(&self, target: Target) -> bool {
+        self.state_of(target).is_some_and(|state| {
+            state.status == StepStatus::Lost
+                && state
+                    .attempts
+                    .last()
+                    .is_some_and(|attempt| attempt.reason == Some(FailureReason::Lost))
+                && must_be_settled(self.loss_of(&state.step))
+        })
+    }
+
+    /// How this run task came to hold the lost attempt of a command.
+    fn loss_of(&self, key: &StepKey) -> Loss {
+        self.losses
+            .iter()
+            .rfind(|(lost, _)| lost == key)
+            .map_or(Loss::Found, |(_, loss)| *loss)
+    }
+
+    /// Notes how the run task came to hold the lost attempt of a command.
+    pub(super) fn note_loss(&mut self, key: &StepKey, loss: Loss) {
+        self.losses.push((key.clone(), loss));
+    }
+
+    /// Asks the wrapper process that the state of a command names to stop, once. Nothing
+    /// is asked for an attempt without a process, and nothing for an entry of `always`:
+    /// the cleanup of a cancelled run is stopped only by the run task that started it.
+    fn stop_through_process(&mut self, key: &StepKey, process: Option<&ProcessRef>) {
+        let always = matches!(
+            key,
+            StepKey::Entry {
+                list: CommandList::Always,
+                ..
+            }
+        );
+        let Some(process) = process else {
+            return;
+        };
+        if always || self.asked.contains(key) {
+            return;
+        }
+        self.asked.push(key.clone());
+        let answer = self.engine.launcher.request_stop(process);
+        self.log_stop(key, answer);
+    }
+
+    /// A stop request that answered an error is logged and is not repeated. Whether the
+    /// request was sent or found the wrapper gone is not told apart.
+    fn log_stop(&self, key: &StepKey, answer: Result<StopRequest, StopError>) {
+        if let Err(error) = answer {
+            log::warn!(
+                "run {} of the workflow {} in the space {}, step {key}: the stop request failed: {}",
+                self.run.run_id,
+                self.run.workflow,
+                self.run.space,
+                error_line(&error)
+            );
+        }
+    }
+
+    /// The marks of a cancel, in the order of the workflow file, one write for each step:
+    /// a step that waits for its retry becomes `failed`, with its attempts unchanged, and
+    /// a step that waits becomes `not_run` with the reason `cancelled`. A refused write
+    /// breaks the run, and the marks that were still to be made are not made.
+    async fn mark_cancelled(&mut self) {
+        for index in 0..self.steps.len() {
+            let Some(state) = self.steps.get_mut(index) else {
+                continue;
+            };
+            match state.status {
+                StepStatus::WaitingForRetry => {
+                    state.status = StepStatus::Failed;
+                    state.retry_at = None;
+                }
+                StepStatus::Waiting => {
+                    state.status = StepStatus::NotRun;
+                    state.not_run = Some(NotRunReason::Cancelled);
+                }
+                _ => continue,
+            }
+            if !self.write_step(index).await {
+                return;
+            }
+        }
+    }
+
+    /// The cancel of a run that was never admitted: every step is marked, no close runs,
+    /// and the last write follows. No gate, no provider and no launcher is called.
+    async fn cancel_queued(&mut self) -> Result<RunStatus, RunError> {
+        self.cancelling = true;
+        self.mark_cancelled().await;
+        if let Some(error) = self.broken.take() {
+            return Err(error);
+        }
+        self.write_cancelled().await
+    }
+
+    /// The end of a cancelling run, when nothing of it runs, is watched or is left to
+    /// settle: the cancel close, and after it the last write.
+    async fn finish_cancelled(&mut self) -> Result<RunStatus, RunError> {
+        if let Some(error) = self.broken.take() {
+            return Err(error);
+        }
+        self.close_cancelled().await;
+        if let Some(error) = self.broken.take() {
+            return Err(error);
+        }
+        self.write_cancelled().await
+    }
+
+    /// The last write of a cancelled run: the status `cancelled`, with the time read after
+    /// the cancel close and the requests unchanged. The store removes the marker with it.
+    async fn write_cancelled(&mut self) -> Result<RunStatus, RunError> {
+        let shared = Rc::clone(&self.shared);
+        let mut state = shared.state.lock().await;
+        let mut next = state.clone();
+        next.status = RunStatus::Cancelled;
+        next.ended_at = Some(self.engine.clock.now());
+        if let Err(source) = self.engine.store.write_run_state(&next).await {
+            drop(state);
+            self.break_run(RunError::WriteRunState {
+                run: self.run.clone(),
+                source: Box::new(source),
+            });
+            return Err(self.broken.take().unwrap_or(RunError::Gone {
+                run: self.run.clone(),
+            }));
+        }
+        *state = next;
+        self.status = RunStatus::Cancelled;
+        self.log_end();
+        // The run leaves the list before the order of the writes is given up.
+        self.leave();
+        drop(state);
+        Ok(RunStatus::Cancelled)
+    }
+
+    /// The line of the log for the end of a run.
+    fn log_end(&self) {
+        log::info!(
+            "run {} of the workflow {} in the space {}: ended as {}",
+            self.run.run_id,
+            self.run.workflow,
+            self.run.space,
+            self.status
+        );
     }
 
     // ------------------------------------------------------------ the start of an attempt
@@ -742,7 +1242,16 @@ where
             grace: settings.grace,
             told: None,
         };
-        let (launch, invocation) = match self.prepare(&command, number).await {
+        let prepared = self.prepare(&command, number).await;
+        // The look inside the start sequence, when its lookups have answered: with the
+        // request the start ends here. No attempt is recorded, also when a lookup failed;
+        // nothing is written and the launcher is not called. The step keeps its status
+        // until the marks of the turn, which follows at once.
+        if self.shared.requested() {
+            drop(permit);
+            return;
+        }
+        let (launch, invocation) = match prepared {
             Ok(prepared) => prepared,
             Err(error) => {
                 // No invocation is written: the attempt never came to a launch.
@@ -793,6 +1302,8 @@ where
             // A refusal breaks the run; the attempt runs all the same and is awaited.
             self.write_step(index).await;
         }
+        // The stop handle is kept until the end of the attempt is recorded.
+        self.stoppers.push((Target::Step(index), started.stopper()));
         self.pending.attempt(async move {
             let waited = started.wait().await;
             Arrival::End {
@@ -944,7 +1455,9 @@ where
             Ended::Watched(end) => end.is_certain(),
         };
         let unanswered = matches!(ended, Ended::Waited(Err(_))) && !matches!(read, Ok(Some(_)));
+        // With the request no step is started again, so the launcher is not asked.
         if unanswered
+            && !self.shared.requested()
             && self.restarts_after_loss(index, true)
             && let Some(process) = self
                 .steps
@@ -976,13 +1489,34 @@ where
             _ => None,
         };
 
+        // The requests are read here, at the last moment before the write of the attempt is
+        // formed: a request that was recorded while the sequence ran counts.
+        let requested = self.shared.requested();
+        let target = Target::Step(index);
+        self.stoppers.retain(|(place, _)| *place != target);
+        let waited = match &ended {
+            Ended::Waited(waited) => Some(waited),
+            Ended::Watched(_) => None,
+        };
+        let early = stopped_early(self.stop_called.contains(&target), waited, &read);
+        let loss = match &ended {
+            Ended::Waited(Ok(_)) => Loss::AfterWait,
+            Ended::Waited(Err(_)) if certain => Loss::Gone,
+            Ended::Waited(Err(_)) => Loss::AfterFailedWait,
+            Ended::Watched(_) => Loss::AfterWatch,
+        };
+
         let found_at = self.engine.clock.now();
-        let mut status = record_end(
-            self.steps.get_mut(index),
-            number,
-            read.map_err(|error| error_line(&error)),
-            found_at,
-        );
+        let mut status = if early {
+            record_stopped_early(self.steps.get_mut(index), number, found_at)
+        } else {
+            record_end(
+                self.steps.get_mut(index),
+                number,
+                read.map_err(|error| error_line(&error)),
+                found_at,
+            )
+        };
         if status == StepStatus::Success
             && let Some(detail) = failed_check
             && let Some(attempt) = self
@@ -1012,16 +1546,37 @@ where
                     self.run.workflow,
                     self.run.space
                 );
+                self.note_loss(&key, loss);
+                if requested {
+                    // The step is written `lost`: it is not started again, and the run
+                    // does not come to need attention.
+                    self.write_step(index).await;
+                    drop(permit);
+                    if must_be_settled(loss) {
+                        // The wrapper may live: it is asked to stop through its process
+                        // unless its stop handle was called, and the step is settled.
+                        let process = self
+                            .steps
+                            .get(index)
+                            .and_then(|state| state.attempts.last())
+                            .and_then(|attempt| attempt.process.clone());
+                        self.stop_through_process(&key, process.as_ref());
+                        self.settle(target);
+                    }
+                    return;
+                }
                 if self.restarts_after_loss(index, certain) {
                     self.restart_lost(index, permit).await;
                     return;
                 }
                 let written = self.write_step(index).await;
                 drop(permit);
-                if written && self.broken.is_none() && !self.needs_attention {
+                if written
+                    && self.broken.is_none()
+                    && !self.needs_attention
+                    && self.write_needs_attention().await != Wrote::Requested
+                {
                     self.needs_attention = true;
-                    self.state.status = RunStatus::NeedsAttention;
-                    self.write_run().await;
                     self.pending.drop_requests();
                 }
             }
@@ -1161,7 +1716,10 @@ where
     /// else, so the document is the same in a run that starts nothing more. Such a run only
     /// holds no wait for the step.
     async fn attempt_failed(&mut self, index: usize, permit: G::StepPermit) {
+        // The request is the one further input of the decision: with it no step waits for
+        // a retry, whatever the reason and however many attempts are left.
         let retry_at = match (self.steps.get(index), self.workflow.steps.get(index)) {
+            _ if self.shared.requested() => None,
             (Some(state), Some(step)) => retry_at(state, &self.workflow.step_settings(step)),
             _ => None,
         };
@@ -1243,6 +1801,11 @@ where
             return;
         };
         for dependent in self.graph.all_dependents(index) {
+            // From the request on a failed step marks no other step: the steps that have
+            // not started get the marks of the cancel turn.
+            if self.shared.requested() {
+                return;
+            }
             let Some(state) = self.steps.get_mut(dependent) else {
                 continue;
             };
@@ -1262,18 +1825,39 @@ where
     // ------------------------------------------------------------ the end of the run
 
     /// Nothing runs and nothing waits for the gate: the close of the run, and the answer
-    /// of the run task. A broken run has no close.
-    async fn finish(mut self) -> Result<RunStatus, RunError> {
-        if let Some(error) = self.broken.take() {
-            return Err(error);
+    /// of the run task. A broken run has no close. `None`: a look found the request and
+    /// the cancel turn was made, so the run is cancelled and not finished here.
+    ///
+    /// The last look is made while the order of the writes is held, and the order is given
+    /// up only when what follows the look is done: the finished write, or the note in the
+    /// list that the run rests. So no `cancel` comes between the two.
+    async fn finish(&mut self) -> Option<Result<RunStatus, RunError>> {
+        self.look().await;
+        if self.cancelling {
+            return None;
         }
+        if let Some(error) = self.broken.take() {
+            return Some(Err(error));
+        }
+        let shared = Rc::clone(&self.shared);
         if self.needs_attention {
             // The status is on disk since the step was lost. Nothing is finished here.
             self.close(RunStatus::NeedsAttention).await;
-            if let Some(error) = self.broken.take() {
-                return Err(error);
+            if self.cancelling {
+                return None;
             }
-            return Ok(RunStatus::NeedsAttention);
+            if let Some(error) = self.broken.take() {
+                return Some(Err(error));
+            }
+            let state = shared.state.lock().await;
+            if shared.requested() {
+                drop(state);
+                self.look().await;
+                return None;
+            }
+            self.rest();
+            drop(state);
+            return Some(Ok(RunStatus::NeedsAttention));
         }
         let stuck = self.steps.iter().any(|state| {
             !matches!(
@@ -1285,37 +1869,70 @@ where
             self.break_run(RunError::Stuck {
                 run: self.run.clone(),
             });
+            return self.broken.take().map(Err);
+        }
+        let failed = self
+            .steps
+            .iter()
+            .any(|state| state.status == StepStatus::Failed);
+        let verdict = if failed {
+            RunStatus::Failed
         } else {
-            let failed = self
-                .steps
-                .iter()
-                .any(|state| state.status == StepStatus::Failed);
-            let verdict = if failed {
-                RunStatus::Failed
-            } else {
-                RunStatus::Success
-            };
-            // The close comes between the verdict and the finished write, which stays the
-            // last write of the run and reads the clock after the last entry.
-            self.close(verdict).await;
-            if self.broken.is_none() {
-                self.state.status = verdict;
-                self.state.ended_at = Some(self.engine.clock.now());
-                self.write_run().await;
-            }
+            RunStatus::Success
+        };
+        // The close comes between the verdict and the finished write, which stays the
+        // last write of the run and reads the clock after the last entry.
+        self.close(verdict).await;
+        if self.cancelling {
+            return None;
         }
         if let Some(error) = self.broken.take() {
-            return Err(error);
+            return Some(Err(error));
         }
-        log::info!(
-            "run {} of the workflow {} in the space {}: ended as {}",
-            self.run.run_id,
-            self.run.workflow,
-            self.run.space,
-            self.state.status
-        );
-        Ok(self.state.status)
+        let mut state = shared.state.lock().await;
+        if shared.requested() {
+            drop(state);
+            self.look().await;
+            return None;
+        }
+        let mut next = state.clone();
+        next.status = verdict;
+        next.ended_at = Some(self.engine.clock.now());
+        if let Err(source) = self.engine.store.write_run_state(&next).await {
+            drop(state);
+            self.break_run(RunError::WriteRunState {
+                run: self.run.clone(),
+                source: Box::new(source),
+            });
+            return self.broken.take().map(Err);
+        }
+        *state = next;
+        self.status = verdict;
+        self.log_end();
+        // The run leaves the list before the order of the writes is given up.
+        self.leave();
+        drop(state);
+        Some(Ok(verdict))
     }
+}
+
+/// Writes the end of an attempt that was stopped before its wrapper started the command,
+/// and answers with the status of the command, `failed`. The attempt gets no exit code, no
+/// signal and no log stop: there is no result to take them from.
+fn record_stopped_early(
+    state: Option<&mut StepState>,
+    number: u32,
+    found_at: Timestamp,
+) -> StepStatus {
+    let attempt = state
+        .and_then(|state| state.attempts.last_mut())
+        .filter(|attempt| attempt.number == number);
+    if let Some(attempt) = attempt {
+        attempt.ended_at = Some(found_at);
+        attempt.reason = Some(FailureReason::Stopped);
+        attempt.detail = Some(DETAIL_STOPPED_EARLY.to_owned());
+    }
+    StepStatus::Failed
 }
 
 /// Writes the end of the last attempt of a command into its record and answers with the
