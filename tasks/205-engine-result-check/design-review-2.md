@@ -128,3 +128,126 @@ All of it under `target/dr2-205/` of the worktree, which is not tracked; no trac
 - Anything on x86-64, which is what the required check runs. Nothing ran on Linux for this review: the numbers of design 2 that I did not measure in review 1 (the limits of 256, 128 and 64 MiB and the base of 206 MiB) are the designer's.
 - What the memory case of 10.5 costs in a debug build.
 - The text of the board: the rows were taken as the texts of review 1.
+
+## Ruling on the acceptance tests of step 2a
+
+Ruling: changes requested
+
+Judged: the acceptance tests of step 2a at the branch head 97eebcd, which are the six files of `tests/acceptance/tests/engine_check/` (3 772 lines, 48 tests for the cases 1 to 42 and 67), and the section “Acceptance tests” of `notes.md`. The verdict of this review stands and the first line of this file does not change.
+
+The tests assert nothing that the approved specification does not give, and all 48 pass against the prototype of review 1, which was written from the specification before they existed and was not changed for them. The change asked is two rows. Each is an instance of a statement that is already approved, and each catches one of the three faults that survived the author's seeding. Nothing is removed.
+
+### A. The assertions beyond the words of the cases
+
+Each of the thirteen groups of the author's list is given by a statement, so a correct engine passes. None has to go.
+
+| # | The assertion | Given by | Ruling |
+| --- | --- | --- | --- |
+| 1 | “The attempt of `x`” read as exactly one attempt (cases 1, 3, 4, 8, 9, 11 to 17, 19, 21, 24) | 201 RT4 and RT8: a step without `retries` has no attempt after its first. In the cases 12 and 13 the step waits for its retry with its first attempt alone, and 201 WT4 adds the next one only at its start | Stands |
+| 2 | The number of attempts in the cases 5, 6, 7 and 18 | 201 RT4 (the end of an attempt is one write that holds it) and 201 WT4 (the number of the next attempt is the number of attempts plus 1) | Stands |
+| 3 | Exactly one write of `a failed` (cases 2, 21) and of `a waiting_for_retry` (cases 5, 18) | The lists of events of the cases 2 and 5; CK6 and 200 E6 in case 21; 201 RT4 with `attempts: 2` in case 18 | Stands |
+| 4 | `end_attempt_with` asserts the number and the `result_file` of the last launch of the step | 201 TH4 (the path is that of the launch whose `attempt` is n) and 201 WT5; by 201 WT6 the last launch of a step is the attempt that runs | Stands |
+| 5 | The frozen `Fixture` asserts at its drop that no `StopFn` was called | 200 Y2, which DC6 keeps; in case 67 also 200 Z6. It is an assertion of the frozen file of 200, which the target takes in unchanged (TC3) | Stands |
+| 6 | Case 13: `end()` had not finished after the refused write and 32 turns | 200 Z1.2 and Z1.4: the attempt of `a` still runs, so `end()` has no answer yet. The case says “only after the event `a waiting_for_retry`” | Stands |
+| 7 | Case 19: the events end exactly with `a success`, `b success`, `run success` | The words of the case; CK6 (one write for each end and nothing between) and CK12 | Stands |
+| 8 | Case 25: exactly one launch of `on_failure.0` | 202 CE3 | Stands |
+| 9 | Case 31: `path` of `NotJson` is `R` or `W` | 5.2, its last paragraph, and CR3 | Stands |
+| 10 | Case 11, second form: the stored state of `a` is `success`, and the test ends `b` | CK4, first row, and 201 RT8; the store holds the last write (200 E6). Ending `b` lets the run end and asserts nothing | Stands |
+| 11 | Waits that a case does not spell out | Each is for an event that its own case lists (cases 1, 12, 13, 15, 20, 21), for the second `a running` of a launch, which the list of case 1 shows for every launch (case 22), or for the pending sleep and the call that CK3 gives (`held`). Each is under `within`: a wrong engine ends at the watchdog, and a right one is not held | Stands |
+| 12 | A held check counts as dropped when its future is dropped before it returned its answer | TC4. By CK3 and the last sentence of CK4 a right engine polls the check first and takes an answer that is there, so it never drops a check that was answered | Stands |
+| 13 | Checks of what a test built itself | They say nothing of the product | Stands |
+
+**What I read.** The six files in full: `main.rs` (43 lines), `kit.rs` (724), `judging.rs` (812), `scripted.rs` (699), `function.rs` (1 309) and `small.rs` (185), each test against the text of its case, the two fixture paragraphs of `test-cases.md` and TC1 to TC11. I found no assertion beyond the words of a case other than the thirteen groups. The places that look like one and are in the words of their case: the comparison of a `detail` with `check_detail` of the error that `check_result` gives the test after the run (case 3); the sleeps counted and the pending sleeps (cases 1, 12, 15, 16, 18, 19, 23, 25); the whole document of `a failed` (case 2); `active_runs()` and the unfinished task of `end()` (case 21); the two failures that are not equal (case 37); the four `Display` texts of case 27 and the `error_line` texts of the cases 29 to 33 and 35; the byte lengths of case 42.
+
+A search of the six files finds no `poll_until`, no `std::time`, no `tokio::time`, no `thread::sleep`, and no name of the harness that starts a process (TC1, TC6, 10.1). The branch adds these six files and changes no other file under `tests/acceptance/` (TC2).
+
+### B. The three surviving faults and the two gaps
+
+**1. `ascii_control_only` (CR2): added to the frozen tests now.** One more row in the table of case 27:
+
+| Text | Error |
+| --- | --- |
+| `a`, U+0085, `b` | `ControlCharacter` |
+
+It is driven as every row of the case: once as `check.file` with the schema text `schema.json` and once as `check.schema` with the file text `result.json`; the error has the `field` of the call and `text` equal to the text. Given by CR2, which names `char::is_control`: U+0085 is a control character outside ASCII, so `char::is_control` is true for it and `char::is_ascii_control` is false; and by CR1 for the second call. The rule of 220 S1 that CR2 refers to is the same one in the merged code: `crates/pero-preflight/src/environment.rs` asks `char::is_control`. `spec.md` needs no change. This ruling is the specification review of the row, and the designer need not write it into `test-cases.md` first.
+
+**2. `formats_asserted` (CR7, K11): not added to the frozen tests; a unit test of the developer.**
+
+- The specification gives no expected value for a row with `format`. K11 says that what the keyword asserts is what the library does by default for the draft, and U6 lists it as not verified. A frozen row would take its expected value from a probe of one version of the library, which is the kind of assertion that A would have to strike.
+- The behaviour differs by draft. My probe through `check_result` of the prototype, with `jsonschema` 0.67.0 and no feature, on the Mac, agrees with the author's and adds two drafts:
+
+  | `$schema` of `{"format":"ipv4"}` | Result `"x"` | Result `"127.0.0.1"` |
+  | --- | --- | --- |
+  | none | `Ok(())` | `Ok(())` |
+  | draft 2020-12 | `Ok(())` | `Ok(())` |
+  | draft 2019-09 | `Ok(())` | `Ok(())` |
+  | draft 7 | Mismatch | `Ok(())` |
+  | draft 4 | Mismatch | `Ok(())` |
+
+  A row under draft 7 would freeze a default of the library that Pero does not decide. A row without `$schema` would freeze the opposite default, and would contradict K11 on the day the library changed it.
+- What Pero itself states is “No other option of the library is set”. That is a statement about the code. Reading case 53 holds it (a validator is built only through `jsonschema::options().with_retriever(…).build(…)`), and the row `215-engine-check-pattern-limit` amends that sentence anyway.
+- The entries 3 to 6 for the person are already pinned on their defaults by frozen rows, and each costs a reviewed test change when the answer differs. `format` is a known limit without an entry. One more pin, on a point where the specification only defers to the library, is not worth a frozen row.
+
+The developer writes it as a unit test of `pero-engine`, beside the cases 43 to 51: `check_result` with the schema `{"format":"ipv4"}` and the result `"x"` answers `Ok(())`. That catches the fault. The test may hold the row of draft 7 too, with a comment that it pins a default of the library, as reading case 58 asks of a test that pins what no statement gives. The code reviewer looks for the test.
+
+**3. `canonical_paths` (5.2, CR3): added to the frozen tests now.** One more row in case 29, for the result file only:
+
+| At the place of the result file | The schema file | Answer |
+| --- | --- | --- |
+| a symbolic link to a regular file in the folder `D/elsewhere` that holds `{"rows":0}` | `S` | `Err(CheckError::Mismatch { file: R, schema: W })`, where `R` is `<D>/o/result.json`, the path of the link, and not the path of the file behind it |
+
+The action is the one call of the fixture. Given by the last paragraph of 5.2 (“`path`, `file` and `schema` of an error are the paths that were opened (CR3)”), by CR3 (the path is the folder and the rest), by CR4 (a link is followed, the last part included) and by CR8. The fault is a likely one: `pero-platform` offers `walk_path`, which returns the path with every link resolved. `spec.md` needs no change. This ruling is the specification review of the row, and the designer need not write it into `test-cases.md` first.
+
+**4. Case 16, its *Catches*: the author is right, and no test changes.** In case 16 the attempt ends and the check is called at the same moment, so a limit counted from the end of the attempt passes it. Case 19 catches that fault and its own *Catches* names it. Only the sentence in `test-cases.md` is off, which is the designer's file. It is H2 below.
+
+**5. CK8, no retry that came due during a check: not added to the frozen tests; a unit test of the developer.**
+
+- In the merged engine a retry that came due is an arrival of the run task, like the end of an attempt and a grant of the gate: the sleep of 201 WT1 is one of the pending waits of the run task (`crates/pero-engine/src/run.rs`). An engine that awaits the check inside the end sequence, as CK3 asks and reading case 52 holds, takes up no arrival until the write. The cases 19 and 20 hold that for the two other kinds of arrival, and the fault `side_by_side` fails both.
+- What is left is an engine that polls the waits for a retry while a check is under way, but neither the ends nor the grants. The structure does not invite it.
+- An acceptance case for it needs a workflow that the design does not have and a wording of the fixture for two pending sleeps at once. That is a change of `test-cases.md` by the designer with a review of its own, for a small risk that is left.
+
+The developer writes it as a unit test, with the bench of the unit tests. Two steps side by side: `a` with `retries: {attempts: 2, delay: 30s}` and no `check`, `b` with a `check`. `a` ends with code 1 at T0 + 5 s, so its `retry_at` is T0 + 35 s. `b` ends with code 0 at T0 + 30 s and its check is held. The clock is moved to T0 + 36 s, which is after `retry_at` and before the limit of the check at T0 + 40 s. Expected: no launch of attempt 2 of `a` while the check is held; after the answer `Passed` the write `b success`, and after it the launch of attempt 2 of `a`. The code reviewer looks for the test.
+
+### C. The approval, and the freeze
+
+**The approval stands.** Nothing in the author's account changes it.
+
+- The three surviving faults and the gap of CK8 are places where the cases hold less than a statement says. In each the statement is there and is exact, so none is a finding against the specification.
+- The prototype of review 1 was written from the specification before the tests existed, and the author's stand-in by another session. Both pass the same 48 tests, so an engine written from the specification passes them.
+- The author's probe of `format` answers a part of U6 and agrees with K11. For a user it means, as far as the one format `ipv4` shows: a schema without `$schema`, or of the drafts 2019-09 and 2020-12, asserts no `format`; one of the drafts 4 and 7 does. That is worth a line where a user reads about the check. It opens no entry for the person.
+- The author's stand-in was built on the merged code of 200 to 202. No expected value of a test comes from it: every one I compared is in the words of a case or is given by a statement of A.
+- The slips that the author reports are about the rules of the loop and touch no test.
+
+**The changes asked of the acceptance test author.** Exactly these, and nothing else under `tests/acceptance/`:
+
+1. `tests/acceptance/tests/engine_check/function.rs`, the test `case_27_the_texts_of_the_check`: the row of B1 is added to the rows of the test.
+2. The same file, the test `case_29_files_that_cannot_be_opened_and_links`: the row of B3 is added, for the result file only.
+3. `tasks/205-engine-result-check/notes.md`, the section “Acceptance tests”: the two rows are named under “Where a test says more than the words of its case” with this ruling as their source; the table of faults and the section “For the specification review” say what became of each point; and what was run again.
+
+No existing line of a test is changed or removed, no test is added, and the number of tests stays 48. The author runs the target again against its stand-in, on the Mac and in the Linux container, and the two faults `ascii_control_only` and `canonical_paths`, which must now fail the tests of the cases 27 and 29.
+
+**The freeze.** The tests are frozen at the commit of that change. I need not see it again when these hold, which the main session can check with git:
+
+- `git diff --numstat 97eebcd HEAD -- tests/acceptance` gives one line, for `tests/acceptance/tests/engine_check/function.rs`, with no removed line;
+- the added lines stand inside the two tests named above;
+- the author reports the target green on both systems and the two faults caught.
+
+A removed line, a change in another file of the target, or a row that the author's stand-in does not pass comes back to me.
+
+**For the developer.** The two unit tests of B2 and B5.
+
+**For the backlog, both P3, both in the designer's file.**
+
+- **H1 (P3).** `test-cases.md`, the tables of the cases 27 and 29, lack the two rows of this ruling. Whoever next changes the file writes them in; until then this section is their record. CR2; 5.2.
+- **H2 (P3).** `test-cases.md`, case 16, *Catches*: the second fault that it names, a limit taken from the end of the attempt, is not caught by case 16. Case 19 catches it. CK3.
+
+### What was run for this ruling
+
+All of it in the scratch copy under `target/dr2-205/` of the worktree, which is not tracked. On the Mac only, as an ordinary user, in a debug build, offline and locked, every run under a time limit. No tracked file but this one changed, and I wrote no test of the repository.
+
+- The six new files were copied unchanged into the scratch copy that holds the prototype of review 1: the check in the end sequence of the merged engine, and `check_result`. They compiled without a change of the prototype. `cargo test -p pero-acceptance --test ops_wire_prune case_67` ran alone first. Then `cargo test -p pero-acceptance --test engine_check`, twice: 48 passed, 0 failed, each time.
+- The two rows of B1 and B3, written into the scratch copy of `function.rs`: the target stays green against the prototype. With two faults put into the prototype, both in one run, `char::is_ascii_control` in the rule on control characters and the path of the result resolved before it is named, exactly the tests of the cases 27 and 29 fail, each at its new row, and the 46 other tests pass. So each row catches its fault. It agrees with the author's finding that the tests as they are committed pass under both; what stands after the new row in each of the two tests did not run under the fault here.
+- The probe of `format` in the table of B2: ten calls of `check_result` of the prototype.
+- Searches of the six files, and the statements of 200, 201 and 202 that the author cites, read where they stand.
+
+Not run: anything on Linux or in a container, so the two new rows ran on the Mac only; anything on x86-64; the author's stand-in and its series of faults; a release build; `scripts/check.sh`, which cannot compile the new target on this branch before the development step.
