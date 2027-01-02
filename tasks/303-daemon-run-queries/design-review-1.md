@@ -99,3 +99,77 @@ For **301** (changed: the log above the cap of 123, and the two measurements tha
 | A8, the value trusts the store beyond the checks of R5 | Sound; P3-9 names what the tests freeze with it |
 
 For the person: A1 and A6, as the designer marked them. One more point is not recorded as an assumption and belongs beside A1: with 303, and with 304 if it follows, the access check of the run commands is made inside the values of `pero-api` and not by the single guard of 300 that 013 D7 describes; the walk of `COMMANDS` in 300 is what still proves that no command forgot it (P3-1 and the row of 300).
+
+## Ruling on the acceptance tests (c5c72f1)
+Ruling: the tests stand
+
+Ruled at c5c72f1, which stands on 9645203 (the merge of main bffecbd) and on b7d2b1b. The verdict line of this file is unchanged. No change of a test is requested, and the freeze can be recorded at c5c72f1. Six findings at P3 continue the list of section 2, as P3-14 to P3-19, and one row text, for the row of 303 itself, closes the section.
+
+### What was run and what was only read
+
+Run: only commands that read. `git log`, `git status`, `git diff --stat origin/main HEAD -- tests/acceptance`, searches of the tree, `df -h`, and `ls -d ~/.pero`, which found nothing at the start and at the end. No `cargo` command, no build and no run of the tests. The 66 passes of 66 on macOS and on Linux and the matrix of 101 faults are the author's report, made against a stand-in that is no reference for the design; they were read and not repeated.
+
+Read in full: the ten files of `tests/acceptance/tests/daemon_run_queries/` (5 774 lines, 66 test functions for the 57 cases), the author's sections of `notes.md` and the scratch file `target/acc-303/fault-matrix.md`. Read for the references below: `tests/acceptance/src/within.rs` and 200 H1 to H5; the runtime tests of the targets `state_history`, `state_logs` and `access`; the two files of `.github/workflows/`; `crates/pero-state/src/error.rs`, `src/history_store.rs` and `src/file/history.rs`; `crates/pero-contracts/src/api/requests.rs` and `src/api/run.rs`; `crates/pero-api/src/stub/log.rs` and 158 section 5.6.
+
+Found by search in the new folder: no `#[path]`, no `include!`, no `allow` attribute, no `#[ignore]`, no `should_panic`; no clock, sleep, timer, thread, process or socket. Against main the branch adds the ten files of the one folder under `tests/acceptance/` and changes no other file there.
+
+### The items of the notes
+
+1. **`checked` accepts a digit as the first character of a message: stands. M8 is right, and the sentence of 2.7 is too narrow.** Spec G7 says “starts in lower case”, and so does `CLAUDE.md`, “Errors”, which asks in the same sentence that a message names the offending value. Both forbid a capital letter at the start; neither forbids a message that begins with the offending value when that value is a number. M8 is fixed by D9: it has the words of the stub (158, 5.6; `crates/pero-api/src/stub/log.rs`), and merged `pero-state` begins its own text in the same way (`ReadLogError::NotAPosition`: `{after} is not a position of the log {path}`). M8 does not change: another wording would break D9, one wording for a client from the stub and from the daemon. The helper as written asserts what G7 means, and it must not go back to the letter of 2.7, which fails every value that follows section 6. Nothing is lost by it: every text of section 6 is also compared whole by a case, M8 itself in cases 37, 38, 47 and 55. The sentence of 2.7 is P3-14.
+2. **The listener's own `trace` record: stands.** Test cases 2.6 (“at every level”) and spec 11.5 (a test of “no record” hears every level). The record has a target of the test, is never counted, and proves in every `heard` that the lowest level reaches the listener; without it a build that compiles `trace` out would make every “no record” pass empty.
+3. **The exact `ReadLog` call in the rows of cases 39 (a), 40, 42, 43, 46, 47 and 53: carried.** R1 (exactly once, the request as it came), R6 (never again), R3 (the one further call, `run_state`, and only after `NoStepState`), K3, and 2.5 of the test cases, by which a call that nothing was staged for fails the test anyway. Nothing that the design left open is frozen.
+4. **The staged answer in cases 14, 20, 21 (a), 22 (b) and 22 (c): carried.** L3: the answer is `page.answer`, unchanged, whatever the page holds beside it.
+5. **No record for the request below the table of case 38: carried.** W10 (an answer `not_found` writes no record at any level) and R2 (“Only the last row writes a record”).
+6. **The two guards of the walk of case 52: stand.** A correct value gives the answers of the stub, six at most, so the bound of 64 fails no value that the case accepts; it rests on R5.4 (013, B15: a walk goes on) and on the rule that a test never waits. An error answer has no `more`, so the walk that the case describes cannot go on from it, and the case expects answers that are equal as JSON.
+7. **The codes in case 55: carried.** Section 6 gives each message its code in the same row; S1, S5, R2 and R5.5 say when.
+8. **The assertions about the fixtures: stand.** They hold what the case texts say about their own data (the number of rows, the 35 bytes, the version 41, the literal texts against the helpers, `bad_request` of `validate()`), and no fault of the value reaches them.
+9. **Case 57 without a watchdog: may stand, and the sentence of section 1 needs no other words.** `CLAUDE.md`, “Tests and time”, asks for a watchdog where a test waits for an event of a real process. Case 57 starts none: it awaits `handle` and the store's own calls on a local runtime, and the only thing that can be pending there is the blocking task of the merged file store (G5; 114, HT6; 112, TH4). The merged targets that await the same kind of work do so without a watchdog: three tests of `state_history/thread.rs`, one of `state_logs/general.rs` and three of `access/waiting.rs`. 200 H2 binds the targets of the engine, whose product code waits for events by design; the value of 303 waits for none (G5). The approved section 1 says that no test reads a clock, and the tests follow it. A value that waits for something of its own fails the plain tests at their first poll through `ready`, and it cannot wait for something of the runtime, because the module may not name `tokio` (G4, unit case 58); so a hang in case 57 alone needs a fault of the merged store. Such a hang is not a pass: the test program does not return, the time limit of the command ends it locally, and the job on GitHub has `timeout-minutes: 30`. The brief of step 2a asked for the watchdog and the approved test cases exclude it; the approved document wins, as the author decided. Wrapping the two functions in `pero_acceptance::within` stays possible and is P3-15.
+
+Of the other points under “Specification against brief”: the premise `ops_wire_prune case_67` ran in the scratch tree only, which is right, because the new target cannot build in the worktree before development, and case 66 puts the premise before the first run there; and the manifest needs no line, as section 1 says.
+
+### Can a test pass against what the design forbids
+
+Looked for above all in the access rules. Nothing was found there.
+
+- A command that does not admit the caller, or admits after a read: cases 7, 8, 10 and 11 assert over the scripted store, for each of the three commands, that the store was not called at all; case 6 asserts that `validate` refuses before the authenticator, the authorizer and the store are called.
+- A caller without a level (`DAVE` in `team`), a caller of another space (`ALICE` in `ops`) and a space that does not exist (`CAROL`, an administrator): case 8, three commands each, over the files and over the scripted store. The answer is `not_found` with exactly `no space <space> is visible to the caller`, and no record. The runs `r(0)` and `ob(1)` exist in the scene, so a value that answered M1, `forbidden`, or any word about the run or the workflow fails; the text for a space that exists and for one that does not has the same form.
+- A level that is too low cannot occur: the three commands need reader, the lowest level. Case 9 holds that reader, member and administrator each get the answer, and case 10 that a `forbidden` of an authorizer is passed on unchanged and nothing is read.
+- A list without a space that takes more than the spaces of the caller: case 13 (the query, with `Spaces({})` for a caller who has none) and case 16 (over the files).
+- A second lookup, or a lookup with other arguments: case 12, exactly one `authenticate` and one `check` for each command, with the identity, the space of the request and `Reader`.
+- A refusal that tells the reader of the log: cases 6, 7, 8 and 10 assert no record at every level. Case 11, a lookup that fails, asserts the one record W1, which names the command and the user id and no space, workflow or run.
+- A rule that depends on a member of the request: the grids of cases 49 to 51 put five callers, those without access among them, through every request and compare with the stub.
+
+The author's matrix agrees (read, not run): every seeded access fault fails a test.
+
+Outside the access rules four places let a wrong value pass. They are the three faults that survive and the one that cannot be seeded, below.
+
+### The minor findings of review 1 about single cases
+
+- P3-3 (case 51): stands as it was. The grid keeps `after` 34 and 35, as the case says; the author rightly did not move them.
+- P3-7 (cases 25 and 38): stands as it was. The step that reuses a run has the status `success`, as the cases say, and the author recorded it.
+- P3-8 (2.1, cases 15 (e), 41 and 57 (b)): closed by the choices that the author recorded: the one byte `{`; `foreign.first` set; `next` 45 times the number of entries with `more` false; the order of the grid by the nesting of the case's list, 804 requests, 1 122 in all.
+- P3-9 (cases 34 (b), 42 last row, 43 last row): stands as it was. The tests freeze the pass-through, as the cases say.
+- P3-13 (the time of the target): closed. 0.73 to 0.75 seconds on macOS and 0.39 to 0.40 seconds on Linux, by the author's runs; no grid needs thinning.
+
+### The three faults that survive, and the one that cannot be seeded
+
+An acceptance case names each of the four rules (case 13 for L1, case 34 for R5.6, case 42 for the order of R5.3 and R5.4, case 27 for the first run state of S4), and the data that the case text fixes cannot show it. The tests assert all that this data can show, so no assertion is missing from the tests: the gap is in four case texts, and review 1 did not see it. None of the four is an access rule. Three change no answer over the file store: the store clamps a limit itself (`RunQuery::limit`; `crates/pero-state/src/file/history.rs`), its entries are always in the order of their positions, and the order of the two checks changes only the words of one record. The fourth shows only when a run changes between the two reads, and then either state is a true one. So they do not stop the freeze. Their home for now is the code review, beside cases 61 to 65, with a unit test where the developer chooses; the row text below says so. The case texts are P3-16 to P3-19.
+
+### Findings
+
+All P3, for the follow-up backlog. None stops the freeze.
+
+- **P3-14. The sentence of 2.7 on the first character of a message.** Test cases 2.7; spec G7, M8 and D9; `CLAUDE.md`, “Errors”. Reword it to “the first character of the message is a lower-case letter or a digit”, and let G7 say in a clause that a message may begin with a number of the request, as M8 does. The helper could bind the digit to the code `invalid`, M8 being the only text of section 6 that begins with one; that is not asked.
+- **P3-15. Case 57 has no watchdog.** Test cases, section 1 and case 57; `CLAUDE.md`, “Tests and time” and “Clock”; 200 H1 and H2. A store that never answers on a runtime hangs the two tests and does not fail them. If the loop wants every runtime test that awaits a blocking thread under `pero_acceptance::within`, that is a rule for the brief of the designer, and for this target a test-change review: the two functions of `runtime.rs` put their bodies through `within`, and section 1 gets the exception, “except the watchdog of the harness, `pero_acceptance::within`, around the functions of case 57”, with `within` named beside `tree` as what the target takes of the library.
+- **P3-16. Case 13 has no limit above 500.** Test cases, case 13; spec L1. A value that sends the limit as it came passes. A row `BOB`, `limit: 501`, with the limit 500 in the query, holds it.
+- **P3-17. The entries of case 34 (b) are in the order of their positions.** Test cases, case 34; spec R5.6. The staged `[e4@131, e1@140]` is out of the order of time only, so a value that sorts by position passes. `[e4@140, e1@131]` holds it.
+- **P3-18. The third row of case 42 does not show the order that it names.** Test cases, case 42; spec R5.3 and R5.4. With `after: 5` and `next` at the largest number the answer does not break R5.4, so a value that checks progress first passes. A row `attempt: 1, after: 5` with the staged answer `[e1@18446744073709551615] next 4`, expected as the other rows, holds it.
+- **P3-19. The two run states of case 27 are equal.** Test cases, case 27; spec S4. A value that builds the view from the second read passes. Staging `running` first and `success` second, with the view of the first expected, holds it.
+
+### Rows for the board
+
+One text, one paragraph, for the row of **303-daemon-run-queries** itself, for its developer and its code reviewer:
+
+“From the ruling on the acceptance tests of 303 (the last section of its design review 1): the tests frozen at c5c72f1 cannot show four rules of the specification, because the data that the case texts fix does not reach them, and no answer over the file store depends on them. The code review of 303 checks each of the four beside cases 61 to 65, by reading the module or by a unit test that the developer adds in `crates/pero-api/src/tests/queries.rs`: the limit of the query is `request.effective_limit()`, so that a request with `limit: 501` asks the store for 500 (L1); the entries of a log answer are sent in the order in which the store gave them and are never sorted (R5.6); the check of the largest number is made before the check of progress, so that an answer which breaks both, an entry at the largest number with a `next` below `after`, writes the record W7 with the words of R5.3 (R5); and the view of `run_show` is built with the run state of the first read and not of the second (S4). The helper `checked` of the tests accepts a digit as the first character of a message, because M8 begins with the position of the request: the developer writes the texts of section 6 to the letter and does not reword M8. Case 57 awaits the file store on a runtime without a watchdog, so a value that never answers there hangs the test program and does not fail it: the developer and the integration tester run the target with a time limit on the command.”
+
+No row of 304 or 300 needs a text because of this ruling.
