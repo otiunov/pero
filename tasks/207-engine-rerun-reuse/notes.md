@@ -630,3 +630,21 @@ No command was refused. The folder `.pero` in the home folder did not exist at t
 - `target/dev1-207/` in the worktree: the logs of the runs above and three scripts of the Linux run under `linux/`. Ignored by git; it can only be removed with `rm`.
 - The build output in `target/` of the worktree has grown.
 - In the Docker volume `pero-linux-target-137` the folder `u207d`, emptied by `cargo clean`. No container is left; no volume and no image was made.
+
+## Publish
+
+Attempt 1, by a developer session whose only job was to publish. No code and no test changed.
+
+- **Main had not moved.** After `git fetch origin`, `origin/main` is `a2f0d1e`, which is already an ancestor of the branch (the merge `5f741c8` of development 1). Nothing was merged.
+- **Nothing was run with cargo and no container was started**, because integration 1 ran the whole check on this very tree (`eedabcf`; the two commits after it change files of the task folder only): green on the Mac (106 test programs, 5253 tests) and on Linux (106 test programs, 5250 tests).
+- **Checked before the push**, each with one command, at the head `a410fc2`:
+  - the tree is clean;
+  - the freeze holds: `git diff --exit-code 00b9097 HEAD` over the two new folders and `engine_adopt/take_up.rs` is silent;
+  - `git diff --name-only origin/main HEAD -- tests/acceptance` names the eleven files of `engine_rerun/`, the two of `engine_rerun_real/` and `engine_adopt/take_up.rs`, and nothing else;
+  - no changed line of the diff against `origin/main` holds a path of a home folder, the user name of the machine or an `@` (so no email address); the same search finds a word that is known to be in the diff;
+  - the home folder has no `.pero`;
+  - no pull request is open in the repository.
+- No command was refused.
+- Left on disk: the folder `target/publish-207/` in the worktree with the body of the pull request, ignored by git.
+
+The push, the pull request and the result of the check on GitHub follow this commit and are in the report to the main session, not in this file.
