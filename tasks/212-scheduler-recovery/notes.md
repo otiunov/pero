@@ -324,3 +324,115 @@ The build folder `target/acc-212/build/` was cleared with `cargo clean` (11119 f
 - `target/acc-212/fault.txt` and 53 output files of the runs above.
 
 In the Docker volume `pero-linux-target-137`: the folder `u212a`, owned by uid 1001, empty after `cargo clean`.
+
+## Development, iteration 1
+
+Written from `spec.md` and `test-cases.md` as approved by design review 2 (`076d18f`), on the branch after a merge of `origin/main` at `80a1c1c` (clean; the merge of 303). The stand-in of the acceptance test author, the prototypes of the designer and the scratch of the design reviewer were not opened.
+
+### What was built, and where
+
+All in `crates/pero-scheduler`; nothing else of the product changed, no dependency was added, and the lock file is as the merge left it.
+
+| File | Change |
+| --- | --- |
+| `src/recover.rs`, new | `Recovery`, `RecoveredRun`, `RecoveryOutcome` (4.3) and `Scheduler::recover` (4.2), with three private functions: `ordered`, which maps the answer of the listing to the error or to the addresses sorted by the three keys of R3; `log_outcome`, the line of one marker (R44, R45); `log_end`, the line at the end (R46) |
+| `src/recover/tests.rs`, new | 9 unit tests |
+| `src/error.rs` | `RecoverError` (4.4), beside `LoadError` |
+| `src/scheduler.rs` | the fields `store` and `starter` of `Scheduler` are `pub(crate)`; nothing else |
+| `src/lib.rs` | the module, the exports `RecoverError`, `RecoveredRun`, `Recovery`, `RecoveryOutcome`, and one paragraph of the crate documentation |
+
+`limits.rs`, `start.rs`, `read.rs`, `manual.rs`, `tests.rs` and `Cargo.toml` are unchanged.
+
+For the readings RD1 to RD3, how `recover` is laid out: it awaits `active_runs()` once and `Engine::adopt` once for each address, and nothing else. The `match` on the answer of `adopt` stands in the loop itself; in its arm for `Driven` the summary is cloned and `Limits::adopted` is called, with no `await` and no second loop. After the loop come `Limits::release()`, `Scheduler::release()`, the line of the log and the answer, with no `await` among them. The `?` on the answer of `ordered` is the only early return, before anything is adopted or released. The sort names the run id, then the space, then the workflow.
+
+The lines of the log, as written (`<run>` stands for `run <id> of the workflow <workflow> in the space <space>`):
+
+- `Finished`, info: `<run>: it was found finished as <status>, and its marker is removed`
+- `Leftover`, info: `<run>: its marker was left by a creation that did not complete and is removed`
+- `NotActive`, info: `<run>: its marker was gone when the run was taken`
+- `Failed` but `Held`, error: `<run>: the run was not adopted; it keeps its marker and is tried again at the next start of the daemon: <the error and each of its sources, joined with ": ">`
+- `Failed(Held)`, warn: `<run>: the engine of this daemon already holds the run`
+- the end, info: `the recovery is done: <n> markers; <a> driven, <b> finished, <c> leftover, <d> not active, <e> failed`
+
+They hold ids, names, statuses and the texts of errors of the store and the engine only.
+
+### Departures from the specification
+
+None in the interface or the behaviour. Two things a reviewer should know:
+
+- **U4, “`recover` logs nothing for it”, is held on `ordered` and by reading, not through a call of `recover`.** A unit test through `recover` needs an engine, and an engine needs a launcher, which needs the dev-dependency `pero-wrapper` that section 11 allows. That adds a line to `Cargo.lock`, which is outside the crate, so the other way of section 11 was taken: the answers are made by hand. `ordered` is everything `recover` does on the error path; the test gives it a failing listing and sees the error, its text, its source and no record. That `recover` itself writes no line before the `?` is read in the code. With a real store the error path is the frozen case 4, which reads no log.
+- **The lines of the log are tested on the two functions that write them**, with outcomes made by hand, `Driven` included (a `RunSummary` has public fields). No unit test runs a whole `recover`; the frozen target does.
+
+### The unit tests
+
+In `crates/pero-scheduler/src/recover/tests.rs`. None sleeps, reads a clock or starts a task; all are synchronous.
+
+| Test | Case |
+| --- | --- |
+| `u1_finished_leftover_and_not_active_are_one_info_line_each` | U1 (R44) |
+| `u1_a_driven_run_is_not_logged` | U1 (R44), the sentence on `Driven` |
+| `u2_a_failed_adoption_is_one_error_line_with_every_source` | U2 (R45): `Take` with a `StorageError` that has a source of its own, so two sources |
+| `u2_a_failed_adoption_without_a_source_is_one_error_line` | U2 (R45): `UnknownSpace` |
+| `u3_the_line_at_the_end_counts_the_markers_and_each_outcome` | U3 (R46): 15 markers, 5, 4, 3, 2 and 1 of the outcomes |
+| `u3_a_recovery_without_a_marker_logs_the_line_with_zeros` | U3 (R46) |
+| `u4_a_list_that_cannot_be_read_is_the_error_and_is_not_logged` | U4 (R2, R47) |
+| `u5_a_held_run_is_one_warn_line_that_promises_no_second_try` | U5 (R45, R12) |
+| `the_addresses_are_ordered_by_the_run_id_then_the_space_then_the_workflow` | R3, beyond the unit cases: five addresses in the list order of the store and turned round |
+
+### What ran
+
+The final tree is the code commit `d1dd8ce`, on the merge of `origin/main` at `80a1c1c`; `origin/main` was still `80a1c1c` at the last fetch, after the check. Every run below but the first is on that tree. The outputs are under `target/dev1-212/`; the counts were taken by a small script there (`summary.py`) that writes a summary file.
+
+**macOS**
+
+| What | Result |
+| --- | --- |
+| `cargo test -p pero-acceptance --test ops_wire_prune case_67 --locked`, alone, first after the merge | 1 passed |
+| `cargo test -p pero-scheduler --lib --locked` | 47 passed (38 before, 9 new) |
+| `scheduler_recovery`, 3 runs | 46 passed each time |
+| `scheduler_recovery` with `-- --test-threads=1`, 2 runs | 46 passed each time |
+| `scheduler_limits` | 96 passed |
+| `scheduler_schedule` | 78 passed |
+| `scripts/check.sh`, whole (`check-1.txt`) | `==> all checks passed`; 114 lines `test result: ok`, none that is not ok, 5803 tests passed, 0 failed, 0 ignored |
+| `git diff --exit-code 257d93c HEAD -- tests/acceptance/tests/scheduler_recovery` | empty |
+
+**Linux**, one container `pero-linux-dev1-212` (`docker run --rm --init` under an outer `timeout`, image `ubuntu:26.04`, kernel `7.0.12-linuxkit` aarch64, 12 processors, rustc 1.101.0; the worktree read-only at `/src` and built from there; the volumes `pero-linux-cargo` at `/cargo` and `pero-linux-target-137` at `/tgt` with the build in `/tgt/u212d/t`; `--tmpfs /t:exec,mode=1777` for the home and the temporary folders; `--locked --offline`). Root in the container installed the packages of the build and of the zone database; everything else ran as uid 1001.
+
+| What | Result |
+| --- | --- |
+| `cargo clippy -p pero-scheduler --all-targets -- -D warnings` | clean |
+| `cargo clippy -p pero-acceptance --all-targets -- -D warnings` | clean |
+| `cargo test -p pero-scheduler --lib` | 47 passed |
+| `scheduler_recovery`, 2 runs | 46 passed each time |
+| `scheduler_recovery` with `-- --test-threads=1` | 46 passed |
+| `pgrep -fl "pero wrapper"` | nothing found |
+| `cargo clean` | 7486 files, 2.7 GiB removed |
+
+A second, short container of the same name only listed the two volumes, as uid 1001, before that run.
+
+### Not verified
+
+- No fault of `test-cases.md`, section 10, was seeded against this implementation; that is the code reviewer’s (the row of the board).
+- On Linux: the whole check, the neighbours `scheduler_limits` and `scheduler_schedule`, and every other target. They ran on macOS only.
+- The engine targets with a real wrapper were not run on their own; they ran inside the whole check on macOS.
+- “`recover` logs nothing for an error” through a call of `recover` (above).
+- The wording of the log lines against a real daemon: 300 does not exist.
+- Everything that `spec.md`, section 17, and `design-review-2.md`, section 7, list as not verified stays so: a store that gives way, D12 in a real assembly, more than three markers, the numbers of section 16.
+
+### Checks around the work
+
+- `ls -d ~/.pero` at the start and at the end: the folder does not exist.
+- `pgrep -fl "pero "` at the end: nothing found.
+- `df -h /System/Volumes/Data`: 64 GiB free at the start, 59 before the container.
+- No command was refused. The `pero` binary and `pero prune` were never started by hand.
+
+### Slips
+
+- The run of `case_67` was started in the background and the first edits of `pero-scheduler` were written while it built, so that build may have taken the crate in a state between two edits. It passed, and the case does not use the recovery; every later run is on the committed tree.
+- One search over several source files named a file that does not exist and printed more lines than needed; it was used only for the line numbers.
+- The lines of the whole check that hold the word `error:` were looked up with one `grep` on the output file, to see that all six are names of tests; they are.
+- In the container, `apt-get` reached the package archive of the distribution, as in the earlier tasks; nothing about the project was sent.
+
+### Leftovers
+
+Under the ignored `target/` of the worktree, removable only with `rm`: `target/dev1-212/` with the outputs of the runs, the two summary files, `summary.py` and `linux/` with the two scripts of the container. The build folder of the worktree was not cleaned, as the brief orders. In the Docker volume `pero-linux-target-137`: the folder `u212d`, owned by uid 1001, empty after `cargo clean`.
