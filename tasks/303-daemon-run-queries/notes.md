@@ -267,7 +267,7 @@ None. Every test passed at the first run against the specification as written.
 
 ## Development 2
 
-Development, iteration 2, after code review 1 (`code-review-1.md`, changes requested). No finding was on the product code, and `crates/pero-api/src/queries.rs` is unchanged. The one file changed is `crates/pero-api/src/tests/queries.rs`, by eleven tests and their helpers. The frozen acceptance tests, `spec.md` and `test-cases.md` are untouched. The reviewer's scratch under `target/cr1-303/` was not read. The branch was merged with main at e30dee5 (211-scheduler-limits) before the final runs; the merge was clean.
+Development, iteration 2, after code review 1 (`code-review-1.md`, changes requested). No finding was on the product code, and `crates/pero-api/src/queries.rs` is unchanged. The one file changed is `crates/pero-api/src/tests/queries.rs`, by nine tests and their helpers. The frozen acceptance tests, `spec.md` and `test-cases.md` are untouched. The reviewer's scratch under `target/cr1-303/` was not read. The branch was merged with main at e30dee5 (211-scheduler-limits) before the final runs; the merge was clean.
 
 ### What closes which finding
 
@@ -340,7 +340,72 @@ macOS, in the worktree, output below `target/dev2-303/`:
 - Free disk: 107 GB before the whole check.
 - No command was refused by the permission check.
 
+## Development 3
+
+Development, iteration 3, after code review 2 (`code-review-2.md`, changes requested, on the tests only). The one code file changed is `crates/pero-api/src/tests/queries.rs`: no test was added, the module still has eighteen and the crate 161. `crates/pero-api/src/queries.rs`, the frozen acceptance tests, `spec.md` and `test-cases.md` are untouched. The reviewer's scratch under `target/cr1-303/` and `target/cr2-303/` was not read. Main did not move (e30dee5), so nothing was merged.
+
+### What closes which finding
+
+- P1-2, the three edits the review names. In the three tests of a named space the authorizer now answers three times: admitted, `NotVisible`, admitted again, and the third call must be answered from the store (the view with another status, the log, a page of three runs), with both interfaces asked once more. The first admission is above reader in two of them: administrator in `run_show`, member in `run_log`; the list of a space keeps reader. The list without a space has a fourth call whose scope is wider again (`team` and `ops`, `ops`, none, `team`), so a space that an earlier answer did not hold must be in the query.
+- P2-2, five rows in the existing tests: a log answer of 1001 entries for a request without a limit, from the end and from a position; three entries for `max_bytes: 1`; an entry below `after` beside one at it; a page of 501 runs for a request without a limit; a page that holds one run twice.
+- P3-5 and P3-6, closed where a row was cheap: an answer above its limit with `more`, one from a cut read with `after`, one of a search; a page above its limit without a space and with a workflow; the named space as the scope for three more answers of the authorizer, each without and with a workflow.
+- P3-7, left: a value kept in a channel, or in another module of the crate, is outside what a search of the source of the module can name. Seed 260 below shows it: the scratch module holds a channel and both searches pass. The tests of behaviour are what holds the rule.
+- P3-8, closed: the head comment of the test file names the tests of all three iterations, and the count in "Development 2" above is corrected from eleven to nine.
+
+### The seeded faults
+
+Seeded by the developer in a scratch copy of the committed tree at a580b01 (`target/dev3-303/tree`, exported with `git checkout-index`, its own build folder, `--locked --offline`), never in the worktree. The faults are behind one environment variable; what a faulty value remembers is in a scratch file outside the module, but for 260, whose channel is a field of the value itself. Run: `cargo test -p pero-api --lib queries` (the eighteen tests of the module), once without a fault and once with each.
+
+| Fault | As seeded | The tests that fail |
+| --- | --- | --- |
+| none | | none, 18 passed |
+| gross | no caller is admitted | thirteen, the tests that call the value |
+| 200 | a refusal is remembered by the value, for the command, the caller and the space | the three `p1_1` tests of a named space (show, log, list of a space) |
+| 204 | the same, remembered by the thread | the same three |
+| 260 | the same, remembered in a channel that the value holds | the same three |
+| 211 | a list without a space leaves out a space that an earlier answer did not hold | `p1_1_run_list_without_a_space_takes_the_spaces_of_each_call` |
+| 215 | from the third call for a named space on, the outcome of the call before | the same three `p1_1` tests, and `p2_1_a_named_space_is_the_scope_…` |
+| 216 | a caller admitted above reader is not checked again | `p1_1_run_show_…` and `p1_1_run_log_…` |
+| 221 | the entries cut to 1000 | `p2_1_a_log_answer_above_its_limit_is_sent_as_it_is` |
+| 225 | the entries counted again against `max_bytes` | the same |
+| 232 | with `after`, the entries below it dropped | `p2_1_two_entries_at_one_position_are_sent_as_they_are` |
+| 240 | the runs cut to 500 | `p2_1_a_page_above_its_limit_is_sent_as_it_is` |
+| 244 | a run that is there twice sent once | the same |
+| 220, 226, 227, 233 (P3-5) | the entries cut to 200 without a limit; to the limit with `more`, on a cut read, on a search | `p2_1_a_log_answer_above_its_limit_…` |
+| 241, 243, 249 (P3-5) | the runs cut to 50 without a limit; to the limit without a space, with a workflow | `p2_1_a_page_above_its_limit_…` |
+| 252, 254, 255, 256 (P3-6) | the scope of a named space taken from the first or the last space of the answer, or only where the answer holds it | `p2_1_a_named_space_is_the_scope_…` |
+
+Every one of the eleven blocking seeds and of the eleven minor ones fails at least one test; each was its own run.
+
+### The runs
+
+macOS, in the worktree, on the committed tests, output below `target/dev3-303/`:
+
+- The premise, `ops_wire_prune case_67`, alone and first: 1 passed.
+- `cargo test -p pero-api --lib --locked`: 161 passed.
+- `cargo test -p pero-acceptance --test daemon_run_queries --locked`: 66 of 66, once.
+- `scripts/check.sh`, whole: exit 0, "all checks passed".
+- The freeze command is empty.
+
+### What was not verified
+
+- The seeds are the developer's reading of the sentences of the review, not the reviewer's seeds. Where several seeds fail one test, only the name of the test was read, not the row at which it failed.
+- Nothing ran on Linux in this iteration; the change is test code without anything that differs by system.
+- The neighbour targets ran only inside `scripts/check.sh`, and the target of the task ran once.
+
+### Slips of the developer
+
+- None known in this iteration; the logs were read with the Read tool.
+
+### Checks of the session
+
+- `ls -d ~/.pero` at the start and at the end: the folder does not exist.
+- Free disk: 98 GB before the whole check.
+- No command was refused by the permission check.
+
 ## Leftovers
+
+Of development 3, all below `target/dev3-303/`, which git ignores: the exported tree `tree/` with the scratch module and `crates/pero-api/src/fault.rs`, and the logs `lib-queries-0.log`, `premise.log`, `lib.log`, `target-1.log`, `check.log`, `f-none.log`, `f-gross.log` and the twenty-two `f-<number>.log`. The scratch build folder `target/dev3-303/build` was cleared with `cargo clean`.
 
 Of development 2, all below `target/dev2-303/`, which git ignores: the exported tree `tree/` with the scratch module and `crates/pero-api/src/fault.rs`, and the logs `premise.log`, `lib-1.log`, `acc-1.log`, `check-1.log`, `f-none.log`, `f-gross.log` and the seven `f-<number>.log`. The scratch build folder `target/dev2-303/build` was cleared with `cargo clean`.
 
