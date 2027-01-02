@@ -6,18 +6,24 @@
 //! run that it found finished. The workflow of an adopted run is the copy in its folder,
 //! and its source root, variables and parameters are those of its context; the accepted
 //! record of the workflow is not read.
+//!
+//! A run that is found with a cancel request is adopted like every other, and its run task
+//! cancels it from its first turn. The one exception to the first paragraph is such a run
+//! whose workflow copy or step states cannot be taken up: `adopt` gives it up, which asks
+//! the processes of its step states to stop and writes the run state as cancelled.
 
 use pero_config::SecretProvider;
 use pero_contracts::api::{RunRef, RunSummary};
-use pero_contracts::state::{RunRequestKind, RunStatus, StepKey, StepState, StepStatus};
+use pero_contracts::state::{RunStatus, StepKey, StepState, StepStatus};
 use pero_contracts::workflow::Workflow;
 use pero_state::{HistoryStore, RunStore, Take, WorkflowStore};
 
+use crate::cancel::Documents;
 use crate::checker::ResultChecker;
 use crate::engine::{Engine, StartedRun};
 use crate::error::AdoptError;
 use crate::gate::Gate;
-use crate::held::Hold;
+use crate::held::{Hold, has_cancel_request};
 use crate::launch::StepLauncher;
 use crate::run::Plan;
 
@@ -27,7 +33,9 @@ pub enum Adoption {
     /// The run has a run task again.
     Driven(StartedRun),
     /// The run was found finished with its marker still there. The engine wrote the state
-    /// again, and the store removed the marker.
+    /// again, and the store removed the marker. It is also the answer, with `cancelled`,
+    /// for a run with a cancel request whose workflow copy or step states could not be
+    /// taken up: the engine gave the run up and wrote it as cancelled.
     Finished(RunStatus),
     /// The run has no marker: it is finished, or it never existed.
     NotActive,
@@ -91,39 +99,58 @@ where
             };
         }
 
-        if self.spaces.get(&run.space).is_none() {
+        // A run with a cancel request is adopted also when its space is not configured:
+        // its run task cancels it and needs nothing of the space.
+        let requested = has_cancel_request(&state);
+        if !requested && self.spaces.get(&run.space).is_none() {
             return Err(AdoptError::UnknownSpace { run: run.clone() });
-        }
-        if state
-            .requests
-            .iter()
-            .any(|request| request.kind == RunRequestKind::Cancel)
-        {
-            return Err(AdoptError::CancelRequested { run: run.clone() });
         }
 
         let Some(context) = self.store.run_context(run).await.map_err(read)? else {
             return Err(AdoptError::NoContext { run: run.clone() });
         };
-        let bytes = self.store.workflow_copy(&context).await.map_err(read)?;
-        let workflow = match pero_workflow::check_bytes(&bytes).result {
-            Ok(workflow) => workflow,
-            Err(source) => {
-                return Err(AdoptError::Workflow {
+
+        let (workflow, steps, entries) = if requested {
+            // Such a run is never refused for its workflow copy or its step states: what
+            // cannot be taken up is given up, so that the run does not keep its marker.
+            match self.documents(run, &context).await {
+                Documents::Usable {
+                    workflow,
+                    steps,
+                    entries,
+                } => (*workflow, steps, entries),
+                Documents::Unusable { reason, states } => {
+                    return match self.give_up(run, state, &states, &reason).await {
+                        Ok(_) => Ok(Adoption::Finished(RunStatus::Cancelled)),
+                        Err(source) => Err(AdoptError::Write {
+                            run: run.clone(),
+                            source: Box::new(source),
+                        }),
+                    };
+                }
+            }
+        } else {
+            let bytes = self.store.workflow_copy(&context).await.map_err(read)?;
+            let workflow = match pero_workflow::check_bytes(&bytes).result {
+                Ok(workflow) => workflow,
+                Err(source) => {
+                    return Err(AdoptError::Workflow {
+                        run: run.clone(),
+                        source: Box::new(source),
+                    });
+                }
+            };
+
+            let states = self.store.step_states(run).await.map_err(read)?;
+            if let Some(step) = first_unusable(&workflow, &states) {
+                return Err(AdoptError::StepState {
                     run: run.clone(),
-                    source: Box::new(source),
+                    step,
                 });
             }
+            let (steps, entries) = sorted(&workflow, states);
+            (workflow, steps, entries)
         };
-
-        let states = self.store.step_states(run).await.map_err(read)?;
-        if let Some(step) = first_unusable(&workflow, &states) {
-            return Err(AdoptError::StepState {
-                run: run.clone(),
-                step,
-            });
-        }
-        let (steps, entries) = sorted(&workflow, states);
 
         log::info!(
             "run {} of the workflow {} in the space {}: adopted, found as {}",
@@ -141,7 +168,7 @@ where
             steps,
             entries,
         };
-        let task = self.spawn(plan, Some(hold));
+        let task = self.spawn(plan, Some(hold), None);
         Ok(Adoption::Driven(StartedRun { summary, task }))
     }
 }
@@ -178,7 +205,10 @@ pub(crate) fn first_unusable(workflow: &Workflow, states: &[StepState]) -> Optio
 /// The states of a run as its run task holds them: those of the steps in the order of the
 /// workflow file, and those of the entries in the order of their keys. A state of a step
 /// that the workflow does not have is left out: it takes no part in anything.
-fn sorted(workflow: &Workflow, states: Vec<StepState>) -> (Vec<StepState>, Vec<StepState>) {
+pub(crate) fn sorted(
+    workflow: &Workflow,
+    states: Vec<StepState>,
+) -> (Vec<StepState>, Vec<StepState>) {
     let mut steps: Vec<(usize, StepState)> = Vec::new();
     let mut entries = Vec::new();
     for state in states {
@@ -198,7 +228,7 @@ fn sorted(workflow: &Workflow, states: Vec<StepState>) -> (Vec<StepState>, Vec<S
 
 #[cfg(test)]
 mod tests {
-    use pero_contracts::state::{Actor, RunRequest, StateFile};
+    use pero_contracts::state::{Actor, RunRequest, RunRequestKind, StateFile};
     use pero_state::{FileStore, NewRun};
 
     use super::*;
@@ -392,7 +422,6 @@ mod tests {
                 run: run.clone(),
                 step: key("on_failure.0"),
             },
-            AdoptError::CancelRequested { run: run.clone() },
             AdoptError::Write {
                 run: run.clone(),
                 source: Box::new(pero_state::WriteStateError::NotOwned { run: run.clone() }),
@@ -422,10 +451,12 @@ mod tests {
         );
     }
 
-    /// N6 of design review 2: AD6 stands before AD7 and AD8. A run with a cancel request
-    /// and without a context answers `CancelRequested`, and not `NoContext`.
+    /// Case 75 of 204 (AP1, AP5): `adopt` refuses no run for its request. A run with a
+    /// cancel request and without a context answers `NoContext`, as a run without the
+    /// request does, and keeps its marker: only a run whose run state and context read is
+    /// given up.
     #[tokio::test(flavor = "local")]
-    async fn a_run_with_a_cancel_request_and_no_context_answers_cancel_requested() {
+    async fn case_75_a_run_with_a_cancel_request_and_no_context_answers_no_context() {
         let bench = Bench::new("steps:\n  - {id: a, run: echo a}\n").await;
         let text = format!("{HEAD}steps:\n  - {{id: a, run: echo a}}\n");
         let check = pero_workflow::check_bytes(text.as_bytes());
@@ -480,14 +511,15 @@ mod tests {
         let engine = bench.engine();
         let answer = engine.adopt(&rid()).await;
         assert!(
-            matches!(answer, Err(AdoptError::CancelRequested { .. })),
+            matches!(answer, Err(AdoptError::NoContext { .. })),
             "{answer:?}"
         );
         // AD11: the run keeps its marker, nothing was written, and the engine does not
-        // hold it.
+        // hold it. The request is as it was found: no second one.
         assert_eq!(bench.files_active().await, vec![rid()]);
         assert!(bench.events.names().is_empty());
         assert!(!engine.held.holds(&rid()));
+        assert_eq!(bench.run().await.requests.len(), 1);
 
         // Without the request the same run answers `NoContext`.
         run_state.requests.clear();
