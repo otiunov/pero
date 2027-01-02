@@ -429,3 +429,118 @@ No command was refused. The slips, none of which changed a tracked file or anoth
 - One background command was given a limit of the tool above the tool's usual one; the `timeout` inside the command bounded it.
 - The lock file of the copy was changed once without `--locked`, as described under “What I ran”.
 - After the ruling: no command was refused and nothing failed that was not meant to. The run with fault 55 ends with exit code 101, which is its purpose.
+
+## Development 1
+
+Development, iteration 1. Written from `spec.md`, `test-cases.md`, the two design reviews and the ruling. Nothing under `target/dr1-210/`, `target/dr2-210/` or `target/acc-210/` was listed or opened.
+
+The branch was first updated with main: merge commit `3bca7e1` (main at `a2f0d1e`, task 204), an ordinary merge without a conflict. The code is commit `f303a5e`. No file outside `crates/pero-scheduler/`, `Cargo.lock` and this file is changed. `git diff --exit-code 5a037e6 HEAD -- tests/acceptance/tests/scheduler_schedule tests/acceptance/Cargo.toml` is silent.
+
+### Files
+
+| File | Lines | What it holds |
+| --- | --- | --- |
+| `crates/pero-scheduler/Cargo.toml` | 25 | The dependencies of section 8, exactly: `log`, `pero-config`, `pero-contracts`, `pero-engine`, `pero-state`, `pero-workflow`, `thiserror`, `tokio` with `macros` and `sync`; for the tests `tempfile` and `tokio` with `macros` and `rt` |
+| `crates/pero-scheduler/src/lib.rs` | 38 | The description of the crate and the exports of section 4, and nothing else public |
+| `crates/pero-scheduler/src/error.rs` | 78 | `LoadError`, `ManualIntervalError` as 4.4 has them, and the private `Chain`, which writes an error with its sources into one log line |
+| `crates/pero-scheduler/src/start.rs` | 70 | `DueRun`, `Started`, `StartRuns`, and the implementation for `pero_engine::Engine` (S57) |
+| `crates/pero-scheduler/src/read.rs` | 82 | Private: one workflow read as S5 and S8 say, shared by `load` and by a take-up |
+| `crates/pero-scheduler/src/manual.rs` | 74 | `manual_interval` (S35 to S39) |
+| `crates/pero-scheduler/src/scheduler.rs` | 540 | `Scheduler`, `EntropySource`, the private entry, `load`, `turn`, `run` |
+| `crates/pero-scheduler/src/tests.rs` | 827 | 13 unit tests with their bench |
+
+### The engine after 204
+
+`StartRuns` for `Engine<S, P, L, G, H, C>` needs only `Engine::start_run`, `RunStart::scheduled` and `StartedRun::run_ref`, and 204 changed none of the three. The bounds of 4.1 are those of the `impl` block of `start_run` in `crates/pero-engine/src/engine.rs` as it is after the merge, word for word. `Engine::spawn` with its third argument is private to the engine and is not touched. Nothing that the text of 210 names in the engine was moved or renamed by 204, so there is no reading to rule on here, and no change in `pero-engine` is needed.
+
+### Readings of the specification
+
+Each is where the text was not plain. For the code reviewer to rule on.
+
+1. **The key of an entry holds the two names (S56, D11).** The entries are a `BTreeMap` from (space name, workflow name) to the entry; the names are in the key and not a second time in the value. The order of the map is the order of S14. The size test of case 71 measures the entry and the key together.
+2. **The paused state is read for every copy that parses (S5).** Also for a workflow without a schedule, as the order of S5 says ("reads the accepted copy, parses it, and reads `paused_state`"). A workflow whose store has no accepted version is off the schedule without a second read. So a paused state that cannot be read takes a workflow without a schedule as one that cannot be scheduled (S50): it is logged at `error` and its file is kept, not removed.
+3. **A log line holds the error with its sources (S52, the table) and not the text of a file (S52, the last paragraph).** The two sentences meet in the errors of `pero-workflow`: a `ScheduleError` names the cron expression or the zone, and a `ParseError` may quote a key. I log them as the table says, "the error with its sources"; the unit test of case 63 asserts that no record holds the whole text of a workflow file, nor the text `not a workflow`. If "no text of a workflow file other than its name" is meant to the letter, the lines of S50 must drop the cause, which contradicts S50 ("names the space, the workflow and the cause").
+4. **`next_fire_of` without a mark (4.2).** "The first fire time of its timetable" is `last_at_or_before(1970-01-01T00:00:00.000Z)` or, when that is `None`, `next_after` of the same moment. Case 81 gives `1970-01-01T03:00:00.000Z`.
+5. **A take-up of the same schedule builds the timetable again (S41, second row; D16, S55).** The row says "keeps the mark and the file"; D16 says that the timetable is built whenever a workflow is read. The entry takes the new timetable, `max_runs` and `on_overlap`, and keeps the mark, the file and a write that waits.
+6. **A changed schedule that raises the mark where the new timetable has no interval (S41, third row).** Only at the start of the range: the mark is raised and no file is written, as S26 says for the same case.
+7. **When a name is forgotten (S40, S14).** After its take-up has completed, and only if no later call of `changed` named the workflow again while the take-up was in flight: every call has a number, and the turn removes the name only when the number is still the one it saw. A store whose calls give way could otherwise lose the second call.
+8. **A held turn takes the place of a turn and nothing else (S24).** It reads no clock and makes no call of the store.
+9. **`load` lists the active runs before it reads the time and the workflows (S20, S32).** The order is not stated; so a store that cannot list them fails `load` before any file is written.
+10. **A repaired file whose write fails (S20, S23).** It waits in the entry and is written by a later turn, like every other failed write; the same for the first file of S26 (K14 says "until a later turn has written the file").
+
+### Departures
+
+One, and it only adds.
+
+- **A write of the file waits from before its `await`, not from its failure (S23, S4).** S23 speaks of a write that failed. The entry notes the interval as waiting before the store is called and forgets it when the call has answered `Ok`. For a write that fails this is S23 to the letter. The difference is a turn that is dropped while the store writes, which only a store whose calls give way can show: on disk it leaves what a crash there leaves, as S4 says, and the next turn of the same scheduler writes the file, where the letter of S23 would leave it for the next fire time. No fire time is started twice by it and none is lost. The unit test `a_turn_dropped_in_the_file_write_is_made_up_for_by_the_next_turn` pins it. If the reviewer wants the letter, it is one line.
+
+Nothing else departs. No dependency beyond section 8, no `allow` and no `expect` attribute in the crate, no `unsafe`, no `spawn_local`, `spawn_blocking` or thread, no `Send` bound, time only through `Clock::now` and `Clock::sleep_until`.
+
+### The unit tests
+
+13, all in `crates/pero-scheduler/src/tests.rs`. Their store is the file store in a temporary folder behind a wrapper whose `accepted_workflow` and `write_last_interval` can wait and whose `run_context` can answer `None`; the tests that need a call to wait poll the turn by hand.
+
+| Test | What it shows |
+| --- | --- |
+| `an_entry_is_at_most_1024_bytes` | Case 71 (S56) |
+| `a_failed_start_is_logged_at_error_with_its_fire_time` | Case 63, first part (S48, S52) |
+| `a_skipped_fire_time_is_logged_at_info` | Case 63, second part |
+| `workflows_that_cannot_be_scheduled_are_logged_at_error` | Case 63, third part: the `load` of case 61 (S50, S52) |
+| `a_started_run_is_logged_at_info_with_its_run_id`, `a_repaired_file_is_logged_at_info` | Two more lines of S52 |
+| `a_run_that_exists_without_a_context_settles_nothing` | Design review 2, finding 19: `run_context` answers `None` for a run that exists (S22) |
+| `a_dropped_turn_leaves_the_name_for_the_next_turn` | Design review 2, finding 19, and seeded fault 64 of the test author: a turn dropped in the read of its take-up leaves the name; a scheduler that forgets the name before the take-up fails it on `scheduled()` |
+| `a_change_told_during_its_own_take_up_is_kept_for_the_next_turn` | Reading 7 |
+| `a_turn_dropped_in_the_file_write_is_made_up_for_by_the_next_turn` | The departure; S4: the fire time counts as tried |
+| `a_dropped_turn_frees_the_place_for_the_next_one` | S4: a second turn waits for the first, and a dropped turn frees the place |
+| `an_entry_without_a_mark_answers_the_first_fire_time` | Reading 4 |
+| `an_error_is_written_with_its_sources` | The form of a log line |
+
+The logger of the tests keeps the records of each thread apart, so the tests of one program do not see each other's lines. Fault 64 was not seeded and run; that the test catches it is argued from the code: with the name removed before the read, the second turn of the test takes nothing up and `scheduled()` stays 1 where the test expects 0.
+
+### `Cargo.lock`
+
+One command wrote the edges: the first `cargo build -p pero-scheduler`, without `--locked`. It added 11 lines and removed none: the block `dependencies = [ "log", "pero-config", "pero-contracts", "pero-engine", "pero-state", "pero-workflow", "tempfile", "thiserror", "tokio", ]` under the package `pero-scheduler`. No package and no version is new, and the line of the test author is untouched. Every later cargo command ran with `--locked`.
+
+### What ran
+
+Every command under an explicit time limit, the output in `target/dev1-210/`. No `pero` process was started by hand and `pero prune` was not run.
+
+**macOS** (rustc 1.101.0), in the worktree with its own `target`:
+
+- `ls -d ~/.pero` at the start: no such folder. `df -h /System/Volumes/Data`: 116 GiB free before the first build, 114 GiB before the whole check.
+- `cargo test -p pero-scheduler --locked`: 13 passed, 0 failed.
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67 --locked`, alone and before the first run of the acceptance crate: 1 passed, 46 filtered out.
+- `cargo test -p pero-acceptance --test scheduler_schedule --locked`: 78 passed, 0 failed, in 0.28 s, at the first run of the target against this code.
+- `cargo clippy -p pero-scheduler -p pero-acceptance --all-targets --locked -- -D warnings`: clean after one fix in a test (see the slips).
+- `scripts/check.sh`, once, on the committed code `f303a5e`: exit code 0, "all checks passed"; 105 lines `test result: ok` and none `FAILED` (`target/dev1-210/06-check.txt`). After it `pgrep -fl "pero wrapper"` found nothing.
+
+**Linux**, one container `pero-linux-dev1-210` (`docker run --rm --init` under `timeout 3300`, image `ubuntu:26.04`, kernel `7.0.12-linuxkit` aarch64, 12 processors, rustc 1.101.0, tzdata 2026f), on the code of `f303a5e`: the worktree read-only at `/src`, `pero-linux-cargo` at `/cargo`, `pero-linux-target-137` at `/tgt` with the build in `/tgt/u210d/t`, `--tmpfs /t:exec,mode=1777` for the home and the temporary folders. Root in the container installed `ca-certificates`, `build-essential`, `procps` and `tzdata` and made the user `tester` (1001); everything else ran as that user with `--locked --offline`. `df` before it: 105 GiB free.
+
+- `cargo clippy --workspace --all-targets --locked --offline -- -D warnings`: exit code 0.
+- `cargo test -p pero-scheduler`: 13 passed, 0 failed.
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67`, before the target: 1 passed, 46 filtered out.
+- `cargo test -p pero-acceptance --test scheduler_schedule`: 78 passed, 0 failed, in 0.06 s.
+- `cargo clean` of `/tgt/u210d/t`: 7394 files, 2.7 GiB removed. No wrapper process was left. The container ended with exit code 0 and is gone.
+
+### What did not run
+
+- The whole check on Linux: the container ran the linter over the workspace, the unit tests of the crate and the one target, as asked. The other targets ran on the Mac only.
+- No seeded fault, fault 64 included.
+- No measurement: not the bytes kept per workflow (the size test bounds the entry type at 1024 bytes and does not count the heap), not the time or the CPU of a turn, not the 30 MB of a daemon with the scheduler in it, which no daemon has yet.
+- `run` against the system clock of `pero-platform`: the tests drive it with `ManualClock`.
+
+### Left on disk
+
+- In the worktree, ignored by git: `target/dev1-210/` with the logs `01-build.txt` to `06-check.txt`, `df-1.txt`, and `linux/` with the three scripts (`outer.sh`, `root.sh`, `inner.sh`) and the logs of the container. Only `rm` removes it. The worktree's own `target` holds the build of the check and was not cleaned.
+- On the Docker volume `pero-linux-target-137`: the folder `u210d`, owned by uid 1001, emptied by `cargo clean`.
+- `~/.pero` did not exist at the start and does not exist at the end. No container and no process of this session is left.
+
+### Slips and refused commands
+
+No command was refused.
+
+- The first build command was typed as one line with `;` between its parts (the `df`, the build, the exit code, a `git diff --stat` and a `tail`), against the rule of one command per line. Every later command was one command.
+- One search named a file that does not exist (`crates/pero-workflow/src/parse.rs`, and later `tasks/203-engine-adopt/notes.md`); `grep` answered with a warning.
+- The first run of the unit tests had one red test, my own: the log line of a copy that does not parse said "is not a workflow", which is the text of the file of case 61 that the test looks for. The private message now says "does not parse". `ManualIntervalError::Parse` keeps the words of 4.4.
+- The first run of the linter refused a test that asserted on a constant; the size of the entry is now asked from a function.
+- The acceptance target passed at its first run; nothing in it was read as wrong, and there is no entry under "Acceptance test defects".
