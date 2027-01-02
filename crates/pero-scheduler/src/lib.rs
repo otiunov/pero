@@ -31,19 +31,29 @@
 //! every fire time. The gate starts held, counts at once what a restart found running, and
 //! admits nothing new until [`Limits::release`] was called and every adopted run that
 //! already ran has told its place.
+//!
+//! [`Scheduler::recover`] is the recovery at the start of the daemon, on the scheduler whose
+//! starter is [`LimitedStarts`]: it lists the markers of the active runs once, hands each
+//! address to `Engine::adopt`, the oldest run first, tells the gate of every run that was
+//! adopted, and then releases the gate and the schedule. A run whose adoption failed keeps
+//! its marker and is tried again at the next start; the [`Recovery`] that the call answers
+//! has one entry for every marker. The loop of [`Scheduler::run`] is spawned only after it
+//! has returned.
 
 mod error;
 mod limits;
 mod manual;
 mod read;
+mod recover;
 mod scheduler;
 mod start;
 
 #[cfg(test)]
 mod tests;
 
-pub use error::{LoadError, ManualIntervalError, OverlapError};
+pub use error::{LoadError, ManualIntervalError, OverlapError, RecoverError};
 pub use limits::{Limits, Reservation, RunPermit, StepPermit};
 pub use manual::manual_interval;
+pub use recover::{RecoveredRun, Recovery, RecoveryOutcome};
 pub use scheduler::{EntropySource, Scheduler};
 pub use start::{DueRun, LimitedStarts, StartRuns, Started};

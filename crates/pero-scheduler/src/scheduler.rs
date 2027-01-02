@@ -76,9 +76,9 @@ impl Entry {
 
 /// The schedule of one daemon.
 pub struct Scheduler<S, R> {
-    store: Rc<S>,
+    pub(crate) store: Rc<S>,
     spaces: Rc<Spaces>,
-    starter: Rc<R>,
+    pub(crate) starter: Rc<R>,
     clock: SharedClock,
     entropy: RefCell<EntropySource>,
     entries: RefCell<BTreeMap<Key, Entry>>,
