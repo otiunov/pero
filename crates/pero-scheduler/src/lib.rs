@@ -1,1 +1,38 @@
-//! Scheduler: the schedule, intervals, limits and pools, pause and resume, and recovery after a restart.
+//! Scheduler: the schedule of one daemon.
+//!
+//! [`Scheduler::load`] reads the accepted workflows of every space once and keeps one small
+//! entry for each workflow that is on the schedule: its timetable and its *mark*, the latest
+//! fire time that is settled. A run is due when the latest fire time at or before the present
+//! time is later than the mark. That one rule gives the ordinary run at a fire time, the most
+//! recent missed run at a start of the daemon, one run after the clock jumped far forward
+//! and no run after it stepped back.
+//!
+//! At a fire time the run is created first, through the seam [`StartRuns`], and the last
+//! interval file is written second. A start of the daemon reads that file and, where it is
+//! behind, the scheduled runs that are still active, so a run that was created before a
+//! crash is not started a second time and a run that was never created is not lost.
+//!
+//! The scheduler is told of a change with [`Scheduler::changed`] and reads the workflow again
+//! from the store at its next turn. It is held until [`Scheduler::release`]: a scheduler
+//! that is held starts nothing. [`Scheduler::turn`] is one pass, and [`Scheduler::run`] is
+//! `turn` in a loop with one sleep of the clock, until the earliest next fire time.
+//!
+//! The crate starts no task and no thread, keeps no workflow, and takes its time only from
+//! the clock it is given. It reaches a workflow only through the store: it opens no file and
+//! no folder itself.
+//!
+//! [`manual_interval`] gives the interval of a manual run that is started without dates.
+
+mod error;
+mod manual;
+mod read;
+mod scheduler;
+mod start;
+
+#[cfg(test)]
+mod tests;
+
+pub use error::{LoadError, ManualIntervalError};
+pub use manual::manual_interval;
+pub use scheduler::{EntropySource, Scheduler};
+pub use start::{DueRun, StartRuns, Started};

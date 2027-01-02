@@ -14,7 +14,12 @@ use pero_contracts::state::{CommandList, RunStatus, StateFile, StepKey, StepStat
 use pero_contracts::workflow::{DEFAULT_GRACE, Hook};
 use pero_state::{HistoryStore, RunStore, WorkflowStore};
 
-use super::{Command, Driver, Told, entry_is_due, list_has_fired, record_end};
+use std::rc::Rc;
+
+use super::{
+    Command, Driver, Loss, Target, Told, entry_is_due, list_has_fired, record_end,
+    record_stopped_early, stopped_early, unless_requested,
+};
 use crate::attempt::{open, record_start_failure};
 use crate::checker::ResultChecker;
 use crate::environment::error_line;
@@ -127,13 +132,36 @@ where
         self.run_list(&commands, &told).await;
     }
 
+    /// The cancel close: the entries of `always` that are due, told that the run is
+    /// cancelled, when nothing of the run runs, is watched or is left to settle. It is the
+    /// one close that a cancelling run task begins. A run whose space is not configured
+    /// has none: an entry needs the apps roots of its space.
+    pub(super) async fn close_cancelled(&mut self) {
+        if self.engine.spaces.get(&self.run.space).is_none() {
+            return;
+        }
+        let told = Told {
+            list: CommandList::Always,
+            status: RunStatus::Cancelled,
+            failed_step: failed_step(&self.steps),
+        };
+        let commands = self.workflow.always.clone();
+        self.run_list(&commands, &told).await;
+    }
+
+    /// Whether the request cuts this close short: the state of the run holds it, and the
+    /// close is not the cancel close, which the request began.
+    fn cut_short(&self, told: &Told) -> bool {
+        told.status != RunStatus::Cancelled && self.shared.requested()
+    }
+
     /// Runs the entries of one list that are due, from the index 0, one after the other.
     /// An entry that has an attempt is passed over: it started in an earlier daemon, and
-    /// no entry is started twice. The answer is `false` when the run is broken: nothing
-    /// more starts then.
+    /// no entry is started twice. The answer is `false` when the run is broken or the
+    /// request has cut the close short: nothing more starts then.
     async fn run_list(&mut self, commands: &[Hook], told: &Told) -> bool {
         for (index, hook) in (0u32..).zip(commands) {
-            if self.broken.is_some() {
+            if self.broken.is_some() || self.cut_short(told) {
                 return false;
             }
             let key = StepKey::Entry {
@@ -144,16 +172,35 @@ where
                 self.run_entry(key, hook, told).await;
             }
         }
-        self.broken.is_none()
+        self.broken.is_none() && !self.cut_short(told)
     }
 
     /// One entry from the request to the gate to the write of its end.
+    ///
+    /// In a close that a cancel can cut short, the requests are looked at while the entry
+    /// waits for its permit, when the permit is there, once inside its start sequence, and
+    /// while it waits for its wrapper. An entry of the cancel close is stopped by nothing.
     async fn run_entry(&mut self, key: StepKey, hook: &Hook, told: &Told) {
         if told.list == CommandList::OnFailure {
             self.brought = true;
         }
+        let gate = Rc::clone(&self.engine.gate);
+        let shared = Rc::clone(&self.shared);
         // Dropped when this function returns: after the last write of the entry.
-        let _permit = self.engine.gate.step(&self.run, &key, None).await;
+        let _permit = if told.status == RunStatus::Cancelled {
+            gate.step(&self.run, &key, None).await
+        } else {
+            // A request ends the wait, and nothing is written for the entry.
+            let Some(permit) = unless_requested(&shared, gate.step(&self.run, &key, None)).await
+            else {
+                return;
+            };
+            permit
+        };
+        // The look of an entry, when its permit is there and before its first write.
+        if self.cut_short(told) {
+            return;
+        }
 
         // An entry gets its first state when it starts, unless an earlier daemon wrote it
         // and did not get to the start: the first write creates its folder.
@@ -190,11 +237,18 @@ where
             run: &hook.run,
             workdir: hook.workdir.as_deref(),
             secrets: &hook.secrets,
+            needs: &[],
             timeout: self.workflow.hook_timeout(hook),
             grace: DEFAULT_GRACE,
             told: Some(told),
         };
-        let (launch, invocation) = match self.prepare(&command, number).await {
+        let prepared = self.prepare(&command, number).await;
+        // The look inside the start sequence: with the request the start ends here, also
+        // when a lookup failed. The entry keeps its first state, `waiting` with no attempt.
+        if self.cut_short(told) {
+            return;
+        }
+        let (launch, invocation) = match prepared {
             Ok(prepared) => prepared,
             Err(error) => {
                 // No invocation is written: the attempt never came to a launch.
@@ -246,7 +300,25 @@ where
             self.write_entry(place).await;
         }
 
-        let waited = started.wait().await;
+        // The stop handle is kept until the end of the entry is recorded. A request that
+        // is found while the entry runs makes the cancel turn, which calls the handle; the
+        // wrapper is then awaited to its end all the same.
+        let target = Target::Entry(place);
+        self.stoppers.push((target, started.stopper()));
+        let wait = started.wait();
+        tokio::pin!(wait);
+        let waited = if told.status == RunStatus::Cancelled {
+            wait.await
+        } else {
+            match unless_requested(&shared, &mut wait).await {
+                Some(waited) => waited,
+                None => {
+                    self.look().await;
+                    wait.await
+                }
+            }
+        };
+        self.stoppers.retain(|(place, _)| *place != target);
         if let Err(error) = &waited {
             log::warn!(
                 "run {} of the workflow {} in the space {}, step {key}, attempt {number}: the wait for the wrapper failed, the result decides: {}",
@@ -259,18 +331,34 @@ where
         // The result is read once and decides.
         let read = self.engine.store.step_result(&self.run, &key, number).await;
         let found_at = self.engine.clock.now();
-        let status = record_end(
-            self.entries.get_mut(place),
-            number,
-            read.map_err(|error| error_line(&error)),
-            found_at,
-        );
+        let early = stopped_early(self.stop_called.contains(&target), Some(&waited), &read);
+        let status = if early {
+            record_stopped_early(self.entries.get_mut(place), number, found_at)
+        } else {
+            record_end(
+                self.entries.get_mut(place),
+                number,
+                read.map_err(|error| error_line(&error)),
+                found_at,
+            )
+        };
+        if status == StepStatus::Lost {
+            let loss = if waited.is_ok() {
+                Loss::AfterWait
+            } else {
+                Loss::AfterFailedWait
+            };
+            self.note_loss(&key, loss);
+        }
         self.end_entry(place, status).await;
 
         // Without a result and without an end of the wrapper that was seen, the wrapper
         // may still write: a run must not be finished over it. A run that needs attention
-        // is not finished here, so its close goes on.
-        if status == StepStatus::Lost && waited.is_err() && told.status != RunStatus::NeedsAttention
+        // is not finished here, so its close goes on, unless the run is being cancelled:
+        // that run is about to be finished.
+        if status == StepStatus::Lost
+            && waited.is_err()
+            && (told.status != RunStatus::NeedsAttention || self.shared.requested())
         {
             self.break_run(RunError::Unsettled {
                 run: self.run.clone(),

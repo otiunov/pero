@@ -7,5 +7,19 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[dependencies]
+log = { workspace = true }
+pero-config = { workspace = true }
+pero-contracts = { workspace = true }
+pero-engine = { workspace = true }
+pero-state = { workspace = true }
+pero-workflow = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["macros", "sync"] }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt"] }
+
 [lints]
 workspace = true

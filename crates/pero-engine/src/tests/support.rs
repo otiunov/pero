@@ -30,7 +30,7 @@ use pero_state::{
     FileStore, NewRun, NewVersion, ReadStateError, ReadWorkflowError, Removal, RunFiles, RunStore,
     StepFiles, StorageError, Take, WorkflowStore, WriteStateError, WriteWorkflowError,
 };
-use pero_wrapper::{StartError, StopRequest, WaitError};
+use pero_wrapper::{StartError, StopError, StopRequest, WaitError};
 use tempfile::TempDir;
 
 use crate::engine::Accepted;
@@ -88,6 +88,28 @@ pub(crate) fn start() -> RunStart {
         name: "alice".to_owned(),
     };
     RunStart::manual(demo(), w(), by, interval(), 7)
+}
+
+/// A context for this run as a manual start by the daemon at T0 would write it, for a
+/// test that needs the value and no store. The hash is that of an empty file.
+pub(crate) fn context_of(run: &RunRef) -> RunContext {
+    RunContext {
+        format: RunContext::FORMAT,
+        run_id: run.run_id.clone(),
+        space: run.space.clone(),
+        workflow: run.workflow.clone(),
+        workflow_version: 1,
+        workflow_hash: ContentHash::of(b""),
+        trigger: pero_contracts::state::Trigger::Manual,
+        started_by: Actor::Daemon,
+        started_at: t0(),
+        interval: interval(),
+        run_attempt: 1,
+        params: BTreeMap::new(),
+        overridden: BTreeSet::new(),
+        vars: BTreeMap::new(),
+        source_root: None,
+    }
 }
 
 pub(crate) fn names(expected: &[&str]) -> Vec<String> {
@@ -165,9 +187,70 @@ pub(crate) struct TestStore {
     pub(crate) created: RefCell<Vec<NewRun>>,
     /// Every call of `step_result`, as the step and the number of the attempt: `a 1`.
     pub(crate) results_read: RefCell<Vec<String>>,
+    /// The calls that give way until the test releases them: a write by its name, such as
+    /// `run success`, a read by the name of its method, such as `run_state`.
+    held: RefCell<BTreeSet<String>>,
+    held_waiting: RefCell<Vec<Waker>>,
+    /// Every read of a run, `take_run` included, and every read of the accepted workflow,
+    /// by the name of its method, in the order of the calls.
+    pub(crate) calls: RefCell<Vec<String>>,
+    /// The reads that answer an error, each once, by the name of their method.
+    failing: RefCell<Vec<String>>,
 }
 
 impl TestStore {
+    /// Every call of this name gives way from now on, after the event `hold <name>`, until
+    /// the test releases the name.
+    pub(crate) fn hold(&self, name: &str) {
+        self.held.borrow_mut().insert(name.to_owned());
+    }
+
+    /// Lets the calls of this name that are held complete, and holds no further one.
+    pub(crate) fn release(&self, name: &str) {
+        self.held.borrow_mut().remove(name);
+        let waiting: Vec<Waker> = self.held_waiting.borrow_mut().drain(..).collect();
+        for waker in waiting {
+            waker.wake();
+        }
+    }
+
+    /// The next read of this method answers an error of the storage: `take_run`,
+    /// `step_states`.
+    pub(crate) fn fail(&self, read: &str) {
+        self.failing.borrow_mut().push(read.to_owned());
+    }
+
+    fn fails(&self, read: &str) -> Option<StorageError> {
+        let mut failing = self.failing.borrow_mut();
+        let place = failing.iter().position(|name| name == read)?;
+        failing.remove(place);
+        Some(StorageError::Read {
+            path: read.to_owned(),
+            source: std::io::Error::other("refused by the test"),
+        })
+    }
+
+    /// Notes a read, and gives way while the test holds calls of this name.
+    async fn pass(&self, name: &str) {
+        if !self.held.borrow().contains(name) {
+            return;
+        }
+        self.events.push(format!("hold {name}"));
+        poll_fn(|context| {
+            if !self.held.borrow().contains(name) {
+                return Poll::Ready(());
+            }
+            self.held_waiting.borrow_mut().push(context.waker().clone());
+            Poll::Pending
+        })
+        .await;
+    }
+
+    async fn read(&self, name: &str) {
+        self.calls.borrow_mut().push(name.to_owned());
+        self.pass(name).await;
+    }
+
     /// Refuses the next write of this name.
     pub(crate) fn refuse(&self, write: &str) {
         self.refuse_after(write, 0);
@@ -216,6 +299,7 @@ impl RunStore for TestStore {
 
     async fn write_run_state(&self, state: &RunState) -> Result<(), WriteStateError> {
         let name = format!("run {}", state.status);
+        self.pass(&name).await;
         let answer = if self.refuses(&name) {
             Err(WriteStateError::NotOwned {
                 run: RunRef {
@@ -247,14 +331,17 @@ impl RunStore for TestStore {
     }
 
     async fn run_state(&self, run: &RunRef) -> Result<Option<RunState>, ReadStateError> {
+        self.read("run_state").await;
         self.files.run_state(run).await
     }
 
     async fn run_context(&self, run: &RunRef) -> Result<Option<RunContext>, ReadStateError> {
+        self.read("run_context").await;
         self.files.run_context(run).await
     }
 
     async fn workflow_copy(&self, context: &RunContext) -> Result<Vec<u8>, ReadStateError> {
+        self.read("workflow_copy").await;
         self.files.workflow_copy(context).await
     }
 
@@ -267,6 +354,10 @@ impl RunStore for TestStore {
     }
 
     async fn step_states(&self, run: &RunRef) -> Result<Vec<StepState>, ReadStateError> {
+        self.read("step_states").await;
+        if let Some(error) = self.fails("step_states") {
+            return Err(ReadStateError::Storage(error));
+        }
         self.files.step_states(run).await
     }
 
@@ -287,6 +378,10 @@ impl RunStore for TestStore {
     }
 
     async fn take_run(&self, run: &RunRef) -> Result<Take, StorageError> {
+        self.read("take_run").await;
+        if let Some(error) = self.fails("take_run") {
+            return Err(error);
+        }
         self.files.take_run(run).await
     }
 
@@ -327,6 +422,7 @@ impl WorkflowStore for TestStore {
         space: &SpaceName,
         workflow: &WorkflowName,
     ) -> Result<Option<AcceptedWorkflow>, ReadWorkflowError> {
+        self.calls.borrow_mut().push("accepted_record".to_owned());
         self.files.accepted_record(space, workflow).await
     }
 
@@ -335,6 +431,7 @@ impl WorkflowStore for TestStore {
         space: &SpaceName,
         workflow: &WorkflowName,
     ) -> Result<Option<AcceptedCopy>, ReadWorkflowError> {
+        self.calls.borrow_mut().push("accepted_workflow".to_owned());
         self.files.accepted_workflow(space, workflow).await
     }
 
@@ -413,6 +510,9 @@ pub(crate) struct TestLauncher {
     at_once: RefCell<BTreeSet<String>>,
     /// The steps whose wait answers with an error.
     wait_fails: RefCell<BTreeSet<String>>,
+    /// Every stop request answers an error: those of the stop handles and those that are
+    /// made through a process.
+    stops_fail: Rc<Cell<bool>>,
     open: RefCell<BTreeMap<String, Rc<Hold>>>,
     pub(crate) launches: RefCell<Vec<StepLaunch>>,
 }
@@ -434,6 +534,11 @@ impl TestLauncher {
 
     pub(crate) fn fail_wait(&self, step: &str) {
         self.wait_fails.borrow_mut().insert(step.to_owned());
+    }
+
+    /// Every stop request answers an error from now on.
+    pub(crate) fn fail_stops(&self) {
+        self.stops_fail.set(true);
     }
 
     /// The last launch of a step: that of its latest attempt.
@@ -532,9 +637,20 @@ impl StepLauncher for TestLauncher {
             },
             hold,
             fails: self.wait_fails.borrow().contains(&step),
+            stops_fail: Rc::clone(&self.stops_fail),
             events: Rc::clone(&self.events),
             step,
         })
+    }
+
+    /// Sends nothing: the process of a stand-in is no process. The event is
+    /// `request_stop <pid>`.
+    fn request_stop(&self, process: &ProcessRef) -> Result<StopRequest, StopError> {
+        self.events.push(format!("request_stop {}", process.pid));
+        if self.stops_fail.get() {
+            return Err(StopError::Refused { pid: process.pid });
+        }
+        Ok(StopRequest::NotSent)
     }
 }
 
@@ -542,6 +658,7 @@ pub(crate) struct TestStarted {
     process: ProcessRef,
     hold: Option<Rc<Hold>>,
     fails: bool,
+    stops_fail: Rc<Cell<bool>>,
     events: Rc<Events>,
     step: String,
 }
@@ -553,8 +670,12 @@ impl StartedAttempt for TestStarted {
 
     fn stopper(&self) -> StopFn {
         let (events, step) = (Rc::clone(&self.events), self.step.clone());
+        let (fails, pid) = (Rc::clone(&self.stops_fail), self.process.pid);
         Box::new(move || {
             events.push(format!("stop {step}"));
+            if fails.get() {
+                return Err(StopError::Refused { pid });
+            }
             Ok(StopRequest::NotSent)
         })
     }
@@ -750,6 +871,10 @@ impl Bench {
             taken: Cell::new(0),
             created: RefCell::default(),
             results_read: RefCell::default(),
+            held: RefCell::default(),
+            held_waiting: RefCell::default(),
+            calls: RefCell::default(),
+            failing: RefCell::default(),
         });
         let launcher = Rc::new(TestLauncher {
             events: Rc::clone(&events),
@@ -757,6 +882,7 @@ impl Bench {
             auto: RefCell::new(None),
             at_once: RefCell::default(),
             wait_fails: RefCell::default(),
+            stops_fail: Rc::new(Cell::new(false)),
             open: RefCell::default(),
             launches: RefCell::default(),
         });

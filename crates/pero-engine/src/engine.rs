@@ -1,5 +1,6 @@
 //! The engine value and the creation of a run.
 
+use std::any::Any;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -12,7 +13,10 @@ use pero_contracts::workflow::{ParamName, ParamValue, Workflow};
 use pero_contracts::{
     ContentHash, Interval, RunId, SharedClock, SpaceName, Timestamp, WorkflowName,
 };
-use pero_state::{CreateRunError, HistoryStore, NewRun, RunStore, WorkflowStore};
+use pero_state::{
+    CreateRunError, HistoryStore, NewRun, ReadWorkflowError, RunStore, WorkflowStore,
+};
+use pero_workflow::FileError;
 use tokio::task::JoinHandle;
 
 use crate::checker::{NoChecker, ResultChecker};
@@ -137,7 +141,7 @@ impl StartedRun {
 /// An engine that drives no run and holds no run at rest has no task, no timer and no
 /// thread, and holds nothing but the values it was built with. A run that rests in needs
 /// attention costs one entry of a private list: its address and its run permit, which the
-/// engine keeps until it is dropped.
+/// engine keeps until a cancel takes the run up again or the engine is dropped.
 pub struct Engine<S, P, L, G = Unlimited, H = NoHistory, C = NoChecker> {
     pub(crate) store: Rc<S>,
     pub(crate) spaces: Rc<Spaces>,
@@ -214,6 +218,49 @@ pub(crate) struct Accepted {
     pub(crate) bytes: Vec<u8>,
     /// The workflow that the check read from `bytes`.
     pub(crate) workflow: Workflow,
+}
+
+/// Why there is no accepted version to create a run from.
+pub(crate) enum NotAccepted {
+    /// The store has none.
+    None,
+    /// The store could not read it.
+    Read(Box<ReadWorkflowError>),
+    /// The copy does not pass the check of the workflow format.
+    Invalid {
+        /// The version of the accepted record.
+        version: u32,
+        /// The answer of the check.
+        source: Box<FileError>,
+    },
+}
+
+/// Everything of a new run that its caller decides.
+pub(crate) struct Creation {
+    pub(crate) space: SpaceName,
+    pub(crate) workflow: WorkflowName,
+    pub(crate) trigger: Trigger,
+    pub(crate) started_by: Actor,
+    pub(crate) interval: Interval,
+    pub(crate) run_attempt: u32,
+    /// The random value of the run id.
+    pub(crate) entropy: u32,
+    /// One value for every parameter of the workflow.
+    pub(crate) params: BTreeMap<String, serde_json::Value>,
+    pub(crate) overridden: BTreeSet<String>,
+    /// The variables of the space.
+    pub(crate) vars: BTreeMap<String, String>,
+    /// For every step of the workflow, in the order of the file: the run that holds its
+    /// output when the step is reused, `None` when it runs.
+    pub(crate) origins: Vec<Option<RunId>>,
+}
+
+/// Why the store holds no new run.
+pub(crate) enum NotCreated {
+    /// The store refused the creation.
+    Refused(Box<CreateRunError>),
+    /// `RUN_ID_TRIES` ids were tried and all are taken.
+    IdsTaken,
 }
 
 impl<S, P, L, G, H, C> Engine<S, P, L, G, H, C>
@@ -295,27 +342,17 @@ where
     }
 
     /// Starts the run task of a run and answers with its handle. `hold` is the place of
-    /// the run in the list of this engine: the run leaves the list when its task ends, in
-    /// whatever way, unless it ends at rest in needs attention. Then the run stays in the
-    /// list, with its run permit.
+    /// the run in the list of this engine: the run is noted there as driven before this
+    /// returns, and it leaves the list when its task ends, in whatever way, unless it ends
+    /// at rest in needs attention. Then the run stays in the list, with its run permit.
+    /// `kept` is the run permit of a run that rested and is driven again.
     pub(crate) fn spawn(
         &self,
         plan: Plan,
         hold: Option<Hold>,
+        kept: Option<Box<dyn Any>>,
     ) -> JoinHandle<Result<RunStatus, RunError>> {
-        let engine = self.clone();
-        tokio::task::spawn_local(async move {
-            let (answer, permit) = drive(engine, plan).await;
-            match (&answer, hold) {
-                (Ok(RunStatus::NeedsAttention), Some(hold)) => hold.rest(Box::new(permit)),
-                (_, hold) => {
-                    // The run permit goes back first, and then the run leaves the list.
-                    drop(permit);
-                    drop(hold);
-                }
-            }
-            answer
-        })
+        tokio::task::spawn_local(drive(self.clone(), plan, hold, kept))
     }
 
     /// Creates a run and starts driving it. Must be called on the local runtime.
@@ -325,56 +362,78 @@ where
     /// run task has done nothing yet: no gate, no provider and no launcher has been called.
     /// A start that fails before the creation has written nothing.
     pub async fn start_run(&self, start: RunStart) -> Result<StartedRun, StartRunError> {
-        let Some(space) = self.spaces.get(&start.space) else {
+        let Some(vars) = self.vars_of(&start.space) else {
             return Err(StartRunError::UnknownSpace { space: start.space });
         };
-        let vars: BTreeMap<String, String> = space
-            .vars()
-            .iter()
-            .map(|(key, value)| (key.as_str().to_owned(), value.clone()))
-            .collect();
-
-        let read = self
-            .store
-            .accepted_workflow(&start.space, &start.workflow)
-            .await;
-        let copy = match read {
-            Ok(Some(copy)) => copy,
-            Ok(None) => {
+        let accepted = match self.accepted(&start.space, &start.workflow).await {
+            Ok(accepted) => accepted,
+            Err(NotAccepted::None) => {
                 return Err(StartRunError::NoWorkflow {
                     space: start.space,
                     workflow: start.workflow,
                 });
             }
-            Err(source) => {
+            Err(NotAccepted::Read(source)) => {
                 return Err(StartRunError::ReadWorkflow {
                     space: start.space,
                     workflow: start.workflow,
-                    source: Box::new(source),
+                    source,
+                });
+            }
+            Err(NotAccepted::Invalid { version, source }) => {
+                return Err(StartRunError::Workflow {
+                    space: start.space,
+                    workflow: start.workflow,
+                    version,
+                    source,
                 });
             }
         };
+        self.create(start, vars, accepted).await
+    }
 
+    /// The variables of a space as a run context holds them. `None`: the configuration has
+    /// no such space.
+    pub(crate) fn vars_of(&self, space: &SpaceName) -> Option<BTreeMap<String, String>> {
+        let space = self.spaces.get(space)?;
+        Some(
+            space
+                .vars()
+                .iter()
+                .map(|(key, value)| (key.as_str().to_owned(), value.clone()))
+                .collect(),
+        )
+    }
+
+    /// Reads the accepted version of a workflow, with one call of the store, and checks
+    /// its copy again.
+    pub(crate) async fn accepted(
+        &self,
+        space: &SpaceName,
+        workflow: &WorkflowName,
+    ) -> Result<Accepted, NotAccepted> {
+        let copy = match self.store.accepted_workflow(space, workflow).await {
+            Ok(Some(copy)) => copy,
+            Ok(None) => return Err(NotAccepted::None),
+            Err(source) => return Err(NotAccepted::Read(Box::new(source))),
+        };
         let check = pero_workflow::check_bytes(copy.yaml.as_bytes());
         let workflow = match check.result {
             Ok(workflow) => workflow,
             Err(source) => {
-                return Err(StartRunError::Workflow {
-                    space: start.space,
-                    workflow: start.workflow,
+                return Err(NotAccepted::Invalid {
                     version: copy.record.version,
                     source: Box::new(source),
                 });
             }
         };
-        let accepted = Accepted {
+        Ok(Accepted {
             version: copy.record.version,
             source_root: copy.record.source_root,
             hash: check.hash,
             bytes: copy.yaml.into_bytes(),
             workflow,
-        };
-        self.create(start, vars, accepted).await
+        })
     }
 
     /// Creates the run of `start` from a workflow that is already read, and starts its run
@@ -386,15 +445,52 @@ where
         accepted: Accepted,
     ) -> Result<StartedRun, StartRunError> {
         let (params, overridden) = run_params(&start, &accepted.workflow)?;
+        let (space, workflow) = (start.space.clone(), start.workflow.clone());
+        let creation = Creation {
+            space: start.space,
+            workflow: start.workflow,
+            trigger: start.trigger,
+            started_by: start.started_by,
+            interval: start.interval,
+            run_attempt: 1,
+            entropy: start.entropy,
+            params,
+            overridden,
+            vars,
+            origins: vec![None; accepted.workflow.steps.len()],
+        };
+        match self.create_run(creation, accepted).await {
+            Ok(run) => Ok(run),
+            Err(NotCreated::Refused(source)) => Err(StartRunError::Create {
+                space,
+                workflow,
+                source,
+            }),
+            Err(NotCreated::IdsTaken) => Err(StartRunError::IdsTaken {
+                space,
+                workflow,
+                tried: RUN_ID_TRIES,
+            }),
+        }
+    }
 
+    /// Creates a run from a workflow that is already read, and starts its run task: the one
+    /// creation behind `start_run` and `rerun`. Everything of the run is decided by the
+    /// caller; the id and the start time are those of the moment of each try.
+    pub(crate) async fn create_run(
+        &self,
+        creation: Creation,
+        accepted: Accepted,
+    ) -> Result<StartedRun, NotCreated> {
         let now = self.clock.now();
-        let run_id = RunId::new(now, start.entropy);
+        let run_id = RunId::new(now, creation.entropy);
+        let mut origins = creation.origins.into_iter();
         let mut new = NewRun {
             state: RunState {
                 format: RunState::FORMAT,
                 run_id: run_id.clone(),
-                space: start.space.clone(),
-                workflow: start.workflow.clone(),
+                space: creation.space.clone(),
+                workflow: creation.workflow.clone(),
                 status: RunStatus::Queued,
                 started_at: now,
                 ended_at: None,
@@ -403,18 +499,18 @@ where
             context: RunContext {
                 format: RunContext::FORMAT,
                 run_id: run_id.clone(),
-                space: start.space.clone(),
-                workflow: start.workflow.clone(),
+                space: creation.space,
+                workflow: creation.workflow,
                 workflow_version: accepted.version,
                 workflow_hash: accepted.hash,
-                trigger: start.trigger,
-                started_by: start.started_by,
+                trigger: creation.trigger,
+                started_by: creation.started_by,
                 started_at: now,
-                interval: start.interval,
-                run_attempt: 1,
-                params,
-                overridden,
-                vars,
+                interval: creation.interval,
+                run_attempt: creation.run_attempt,
+                params: creation.params,
+                overridden: creation.overridden,
+                vars: creation.vars,
                 source_root: accepted.source_root,
             },
             workflow: accepted.bytes,
@@ -422,16 +518,23 @@ where
                 .workflow
                 .steps
                 .iter()
-                .map(|step| StepState {
-                    format: StepState::FORMAT,
-                    run_id: run_id.clone(),
-                    step: StepKey::Step(step.id.clone()),
-                    status: StepStatus::Waiting,
-                    not_run: None,
-                    reused_from: None,
-                    retry_at: None,
-                    invocation: None,
-                    attempts: Vec::new(),
+                .map(|step| {
+                    // A reused step is written here, once, and never again.
+                    let origin = origins.next().flatten();
+                    StepState {
+                        format: StepState::FORMAT,
+                        run_id: run_id.clone(),
+                        step: StepKey::Step(step.id.clone()),
+                        status: match origin {
+                            Some(_) => StepStatus::Reused,
+                            None => StepStatus::Waiting,
+                        },
+                        not_run: None,
+                        reused_from: origin,
+                        retry_at: None,
+                        invocation: None,
+                        attempts: Vec::new(),
+                    }
                 })
                 .collect(),
         };
@@ -443,27 +546,17 @@ where
                 Err(CreateRunError::IdTaken { .. }) => {
                     tried += 1;
                     if tried >= RUN_ID_TRIES {
-                        return Err(StartRunError::IdsTaken {
-                            space: start.space,
-                            workflow: start.workflow,
-                            tried: RUN_ID_TRIES,
-                        });
+                        return Err(NotCreated::IdsTaken);
                     }
                     // The next try has the time of its own moment and the next entropy.
                     let now = self.clock.now();
                     stamp(
                         &mut new,
-                        &RunId::new(now, start.entropy.wrapping_add(tried)),
+                        &RunId::new(now, creation.entropy.wrapping_add(tried)),
                         now,
                     );
                 }
-                Err(source) => {
-                    return Err(StartRunError::Create {
-                        space: start.space,
-                        workflow: start.workflow,
-                        source: Box::new(source),
-                    });
-                }
+                Err(source) => return Err(NotCreated::Refused(Box::new(source))),
             }
         }
 
@@ -487,7 +580,7 @@ where
         // The run is in the list from this moment. The list cannot hold it already: the
         // store has just created the run, so no run of this address had a folder.
         let hold = Hold::take(&self.held, &plan.run);
-        let task = self.spawn(plan, hold);
+        let task = self.spawn(plan, hold, None);
         Ok(StartedRun { summary, task })
     }
 }
@@ -536,7 +629,7 @@ fn run_params(
 }
 
 /// A parameter value as the JSON value of the run context.
-fn json_value(value: &ParamValue) -> serde_json::Value {
+pub(crate) fn json_value(value: &ParamValue) -> serde_json::Value {
     match value {
         ParamValue::String(text) => serde_json::Value::String(text.clone()),
         ParamValue::Number(number) => serde_json::Value::Number(number.clone()),

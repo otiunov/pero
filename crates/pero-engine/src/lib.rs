@@ -49,21 +49,40 @@
 //! [`check_result`] is the function that judges: a checker calls it where its time and its
 //! stack are bounded from outside, and nothing that runs for an engine calls it.
 //!
+//! [`Engine::cancel`] records a cancel request in the run state and answers at once. The
+//! run task of the run acts on it at its next turn: it asks every command that runs to
+//! stop, through the wrapper, marks the steps that have not started, records the ends of
+//! the attempts, runs the `always` hooks and writes `cancelled` last. The engine sends no
+//! signal and holds no timer for the grace: both are the wrapper's. A run that rests is
+//! taken up again for its cancel, and a run whose documents cannot be taken up is given up:
+//! its wrappers are asked to stop and the run is written `cancelled` at once.
+//!
+//! [`Engine::rerun`] creates a new run of the current accepted version from a finished
+//! run, with its interval and its run attempt plus 1. The step of the call runs again, and
+//! so does every step without a usable result in that run and every step that needs such a
+//! step; the others are `reused` and name the run whose folder holds their output. Nothing
+//! is copied: every run task begins by making one symbolic link for each reused step of
+//! its run, at the place of the output of that step, and a step that needs a reused step
+//! starts only when that link names the output of the origin and the folder behind it
+//! opens. The engine writes nothing into the run that a rerun is based on.
+//!
 //! What this crate does not do yet, each with a task of its own: the checker that starts a
-//! process for a check, rerun and resume, cancel. Until then nothing here asks a wrapper
-//! to stop its command, and nothing drives a run that rests.
+//! process for a check, and resume.
 //!
 //! The engine takes its time from the clock it was built with. It awaits three kinds of
 //! sleep: the wait of a step for its retry, the wait of [`WATCH_POLL`] between two looks
 //! at an attempt that it watches, and the time limit of a result check, which is alive
 //! only while its check is under way; a notice without a run awaits none. The crate
-//! touches the file system in three places only: the output folder of a command of a run,
-//! the lookup of the working directory, and [`check_result`], which opens its two files for
-//! reading and which no code that runs for an engine reaches. Everything else goes through
+//! touches the file system in four places only: the output folder of a command of a run,
+//! the lookup of the working directory, [`check_result`], which opens its two files for
+//! reading and which no code that runs for an engine reaches, and the output of a reused
+//! step, which is looked at when a rerun is planned, linked when a run task begins and
+//! read through its link when a step that needs it starts. Everything else goes through
 //! the store, the read of the run history included.
 
 mod adopt;
 mod attempt;
+mod cancel;
 mod check;
 mod checker;
 mod engine;
@@ -75,6 +94,7 @@ mod launch;
 mod notice;
 mod notify;
 mod pending;
+mod rerun;
 mod retry;
 mod run;
 mod watch;
@@ -83,6 +103,7 @@ mod watch;
 mod tests;
 
 pub use adopt::Adoption;
+pub use cancel::Cancel;
 pub use check::{
     CheckError, CheckField, JsonFault, MAX_CHECK_DETAIL_CHARS, MAX_RESULT_BYTES, MAX_SCHEMA_BYTES,
     check_detail, check_result,
@@ -96,7 +117,8 @@ pub use environment::{
     base_environment, close_environment, error_line, is_reserved, param_text, step_environment,
 };
 pub use error::{
-    AdoptError, DETAIL_BAD_RESULT, DETAIL_NO_RESULT, RunError, StartRunError, StepStartError,
+    AdoptError, CancelError, DETAIL_BAD_RESULT, DETAIL_NO_RESULT, DETAIL_STOPPED_EARLY, RerunError,
+    RunError, StartRunError, StepStartError,
 };
 pub use gate::{Gate, Unlimited};
 pub use launch::{StartedAttempt, StepLaunch, StepLauncher, StopFn};
@@ -105,5 +127,6 @@ pub use notice::{
     NoticeReport, notice_environment,
 };
 pub use notify::{Health, NOTIFY_LOOK_BACK, NoHistory, NotifyEvent, notify_commands, notify_event};
+pub use rerun::Rerun;
 pub use retry::retry_delay;
 pub use watch::{LOST_ROOM, WATCH_POLL, lost_after, restart_after_loss, waits_until_lost};
