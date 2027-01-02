@@ -77,24 +77,38 @@ fn case_47_an_idle_server_and_a_running_command_hold_no_sleep() {
 #[test]
 fn case_51_an_answer_that_its_client_does_not_take_is_cut_after_the_answer_time() {
     let limits = Limits {
+        max_connections: 1,
         answer_timeout: secs(20),
         ..Limits::default()
     };
     let (sb, clock, script, _served) = serve_with(limits);
     let mut x = Raw::connect(sb.socket());
     x.send(&status_request(b"big"));
-    // Nothing is read. The answer is ready at `t0()`, so its client has until T(20).
+    // Nothing is read. The answer is ready at `t0()`, so its client has until T(20). The case
+    // rests on one fact of the system: a Unix socket whose peer reads nothing takes less than
+    // the 4 MiB of the answer. Where that does not hold, the connection ends: this wait does
+    // not end, or the whole answer is read below, and the case fails; it cannot pass. The
+    // fact was measured on macOS and on Linux (174-api-answer-cut-flaky, section 4).
     wait_for("the sleep of the answer, until T(20)", || {
         (clock.next_deadline() == Some(t(20))).then_some(())
     });
+    // The answer is ready, so the call of the script has returned.
+    let finished = script.finished();
 
     clock.advance(secs(20));
+    // Still nothing is read of `x`: a test that reads here lets the server write on before
+    // it has looked at its clock, and the whole answer can arrive (174-api-answer-cut-flaky,
+    // section 3). The limit is one open connection, so the request of `g` is accepted only
+    // when the connection of `x` is no longer open (N6): the answer of `g` shows that the
+    // server has closed the connection of `x`, and what `x` then reads is what the socket
+    // took while nobody read.
+    let g = get(&sb, b"{}");
     let bytes = x.rest();
 
+    assert_eq!(finished, 1);
+    assert_ok_empty(&g);
     // The answer was cut: its body alone has `BIG_BYTES` bytes.
     assert!(bytes.len() < BIG_BYTES, "{} bytes", bytes.len());
-    assert_eq!(script.finished(), 1);
-    assert_ok_empty(&get(&sb, b"{}"));
 }
 
 #[test]
