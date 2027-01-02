@@ -26,8 +26,22 @@ The scope text was the row of the board with the notes of the code reviews, and 
 
 Read: `docs/concept.md` and `docs/later.md`; the crates `pero-engine` (gate, engine, run task, close, pending, held, adopt, cancel, the start of rerun), `pero-scheduler`, the spaces of `pero-config`, the API types of the contracts; the cited statements of the specifications of 200, 202, 203, 204, 207 and 210 and the code review of 210; the frozen support files of `engine_core`, `engine_adopt`, `engine_cancel` and `scheduler_schedule`. The specification of 208 was not read; the design rests on the text that the main session sent for the row.
 
-Run: see “Verified and not verified”, section 16 of the specification.
+Run, all on macOS and all in a scratch copy of the tracked tree under `target/design1-211/tree/` (exported with `git checkout-index`), with the build folder `target/design1-211/build/` and `--offline`; nothing was built or run in the worktree itself and no tracked file was edited for the prototype:
+
+- `cargo test -p pero-scheduler --offline probe`: first run 4 passed and 4 failed, by a mistake of the probe (the workflow text had `max_runs` outside the block `concurrency`); second run 8 passed.
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67 --offline`, alone and before any other acceptance target: 1 passed.
+- `cargo test -p pero-acceptance --test probe211 --offline`: first run 1 passed and 2 failed, by a mistake of the probe (the step states of the second seeded run kept the first run id); second run 3 passed.
+- `cargo clean` of the scratch build: 9,932 files, 1.8 GiB removed.
+
+What the probes show and what nothing shows is section 16 of the specification. The two mistakes of the probe went into the documents: the specification and the test cases say that `max_runs` and `on_overlap` are members of the block `concurrency`, and the test cases say that a second seeded run carries its run id in its state, its context and each of its step states.
+
+No `pero` binary was started by hand, `pero prune` was not run, no container was used, and nothing was pushed. `ls -d ~/.pero` found nothing at the start and at the end; `pgrep -fl "pero wrapper"` found nothing after the runs. Free disk before the builds: 96 GiB. No command was refused.
 
 ## Leftovers
 
-None.
+Only `rm` could remove these; they lie in the worktree’s `target/`, which git ignores:
+
+- `target/design1-211/tree/`: the scratch copy of the tree with the prototype (`crates/pero-scheduler/src/limits.rs`, the additions to `start.rs`, `error.rs` and `lib.rs`, and `tests/acceptance/tests/probe211/main.rs`);
+- `target/design1-211/probe1.log` to `probe4.log` and `case67.log`: the outputs of the runs.
+
+The build folder `target/design1-211/build/` is gone: `cargo clean` removed it whole.

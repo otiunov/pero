@@ -415,7 +415,7 @@ mod bench;
 ```
 
 - `bench::Bench::with_spaces(now, main, space_files)` reads `Spaces` from configuration text, which is how a case gets pools, a parent and a child (`[pools]` and `parent = "…"` in a space file, `[pools]` in the main file). It also gives the `FileStore` and the recording store around it for the cases through the real `Scheduler`.
-- `support::Fixture` gives the recording store, the spaces (`fixture.spaces`, which the gate of an engine case is built over) and a launcher whose attempts the test ends by hand, for several runs of the one workflow `w` of the space `demo` (`start_with`, `launch_of`, `end_of`). `support::workflow_of(body)` gives a `Workflow` for the direct cases, with `max_runs:` and `on_overlap:` in the body.
+- `support::Fixture` gives the recording store, the spaces (`fixture.spaces`, which the gate of an engine case is built over) and a launcher whose attempts the test ends by hand, for several runs of the one workflow `w` of the space `demo` (`start_with`, `launch_of`, `end_of`). `support::workflow_of(body)` gives a `Workflow` for the direct cases; `max_runs` and `on_overlap` are the two members of the block `concurrency` of the workflow text, as in `concurrency: {max_runs: 2, on_overlap: queue}` before `steps:`.
 - `adopt_kit::Kit` seeds runs as an earlier daemon left them (`seed_with` takes any `NewRun`, so a case can seed two runs of `w`) and builds an engine for any gate (`engine_gated`), for the cases of a restart.
 - `cancel_kit::Rig` is the kit around both with a launcher that can be asked to stop; a case that calls `Engine::cancel` uses it, because the recording launcher of the fixture fails a case at a stop. Its engine takes the gate through `LimitedStarts::new(rig.engine(), limits)` or `with_gate`.
 
@@ -487,11 +487,18 @@ Nothing is built for them. Catch-up and run for a period “within the limit on 
 
 ## 16. Verified and not verified
 
-The designer built nothing and ran nothing: no prototype, no test, nothing on Linux. The design rests on reading the merged code of `pero-engine` (the gate, the run task, the adoption, the cancel), of `pero-scheduler`, of `pero-config` and of the three frozen support files, and on the specifications and reviews that the row cites.
+The designer built a throwaway prototype of the interface of section 4 in a scratch copy of the tree at main b160ce5 and ran it on macOS only (rustc 1.101.0, offline, a build folder of its own). The developer does not read it, and it is not the implementation.
+
+Shown by a run:
+
+- `Limits` compiles against `pero_engine::Gate` as it is, with the four methods as `async fn` and permits that hold the state; `LimitedStarts` compiles against `StartRuns` with `Engine::with_gate` inside `new`, and no implementation collides with the one of `Engine`.
+- Eight probe tests in the crate, on the gate alone: the order of arrival of steps (cases 5 to 7), a served request that is dropped and a future that never asked (cases 3 and 10), a pool shared with the parent and a pool of a child under the same name (cases 16 and 17, with `pools_of` of a space that is not configured), a full pool that is passed and the earlier request of the pool going first (case 14), the strict order of runs with two values of `max_runs` (case 26), the held gate that counts `run_again` and `step_again` before it admits (case 33), the twelve rows of the table of L33 (case 34), a reservation that is given back and delays no request, with the text of `Busy` (cases 38 and 39).
+- Three probe tests with the merged engine in the test process, on the rig of the cancel target, which also show that the four frozen support files can be taken in by path under the module names of section 9.1: (1) a scheduled start, a cancel of that run before its run task was polled, `Skipped` while the task has not ended, and `Run` afterwards, which is L37 with one poll of `StartedRun::end()` under a waker that does nothing; then `Skipped` while a run is active, one run that waits with `queue`, the next skipped, and the queue free after a cancel of the run that waits (X4, X5, X7, E1); (2) a restart with a run found `queued`, adopted first, and a run found `running` with an open attempt, `max_runs` 2 and a global limit of 1: `reserve` counts both before any task ran, the gate is held after `release` and open after the tasks ran, the attempt that was found running holds the place and the step of the other run waits, `steps()` being `{1, 1, 1}` (X8, X9, E2, E3); (3) the same two runs with `max_runs` 1: the run found `queued` stays `queued` (X8).
 
 Not shown by any run:
 
-- that `Limits` compiles against the trait as written (an `async fn` implementation with permits that hold an `Rc` of the state; the stand-in gates of the harness have that shape);
-- E1 to E5, and with them X7, X8 and X9;
-- that one poll of `StartedRun::end()` with a waker that does nothing tells a run task that has ended from one that has not (L37);
-- the numbers of section 15.
+- anything on Linux; `cargo clippy`, `cargo fmt` and `scripts/check.sh` on the prototype; the whole acceptance crate;
+- the cases through the real `Scheduler` (63 to 68), the cases with hooks and with a pool through the engine (44, 45, 56), the run that needs attention (51, 61), the late `adopted` (58), a cancel from outside the list (62);
+- the log lines, L4 and the memory statements L50 and L51, which the prototype has no test for;
+- a store that gives way (K3);
+- the numbers of section 15, which are reasoned and not measured.
