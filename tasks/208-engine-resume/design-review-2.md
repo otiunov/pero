@@ -114,3 +114,34 @@ Only read: everything else of design 2, namely the cases 28, 49, 81 (b), 82 (b),
 ## Left on disk
 
 Under the ignored `target/` of the task worktree, removable only with `rm`: `target/dr2-208/copy/` (the scratch tree with the prototype and the probes) and `target/dr2-208/logs/`. The build folder `target/dr2-208/build/` was cleared with `cargo clean`. The leftovers of review 1 under `target/dr1-208/` and `target/dr1-208-207-spec.md` are still there.
+
+Ruling: the tests stand
+
+## Ruling on the acceptance tests
+
+Asked by the main session before it records the freeze, for the acceptance tests at `96f6c9a` (14 new files under `tests/acceptance/tests/engine_resume/` and `tests/acceptance/tests/engine_resume_real/`). The nine items are those of `notes.md`, “Beyond the case texts”. No test changes, and I need to see nothing again: the freeze can be recorded for the 14 files as they are.
+
+### The nine items
+
+1. **`active_runs` in the cases 42 (`needs_attention`), 43 (`queued`, `running`) and 88: accepted, as a ruled reading.** The fixture word cannot hold there, because the later run that the case itself made is not finished and keeps its marker (KL9; the fixture word for a later run). The ruled reading: in a case that made a later run, “the run ends S” means every part of the fixture word for the run of the case, and `active_runs` holds exactly the later runs of the case that are not finished, so none for a later run that is `success`, `failed` or `cancelled`. `kit::run_ends_beside` asserts that and nothing more; it is the stronger and the right form, since it still shows that the marker of the resumed run is gone. The text of `test-cases.md` is not changed by this ruling; a later edit of it may write the reading in (P3).
+2. **A process in the second attempt (50, 51): accepted.** “A process that is not that of the first” says both that there is one and that it differs; a real wrapper always has one.
+3. **The order of the queries in case 44 (a): accepted.** NT5 asks for the run list “from its newest run on”, one run a page, each query with the `next` of the answer before, so LOOK(None), then the later runs from the newest to the oldest, is what the case says, written out. Sixteen queries, as the case has it.
+4. **States asserted before the action (16 (b), 19 (a), 20): accepted.** They state the start of the case and say nothing of `resume`.
+5. **Awaits that keep an order (47, 13, 27): accepted.** This is advance ruling 1. “One sleep is pending” and “the run task of the cancel waits for Q” are awaited with the words that the frozen kit of 204 has for them.
+6. **Whole documents for “as it was” and “unchanged” (1, 2 (b), 15, 48, 49 (b), 51, 87): accepted.** WR1 (“everything else unchanged”), WR2 (“Nothing else of it changes”) and WR3 say exactly that, and a comparison of the whole document is the only form that catches a member that was touched.
+7. **Refused writes through the flag of the event (24, 25): accepted.** It is how the fixture records a refused write.
+8. **“No question was asked” in case 23 as no question in the whole case up to that point: accepted.** The refusals of the case come before the question in the order of RE6, and nothing before the call asks one.
+9. **Times that a case does not give: accepted.** They are chosen and compared nowhere.
+
+### What else I looked at
+
+A sample, read and not run: the two sections of `notes.md` on the rulings; in `engine_resume/kit.rs` the helpers `end_answers`, `run_ends` and `run_ends_beside`; in `notify.rs` the tests of the cases 42, 43 and 44; in `half_done.rs` the tests of the cases 81 (a, b) and 82 (a, b, c) and the start of 83; in `engine_resume_real/cases.rs` the assertions on the process of an attempt, by a search. In that sample nothing asserts more than its case, the fixture words and the eight rulings allow:
+
+- The tests of 81 and 82 assert the lists, the counts of questions, the stop requests and the sleeps exactly where their cases fix them, and they agree with what I observed on the merged engine in both reviews. Case 82 (a) reads the count of sleeps as zero for the whole case, and 82 (c) reads the questions of P2 once, when the engine has looked (rulings 3 and 4). `Rig::ends_cancelled` is used in 82 (a, b) only (ruling 6).
+- `run_ends` compares what follows the last write with `drop run` only when the list of the case holds `ask run`, so no case without a recording gate is asked for a gate event (ruling 2).
+
+Not read: the other nine files in full, and the author's stand-in. I ran nothing for this ruling.
+
+### For the main session and the code reviewer, outside the ruling
+
+From the author's own report, none of it a reason to change a test now: case 41 (a) does not fail under fault F15 and does under F14; F19, F30 and the second half of F40 were not seeded; F12, F26, F27 and F38 were seeded in narrower forms. The code reviewer weighs these against list O of `test-cases.md` when the product code exists.
