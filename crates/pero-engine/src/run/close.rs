@@ -237,6 +237,7 @@ where
             run: &hook.run,
             workdir: hook.workdir.as_deref(),
             secrets: &hook.secrets,
+            needs: &[],
             timeout: self.workflow.hook_timeout(hook),
             grace: DEFAULT_GRACE,
             told: Some(told),
