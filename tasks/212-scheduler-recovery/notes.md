@@ -304,7 +304,7 @@ Seen under X1 and not a finding against the tests: the cases 13, 28, 37 and 38 p
 - `ls -d ~/.pero` at the start and at the end: the folder does not exist.
 - `pgrep -fl "pero wrapper"` at the end: nothing found. The target starts no process; the names `pero_exe`, `get_program`, `get_envs` and `current_exe` do not occur in it.
 - `df -h /System/Volumes/Data`: 89 GiB free at the start, 85 before the first build, 71 before the first container, 62 before the second.
-- `git fetch origin --dry-run` at the start and at the end: main has not moved; nothing was merged.
+- Main: `e30dee5` at the start. At the end `origin/main` is `80a1c1c`, the merge of 303, which adds `crates/pero-api` code and an acceptance target of its own, `daemon_run_queries`, and touches no crate and no support file that this target uses. Nothing was merged into the branch; everything above ran on the tree of `e30dee5`.
 - No command was refused.
 
 ### Slips
