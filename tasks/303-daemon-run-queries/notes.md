@@ -192,7 +192,82 @@ Waits: none. No test sleeps, polls, reads a clock or sets a timer. The tests on 
 - No command was refused by the permission check.
 - The scratch build folder on macOS and the build folder `u303a` in the volume of the container were cleared with `cargo clean`.
 
+## Development 1
+
+Development, iteration 1, on the task branch at 1bc4cd4 (main bffecbd; `git fetch` showed no newer main, so nothing was merged). The designer's prototype, the reviewer's scratch and everything below `target/acc-303/` were not read.
+
+### What was built
+
+- `crates/pero-api/src/queries.rs` (480 lines, new): the module `pero_api::queries` with the one public type `RunQueries<S, N, Z>`, its `new`, `Clone` and `Debug` without bounds, and the three `impl Handle<…>` blocks with exactly the bounds of section 4. Each command calls `validate`, then `pero_access::admit` once, then the store (G6, C1). The private parts: the error `Unread` of the reads of a view (D14), the function `view_parts` (S2), `log_page` (L4), `checked_read` (R5), and the texts of sections 6 and 7.
+- `crates/pero-api/src/lib.rs`: the line `pub mod queries;` and one sentence in the documentation of the crate.
+- `crates/pero-api/Cargo.toml`: the one line `pero-state = { workspace = true }`.
+- `Cargo.lock`: the one line `"pero-state",` in the dependency list of `pero-api`.
+- `crates/pero-api/src/tests.rs`: the one line `mod queries;`. `crates/pero-api/src/tests/queries.rs` (635 lines, new): the unit tests.
+
+Nothing else changed: no file of `stub`, `server`, `cli`, `client` or `mcp`, no other crate, nothing under `tests/acceptance/`, nothing in `docs/`.
+
+### Departures from the specification
+
+None in behaviour or in the surface. Three things a reviewer should know:
+
+- Four private helpers of the module (`chain`, `at`, `cut_page`, `damaged_lines`) are `pub(crate)`, because the unit tests of case 60 live in `src/tests/queries.rs` and not inside the module. The module still exports one name from the crate (case 62).
+- The module has 480 lines, where section 12 expected about 350. The difference is documentation comments and the match of R2 that names every variant.
+- The unit tests assert records with the shared listener `captured` of `src/tests.rs`, which hears `debug` and above. No unit test asserts "no record" (specification, 11.5): those cases are the acceptance target's.
+
+### The minor findings of design review 1, where they are a matter for the code
+
+- P3-6 (W12): the module builds no record from a value of a parameter, of a variable or of a log. A record holds the members of the address, numbers of the store's answer, a path that the store named (`foreign.first`), and the chain of an error. What a chain of the store quotes is the store's.
+- G7, R8: no message is built from a `path` member or from the text of an error of the store, and the search text is in no message and no record. Messages use the members of the request and the numbers `attempt` and `after`.
+- P3-14: M8 is written to the letter of section 6 and begins with the position.
+- R2 (case 61): the match on `ReadLogError` names every variant and has no arm for the rest.
+- The other findings (P3-1 to P3-5, P3-7 to P3-13, P3-15 to P3-19 as case texts) ask nothing of the code.
+
+### The unit tests
+
+In `crates/pero-api/src/tests/queries.rs`, nine tests, over a scripted store of the file:
+
+| Test | Case or rule |
+| --- | --- |
+| `the_module_names_no_file_no_runtime_and_no_writing_method_of_the_store` | case 58 (G3, G4, D1) |
+| `no_client_and_no_file_of_the_stub_names_the_module_or_the_store` | case 59 (D1) |
+| `a_chain_is_the_error_and_every_cause_in_turn` | case 60: the chain with no source, one and two |
+| `the_texts_of_an_address_of_a_cut_page_and_of_damaged_lines` | case 60: `AT`, W5 without `next`, W8 without `first` |
+| `a_limit_above_the_largest_asks_the_store_for_the_largest` | L1 (ruling, P3-16): the limits 501 and 4294967295 ask the store for 500 |
+| `the_entries_of_a_log_answer_are_never_sorted` | R5.6 (ruling, P3-17): `[@140, @131]` is sent as it came, without and with `after` |
+| `the_largest_number_is_checked_before_progress` | R5.3 before R5.4 (ruling, P3-18): `after: 5`, an entry at the largest number, `next` 4: W7 with the words of R5.3 |
+| `an_answer_that_only_goes_back_has_the_words_of_progress` | R5.4 alone, the counterpart of the test above |
+| `the_view_of_a_run_has_the_run_state_of_the_first_read` | S4 (ruling, P3-19): `running` first, `success` second, the view is of the first |
+
+### The runs
+
+macOS (aarch64, rustc 1.101.0), in the worktree, every command with a time limit, the output below `target/dev1-303/`:
+
+- The premise, `cargo test -p pero-acceptance --test ops_wire_prune case_67 --locked`, alone and first: 1 passed.
+- `cargo test -p pero-api --lib --locked`: 152 passed.
+- `cargo test -p pero-acceptance --test daemon_run_queries --locked`: 66 of 66, four times, the first run included; one of them with `-- --test-threads=1`. The test program took 0.83 to 0.99 seconds, 1.38 on one thread. Nothing hung.
+- The frozen neighbours: `api_stub_runs` 40, `api_stub_log` 42, `state_history` 62, `state_logs` 67, `access` 56, `cli` 54, `cli_run_changes` 43, all passed.
+- `scripts/check.sh` on the committed code: exit 0, "all checks passed".
+
+Linux (one container, `ubuntu:26.04`, kernel 7.0.12, aarch64, 12 processors, rustc 1.101.0, the user id 1001, the source read-only, locked and offline, the build folder `u303d` of the volume `pero-linux-target-137`):
+
+- The premise: 1 passed. `cargo clippy --workspace --all-targets --locked -- -D warnings`: clean. `cargo test -p pero-api --lib`: 152 passed. `daemon_run_queries`: 66 of 66, three times, 0.42 seconds each.
+- `cargo clean` removed the build folder.
+
+The freeze: `git diff --exit-code c5c72f1 HEAD -- tests/acceptance/tests/daemon_run_queries` is empty, and no other file under `tests/acceptance/` changed.
+
+### Questions about a frozen test
+
+None. Every test passed at the first run against the specification as written.
+
+### Checks of the session
+
+- `ls -d ~/.pero` at the start and at the end: the folder does not exist; the home of the user in the container had none either.
+- Free disk: 126 GB before the builds, 113 GB before the container.
+- No command was refused by the permission check.
+
 ## Leftovers
+
+Of development 1, all below `target/dev1-303/`, which git ignores: the script `linux.sh` and the logs `premise.log`, `lib-1.log`, `acc-1.log` to `acc-3.log`, `acc-4-one-thread.log`, the seven `n-*.log`, `check-1.log` and `linux-1.log`. The build folder `u303d` of the Docker volume is gone.
 
 Of the acceptance tests step, all below `target/acc-303/`, which git ignores:
 
