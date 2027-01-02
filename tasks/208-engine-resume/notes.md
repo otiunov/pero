@@ -1,5 +1,269 @@
 # 208-engine-resume: notes
 
+## Acceptance tests
+
+Step 2a, from the approved specification (`design-review-2.md`, approved; design 2 at fd86628), before development. No product code is on the branch, so the two new targets do not compile there; they were proved against a stand-in of the author in a scratch copy (below). The developer does not read that stand-in. The prototype of the designer and the probes of the reviewers (`target/design1-208`, `target/design2-208`, `target/dr1-208`, `target/dr2-208`) were not read.
+
+### The update from main
+
+`git merge --no-edit origin/main` (b160ce5, with 210) into the task branch at 6315400: merge commit f15f722, no conflict. Nothing was fetched and nothing was pushed.
+
+### Files
+
+Added, and nothing else under `tests/acceptance/` is changed (`tests/acceptance/Cargo.toml` needs no entry: a folder `tests/<name>/main.rs` is a target by itself):
+
+| File | What it holds |
+| --- | --- |
+| `tests/acceptance/tests/engine_resume/main.rs` | The target: its modules, and the three frozen files taken in with `#[path]` |
+| `tests/acceptance/tests/engine_resume/kit.rs` | What the frozen files lack for this task (TC4): `resume` under `within`, `bob`, RSM, BACK, “rests after the loss”, “launched again”, “the run ends”, a later run, LOOK, the asking launcher, FAIL2 |
+| `tests/acceptance/tests/engine_resume/plain.rs` | Cases 1 to 7 |
+| `tests/acceptance/tests/engine_resume/word.rs` | Cases 8 to 13 |
+| `tests/acceptance/tests/engine_resume/refused.rs` | Cases 14 to 25 |
+| `tests/acceptance/tests/engine_resume/cancel.rs` | Cases 26 to 31 |
+| `tests/acceptance/tests/engine_resume/died.rs` | Cases 32 to 34 |
+| `tests/acceptance/tests/engine_resume/hooks.rs` | Cases 35 to 39 |
+| `tests/acceptance/tests/engine_resume/notify.rs` | Cases 40 to 46 and 88 |
+| `tests/acceptance/tests/engine_resume/permits.rs` | Cases 47 to 49 |
+| `tests/acceptance/tests/engine_resume/half_done.rs` | Cases 81 to 87 |
+| `tests/acceptance/tests/engine_resume_real/main.rs` | The real-wrapper target: its modules, and the two frozen files taken in with `#[path]` |
+| `tests/acceptance/tests/engine_resume_real/kit.rs` | The workflow of case 50, `resume` under `within`, and the state of case 51 written through a `FileStore` value of its own |
+| `tests/acceptance/tests/engine_resume_real/cases.rs` | Cases 50 and 51 |
+
+### How the two targets are built, and what TX1 came to
+
+- `engine_resume` takes in, unchanged and with `#[path]`, `engine_core/support.rs` (as `support`), `engine_adopt/kit.rs` (as `adopt_kit`) and `engine_cancel/kit.rs` (as `cancel_kit`). The fixture of every case is the `Rig` of the last (TC3). No frozen file is copied or changed.
+- `engine_resume_real` takes in, unchanged and with `#[path]`, `engine_core_real/support.rs` (as `support`) and `engine_adopt_real/kit.rs` (as `adopt_kit`). **TX1: the two real kits can be taken in together**, because the kit of 203 imports only `crate::support::{HEAD, Real, RealEngine, demo, key, rid_ref, w}`, which the support file of 200 gives. So nothing of the frozen kits had to be built again. The kit of the target adds only what neither has: the workflow text of case 50, `resume` and the stored run state under `within`, and `recorded_as_lost`, which writes `a` as `lost` and the run as `needs_attention` through a `FileStore` value of its own that takes the run with `take_run` and is dropped before the engine is used.
+- The names `pero_exe`, `get_program`, `get_envs` and `current_exe` appear in neither target (searched).
+- Every await goes through `pero_acceptance::within` or a frozen helper that does (TC1). No test sleeps, and none reads the system time.
+
+### The tests, and the case each one covers
+
+`engine_resume`: 86 tests for the 57 cases 1 to 49 and 81 to 88. A case with forms has one test for each form; the number and the letter of the form are in the name.
+
+| Case | Tests |
+| --- | --- |
+| 1 | `plain::case_01_a_run_that_rests_is_resumed_and_ends` |
+| 2 | `plain::case_02_a_a_run_that_the_engine_does_not_hold`, `plain::case_02_b_the_answer_does_not_wait_for_the_run_permit` |
+| 3 | `plain::case_03_a_run_that_was_adopted_and_rests_is_resumed_on_a_clone` |
+| 4 | `plain::case_04_two_lost_steps_are_written_in_the_order_of_the_file` |
+| 5 | `plain::case_05_a_step_that_waits_for_its_retry_after_a_failure_keeps_its_time` |
+| 6 | `plain::case_06_the_new_attempt_starts_whatever_the_budget_says` |
+| 7 | `plain::case_07_a_failed_step_beside_the_lost_one` |
+| 8 | `word::case_08_the_wrapper_of_the_lost_attempt_still_runs` |
+| 9 | `word::case_09_of_two_wrappers_that_live_the_first_in_the_file_is_named` |
+| 10 | `word::case_10_a_lost_attempt_without_a_process` |
+| 11 | `word::case_11_a_an_error_of_the_question_goes_on`, `word::case_11_b_a_wrapper_that_lives_after_an_error_of_the_question` |
+| 12 | `word::case_12_a_step_that_was_written_back_is_not_asked_about_again` |
+| 13 | `word::case_13_a_lost_entry_is_left_to_the_run_task` |
+| 14 | `refused::case_14_a_a_run_that_runs`, `refused::case_14_b_a_run_that_is_queued`, `refused::case_14_c_a_run_that_reads_running_on_disk` |
+| 15 | `refused::case_15_a_a_run_that_succeeded`, `refused::case_15_b_a_run_that_failed`, `refused::case_15_c_a_run_that_was_cancelled` |
+| 16 | `refused::case_16_a_a_run_that_is_not_known`, `refused::case_16_b_a_marker_that_a_creation_left` |
+| 17 | `refused::case_17_during_the_attention_close` |
+| 18 | `refused::case_18_while_another_step_still_runs` |
+| 19 | `refused::case_19_a_a_finished_run_that_kept_its_marker`, `refused::case_19_b_a_resting_run_whose_state_was_replaced_by_a_finished_one` |
+| 20 | `refused::case_20_a_a_run_that_needs_attention_and_has_no_marker`, `refused::case_20_b_the_cancel_request_comes_before_the_marker` |
+| 21 | `refused::case_21_a_space_that_is_not_configured` |
+| 22 | `refused::case_22_a_a_run_without_its_context_and_then_without_its_run_state`, `refused::case_22_b_a_run_state_that_does_not_read`, `refused::case_22_c_a_workflow_copy_that_does_not_pass_the_check`, `refused::case_22_d_a_step_state_that_cannot_be_taken_up`, `refused::case_22_e_a_step_state_that_does_not_read` |
+| 23 | `refused::case_23_a_run_that_rested_rests_again_after_a_refusal` |
+| 24 | `refused::case_24_the_store_refuses_the_write_of_the_run_state` |
+| 25 | `refused::case_25_the_store_refuses_the_write_of_a_step_state` |
+| 26 | `cancel::case_26_a_cancel_request_that_was_found_on_disk` |
+| 27 | `cancel::case_27_a_run_that_is_being_cancelled` |
+| 28 | `cancel::case_28_a_cancel_before_the_step_of_the_resume_starts` |
+| 29 | `cancel::case_29_a_cancel_while_the_new_attempt_runs` |
+| 30 | `cancel::case_30_a_second_resume` |
+| 31 | `cancel::case_31_a_second_loss_and_a_second_resume` |
+| 32 | `died::case_32_before_the_write_of_the_run_state` |
+| 33 | `died::case_33_after_the_write_of_the_run_state` |
+| 34 | `died::case_34_a_an_entry_that_ran_after_the_resume_is_not_due`, `died::case_34_b_an_entry_that_has_not_run_after_the_resume_is_due`, `died::case_34_c_the_count_is_not_applied_to_always`, `died::case_34_d_the_attention_close_of_an_adoption_after_a_resume`, `died::case_34_e_nothing_is_due_in_that_attention_close` |
+| 35 | `hooks::case_35_on_failure_runs_once_more_in_the_finish_close` |
+| 36 | `hooks::case_36_a_second_attention_close_and_a_third_attempt` |
+| 37 | `hooks::case_37_a_resumed_run_that_succeeds` |
+| 38 | `hooks::case_38_two_entries_in_their_order_and_one_of_them_fails` |
+| 39 | `hooks::case_39_the_cancel_close_of_a_resumed_run` |
+| 40 | `notify::case_40_a_resumed_run_that_succeeds_sends_recovered` |
+| 41 | `notify::case_41_a_a_resumed_run_that_fails_says_nothing`, `notify::case_41_b_a_resumed_run_that_needs_attention_again_says_nothing` |
+| 42 | `notify::case_42_a_later_run_that_succeeded_keeps_recovered_back`, `notify::case_42_a_later_run_that_failed_keeps_recovered_back`, `notify::case_42_a_later_run_that_needs_attention_keeps_recovered_back` |
+| 43 | `notify::case_43_a_later_run_that_was_cancelled_is_passed_over`, `notify::case_43_a_later_run_that_is_queued_is_passed_over`, `notify::case_43_a_later_run_that_runs_is_passed_over` |
+| 44 | `notify::case_44_a_the_look_ahead_reaches_the_run_with_its_last_query`, `notify::case_44_b_nothing_fires_at_the_bound_of_the_look_ahead` |
+| 45 | `notify::case_45_without_a_history` |
+| 46 | `notify::case_46_a_a_run_that_never_notified_and_fails`, `notify::case_46_b_a_run_that_never_notified_and_succeeds` |
+| 47 | `permits::case_47_the_new_attempt_asks_with_the_pool_of_its_step` |
+| 48 | `permits::case_48_a_reused_step_is_left_alone` |
+| 49 | `permits::case_49_a_the_link_of_a_reused_step_is_made_by_the_run_task`, `permits::case_49_b_a_link_to_a_folder_that_is_not_there` |
+| 81 | `half_done::case_81_a_a_cancel_after_a_resume_of_an_attempt_without_a_process`, `half_done::case_81_b_a_cancel_after_a_resume_while_the_old_wrapper_lives_after_all` |
+| 82 | `half_done::case_82_a_a_cancel_of_a_step_that_was_written_back_found_on_disk`, `half_done::case_82_b_a_cancel_of_a_run_at_rest_after_a_refused_write`, `half_done::case_82_c_a_cancel_between_two_step_writes_of_a_resume` |
+| 83 | `half_done::case_83_a_the_status_comes_before_the_space`, `half_done::case_83_b_the_cancel_request_comes_before_the_space` |
+| 84 | `half_done::case_84_an_open_attempt_of_on_failure_is_watched_to_its_end_and_counts` |
+| 85 | `half_done::case_85_a_step_that_is_safe_to_restart_is_not_restarted_after_a_resume` |
+| 86 | `half_done::case_86_a_run_that_rests_and_whose_run_state_is_gone` |
+| 87 | `half_done::case_87_a_close_in_the_state_that_a_half_done_resume_left` |
+| 88 | `notify::case_88_a_later_run_that_cannot_be_listed_is_passed_over` |
+
+`engine_resume_real`: 2 tests for the 2 cases.
+
+| Case | Test |
+| --- | --- |
+| 50 | `cases::case_50_a_wrapper_that_is_gone_and_the_new_attempt_with_a_real_wrapper` |
+| 51 | `cases::case_51_a_wrapper_that_lives_refuses_and_its_late_result_is_not_read` |
+
+The unit cases 52 to 63, the reading cases and the command cases are not the author's.
+
+### The eight rulings of design review 2, and how the tests follow them
+
+1. At the answer a test reads only the first events after the call, which are the writes of the call; everything later is awaited as an event first (`launched_again`, `Fixture::seen`, `end()`).
+2. `ask`, `grant` and `drop` are compared only in the cases that name a gate.
+3. “No new sleep” compares `Rig::sleeps` read where the case says and at the end (81, 82 (b)); in 82 (a) the count is zero for the whole case.
+4. A count of questions is read at the moment that the case names. In 82 (c) the questions of P2 are read when the engine has looked and not at the end. Case 85 reads the questions of Q as 2 right after the answer of the second resume.
+5. Case 87 compares the first launch of `on_failure.0` with `henv("on_failure.0", "needs_attention", "")`: `PERO_FAILED_STEP` is there with the empty text.
+6. `Rig::ends_cancelled` is used in case 82 (a, b) and in the start of 15 (c), which is a run that was cancelled and never resumed. The cases 28, 29, 39 and 81 compare their lists themselves.
+7. No test reads a log line, the text of an error, the answer `Gone` or a number of turns.
+8. TX1: see above; nothing had to be built again.
+
+### Beyond the case texts
+
+For the design reviewer. The first item departs from a word of the fixture; the others are small additions or readings. Nothing else in the two targets asserts more than the words of its case, the words of the fixture of `test-cases.md` and the eight rulings.
+
+1. **`active_runs` in the cases 42 (form `needs_attention`), 43 (forms `queued` and `running`) and 88.** “The run ends `success`” includes, by the fixture words, “`active_runs` is empty”. In these forms the later run that the case itself made is not finished, so its marker is there and the word cannot hold. The tests assert instead that `active_runs` holds that later run and no other (`kit::run_ends_beside`); every other part of “the run ends” is asserted as written. It rests on the fixture word for a later run (“created through the `FileStore` of the fixture … and then written once with the status X”) and on KL9 of the specification: “the store removes a marker only with the write of a finished state”. If the reviewer wants less, the smallest change is to leave `active_runs` out of these four tests.
+2. **A process in the second attempt (cases 50 and 51).** “A process that is not that of the first” is asserted as two things: the second attempt has a process, and it differs from that of the first.
+3. **The order of the queries in case 44 (a).** “Each next one with the address of the run that the query before found” is written out by the test as LOOK(None), LOOK(N(114)), …, LOOK(N(100)): the newest later run first, which is the order in which the file store of the fixture answered the queries LOOK in the runs against the stand-in. The test writes the addresses out and does not read them from the answers of the history, so a store that listed in another order would make the test wrong and not the engine.
+4. **States of the fixture that a test asserts before its action.** `active_runs` is `[RID]` before the call in 16 (b) and 19 (a), and empty before `run.json` is replaced in 20; they show that the seeding made the state that the case names and say nothing about `resume`.
+5. **Events that are awaited to keep an order.** Case 47 awaits `b success` and then `c success` before the next end, so that the two ends are recorded in the order of the case. The cases 13 and 27 await “the engine has looked” (`Rig::looked`, `Rig::looked_and_settled`) where the text says “one sleep is pending, the watch of the entry” and “the run task of the cancel waits for Q”. An engine that never gets there ends the test through the watchdog.
+6. **Whole documents where the case says “as it was” or “unchanged”.** Case 1 compares the first write with LOST(a) changed in `status` and `retry_at` only (WR1: “everything else unchanged”); case 2 (b) compares the whole stored run state with `run_state(running, None)` with the requests `[RSM(100)]`, as the text of case 1 does (WR2: “Nothing else of it changes”); case 15 compares the stored run state and every stored step state before and after; case 51 compares the stored `a` and the stored run state with what was seeded; the cases 48, 49 (b) and 87 compare the stored step with the seeded state.
+7. **Refused writes (cases 24 and 25).** “The refused `run running`” and “the refused `b waiting_for_retry`” are asserted through the flag of the event: in case 24 the list of the whole case has one refused event and it is the last; in case 25 the flags of the two events are not refused, refused.
+8. **“No question was asked” in case 23** is asserted as: the launcher was asked no question in the whole case up to that point (`all_questions()` is 0).
+9. **Times that a case does not give** are chosen by the test and compared nowhere: the resume of case 15 at T0 + 50 s; the ends of `a`, `b` and `c` in the cases 8, 10, 11, 12, 23, 24, 25, 31, 32, 33 and 86 and of the entries in case 34, each a second after the one before.
+
+### The stand-in
+
+A scratch copy of the tree at f15f722 in `target/acc-208/copy/` (git-ignored), with its own build folder `target/acc-208/build/`. In it, in `crates/pero-engine/src/`: `ResumeError` in `error.rs`; a new `resume.rs` with `Engine::resume` in the order of RE6; `run.rs`, `run/close.rs` and `notify.rs` changed for the count of HF2, the look ahead of NT5, the restart rule after a resume and D14. To write it, and to place the faults, the author read merged engine code in that copy (`run.rs`, `run/close.rs`, `notify.rs`, `adopt.rs`, `lib.rs`); that code is of merged tasks, not of this one. Each fault is a switch in the stand-in that one environment variable turns on, so one build serves all fault runs and only one fault is on in a run.
+
+### What was run
+
+On the Mac (macOS, `rustc 1.101.0`), in the scratch copy, every command with `--offline` and under `timeout`, its output in `target/acc-208/logs/`:
+
+| What | Result |
+| --- | --- |
+| `ops_wire_prune case_67` alone, first | 1 passed |
+| `cargo test -p pero-engine --lib` with the stand-in | 166 passed |
+| `engine_resume`, no fault | 86 passed, 0 failed, no warning; the same after every change of the stand-in and after the last change of the tests |
+| The frozen in-process engine targets against the stand-in | `engine_core` 72, `engine_retries` 27, `engine_hooks` 64, `engine_adopt` 116, `engine_cancel` 109, `engine_check` 48, `engine_notice` 56, `engine_rerun` 75: all pass, the numbers of main |
+| `engine_resume_real`, after all of the above was green, as its own command under `timeout 600`, not interrupted, no fault | 2 passed; `pgrep -fl "pero wrapper"` found nothing afterwards |
+| Each of the two real-wrapper cases alone, the same way | 1 passed each; no `pero wrapper` afterwards |
+| `cargo clippy -p pero-acceptance --all-targets` (without `-D warnings`, because the stand-in itself has three warnings in its `resume.rs`) | no warning in the acceptance crate, the two new targets included |
+
+The first run of `engine_resume_real` took 4.8 s and case 50 alone 3.5 s, which is long for two commands that end at once. A timed run of case 50 in the scratch copy (prints added there only, and taken out again) took 0.7 s, of which 0.6 s were the start and the end of the wrapper with the command `true` and 0.05 s the resume with its new attempt. So the time is the first start of a freshly built `pero` binary and not a wait of the test or of the stand-in.
+
+On Linux, one container (`docker run --rm --init --name pero-linux-acc-208` under `timeout 3300`, image `ubuntu:26.04`, kernel `7.0.12-linuxkit` aarch64, 12 processors, `rustc 1.101.0`): the scratch copy read-only at `/src`, `pero-linux-cargo` at `/cargo`, `pero-linux-target-137` at `/tgt` with the build in `/tgt/u208a/t`, `--tmpfs /t:exec,mode=1777` for the home and the temporary folders. None of `--privileged`, host network, `--cap-add`, `--security-opt`, `mount`, `unshare`; no new volume. Root in the container installed `ca-certificates`, `build-essential`, `procps` and `tzdata` and made the user `tester` (1001); everything else ran as that user with `--locked --offline`, each command under `timeout`, a real-wrapper target as its own command under `timeout 600`. No fault was seeded there. The scripts are `target/acc-208/linux/root.sh` and `user.sh`, the output is in `target/acc-208/linux/out/`. Disk before it: 79 GiB free.
+
+| What, in this order | Result |
+| --- | --- |
+| `ops_wire_prune case_67` alone | 1 passed |
+| `cargo test -p pero-engine --lib` | 166 passed |
+| `engine_resume` | 86 passed, 0 failed |
+| The frozen in-process engine targets | `engine_adopt` 116, `engine_cancel` 109, `engine_check` 48, `engine_core` 72, `engine_hooks` 64, `engine_notice` 56, `engine_rerun` 75, `engine_retries` 27: all pass |
+| `engine_resume_real` | 2 passed |
+| The frozen real-wrapper engine targets, one command each | `engine_core_real` 8, `engine_retries_real` 2, `engine_hooks_real` 3, `engine_adopt_real` 3, `engine_cancel_real` 3, `engine_notice_real` 2, `engine_rerun_real` 1: all pass |
+| `pgrep -fl "pero wrapper"` at the end; `ls -d` of `.pero` in the home of the tester | nothing found; no such folder |
+| `cargo clean` of `/tgt/u208a/t` | exit code 0; `/tgt/u208a` is empty |
+
+`cargo fmt -p pero-acceptance` in the worktree leaves the new files as committed and changes no frozen file. The test folders of the worktree and of the scratch copy were compared with `diff -r` after the last run: no difference. `ls -d ~/.pero` at the start and at the end: no such folder.
+
+### Faults
+
+Seeded one at a time in the stand-in, against `engine_resume` only; no fault ran against a real-wrapper target. A gross fault first: **G0**, `resume` answers `NotFound` at once: 76 of the 86 tests fail; the 10 that pass make no call of `resume` (33, 34 (a) to (e), 82 (a), 82 (c), 84) or expect `NotFound` (16 (a)).
+
+| Fault of section O | Tests that failed |
+| --- | --- |
+| F1 | 1, 2 (a), 4, 8, 9, 11 (a, b), 12, 24, 25, 28, 30, 31, 81 (b), 82 (b), 85 |
+| F2 | 9, 11 (b) |
+| F3 | 9 |
+| F4 | 11 (a), 11 (b) |
+| F5 | 27 tests, with 4 and 25 |
+| F6 | 27 tests, with 1 and 28 |
+| F7 | 1, 4, 6, 24, 31 |
+| F8 | 17 tests, with 1, 3 and 47 |
+| F9 | 8, 23, 24, 82 (b), 86 |
+| F10 | 8, 23, 24, 82 (b), 86 |
+| F11 | 20 (b), 26, 27, 83 (b) |
+| F12, in a narrower form: a run that is driven and needs attention is answered `NotWaiting` in place of `NotAtRest`; the run is not resumed and no request is recorded | 17, 18 |
+| F13 | 13, 34 (b), 34 (d), 35, 36, 38, 87 |
+| F14 | 34 (c), 41 (a), 41 (b) |
+| F15 | 40, 42 (all), 43 (all), 44 (a, b), 45, 46 (a, b), 88; not 41 (a), because the stand-in applies 203 CT3 before it would look back, and 41 (a) fails under F14 |
+| F16 | 40, 42 (all), 43 (all), 44 (a, b), 46 (b), 88 |
+| F17 | 43 (all), 44 (a, b) |
+| F18, both halves (fires at the bound; no bound) | 44 (b) each |
+| F20 | 19 (a), 19 (b), 83 (a) |
+| F21 | 15 (a, b, c), 20 (b), 27 |
+| F22 | 22 (d) |
+| F23, first half (the status stays `needs_attention`) | 54 tests, with 1 |
+| F23, second half (`running` without the request) | 35 tests, with 1 |
+| F24 (the request names who started the run) | 18 tests, with 1 |
+| F25 | 9 |
+| F26, as “the lost entry is written by the call” | 13 |
+| F27, as “a run that is driven and runs is answered `NotAtRest`” in place of `NotWaiting` | 14 (a), 14 (b), 27, 30 |
+| F28 (the call awaits a run permit) | 19 tests, with 2 (b) and 28 |
+| F29 | 37 |
+| F31 | 6, 31, 36, 85 |
+| F32 | 5 |
+| F33 | 12, 24, 25, 32, 87 |
+| F34 | 48, 49 (b) |
+| **F35** | 28, 81 (a), 81 (b), 82 (a), **82 (b)**, 82 (c). 82 (b) fails because the run does not end (“the watchdog of 60 seconds has passed while waiting for the end of the run”). The frozen `engine_cancel` under F35: 108 passed, 1 failed, its case 30, as the designer found |
+| F36 | 83 (a), 83 (b) |
+| F37, as “an attempt that was open when the run was taken up is never counted” | 84 |
+| F38, as “the restart rule does not look at the attempts before the resume” | 85 |
+| F39 | 22 (a), 86 |
+| F40, first half (the close names the step that was written back) | 87 |
+| F41, as “a page with an address that is not listed reads as a run that has spoken” | 88 |
+| F42 | 49 (b) |
+
+Every case that section O names for a fault that was seeded failed under it, but for 41 (a) under F15 (above).
+
+Faults of the author, for the tests that no fault of section O reached:
+
+| Fault | Tests that failed |
+| --- | --- |
+| X10: a lost attempt without a process refuses | 10, 81 (a) |
+| X14: a run that reads `running` on disk and is not in the list is resumed | 14 (c) |
+| X16a: no run state and no marker is answered `NotActive` | 16 (a) |
+| X16b: a marker that a creation left is answered `NoRunState` | 16 (b) |
+| X20: the marker is not looked for | 20 (a) |
+| X21: the space is not looked up | 21 |
+| X21b: the place in the list of a run that was refused and was not held is never given up | 9, 14 (c), 16 (a), 19 (a), 21, 22 (a), 25 |
+| X22: `Read` and `Workflow` are answered `NoRunState` | 22 (b), 22 (c), 22 (e), 23 |
+| X33: the run task of a resumed run asks about the wrapper of a step that was written back | 33 and 16 others |
+| X34a: an entry is due with at most R + 1 attempts | 34 (a), 34 (c), 34 (e), 84 |
+| X39: `on_failure` runs in the cancel close of a resumed run | 39 |
+| X49: no link of a reused step is made in a resumed run | 48, 49 (a), 49 (b) |
+
+### Survivors, and what is asked of the developer
+
+**No test survives:** each of the 86 fails under at least one fault other than G0. Two first seedings caught nothing and were made again, as the table says: F37 as “only ended attempts count” (in the stand-in the close decides after the watch has ended the open attempt) and F41 as “an empty page with a later `next` reads as spoken”.
+
+Not seeded, because the stand-in cannot carry them:
+
+- **F19** (the work is done in the call). It is the unit case 52, which is the developer's.
+- **F30** (a refused call removes the marker). The store interface gives the engine no way to remove a marker but the write of a finished run state, and that write is F20, which the cases 19 (a), 19 (b) and 83 (a) caught. No fault was seeded that removes the marker of a run that is not finished, so no run shows that the assertions on `active_runs` after the refusals of the cases 9, 21, 22, 25, 26, 83 (b) and 86 fail for it. Asked of the developer: in the unit case 57 (“the calls of the store”), list every call of the store that a refused `resume` makes, for each refusal of RE6, so that a write or a removal shows there.
+- **The second half of F40** (the adoption of a run in the state of GP1 starts the step). Case 32 compares the list after that adoption with `ask run`, `grant`, so it would fail; no run showed it. Asked of the developer: a unit test that an adoption of a `needs_attention` run with a step `waiting_for_retry` launches nothing.
+
+Weak seedings, where the fault of section O was seeded in a narrower form than its words: F12, F26, F27 and F38, each as the table says.
+
+### What was not run, and what nobody has shown
+
+- The new targets were never built on the branch itself: they need `Engine::resume` and `ResumeError`.
+- `scripts/check.sh` was not run: it cannot build the acceptance crate on the branch, for the same reason. In the scratch copy the two targets build without a warning of the compiler and of clippy; `-D warnings` was not used there, because of the stand-in.
+- The real-wrapper cases ran against the stand-in without a fault only, so nothing shows that they fail for a wrong engine.
+- Whether the tests are stable under load was not measured. Without a fault `engine_resume` ran six times on the Mac and once on Linux, 86 of 86 each time; `engine_resume_real` ran once whole and once case by case on the Mac and once on Linux.
+- The stand-in is one reading of the specification by the author of the tests. Where the tests and the stand-in share a wrong reading, no run shows it.
+
+### Left on disk
+
+Under `target/acc-208/` of the worktree, git-ignored, and not removable without `rm`: `copy/` (the scratch copy with the stand-in), `tree.tar` (the export it was made from), `logs/` (the output of every run), `linux/` (the two scripts of the container and `out/`). The build folder `target/acc-208/build/` was removed with `cargo clean` (22 480 files, 4.1 GiB). In the build volume `pero-linux-target-137` the folder `u208a` was emptied with `cargo clean` inside the container; the empty folder remains. No container of this step is left (`docker run --rm`).
+
+### Slips and refused commands
+
+No command was refused by the permission check. Slips: a few `grep` calls named a file that is not there and were run again with the right path; two faults were first seeded in a form that could not fire (above).
+
 ## Design, iteration 2
 
 After `design-review-1.md` (changes requested: one P2, nine P3). The task branch was updated first: `git fetch origin` and an ordinary merge of `origin/main` (6495c0f, with 207), merge commit f7d5745, with no conflict.
