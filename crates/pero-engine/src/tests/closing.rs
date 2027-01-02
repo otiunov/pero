@@ -39,7 +39,7 @@ const EARLIER_4: &str = "2026-12-24T23-00-00Z_0007";
 
 // ---------------------------------------------------------------------- the history
 
-fn summary(id: &str, status: RunStatus) -> RunSummary {
+pub(super) fn summary(id: &str, status: RunStatus) -> RunSummary {
     RunSummary {
         space: demo(),
         workflow: w(),
@@ -56,7 +56,7 @@ fn summary(id: &str, status: RunStatus) -> RunSummary {
 }
 
 /// A page with these runs that is not cut and names nothing unlisted.
-fn page(runs: Vec<RunSummary>, next: Option<&str>) -> RunPage {
+pub(super) fn page(runs: Vec<RunSummary>, next: Option<&str>) -> RunPage {
     RunPage {
         answer: RunListResponse {
             runs,
@@ -69,7 +69,7 @@ fn page(runs: Vec<RunSummary>, next: Option<&str>) -> RunPage {
 }
 
 /// A page without a run that ended because the store had examined enough addresses.
-fn cut_page(next: &str) -> RunPage {
+pub(super) fn cut_page(next: &str) -> RunPage {
     RunPage {
         cut: true,
         ..page(Vec::new(), Some(next))
@@ -93,14 +93,14 @@ fn unlisted_page(unlisted: &str, next: &str) -> RunPage {
 /// it answers with the empty page, or, when it is endless, with a page without a run that
 /// always has a `next`.
 #[derive(Default)]
-struct ScriptHistory {
+pub(super) struct ScriptHistory {
     script: RefCell<VecDeque<Result<RunPage, ListRunsError>>>,
     endless: Cell<bool>,
-    queries: RefCell<Vec<RunQuery>>,
+    pub(super) queries: RefCell<Vec<RunQuery>>,
 }
 
 impl ScriptHistory {
-    fn new(script: Vec<Result<RunPage, ListRunsError>>) -> Rc<ScriptHistory> {
+    pub(super) fn new(script: Vec<Result<RunPage, ListRunsError>>) -> Rc<ScriptHistory> {
         Rc::new(ScriptHistory {
             script: RefCell::new(script.into()),
             endless: Cell::new(false),
@@ -115,7 +115,7 @@ impl ScriptHistory {
     }
 
     /// `after` of every query, in the order of the calls.
-    fn afters(&self) -> Vec<Option<RunRef>> {
+    pub(super) fn afters(&self) -> Vec<Option<RunRef>> {
         let queries = self.queries.borrow();
         queries.iter().map(|query| query.after.clone()).collect()
     }

@@ -423,6 +423,120 @@ pub enum CancelError {
     },
 }
 
+/// Why a run was not resumed.
+#[derive(Debug, thiserror::Error)]
+pub enum ResumeError {
+    /// The store has no such run.
+    #[error("the run {} is not known", .run.run_id)]
+    NotFound {
+        /// The run.
+        run: RunRef,
+    },
+    /// The run does not need attention.
+    #[error("the run {} has the status {status} and does not need attention", .run.run_id)]
+    NotWaiting {
+        /// The run.
+        run: RunRef,
+        /// The status of the run.
+        status: RunStatus,
+    },
+    /// The run needs attention and its state holds a cancel request.
+    #[error("the run {} has a cancel request and cannot be resumed", .run.run_id)]
+    CancelRequested {
+        /// The run.
+        run: RunRef,
+    },
+    /// The run needs attention and a run task of this engine still works on it: an attempt
+    /// of it runs, or its close runs.
+    #[error("the run {} needs attention and is not at rest yet", .run.run_id)]
+    NotAtRest {
+        /// The run.
+        run: RunRef,
+    },
+    /// The wrapper of the lost attempt of a step still runs.
+    #[error("the wrapper of the lost step {step} of the run {} still runs", .run.run_id)]
+    StepAlive {
+        /// The run.
+        run: RunRef,
+        /// The first such step, in the order of the workflow file.
+        step: StepId,
+    },
+    /// The run has a state that needs attention and no marker.
+    #[error("the run {} needs attention and has no marker", .run.run_id)]
+    NotActive {
+        /// The run.
+        run: RunRef,
+    },
+    /// The store could not take the run.
+    #[error("cannot take the run {}", .run.run_id)]
+    Take {
+        /// The run.
+        run: RunRef,
+        /// The answer of the store.
+        #[source]
+        source: Box<StorageError>,
+    },
+    /// The configuration has no space of the run.
+    #[error("the space {} of the run {} is not known", .run.space, .run.run_id)]
+    UnknownSpace {
+        /// The run.
+        run: RunRef,
+    },
+    /// A document of the run could not be read.
+    #[error("cannot read the documents of the run {}", .run.run_id)]
+    Read {
+        /// The run.
+        run: RunRef,
+        /// The answer of the store.
+        #[source]
+        source: Box<ReadStateError>,
+    },
+    /// The run has a marker and no run state.
+    #[error("the run {} has no run state", .run.run_id)]
+    NoRunState {
+        /// The run.
+        run: RunRef,
+    },
+    /// The run has no context.
+    #[error("the run {} has no run context", .run.run_id)]
+    NoContext {
+        /// The run.
+        run: RunRef,
+    },
+    /// The workflow copy of the run does not pass the check of the workflow format.
+    #[error("the workflow copy of the run {} is not valid", .run.run_id)]
+    Workflow {
+        /// The run.
+        run: RunRef,
+        /// The answer of the check.
+        #[source]
+        source: Box<FileError>,
+    },
+    /// A step of the run has no state, or a state that the engine does not write.
+    #[error("the state of the step {step} of the run {} cannot be taken up", .run.run_id)]
+    StepState {
+        /// The run.
+        run: RunRef,
+        /// The first such command, in the order of the workflow file and then of the keys.
+        step: StepKey,
+    },
+    /// The store refused a write of the resume: that of a step state or that of the run state.
+    #[error("cannot write the states of the run {}", .run.run_id)]
+    Write {
+        /// The run.
+        run: RunRef,
+        /// The answer of the store.
+        #[source]
+        source: Box<WriteStateError>,
+    },
+    /// The task that did the work of the call ended without an answer.
+    #[error("the resume of the run {} ended without an answer", .run.run_id)]
+    Gone {
+        /// The run.
+        run: RunRef,
+    },
+}
+
 /// Why an attempt could not be started. `error_line` of it is the `detail` of the attempt.
 #[derive(Debug, thiserror::Error)]
 pub enum StepStartError {

@@ -39,7 +39,7 @@ use pero_config::SecretProvider;
 use pero_contracts::api::RunRef;
 use pero_contracts::state::{
     Attempt, CommandList, Exit, FailureReason, Invocation, NotRunReason, ProcessRef, RunContext,
-    RunState, RunStatus, StepKey, StepResult, StepState, StepStatus,
+    RunRequestKind, RunState, RunStatus, StepKey, StepResult, StepState, StepStatus,
 };
 use pero_contracts::workflow::{DEFAULT_GRACE, Hook, PoolName, SecretName, Workflow};
 use pero_contracts::{Duration, RunId, StepId, Timestamp};
@@ -225,12 +225,31 @@ fn open_attempt(state: &StepState) -> Option<&Attempt> {
 }
 
 /// Whether an entry is due in a close: it has no state, or its state has no attempt. An
-/// entry with an attempt is never started again.
-fn entry_is_due(entries: &[StepState], key: &StepKey) -> bool {
+/// entry of `on_failure` is also due while its state has at most `resumes` attempts, the
+/// number of the resume requests with which the run task began: the failure hook runs once
+/// more for every resume. An open attempt counts. An entry of every other list is never
+/// started again once it has an attempt.
+fn entry_is_due(entries: &[StepState], key: &StepKey, resumes: usize) -> bool {
+    let again = match key {
+        StepKey::Entry {
+            list: CommandList::OnFailure,
+            ..
+        } => resumes,
+        _ => 0,
+    };
     entries
         .iter()
         .find(|state| state.step == *key)
-        .is_none_or(|state| state.attempts.is_empty())
+        .is_none_or(|state| state.attempts.len() <= again)
+}
+
+/// The number of the resume requests of a run state. A cancel request does not count.
+fn resume_requests(state: &RunState) -> usize {
+    state
+        .requests
+        .iter()
+        .filter(|request| request.kind == RunRequestKind::Resume)
+        .count()
 }
 
 /// Whether the event of this notification list has fired for the run: an entry of the
@@ -355,6 +374,9 @@ struct Driver<S, P, L, G: Gate, H, C> {
     /// recorded the end of an attempt, or started an entry of `on_failure`. A run that was
     /// found at rest in needs attention is not decided again.
     brought: bool,
+    /// How many resume requests the run state held when this run task began. It is read
+    /// once: a run that a run task drives is not resumed.
+    resumes: usize,
     /// The first failure of the engine itself: nothing new starts and nothing is finished.
     broken: Option<RunError>,
     /// The cancel turn was made: the run is cancelling.
@@ -407,6 +429,7 @@ where
 {
     let graph = Graph::new(&plan.workflow, &plan.steps);
     let status = plan.state.status;
+    let resumes = resume_requests(&plan.state);
     let context = Rc::new(plan.context);
     let shared = Rc::new(Shared::new(plan.state, Rc::clone(&context)));
     if let Some(hold) = &hold {
@@ -427,6 +450,7 @@ where
         graph,
         pending: Pending::new(),
         brought: false,
+        resumes,
         broken: None,
         cancelling: false,
         stoppers: Vec::new(),

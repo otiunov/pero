@@ -1,5 +1,76 @@
 # 208-engine-resume: notes
 
+## Development 1
+
+Step 3, iteration 1, on 8673eee. `Engine::resume` and `ResumeError` as the approved specification says, all inside `crates/pero-engine`. No file under `tests/acceptance/` was touched, no contract type, no public trait of the engine and no `Gate` was changed, and no dependency was added. The prototype of the designer, the probes of the reviewers and the stand-in of the test author (`target/design1-208`, `target/design2-208`, `target/dr1-208`, `target/dr2-208`, `target/acc-208`) were not read.
+
+### What was built, file by file
+
+Product code:
+
+- `src/resume.rs` (new). `Engine::resume(&self, run, by)`: the work runs in a task of its own (DR1), and a task that ends without an answer gives `Gone`. `resume_run` looks at the list of held runs: a driven run is answered from its shared state without a store call (RE3), a run that is being taken up is waited for (RE2), a resting run is taken back with its permit, an absent run is taken from the store. `resumed_plan` is the order of RE6: `take_run`, `run_state`, the status, the cancel request, the marker, the space, `run_context`, `workflow_copy` with the check, `step_states` with the check of 203 AD8, then the question `is_alive` for each lost step with a process in the order of the file (WD2; an error of the question is logged at `warn` and the step goes on), then the writes: each lost step back to `waiting_for_retry` with `retry_at` at the end of its last attempt (WR1), then one write of the run state, `running` with the request `resume` and the time of one read of the clock (WR2, TM1). After an error a run that rested rests again with its permit, unless the answer is `NotFound` or `NotWaiting` with a finished status (RE7). One `info` line for a recorded request (AU2).
+- `src/error.rs`. `ResumeError`, the fifteen variants of section 4.3.
+- `src/lib.rs`. The module, the export of `ResumeError`, the crate documentation.
+- `src/run.rs`. The run task counts the `resume` requests of the state it starts from (R), and an entry of `on_failure` is due while it has at most R attempts (HF1, HF2). The cancel path is not touched (D14).
+- `src/run/close.rs`. The close of a run task with R above 0 (NT3 to NT5): no look back; a close that says `failing` fires nothing; a close that says `healthy` fires `recovered` only when the look ahead finds no later run with an outcome. The lines of the log for the three ways the look ahead keeps the notification back.
+- `src/notify.rs`. `look_ahead` and its answer `LookAhead`: at most `NOTIFY_LOOK_BACK` queries of the run history, each with the limit 1, the first without `after`.
+
+Unit tests:
+
+- `src/tests/resume.rs` (new): the unit cases 52 to 58 and 60 to 63, and the tests the acceptance test author asked for: `f30_the_store_calls_of_every_refusal` (every call of the store for each refusal of RE6, with the marker and the stored state compared afterwards) and `f40_an_adoption_of_a_half_done_resume_starts_nothing`. F19 is case 52.
+- `src/run/tests.rs`: case 59 (the table of the due entries for every R) and the count of the resume requests.
+- `src/tests/support.rs` (the bench): the store records every call of the run store in `all`, can fail `run_state`, `run_context` and `workflow_copy`, and can answer as a store that lost its runs (`lose`); the launcher answers `is_alive` as the test says (`Alive`) and records the questions.
+- `src/tests/closing.rs`: `ScriptHistory` and three helpers became visible to the sibling test module. `src/tests/mod.rs`: the new module.
+
+### Departures
+
+From the specification: none.
+
+From the text of a test case, one, in the unit case 55 (a). The case says that a `resume` that waited for an `adopt` of a run that needs attention answers `Ok` once the adopted run rests. In the engine the waiting call is woken when the adoption hands the run to its run task, before that task has had a turn, so it finds the run driven with the status `needs_attention` and answers `NotAtRest`, which is what RE3 says for that state (and what the acceptance row of a run that is not at rest yet expects). A `resume` issued after the adopted run rests answers `Ok`. The unit test asserts both. Making the waiting call wait further, for the rest, would be a rule the specification does not have. For the code reviewer to judge.
+
+### Numbers
+
+On the Mac, in the worktree, always `--locked`:
+
+- `ops_wire_prune case_67` alone, before the engine runs: 1 passed (twice in this session).
+- `cargo test -p pero-engine --lib`: 193 passed (main: 166).
+- In-process targets: `engine_resume` 86, `engine_core` 72, `engine_retries` 27, `engine_hooks` 64, `engine_adopt` 116, `engine_cancel` 109, `engine_check` 48, `engine_notice` 56, `engine_rerun` 75; none failed. `engine_resume` ran six times in all (once against the product code alone, once with the others, once inside the check, three repeats): 86 of 86 each time.
+- Real-wrapper targets, each as its own command under `timeout 600`: `engine_resume_real` 2, `engine_core_real` 8, `engine_retries_real` 2, `engine_hooks_real` 3, `engine_adopt_real` 3, `engine_cancel_real` 3, `engine_notice_real` 2, `engine_rerun_real` 1; none failed. `pgrep -fl "pero wrapper"` found nothing afterwards.
+- `cargo clippy --workspace --all-targets --locked -- -D warnings`: clean.
+- `scripts/check.sh`: green, exit 0; 109 test programs, none failed. Output in `target/dev1-208/check-1.log`.
+- `~/.pero` did not exist at the start and does not exist at the end.
+
+On Linux, one container (`docker run --rm --init --name pero-linux-dev1-208` under `timeout 3300`, `ubuntu:26.04`, kernel `7.0.12-linuxkit` aarch64, `rustc 1.101.0`; the worktree read-only at `/src`, `pero-linux-cargo` at `/cargo`, `pero-linux-target-137` at `/tgt` with the build in `/tgt/u208d/t`, `--tmpfs /t:exec,mode=1777`; root installed `ca-certificates`, `build-essential`, `procps`, `tzdata` and made the user `tester` (1001), everything else ran as that user with `--locked --offline`):
+
+- `cargo clippy --workspace --all-targets --locked -- -D warnings`: clean.
+- `cargo test -p pero-engine --lib`: 193 passed.
+- `engine_resume`: 86 passed.
+- `engine_resume_real`, as its own command under `timeout 600`: 2 passed. `pgrep -fl "pero wrapper"` found nothing.
+- `cargo clean` of the build folder: 8970 files, 3.7 GiB removed.
+
+A second, short container under the same name listed `/cargo` and `/tgt` (both read-only) before that run, to find the toolchain.
+
+### A first run that did not pass
+
+The first run of the unit tests had one failing test and three that did not end; it was ended by its `timeout` after 580 s. All four were faults of the new tests, not of the engine: three seeded a step lost at T0 + 5 s and did not move the clock, so the restart waited for its time (the clock was then set), and one counted the reads of the whole bench where it meant those of the call. The product code was not changed after its first build, except by `cargo fmt`.
+
+### What was not run
+
+- The whole check on Linux (only the four commands above ran there).
+- The frozen engine targets on Linux.
+- No fault was seeded into the engine by this session.
+
+### Leftovers
+
+- `target/dev1-208/` in the worktree, git-ignored: the logs of every run, and `linux/` with the two scripts of the container and `out/`.
+- In the build volume `pero-linux-target-137`: the empty folder `u208d`.
+- No container is left (`docker run --rm`).
+
+### Slips and refused commands
+
+- Refused commands: none.
+- Slip: the first `engine_resume` run was started, and the test bench of the engine crate was edited while it built. The run used product code only and passed; every number above is from runs made after the last edit.
+
 ## Acceptance tests
 
 Step 2a, from the approved specification (`design-review-2.md`, approved; design 2 at fd86628), before development. No product code is on the branch, so the two new targets do not compile there; they were proved against a stand-in of the author in a scratch copy (below). The developer does not read that stand-in. The prototype of the designer and the probes of the reviewers (`target/design1-208`, `target/design2-208`, `target/dr1-208`, `target/dr2-208`) were not read.

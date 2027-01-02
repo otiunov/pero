@@ -30,7 +30,7 @@ use pero_state::{
     FileStore, NewRun, NewVersion, ReadStateError, ReadWorkflowError, Removal, RunFiles, RunStore,
     StepFiles, StorageError, Take, WorkflowStore, WriteStateError, WriteWorkflowError,
 };
-use pero_wrapper::{StartError, StopError, StopRequest, WaitError};
+use pero_wrapper::{ProcessRefError, StartError, StopError, StopRequest, WaitError};
 use tempfile::TempDir;
 
 use crate::engine::Accepted;
@@ -196,6 +196,13 @@ pub(crate) struct TestStore {
     pub(crate) calls: RefCell<Vec<String>>,
     /// The reads that answer an error, each once, by the name of their method.
     failing: RefCell<Vec<String>>,
+    /// Every call of the run store that reads or writes, in the order of the calls: a read
+    /// by the name of its method, a write as `write_step_state a lost` or
+    /// `write_run_state running`. So a call that a test does not expect shows here.
+    pub(crate) all: RefCell<Vec<String>>,
+    /// `Some`: the store has lost its runs. `take_run` answers this and `run_state`
+    /// answers that there is none, which the file store never does for a run it holds.
+    lost: Cell<Option<Take>>,
 }
 
 impl TestStore {
@@ -215,9 +222,15 @@ impl TestStore {
     }
 
     /// The next read of this method answers an error of the storage: `take_run`,
-    /// `step_states`.
+    /// `run_state`, `run_context`, `workflow_copy`, `step_states`.
     pub(crate) fn fail(&self, read: &str) {
         self.failing.borrow_mut().push(read.to_owned());
+    }
+
+    /// From now on the store answers as one that has lost its runs: `take_run` with
+    /// `answer`, and `run_state` with no state.
+    pub(crate) fn lose(&self, answer: Take) {
+        self.lost.set(Some(answer));
     }
 
     fn fails(&self, read: &str) -> Option<StorageError> {
@@ -248,7 +261,16 @@ impl TestStore {
 
     async fn read(&self, name: &str) {
         self.calls.borrow_mut().push(name.to_owned());
+        self.all.borrow_mut().push(name.to_owned());
         self.pass(name).await;
+    }
+
+    /// The error of a read that the test told to fail.
+    fn fails_read(&self, read: &str) -> Result<(), ReadStateError> {
+        match self.fails(read) {
+            Some(error) => Err(ReadStateError::Storage(error)),
+            None => Ok(()),
+        }
     }
 
     /// Refuses the next write of this name.
@@ -287,6 +309,7 @@ impl TestStore {
 
 impl RunStore for TestStore {
     async fn create_run(&self, new: &NewRun) -> Result<(), CreateRunError> {
+        self.all.borrow_mut().push("create_run".to_owned());
         self.created.borrow_mut().push(new.clone());
         self.events.push("create".to_owned());
         if self.taken.get() > 0 {
@@ -299,6 +322,9 @@ impl RunStore for TestStore {
 
     async fn write_run_state(&self, state: &RunState) -> Result<(), WriteStateError> {
         let name = format!("run {}", state.status);
+        self.all
+            .borrow_mut()
+            .push(format!("write_run_state {}", state.status));
         self.pass(&name).await;
         let answer = if self.refuses(&name) {
             Err(WriteStateError::NotOwned {
@@ -321,6 +347,9 @@ impl RunStore for TestStore {
         state: &StepState,
     ) -> Result<(), WriteStateError> {
         let name = format!("{} {}", state.step, state.status);
+        self.all
+            .borrow_mut()
+            .push(format!("write_step_state {name}"));
         let answer = if self.refuses(&name) {
             Err(WriteStateError::NotOwned { run: run.clone() })
         } else {
@@ -332,16 +361,22 @@ impl RunStore for TestStore {
 
     async fn run_state(&self, run: &RunRef) -> Result<Option<RunState>, ReadStateError> {
         self.read("run_state").await;
+        self.fails_read("run_state")?;
+        if self.lost.get().is_some() {
+            return Ok(None);
+        }
         self.files.run_state(run).await
     }
 
     async fn run_context(&self, run: &RunRef) -> Result<Option<RunContext>, ReadStateError> {
         self.read("run_context").await;
+        self.fails_read("run_context")?;
         self.files.run_context(run).await
     }
 
     async fn workflow_copy(&self, context: &RunContext) -> Result<Vec<u8>, ReadStateError> {
         self.read("workflow_copy").await;
+        self.fails_read("workflow_copy")?;
         self.files.workflow_copy(context).await
     }
 
@@ -350,6 +385,7 @@ impl RunStore for TestStore {
         run: &RunRef,
         step: &StepKey,
     ) -> Result<Option<StepState>, ReadStateError> {
+        self.all.borrow_mut().push("step_state".to_owned());
         self.files.step_state(run, step).await
     }
 
@@ -367,6 +403,7 @@ impl RunStore for TestStore {
         step: &StepKey,
         attempt: u32,
     ) -> Result<Option<StepResult>, ReadStateError> {
+        self.all.borrow_mut().push("step_result".to_owned());
         self.results_read
             .borrow_mut()
             .push(format!("{step} {attempt}"));
@@ -374,6 +411,7 @@ impl RunStore for TestStore {
     }
 
     async fn active_runs(&self) -> Result<Vec<RunRef>, StorageError> {
+        self.all.borrow_mut().push("active_runs".to_owned());
         self.files.active_runs().await
     }
 
@@ -381,6 +419,9 @@ impl RunStore for TestStore {
         self.read("take_run").await;
         if let Some(error) = self.fails("take_run") {
             return Err(error);
+        }
+        if let Some(answer) = self.lost.get() {
+            return Ok(answer);
         }
         self.files.take_run(run).await
     }
@@ -515,6 +556,23 @@ pub(crate) struct TestLauncher {
     stops_fail: Rc<Cell<bool>>,
     open: RefCell<BTreeMap<String, Rc<Hold>>>,
     pub(crate) launches: RefCell<Vec<StepLaunch>>,
+    /// `Some`: what `is_alive` answers for every process. `None`: the answer of the
+    /// trait, which asks the system about the process of the stand-in.
+    alive: Cell<Option<Alive>>,
+    /// The process ids that `is_alive` was asked about, in the order of the questions.
+    pub(crate) questions: RefCell<Vec<u32>>,
+}
+
+/// What the launcher of the bench answers to `is_alive`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Alive {
+    /// The wrapper runs.
+    Yes,
+    /// The wrapper is gone.
+    No,
+    /// The question cannot be answered: the error that the wrapper crate gives for the
+    /// process id 0.
+    Unknown,
 }
 
 impl TestLauncher {
@@ -539,6 +597,11 @@ impl TestLauncher {
     /// Every stop request answers an error from now on.
     pub(crate) fn fail_stops(&self) {
         self.stops_fail.set(true);
+    }
+
+    /// `is_alive` answers this for every process from now on.
+    pub(crate) fn alive(&self, answer: Alive) {
+        self.alive.set(Some(answer));
     }
 
     /// The last launch of a step: that of its latest attempt.
@@ -641,6 +704,19 @@ impl StepLauncher for TestLauncher {
             events: Rc::clone(&self.events),
             step,
         })
+    }
+
+    fn is_alive(&self, process: &ProcessRef) -> Result<bool, ProcessRefError> {
+        self.questions.borrow_mut().push(process.pid);
+        match self.alive.get() {
+            Some(Alive::Yes) => Ok(true),
+            Some(Alive::No) => Ok(false),
+            Some(Alive::Unknown) => pero_wrapper::wrapper_is_alive(&ProcessRef {
+                pid: 0,
+                start: process.start.clone(),
+            }),
+            None => pero_wrapper::wrapper_is_alive(process),
+        }
     }
 
     /// Sends nothing: the process of a stand-in is no process. The event is
@@ -875,6 +951,8 @@ impl Bench {
             held_waiting: RefCell::default(),
             calls: RefCell::default(),
             failing: RefCell::default(),
+            all: RefCell::default(),
+            lost: Cell::new(None),
         });
         let launcher = Rc::new(TestLauncher {
             events: Rc::clone(&events),
@@ -885,6 +963,8 @@ impl Bench {
             stops_fail: Rc::new(Cell::new(false)),
             open: RefCell::default(),
             launches: RefCell::default(),
+            alive: Cell::new(None),
+            questions: RefCell::default(),
         });
         Bench {
             events,
