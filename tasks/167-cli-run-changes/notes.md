@@ -1,5 +1,18 @@
 # 167-cli-run-changes: notes
 
+## Publish
+
+Publish, attempt 1, by a developer session whose only job is to publish. No code and no test was changed.
+
+- The head before this section is 74897b8: code review 1 approved (ec90231), integration 1 approved (74897b8). The pushed head is the commit that adds this section.
+- `git fetch origin`: `origin/main` is still b160ce5 and is an ancestor of the head, so nothing was merged and no check was run again. The green runs of the whole check on macOS and on Linux are the ones integration 1 records.
+- The tree was clean before this section was written.
+- The freeze holds: `git diff --exit-code 56d587e HEAD -- tests/acceptance` is empty.
+- Against `origin/main` the branch changes ten files under `tests/acceptance/`: the nine added files of `tests/acceptance/tests/cli_run_changes/` (`arguments.rs`, `binary.rs`, `canned.rs`, `failures.rs`, `kit.rs`, `main.rs`, `rerun_stub.rs`, `resume_cancel_stub.rs`, `run_stub.rs`) and one added line, with no removed line, in `tests/acceptance/tests/cli/arguments.rs`.
+- The added lines of the diff against `origin/main` were searched for a machine path, a user name and an e-mail. No added line holds a path under a home folder of macOS or of Linux, and none holds the account name. One added line holds an at sign, and it is Rust syntax, a binding in a `match` arm of the acceptance tests (`Err(error @ CliError::Output(_))`), not an address.
+- No pull request was open in the repository before the push.
+- No Pero home folder existed at the start.
+
 ## Development 1
 
 Development, iteration 1, from `spec.md` and `test-cases.md` of design 2 and the frozen acceptance tests at 56d587e. The prototype of the designer, the probes of the reviewers and the stand-in of the acceptance test author (`target/design1-167/`, `target/design2-167/`, `target/dr1-167/`, `target/dr2-167/`, `target/acc-167/`) were not read. No file under `tests/acceptance/` was touched.
