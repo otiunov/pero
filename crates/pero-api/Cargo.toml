@@ -20,6 +20,7 @@ log = { workspace = true }
 pero-access = { workspace = true }
 pero-contracts = { workspace = true }
 pero-platform = { workspace = true }
+pero-state = { workspace = true }
 pero-workflow = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
