@@ -6,7 +6,7 @@ use pero_config::{SecretsError, WorkdirError};
 use pero_contracts::api::RunRef;
 use pero_contracts::state::{RunStatus, StepKey};
 use pero_contracts::workflow::{ParamName, ParamValueError, SecretName};
-use pero_contracts::{SpaceName, WorkflowName};
+use pero_contracts::{RunId, SpaceName, StepId, WorkflowName};
 use pero_state::{
     CreateRunError, ReadStateError, ReadWorkflowError, StorageError, WriteStateError,
 };
@@ -83,6 +83,134 @@ pub enum StartRunError {
         workflow: WorkflowName,
         /// The parameter.
         name: ParamName,
+    },
+    /// The store refused the creation of the run.
+    #[error("cannot create a run of the workflow {workflow} of the space {space}")]
+    Create {
+        /// The space of the workflow.
+        space: SpaceName,
+        /// The workflow.
+        workflow: WorkflowName,
+        /// The answer of the store.
+        #[source]
+        source: Box<CreateRunError>,
+    },
+    /// Every run id that was tried is taken.
+    #[error("no free run id for the workflow {workflow} of the space {space} after {tried} tries")]
+    IdsTaken {
+        /// The space of the workflow.
+        space: SpaceName,
+        /// The workflow.
+        workflow: WorkflowName,
+        /// How many ids were tried: `RUN_ID_TRIES`.
+        tried: u32,
+    },
+}
+
+/// Why a rerun was not started. In every variant `run` is the address of the base.
+#[derive(Debug, thiserror::Error)]
+pub enum RerunError {
+    /// The configuration has no space of this name.
+    #[error("the space {space} is not known")]
+    UnknownSpace {
+        /// The space of the base.
+        space: SpaceName,
+    },
+    /// The store has no accepted version of the workflow.
+    #[error("the workflow {workflow} has no accepted version in the space {space}")]
+    NoWorkflow {
+        /// The space of the workflow.
+        space: SpaceName,
+        /// The workflow of the base.
+        workflow: WorkflowName,
+    },
+    /// The store could not read the accepted version.
+    #[error("cannot read the accepted workflow {workflow} of the space {space}")]
+    ReadWorkflow {
+        /// The space of the workflow.
+        space: SpaceName,
+        /// The workflow of the base.
+        workflow: WorkflowName,
+        /// The answer of the store.
+        #[source]
+        source: Box<ReadWorkflowError>,
+    },
+    /// The accepted copy does not pass the check of the workflow format.
+    #[error(
+        "the accepted copy of the workflow {workflow} of the space {space}, version {version}, is not valid"
+    )]
+    Workflow {
+        /// The space of the workflow.
+        space: SpaceName,
+        /// The workflow of the base.
+        workflow: WorkflowName,
+        /// The version of the accepted record.
+        version: u32,
+        /// The answer of the check.
+        #[source]
+        source: Box<FileError>,
+    },
+    /// The store has no such run: it never was, or the cleanup removed it or moved it aside.
+    #[error("the workflow {} of the space {} has no run {}", .run.workflow, .run.space, .run.run_id)]
+    NoRun {
+        /// The base.
+        run: RunRef,
+    },
+    /// A document of the base could not be read.
+    #[error("cannot read the documents of the run {}", .run.run_id)]
+    ReadBase {
+        /// The base.
+        run: RunRef,
+        /// The answer of the store.
+        #[source]
+        source: Box<ReadStateError>,
+    },
+    /// The current version of the workflow has no step of this id.
+    #[error("the workflow {workflow} has no step {step}")]
+    NoStep {
+        /// The workflow.
+        workflow: WorkflowName,
+        /// The step that the rerun was to start from.
+        step: StepId,
+    },
+    /// The base is `queued`, `running` or `needs_attention`.
+    #[error("the run {} of the workflow {} is not finished and cannot be the base of a rerun", .run.run_id, .run.workflow)]
+    NotFinished {
+        /// The base.
+        run: RunRef,
+        /// The status of the base.
+        status: RunStatus,
+    },
+    /// The base has no context.
+    #[error("the run {} has no run context", .run.run_id)]
+    NoContext {
+        /// The base.
+        run: RunRef,
+    },
+    /// The run attempt of the base is the largest number there is.
+    #[error("the run {} of the workflow {} has the largest run attempt and cannot be the base of a rerun", .run.run_id, .run.workflow)]
+    LastAttempt {
+        /// The base.
+        run: RunRef,
+    },
+    /// The wrapper of a step that the rerun would start still runs for the base.
+    #[error("the step {step} of the run {} still runs and cannot be started by a rerun", .run.run_id)]
+    StepAlive {
+        /// The base.
+        run: RunRef,
+        /// The first such step, in the order of the workflow file.
+        step: StepId,
+    },
+    /// A value that the caller gave the base does not fit the parameter any more.
+    #[error("the value that the run {} has for the parameter {name} is refused by the current version of the workflow {}", .run.run_id, .run.workflow)]
+    Param {
+        /// The base.
+        run: RunRef,
+        /// The first such parameter, in the order of the names.
+        name: ParamName,
+        /// Why the value is refused. It names the value; a parameter value is no secret.
+        #[source]
+        source: Box<ParamValueError>,
     },
     /// The store refused the creation of the run.
     #[error("cannot create a run of the workflow {workflow} of the space {space}")]
@@ -324,6 +452,36 @@ pub enum StepStartError {
         /// The answer of the system to the creation.
         #[source]
         source: std::io::Error,
+    },
+    /// A reused step that the step needs has no output that can be opened through the
+    /// link of the run.
+    #[error(
+        "the output of the step {step}, reused from the run {run}, cannot be reached at {path}"
+    )]
+    ReusedOutput {
+        /// The reused step.
+        step: StepId,
+        /// The origin of the reused step.
+        run: RunId,
+        /// The place of its output in the run that starts the step.
+        path: String,
+        /// The answer of the system.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The link at the place of the output of a reused step names another place.
+    #[error(
+        "the output of the step {step}, reused from the run {run}, cannot be reached at {path}: the link there names {found}"
+    )]
+    ReusedLink {
+        /// The reused step.
+        step: StepId,
+        /// The origin of the reused step.
+        run: RunId,
+        /// The place of its output in the run that starts the step.
+        path: String,
+        /// The text of the link that stands there.
+        found: String,
     },
     /// The provider gave no secrets.
     #[error("cannot fetch the secrets")]
