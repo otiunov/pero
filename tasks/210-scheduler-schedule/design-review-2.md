@@ -204,3 +204,141 @@ The prototype was changed to iteration 2: `load` reads `run_state` before `run_c
 - In the prototype's tests, case 78 waits for the pending sleep with a bound, so that a seeded fault ends the case and does not hang it; the case as written uses `wait_for_pending(1)`, which waits for the same condition.
 - The probe for finding 1 of review 1 moves one `run.json` aside with a rename inside the temporary folder of the test. Nothing was deleted.
 - A few searches named files that do not exist and answered with an error; nothing followed from them.
+
+Ruling: changes requested
+
+## The ruling on the acceptance tests of step 2a
+
+Asked by the main session before it records the tests as frozen. Ruled on: the head b894036 of the task branch, which adds the eleven files of `tests/acceptance/tests/scheduler_schedule/` (77 tests for the 73 acceptance cases), one line in `tests/acceptance/Cargo.toml` and one line in `Cargo.lock`, with the author's lists in the section “Acceptance tests” of `notes.md`. The verdict line at the top of this file is not touched by the ruling, and the specification is not changed by it.
+
+One change is asked, and it only adds: a second form of case 23, which closes seeded fault 55. Everything else stands as written: the twelve assertions, the nineteen decisions, the three deviations, the bench, the manifest line and the lock line. The gap that the change closes is in case 23 as this review approved it, not in the author's work: the author found it with a seeded fault, said so, and named the remedy.
+
+I do not need to see the result again. The main session can check it with git and the notes; the conditions are at the end of “The one change”.
+
+### The one change
+
+The text of the second form, from which the author writes the test. This text is the source of the form, as finding 18 is the source of the values of case 81; `test-cases.md` is not edited by the author.
+
+> Case 23, second form. `team/daily` (D) is accepted and its file is `I(22, 23)`. It has two active scheduled runs. One is the run `X(25)` of section 5. The other is created in the same way, with `RunStore::create_run`, and differs in this: its run id is `RunId::new(2026-12-25T03:04:00.000Z, 7)`, its `started_at` is `2026-12-25T03:04:00.000Z`, its trigger is `schedule` with `scheduled_for: T(24)`, and its interval is `I(23, 24)`; `started_by` is `daemon`. So the run with the later run id has the earlier fire time, and `RunStore::active_runs` lists it first. The test asserts that order on the file store before `load`, as a premise. Clock `2026-12-25T03:05:00.000Z`. A new scheduler. Expected after `load`: the file is `I(24, 25)`, and `next_fire_of(team, daily)` is `T(26)`. Checks S20. Kind A.
+
+What the author does:
+
+1. In `tests/acceptance/tests/scheduler_schedule/crash.rs`, add one test named `case_23_the_latest_fire_time_counts_whatever_the_order_of_the_run_ids`, directly after the present test of case 23, with the bench as it is: `Bench::active_run` already takes the start time, the trigger, the actor and the interval, and `Bench::active_runs` reads the list of the file store. Lines are added only. No existing line of the file changes; what the test needs beyond the present imports is written with its full path or in a `use` line of its own.
+2. No other file of the target changes, and neither do `tests/acceptance/Cargo.toml` and `Cargo.lock`.
+3. In `notes.md`, section “Acceptance tests”: the target has 78 tests for the 73 cases, two for case 23 and five for case 44; the row of case 23 in “Tests and their cases” names both tests; in the fault table the row of fault 55 names the new test, and one fault survives, number 64; the paragraph on fault 55 says that this ruling closed it; what the author ran gains the run of the changed target against the stand-in, once without a fault and once with fault 55.
+4. That run is asked on one system. The new test names no zone and nothing of the system, so a second run in a container is not asked.
+5. The author writes the test from the text above and does not open `target/dr2-210/`, where a test of this form stands in my scratch copy.
+
+The conditions the main session checks, with R the commit that adds this ruling and A the head after the author's commit:
+
+- `git diff --name-only R A` names exactly `tasks/210-scheduler-schedule/notes.md` and `tests/acceptance/tests/scheduler_schedule/crash.rs`.
+- `git diff --numstat R A -- tests/acceptance/tests/scheduler_schedule/crash.rs` shows no removed line.
+- `crash.rs` has 14 lines `#[tokio::test(flavor = "local")]`, where it has 13 now, and it holds the test name of point 1.
+- The added lines hold the start time `2026-12-25T03:04:00.000Z`, the fire time `t(24)` and the interval `i(23, 24)` of the second run, and the two expected values `i(24, 25)` and `t(26)`.
+- The notes say that 78 tests passed and none failed without a fault, and that fault 55 fails the new test.
+
+When these hold, the tests stand, and the freeze is recorded at A. The frozen files are the eleven files of the target and `tests/acceptance/Cargo.toml`. `Cargo.lock` is not one of them: it is outside `tests/acceptance/`, and the developer changes it again.
+
+### 1. The assertions beyond the words of the cases
+
+All twelve follow from the approved specification. None fixes what the specification leaves open, so none must go and no sentence of the specification has to be added.
+
+| Entry | What is asserted | Where the specification says it |
+| --- | --- | --- |
+| 1 | Case 81: the values after `load` and after the two turns | 4.2 (`next_fire_of`), S13, S15, S18. The values are those of finding 18, which the probe `epoch-next-fire` of this review gave on both systems |
+| 2 | The whole `LastInterval` document wherever a case reads the file | S13 names every member of the document, and the space and the workflow of a file can be no other |
+| 3 | Case 28: no call of the store at all between the two turns, and `is_released()` after the second `release` | S24 (“a turn does nothing”), S40 (“`changed` reads nothing and writes nothing”), 4.2 (“The second call does nothing”) |
+| 4 | Case 60: the order of the calls | S14: the due entries in ascending order of space name and workflow name |
+| 5 | Case 45: the answer, and a record of exactly one call | S36 and S37 give `I(24, 25)`. S35 allows one read, `accepted_workflow`, and no other call; FS records every method of both store interfaces, so one call in the record is what S35 says |
+| 6 | Cases 18 and 21: the counts hold after the turn too | S20 (`active_runs` once, in `load`), S21, and S14 with S41, which give a turn no read of a run |
+| 7 | Case 49: all six members of the `DueRun` | S10 |
+| 8 | Cases 3, 22, 37 and 61: exactly one call; `scheduled()` after `load` and again after the turn | S14, S33, S49, S50 |
+| 9 | Case 39: no call in the first scheduler either | S28: a workflow that is not on the schedule has no entry, and S14 starts a run only for a due entry |
+| 10 | Case 65: the one sleep still stands after the runtime ran; one call in (c), one for each name in (d) | S3 (at most one sleep, and a wake for the sleep, `changed` and `release` only), S10 |
+| 11 | Case 67: the awaited task of `run` ends as cancelled | 4.2: `run` does not complete, so its task can end by the abort only; S4 for what the drop leaves |
+| 12 | The premises of the inputs | They check the bench and the inputs against sections 2 and 5 of the test cases, and say nothing about the scheduler |
+
+Beyond the reading: the prototype of this review, written from the specification before the tests existed and never opened by the author, passes all 77 tests. Two readings of the specification therefore agree on every value that is asserted. That is evidence that the tests ask nothing odd; that each assertion is necessary is the table above.
+
+### 2. The decisions and the deviations
+
+All nineteen decisions stand as written. A word on those that could bind the developer:
+
+- **1, and the first deviation.** The first scheduler of section 5 is not run. Section 7 of the specification says so: “A crash is shown by building on disk what it leaves and calling `load` on a new scheduler”.
+- **2.** The active runs are made with `create_run` and have no step state. `load` reads the run state and the context of a run and nothing else of it (S20), so the missing step states bind nothing. The cases 68 and 69 use runs that the engine made.
+- **4.** A failed call answers `StorageError::Read`. The specification treats every `Err` of a call alike (S22, S27, S33, S50), so one kind is enough.
+- **7 and 8.** The cases 2, 11 and 12 assert what the case gives and no more. That is less than could be asserted, not more; the interval of a first file is fixed by case 1.
+- **12 and 13, and the second deviation.** Eight turns of the runtime in place of one. Whatever must happen is awaited by its own event under the watchdog: a pending sleep, a call of REC, the end of a task. What is asserted after the eight turns alone is that something did not happen: no sleep, no call, turn B not finished, no call of the store. So a correct scheduler cannot fail for want of turns, and a wrong one gets more room. It also lets a scheduler pass that makes a sleep and drops it within one poll, which the specification allows.
+- **17.** `LoadError` is matched by its one variant (4.4). A second variant breaks the build of the target, which is what `CLAUDE.md` wants of an error enum (“a new variant should break every `match` that has to handle it”), and it would be a change of section 4.
+- **18.** Shared starts make a later test fail with the earlier one. That costs a second red test for one fault and hides nothing.
+- **14 and 19.** See point 4.
+
+The decisions 3, 5, 6, 9, 10, 11, 15 and 16 arrange the bench or choose inputs that the cases leave free; no statement of the specification depends on them. The third deviation, case 78 with `wait_for_pending(1)` under the watchdog, is the case as written.
+
+### 3. Fault 55 is a fault, not an equivalent
+
+The fault: of the active runs only the first that raises the mark counts. The author asks whether it is equivalent, because `active_runs` answers in the order of `RunRef::list_order` and the run ids of case 23 are in the order of their fire times. It is not:
+
+- S20 states its rule over “every active run of that space and workflow” and writes the file “with the `interval` of the context that gave the final mark”. It has no premise on the order of the list. `RunRef::list_order` is the order of the run ids, and a run id holds the moment of the clock at which the run was created, not its fire time. Nothing in the specification tells the scheduler that the two orders agree.
+- In the state of the second form the fault leaves the mark at `T(24)` and the file at `I(23, 24)`. By the rule of a due run the first turn after `release` then starts `T(25)` a second time while `X(25)` exists, and S19 allows a second start of a fire time only under K5 and S22. The file was seen in a run; the second start follows from the mark and was not run.
+- Shown by a run: the 77 tests as written pass with the fault seeded in the prototype of this review; a test of the second form passes without the fault and fails with it, on the file, `I(23, 24)` where `I(24, 25)` is expected.
+- How a daemon reaches that state: I found no short way. It takes a clock that stepped back and, as far as I can see, a changed schedule as well, because under one schedule a run that is created later by the clock never has the earlier fire time; and the file writes of both runs must be missing. That is why the state is rare. It is not why the fault is harmless: “the list is sorted, so the first scheduled run is the latest” is a shortcut that saves reads and that a developer can take in good faith, and case 23 as approved cannot tell it from S20.
+- Unlike the other survivor, fault 64, it can be shown in the bench with one more run. So it belongs in the acceptance target and not with the developer's unit tests of finding 19.
+
+### 4. The support file is rightly the target's own
+
+The kits that earlier targets share with `#[path]` are `tests/acceptance/tests/engine_core/support.rs` (five targets), `tests/acceptance/tests/engine_core_real/support.rs` (four), `tests/acceptance/tests/contracts_workflow/support.rs` and `tests/acceptance/tests/engine_notice/told.rs`. None has what section 2 of the test cases asks of the bench: a store around `FileStore` that records every call of both store interfaces, fails a named call, answers `None` from `run_state` for one run and adds an address to `active_runs`; a stand-in for `StartRuns`; the spaces with their own zone and schedule default.
+
+Two other files of the crate wrap a store. The `RecStore` of `engine_core/support.rs` has the failures that the engine cases need (`fail_write`, `fail_create`, `fail_accepted`) and a log of the events of the engine; it fails no read of a run, of the last interval, of the names of a space or of the active runs, and its fixture is built around its own space `demo` and its own workflow `w`. The `Rec` of `apply_versions/support.rs` is over `WorkflowStore` alone, and the scheduler asks for both interfaces. No file has a stand-in for `StartRuns`.
+
+Taking in the kit of `engine_core` for the two small stand-ins of `engine.rs`, a provider without secrets and a launcher whose attempt never ends, would tie this target to a frozen file of another task and bring in some 1,700 lines it does not use. The kit of `contracts_workflow` holds workflow documents; the one-line constructors it shares with this bench are no reason to take it in. From the harness the target uses `pero_acceptance::within` and `pero_acceptance::tree`, and it copies nothing of them.
+
+### 5. The manifest line and the lock line
+
+Both are right for the author to add.
+
+- The manifest line is the one that section 8 of the specification gives to the acceptance test author, word for word.
+- The lock line is by the letter of section 8 the developer's (“`Cargo.lock`, as far as the new dependencies of the two manifests change it: the developer”). It is the one edge that the author's own manifest line needs, and without it no command with `--locked` runs on the branch between this commit and the developer's, the single prune case that every role runs first included. It is what Cargo itself writes for that manifest line, and nothing else in the file differs. Checked: `cargo metadata --locked --offline` passes in the worktree at b894036 and names the target.
+- The developer adds the edges of `pero-scheduler` to its own dependencies. In the scratch copy Cargo wrote them as one block under the package `pero-scheduler`, apart from the author's line, so the two changes do not meet.
+- P3, for the backlog: the sentence of section 8 could give the acceptance edge of the lock file to the author. Nothing needs to change for this task.
+
+### 6. Real time, the network, folders, and a test that hangs
+
+- **Real time.** None, but the watchdog of the harness. A search of the eleven files for sleeps, the time of the system, threads, sockets, processes and the environment finds only the word in `pending_sleeps` and in comments. Every test takes its time from the `ManualClock` of the bench. `pero_acceptance::within` is `tokio::time::timeout` with the 60 seconds of the harness, and it only ends a failing test.
+- **The network and processes.** None. No socket, no `Command`, no `pero` binary; the engine of the cases 68 and 69 runs with a launcher that starts nothing.
+- **Folders.** Every file is under the `tempfile::tempdir()` of its bench: the data root, the two other roots and the configuration files. The configuration is read with an explicit `Environment`, not that of the process. The one thing read outside is the zone database of the system, which the specification means to be read; the tests need `Europe/Warsaw` in it, and the bench says so when it is missing. `~/.pero` did not exist before and after the four runs of the whole target.
+- **A test that hangs.** Every wait of a test is either under `within` or one of eight `yield_now`. The tasks a test starts (`run`, a turn, the run task of the engine, whose launcher never ends an attempt) end with the runtime of the test. What the watchdog cannot end is a scheduler that spins without giving way to the runtime: on one thread no watchdog inside the process can. That holds for every target that runs in process, and the time limit of the job is the only guard.
+
+### What was run for the ruling
+
+On macOS only (rustc 1.101.0), in a scratch copy of the tracked tree at b894036 under `target/dr2-210/tree/`, with the prototype of this review copied into its `crates/pero-scheduler`, a build folder of its own, a time limit on every command and the output in `target/dr2-210/logs/`:
+
+- `cargo metadata --offline`, once and without `--locked`, so that the lock file of the copy took the edges of the prototype crate. Every later command ran with `--locked --offline`. The tracked `Cargo.lock` was not touched.
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone and first: 1 passed.
+- `cargo test -p pero-acceptance --test scheduler_schedule`: 77 passed, 0 failed.
+- The same with fault 55 seeded in the prototype: 77 passed, 0 failed. The survivor is confirmed against a second implementation.
+- The same with a test of the second form of case 23 added in the scratch copy: 78 passed without the fault; with the fault 77 passed and the new test failed, as point 3 says. The premise of the test, the order of `active_runs`, held on the real file store.
+- `cargo clippy --no-deps -p pero-acceptance --test scheduler_schedule -- -D warnings` on the copy with the added test: clean.
+- In the worktree, two commands that write nothing: `cargo metadata --locked --offline` (passes) and `cargo fmt -p pero-acceptance -- --check` (no difference). The tree was clean afterwards.
+
+Read and not run: the eleven test files in full, the author's section of the notes with its fault table, the statements of the specification and the rows of the test cases they name, the harness, and the kits of the earlier targets.
+
+Not run, and not verified by anyone:
+
+- The target on Linux against anything but the author's stand-in. No container was started for the ruling.
+- The author's stand-in and its 65 faults: taken from the notes.
+- That a command with `--locked` fails in the worktree without the lock line. It is what Cargo does; it was not tried.
+- Whether a daemon can reach the state of the second form of case 23: argued in point 3, not shown.
+- The tests against the code of the task, which does not exist yet.
+
+### Left on disk by the ruling
+
+- In the worktree, untracked and ignored: `target/dr2-210/` with `tree/` (the copy, the prototype with fault 55 and the scratch test) and `logs/`. Its build folder was removed with `cargo clean` (8,335 files, 1.5 GiB). Only `rm` can remove the rest. `target/dr1-210/` is as the section “Left on disk” above says.
+- No container ran, and no folder was made on a Docker volume.
+- `~/.pero` did not exist at the start and does not exist at the end.
+
+### Slips and refused commands of the ruling
+
+- No command was refused.
+- One cargo command ran without `--locked`, the first `cargo metadata` in the scratch copy, as said above.
+- `rustc --version` was asked once from the folder of the session and not from the worktree. It reads nothing of a tree and builds nothing.
