@@ -1,7 +1,8 @@
 //! Unit tests of the stubs and of the start of the daemon: cases 69, 71, 73 to 80 and 82 of
 //! 020-skeleton, and cases 74 and 75 of 150-api-server, of which 74 replaces case 72 of 020. Cases 68, 70 and 81 are next to their code, in `logger`, `settings` and
 //! `engine`. Cases 38 to 49 and 74 of 233-ops-wire-prune follow, and the cases 31 to 37 of
-//! 166-cli-wire are at the end of the file.
+//! 166-cli-wire follow them. The cases 28 to 32 of 175-mcp-wire are at the end of the file;
+//! its case 33 is the line `mcp` in the list of case 37 of 166-cli-wire.
 //!
 //! No test installs a signal handler, and no test sends a signal. A wrapper is a path that
 //! does not exist or the fixture script kept in the crate, which ends by itself.
@@ -1464,6 +1465,7 @@ secrets
 vars
 run
 prune
+mcp
 wrapper
 ";
 
@@ -1806,4 +1808,129 @@ fn the_commands_stand_in_the_order_of_the_help_and_only_the_wrapper_is_hidden() 
     }
     assert_eq!(names, COMMAND_NAMES);
     assert_eq!(hidden, ["wrapper"]);
+}
+
+// The unit cases 28 to 32 of 175-mcp-wire; its case 33 is the line `mcp` of `COMMAND_NAMES`
+// above. None of them reads a variable of its process, starts a process or opens a socket,
+// and none calls `command` with `Commands::Mcp`, which would read the standard input of the
+// test program: what the command does is seen by the acceptance target `mcp_wire`.
+
+/// The line of `mcp` in the help, and the first line of its own help.
+const LINE_MCP: &str =
+    "Serves the commands of the daemon to an agent as MCP tools, over standard input and output";
+const USAGE_MCP: &str = "Usage: pero mcp [OPTIONS]";
+
+/// Case 28 of 175-mcp-wire (MW1).
+#[test]
+fn the_command_mcp_parses_into_its_variant() {
+    let cli = parsed(&["pero", "mcp"]);
+    assert_eq!(cli.config, None);
+    assert!(matches!(cli.command, Commands::Mcp(_)), "{:?}", cli.command);
+}
+
+/// Case 29 of 175-mcp-wire (MC1, MC2, MC3). Task 300 gives the client commands the
+/// configuration and changes this case; until then `--config` with `mcp` is a wrong usage,
+/// and this is the only test that holds it.
+#[test]
+fn mcp_reads_no_configuration_and_refuses_the_option_config() {
+    assert!(!crate::reads_config(&Commands::Mcp(
+        pero_api::mcp::McpArgs {}
+    )));
+
+    let message = "error: the argument '--config <FILE>' cannot be used with the command 'mcp': the command reads no configuration file";
+    for args in [
+        ["pero", "--config", "/etc/pero.toml", "mcp"].as_slice(),
+        &["pero", "mcp", "--config", "/etc/pero.toml"],
+        &["pero", "mcp", "--config=/etc/pero.toml"],
+    ] {
+        let text = wrong_usage(args);
+        assert_eq!(text.lines().next(), Some(message), "{args:?}: {text}");
+        assert!(has_line(&text, USAGE_MCP), "{args:?}: {text}");
+    }
+
+    let text = wrong_usage(&["pero", "--config", "a", "mcp", "--config", "b"]);
+    assert_eq!(text.lines().next(), Some(TWICE), "{text}");
+    assert!(has_line(&text, USAGE_MCP), "{text}");
+}
+
+/// Case 30 of 175-mcp-wire (MU1, MU3).
+#[test]
+fn an_argument_behind_mcp_is_a_wrong_usage_with_the_text_of_the_parser() {
+    for (args, refused) in [
+        (["pero", "mcp", "extra"].as_slice(), "extra"),
+        (&["pero", "mcp", "--json"], "--json"),
+        (&["pero", "mcp", "-x"], "-x"),
+        (&["pero", "mcp", "help"], "help"),
+        (&["pero", "mcp", "--version"], "--version"),
+        (&["pero", "mcp", "--socket", "x"], "--socket"),
+        (&["pero", "mcp", "--", "x"], "x"),
+    ] {
+        let text = wrong_usage(args);
+        let first = format!("error: unexpected argument '{refused}' found");
+        assert_eq!(
+            text.lines().next(),
+            Some(first.as_str()),
+            "{args:?}: {text}"
+        );
+        assert!(has_line(&text, USAGE_MCP), "{args:?}: {text}");
+        assert!(
+            !text.lines().any(|line| line.starts_with("pero: ")),
+            "{args:?}: {text}"
+        );
+        let plain = match Cli::try_parse_from(args) {
+            Ok(cli) => panic!("expected an answer of the parser for {args:?}, found {cli:?}"),
+            Err(error) => error,
+        };
+        assert_eq!(text, plain.render().to_string(), "{args:?}");
+    }
+}
+
+/// Case 31 of 175-mcp-wire (MH1, MH2, MH3). `help_text` holds the exit code 0, the stream
+/// and that no help names the wrapper.
+#[test]
+fn the_helps_name_mcp_with_its_line() {
+    let text = help_text(&["pero", "--help"]);
+    let found = text.lines().any(|found| {
+        found
+            .trim_start()
+            .strip_prefix("mcp")
+            .is_some_and(|rest| rest.starts_with(' ') && rest.trim() == LINE_MCP)
+    });
+    assert!(found, "{text}");
+
+    for args in [
+        ["pero", "mcp", "--help"].as_slice(),
+        &["pero", "mcp", "-h"],
+        &["pero", "help", "mcp"],
+    ] {
+        let text = help_text(args);
+        assert_eq!(text.lines().next(), Some(LINE_MCP), "{args:?}: {text}");
+        assert!(has_line(&text, USAGE_MCP), "{args:?}: {text}");
+    }
+}
+
+/// Case 32 of 175-mcp-wire (ME2, ME3, section 5.2).
+#[test]
+fn the_errors_of_the_bridge_are_one_line_each() {
+    use pero_api::mcp::McpError;
+
+    let input = crate::CommandError::from(McpError::Input(std::io::Error::other("the pipe broke")));
+    assert!(matches!(input, crate::CommandError::Mcp(_)), "{input:?}");
+    assert_eq!(
+        crate::error_line(&input),
+        "pero: cannot read the input: the pipe broke\n"
+    );
+
+    let output = crate::CommandError::from(McpError::Output(std::io::Error::other("nobody reads")));
+    assert_eq!(
+        crate::error_line(&output),
+        "pero: cannot write the output: nobody reads\n"
+    );
+
+    // A line feed in the cause is written as two characters, so the line stays one line.
+    let unsafe_cause = crate::CommandError::from(McpError::Output(std::io::Error::other("a\nb")));
+    let line = crate::error_line(&unsafe_cause);
+    assert_eq!(line, "pero: cannot write the output: a\\nb\n");
+    assert_eq!(line.matches('\n').count(), 1, "{line:?}");
+    assert!(line.ends_with('\n'), "{line:?}");
 }
