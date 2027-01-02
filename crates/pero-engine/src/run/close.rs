@@ -27,7 +27,8 @@ use crate::error::{RunError, StepStartError};
 use crate::gate::Gate;
 use crate::launch::{StartedAttempt, StepLauncher};
 use crate::notify::{
-    Health, LookBack, NOTIFY_LOOK_BACK, NotifyEvent, failed_step, look_back, notify_event,
+    Health, LookAhead, LookBack, NOTIFY_LOOK_BACK, NotifyEvent, failed_step, look_ahead, look_back,
+    notify_event,
 };
 
 impl<S, P, L, G, H, C> Driver<S, P, L, G, H, C>
@@ -96,6 +97,18 @@ where
         if status == RunStatus::NeedsAttention && !self.brought {
             return;
         }
+        // A run that was resumed said `failing` itself when it needed attention: that is
+        // the state before, and no look-back is made. So a close that says `failing` again
+        // fires nothing, and one that says `ok` fires `recovered` unless a later run of the
+        // workflow has spoken since.
+        if self.resumes > 0 {
+            if now == Health::Failing || !self.recovers().await {
+                return;
+            }
+            self.log_fires(list, commands.len());
+            self.run_list(&commands, &told).await;
+            return;
+        }
         // One look-back for the close, whatever the number of commands.
         let before = match look_back(self.engine.history.as_ref(), &self.run).await {
             LookBack::Before(before) => before,
@@ -122,14 +135,55 @@ where
         if notify_event(before, now) != Some(event) {
             return;
         }
+        self.log_fires(list, commands.len());
+        self.run_list(&commands, &told).await;
+    }
+
+    /// The one line of the log for a notification that fires.
+    fn log_fires(&self, list: CommandList, commands: usize) {
         log::info!(
-            "run {} of the workflow {} in the space {}: the notification {list} fires with {} commands",
+            "run {} of the workflow {} in the space {}: the notification {list} fires with {commands} commands",
             self.run.run_id,
             self.run.workflow,
-            self.run.space,
-            commands.len()
+            self.run.space
         );
-        self.run_list(&commands, &told).await;
+    }
+
+    /// Whether a resumed run that succeeded tells a recovery: the one look ahead of its
+    /// close. What is not known never claims a recovery.
+    async fn recovers(&self) -> bool {
+        match look_ahead(self.engine.history.as_ref(), &self.run).await {
+            LookAhead::Recovered => true,
+            LookAhead::Spoken(later) => {
+                log::info!(
+                    "run {} of the workflow {} in the space {}: the later run {} has an outcome, the notification of the recovery does not fire",
+                    self.run.run_id,
+                    self.run.workflow,
+                    self.run.space,
+                    later.run_id
+                );
+                false
+            }
+            LookAhead::Bound => {
+                log::warn!(
+                    "run {} of the workflow {} in the space {}: more than {NOTIFY_LOOK_BACK} pages of the run history hold later runs without an outcome, the notification of the recovery does not fire",
+                    self.run.run_id,
+                    self.run.workflow,
+                    self.run.space
+                );
+                false
+            }
+            LookAhead::Failed(error) => {
+                log::warn!(
+                    "run {} of the workflow {} in the space {}: cannot read the run history, the notification of the recovery does not fire: {}",
+                    self.run.run_id,
+                    self.run.workflow,
+                    self.run.space,
+                    error_line(&error)
+                );
+                false
+            }
+        }
     }
 
     /// The cancel close: the entries of `always` that are due, told that the run is
@@ -157,7 +211,8 @@ where
 
     /// Runs the entries of one list that are due, from the index 0, one after the other.
     /// An entry that has an attempt is passed over: it started in an earlier daemon, and
-    /// no entry is started twice. The answer is `false` when the run is broken or the
+    /// no entry is started twice, but for an entry of `on_failure` of a run that was
+    /// resumed, which runs once more for every resume. The answer is `false` when the run is broken or the
     /// request has cut the close short: nothing more starts then.
     async fn run_list(&mut self, commands: &[Hook], told: &Told) -> bool {
         for (index, hook) in (0u32..).zip(commands) {
@@ -168,7 +223,7 @@ where
                 list: told.list,
                 index,
             };
-            if entry_is_due(&self.entries, &key) {
+            if entry_is_due(&self.entries, &key, self.resumes) {
                 self.run_entry(key, hook, told).await;
             }
         }

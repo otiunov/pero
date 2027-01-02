@@ -1,5 +1,6 @@
-//! The notifications of a run: which change of state fires one, the list that runs, and
-//! the look-back that finds what the workflow said before.
+//! The notifications of a run: which change of state fires one, the list that runs, the
+//! look-back that finds what the workflow said before, and the look ahead that finds
+//! whether a later run has spoken since a run that was resumed first said `failing`.
 //!
 //! Nothing here is kept: the state before is read from the run history when a close needs
 //! it, and forgotten with the answer.
@@ -152,6 +153,64 @@ pub(crate) async fn look_back<H: HistoryStore>(history: &H, run: &RunRef) -> Loo
         }
     }
     LookBack::Bound
+}
+
+/// How a look ahead ended.
+#[derive(Debug)]
+pub(crate) enum LookAhead {
+    /// No later run of the workflow has spoken: the recovery is told.
+    Recovered,
+    /// This later run of the workflow has an outcome: it has spoken since, and nothing
+    /// is told.
+    Spoken(RunRef),
+    /// `NOTIFY_LOOK_BACK` pages held later runs alone, none with an outcome.
+    Bound,
+    /// A call of the history failed.
+    Failed(ListRunsError),
+}
+
+/// Looks whether a later run of the workflow of `run` has spoken, for a run that was
+/// resumed and has succeeded: one page of one run per call, from the newest run of the
+/// workflow on, along `next`, until the list comes to `run` itself.
+///
+/// Only the first run of a page and its `next` are read, as the look-back reads them. A
+/// later run that says nothing, a page without a run, a page that was cut and a page that
+/// names an unlisted run are passed over in the same way: the next call follows `next`.
+pub(crate) async fn look_ahead<H: HistoryStore>(history: &H, run: &RunRef) -> LookAhead {
+    use std::cmp::Ordering;
+
+    let mut after: Option<RunRef> = None;
+    for _ in 0..NOTIFY_LOOK_BACK {
+        let query = RunQuery {
+            scope: RunScope::Workflow {
+                space: run.space.clone(),
+                workflow: run.workflow.clone(),
+            },
+            active_only: false,
+            after,
+            limit: 1,
+        };
+        let page = match history.list_runs(&query).await {
+            Ok(page) => page,
+            Err(error) => return LookAhead::Failed(error),
+        };
+        if let Some(found) = page.answer.runs.first() {
+            let found_ref = found.run_ref();
+            // The list has come to this run, or has passed the place of it.
+            if found_ref.list_order(run) != Ordering::Less {
+                return LookAhead::Recovered;
+            }
+            if Health::of(found.status).is_some() {
+                return LookAhead::Spoken(found_ref);
+            }
+        }
+        match page.answer.next {
+            Some(next) if next.list_order(run) == Ordering::Less => after = Some(next),
+            // The list is over, or what follows stands behind this run.
+            _ => return LookAhead::Recovered,
+        }
+    }
+    LookAhead::Bound
 }
 
 /// The step that a command of a close is told as the failed one: the first lost step in

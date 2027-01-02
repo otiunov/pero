@@ -5,7 +5,11 @@
 //! `prune`, which the module `prune` joins to the cleanup of `pero-ops`, and the global
 //! option `--config`. Task 166-cli-wire added the client commands `status`, `reload`,
 //! `secrets` and `vars` of `pero_api::cli` beside `run`; section 7 of its specification is
-//! the rule for adding a command. Only this crate parses arguments, reads
+//! the rule for adding a command. Task 175-mcp-wire added the command `mcp`, which gives
+//! the standard input and the standard output of the process to the bridge of
+//! `pero_api::mcp`: the standard output of `pero mcp` belongs to the protocol, and the
+//! binary writes nothing of its own there; the log and the error line go to standard
+//! error. Only this crate parses arguments, reads
 //! environment variables and writes to standard output and standard error. The modules
 //! `settings`, `backend`, `engine` and `store` are stubs of what no part crate offers yet;
 //! they are no interfaces, and task 300 removes them when it joins the parts.
@@ -72,6 +76,8 @@ enum Commands {
     Run(pero_api::cli::RunArgs),
     /// Removes what the retention rules no longer keep.
     Prune(pero_ops::PruneArgs),
+    /// Serves the commands of the daemon to an agent as MCP tools, over standard input and output.
+    Mcp(pero_api::mcp::McpArgs),
     /// Runs the command of one step. The daemon starts it; it is not for a person.
     #[command(hide = true)]
     Wrapper(pero_wrapper::WrapperArgs),
@@ -90,6 +96,8 @@ enum CommandError {
     Daemon(#[from] DaemonError),
     #[error(transparent)]
     Cli(#[from] CliError),
+    #[error(transparent)]
+    Mcp(#[from] pero_api::mcp::McpError),
     #[error(transparent)]
     Wrapper(#[from] WrapperError),
     #[error(transparent)]
@@ -263,6 +271,7 @@ fn reads_config(command: &Commands) -> bool {
         Commands::Secrets(_) => false,
         Commands::Vars(_) => false,
         Commands::Run(_) => false,
+        Commands::Mcp(_) => false,
         // The wrapper loads no configuration.
         Commands::Wrapper(_) => false,
     }
@@ -330,6 +339,12 @@ async fn command(
             pero_api::cli::run(args, &client, &mut std::io::stdout().lock()).await?;
         }
         Commands::Prune(args) => prune::run(args, config.as_deref(), clock.now()).await?,
+        Commands::Mcp(args) => {
+            let client = client(&env)?;
+            let mut input = std::io::stdin().lock();
+            let mut out = std::io::stdout().lock();
+            pero_api::mcp::mcp(args, &client, &mut input, &mut out).await?;
+        }
         Commands::Wrapper(args) => {
             let mut input = std::io::stdin().lock();
             pero_wrapper::run_wrapper(args, clock, &mut input).await?;

@@ -175,14 +175,93 @@ fn case_53_an_entry_is_due_without_a_state_and_without_an_attempt() {
         with_ended(state("always.0", StepStatus::Success)),
     ];
     // No state.
-    assert!(entry_is_due(&[], &key("on_failure.0")));
-    assert!(entry_is_due(&entries, &key("on_failure.2")));
-    assert!(entry_is_due(&entries, &key("on_success.0")));
+    assert!(entry_is_due(&[], &key("on_failure.0"), 0));
+    assert!(entry_is_due(&entries, &key("on_failure.2"), 0));
+    assert!(entry_is_due(&entries, &key("on_success.0"), 0));
     // A state without an attempt.
-    assert!(entry_is_due(&entries, &key("on_failure.0")));
+    assert!(entry_is_due(&entries, &key("on_failure.0"), 0));
     // A state with an open attempt, and one with an ended attempt.
-    assert!(!entry_is_due(&entries, &key("on_failure.1")));
-    assert!(!entry_is_due(&entries, &key("always.0")));
+    assert!(!entry_is_due(&entries, &key("on_failure.1"), 0));
+    assert!(!entry_is_due(&entries, &key("always.0"), 0));
+}
+
+/// Case 59 of 208 (HF2, 203 CT1): the rule as a table over the list, the state of the
+/// entry and the number of the resume requests. An entry is due when it has no state or no
+/// attempt, and an entry of `on_failure` also when it has at most that many attempts.
+#[test]
+fn case_59_an_entry_of_on_failure_is_due_once_more_for_every_resume() {
+    let with_attempts = |x: &str, attempts: usize| {
+        let mut entry = state(x, StepStatus::Success);
+        for number in 1..=u32::try_from(attempts).unwrap() {
+            let mut attempt = open(number, t0());
+            attempt.ended_at = Some(at(u64::from(number)));
+            entry.attempts.push(attempt);
+        }
+        entry
+    };
+    let mut rows = 0;
+    for list in [
+        "on_success",
+        "on_failure",
+        "always",
+        "notify_failed",
+        "notify_recovered",
+    ] {
+        let x = format!("{list}.0");
+        for resumes in 0..=2_usize {
+            // No state at all.
+            assert!(entry_is_due(&[], &key(&x), resumes), "{x}, R = {resumes}");
+            rows += 1;
+            for attempts in 0..=3_usize {
+                let entries = [with_attempts(&x, attempts)];
+                let again = if list == "on_failure" { resumes } else { 0 };
+                let expected = attempts <= again;
+                assert_eq!(
+                    entry_is_due(&entries, &key(&x), resumes),
+                    expected,
+                    "{x} with {attempts} attempts, R = {resumes}"
+                );
+                rows += 1;
+            }
+        }
+    }
+    assert_eq!(rows, 75);
+
+    // An open attempt counts: the entry is not run again while its attempt of this resume
+    // is watched, nor after it has ended.
+    let mut watched = with_attempts("on_failure.0", 1);
+    watched.status = StepStatus::Running;
+    watched.attempts.push(open(2, at(20)));
+    assert!(!entry_is_due(&[watched.clone()], &key("on_failure.0"), 1));
+    assert!(entry_is_due(&[watched], &key("on_failure.0"), 2));
+}
+
+/// HF1: only the resume requests of a run state are counted.
+#[test]
+fn the_resume_requests_of_a_run_state_are_counted_without_its_cancel_requests() {
+    use pero_contracts::state::{Actor, RunRequest, RunRequestKind, RunState, RunStatus};
+    let request = |kind| RunRequest {
+        kind,
+        by: Actor::Daemon,
+        at: t0(),
+    };
+    let mut run = RunState {
+        format: RunState::FORMAT,
+        run_id: rid().run_id,
+        space: rid().space,
+        workflow: rid().workflow,
+        status: RunStatus::Running,
+        started_at: t0(),
+        ended_at: None,
+        requests: Vec::new(),
+    };
+    assert_eq!(resume_requests(&run), 0);
+    run.requests = vec![
+        request(RunRequestKind::Resume),
+        request(RunRequestKind::Cancel),
+        request(RunRequestKind::Resume),
+    ];
+    assert_eq!(resume_requests(&run), 2);
 }
 
 /// Case 53: whether a list has fired.

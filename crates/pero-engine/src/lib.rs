@@ -66,8 +66,20 @@
 //! starts only when that link names the output of the origin and the folder behind it
 //! opens. The engine writes nothing into the run that a rerun is based on.
 //!
-//! What this crate does not do yet, each with a task of its own: the checker that starts a
-//! process for a check, and resume.
+//! [`Engine::resume`] resumes a run that needs attention, on the word of its caller: it
+//! asks whether the wrapper of each lost attempt still runs and refuses when one does,
+//! writes every lost step as a step that waits for its restart, writes the run state as
+//! `running` with a request that names the caller, and answers. The run task that it
+//! starts is that of every run, and each lost step gets a new attempt. Only a run that no
+//! run task drives is resumed: one that rests, with the run permit that it kept, or one
+//! that needs attention on disk. The failure hook runs once more for every resume, in the
+//! next close that runs it, and a resumed run that succeeds tells the recovery unless a
+//! later run of its workflow has spoken since. From the first write of a resume on, the
+//! old attempt of a step that it wrote back counts as gone: a cancel that follows neither
+//! asks its wrapper to stop nor waits for it.
+//!
+//! What this crate does not do yet, with a task of its own: the checker that starts a
+//! process for a check.
 //!
 //! The engine takes its time from the clock it was built with. It awaits three kinds of
 //! sleep: the wait of a step for its retry, the wait of [`WATCH_POLL`] between two looks
@@ -95,6 +107,7 @@ mod notice;
 mod notify;
 mod pending;
 mod rerun;
+mod resume;
 mod retry;
 mod run;
 mod watch;
@@ -118,7 +131,7 @@ pub use environment::{
 };
 pub use error::{
     AdoptError, CancelError, DETAIL_BAD_RESULT, DETAIL_NO_RESULT, DETAIL_STOPPED_EARLY, RerunError,
-    RunError, StartRunError, StepStartError,
+    ResumeError, RunError, StartRunError, StepStartError,
 };
 pub use gate::{Gate, Unlimited};
 pub use launch::{StartedAttempt, StepLaunch, StepLauncher, StopFn};
