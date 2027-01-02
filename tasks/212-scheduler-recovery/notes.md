@@ -506,3 +506,50 @@ The first run of the unit tests had two of the three new tests red: they did not
 ### Leftovers
 
 Under the ignored `target/` of the worktree, removable only with `rm`: `target/dev2-212/` with eight output files and the summary. Nothing new in a Docker volume.
+
+## Publish
+
+Attempt 1, by the developer session with the step publish. No file of the task changed except this section.
+
+### The update with main
+
+`git fetch origin`, then `git merge origin/main` on `ae5e2cd`: main was `f614578` (task 174), one commit ahead of the branch. The merge was clean, by the `ort` strategy, with `docs/open-questions.md` merged automatically; the merge commit is `6f8ba46`. It brought the task folder of 174, its section of `docs/open-questions.md` and its two changed acceptance files, `api_server/time_limits.rs` and `dashboard_ui/time_limits.rs`.
+
+At the seam of `docs/open-questions.md` the section of 212 comes first and whole, and the heading `## 174-api-answer-cut-flaky` follows its last line directly, with no empty line between them. Nothing is lost or mixed; the file was not edited.
+
+### What ran
+
+macOS only, on the merge commit `6f8ba46`, each its own command, in this order; the outputs are under `target/publish-212/`.
+
+| What | Result |
+| --- | --- |
+| `ops_wire_prune case_67`, alone and first | 1 passed |
+| `cargo test -p pero-scheduler --lib --locked` | 50 passed |
+| `scheduler_recovery` | 46 passed |
+| `scheduler_limits` | 96 passed |
+| `scheduler_schedule` | 78 passed |
+| `scripts/check.sh`, whole, once | `==> all checks passed`; 114 lines `test result: ok`, none that is not ok, 5806 passed, 0 failed, 0 ignored |
+| `git diff --exit-code 257d93c HEAD -- tests/acceptance/tests/scheduler_recovery` | empty |
+| `git diff --name-only origin/main HEAD -- tests/acceptance` | the eight files of `scheduler_recovery` and no other |
+
+The whole check was green at its first run; `platform_walk` was not rerun.
+
+### Checks around the work
+
+- The tree was clean after the check: no build changed `Cargo.lock`.
+- The lines the branch adds (`git diff origin/main...HEAD`, 4554 lines with a plus sign) were searched for a home folder path, a temporary folder path, the account name, a company name, a host name, an e-mail address, an IPv4 address and any at sign: no hit.
+- `ls -d ~/.pero` at the start: the folder does not exist. `pgrep -fl "pero wrapper"` after the check: nothing.
+- No command was refused up to this commit.
+
+### Not verified
+
+- Linux, and x86-64: the check of the pull request is the first run of this task there.
+- The merged tree was not run by the integration tester; the runs above are the only ones on it.
+
+### Slips
+
+- The result lines of the outputs were taken with `grep`, and the sums of the whole check with one `awk` command, not with the Read tool.
+
+### Leftovers
+
+Under the ignored `target/` of the worktree, removable only with `rm`: `target/publish-212/` with six output files, the diff of the branch and the body of the pull request.
