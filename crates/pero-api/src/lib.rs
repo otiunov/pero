@@ -15,11 +15,14 @@
 //! delete of a workflow, the reload over folders that a test states and, over runs that never
 //! execute, the list of the runs, the view of one run, the log of an attempt, and the start,
 //! the rerun, the resume and the cancel of a run, each of which records what a daemon records
-//! on accepting it and nothing after.
+//! on accepting it and nothing after. [`queries`] holds the run queries of the daemon of task
+//! 303-daemon-run-queries: `run_list`, `run_show` and `run_log` over the state store
+//! interfaces, behind the same seam that the stub serves, with the access check of each.
 
 pub mod cli;
 pub mod client;
 pub mod mcp;
+pub mod queries;
 pub mod server;
 pub mod stub;
 
