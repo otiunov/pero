@@ -154,7 +154,7 @@ pub async fn vars(args: VarsArgs, client: &Client, out: &mut dyn Write) -> Resul
 pub fn safe_text(text: &str) -> String;
 ```
 
-`Write` is `std::io::Write`, `Client` is `pero_api::client::Client`, and `SpaceName` and `WorkflowName` are those of `pero_contracts`. No argument type is `#[non_exhaustive]`: a test builds one as a literal. Every field of an argument type is public. `OutputArgs` has no short option. The signature of `run` and the two fields `space` and `workflow` of `RunArgs` are unchanged, so `crates/pero/src/main.rs` compiles as it is.
+`Write` is `std::io::Write`, `Client` is `pero_api::client::Client`, and `SpaceName` and `WorkflowName` are those of `pero_contracts`. No argument type is `#[non_exhaustive]`: a test builds one as a literal. Every field of an argument type is public. `OutputArgs` has no short option. The signature of `run` and the two fields `space` and `workflow` of `RunArgs` are unchanged, so `crates/pero/src/main.rs` compiles as it is. (Text of 167: from the merge of 167 the `RunArgs` of the code above has a fourth field, `#[command(flatten)] pub params: ParamArgs`, declared behind `output`; it holds the values of `--param`, and without `--param` it equals `ParamArgs::default()`. A literal of `RunArgs` names it. The three fields above and the signature of `run` are unchanged, and `crates/pero/src/main.rs` still compiles as it is; 167, section 5.1.)
 
 ### 5.2 The error
 
@@ -350,7 +350,7 @@ Each arm is the arm of `Run`: the client from the setting `socket`, the locked s
 
 ### `pero run`
 
-- RN1. Without `--json` it does what it did: one request, `run_start`, without parameters, and the run id and a line feed as its output.
+- RN1. Without `--json` it does what it did: one request, `run_start`, without parameters, and the run id and a line feed as its output. (Text of 167: from the merge of 167 this is `pero run` without `--param`, for which RN1 to RN3 hold as written; with `--param` the command asks `workflow_show` first and sends the parameters with `run_start`; 167, RUN1 and RUN2.)
 - RN2. With `--json` it writes `J` of the answer.
 - RN3. E1 to E3 and V2 to V5 hold for it as for every command.
 

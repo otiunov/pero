@@ -15,9 +15,9 @@
 //! [`OutputArgs`] and a function of the same signature.
 
 mod daemon;
+pub(crate) mod run_changes;
 pub(crate) mod text;
 
-use std::collections::BTreeMap;
 use std::io::Write;
 
 use pero_contracts::api::{Command, ErrorCode, ResponseError, RunStartRequest};
@@ -26,6 +26,7 @@ use pero_contracts::{SpaceName, WorkflowName};
 use crate::client::{Client, ClientError};
 
 pub use daemon::{ReloadArgs, SecretsArgs, StatusArgs, VarsArgs, reload, secrets, status, vars};
+pub use run_changes::{CancelArgs, ParamArgs, RerunArgs, ResumeArgs, cancel, rerun, resume};
 pub use text::safe_text;
 
 /// The version of this build of pero, as `daemon_status` of a daemon of the same build names it.
@@ -48,18 +49,23 @@ pub struct RunArgs {
     pub workflow: WorkflowName,
     #[command(flatten)]
     pub output: OutputArgs,
+    #[command(flatten)]
+    pub params: ParamArgs,
 }
 
 /// The command `pero run`.
 ///
-/// It calls `run_start` with the space and the workflow of the arguments and no parameters,
-/// and does not wait for the run. For a person it writes the run id of the answer and a line
-/// feed, and with `--json` the answer.
+/// Without `--param` it calls `run_start` with the space and the workflow of the arguments
+/// and no parameters. With `--param` it first calls `workflow_show` for the definitions of
+/// the parameters and sends each value in the type that its definition names. It does not
+/// wait for the run. For a person it writes the run id of the answer and a line feed, and
+/// with `--json` the answer.
 pub async fn run(args: RunArgs, client: &Client, out: &mut dyn Write) -> Result<(), CliError> {
+    let params = run_changes::typed(client, &args.space, &args.workflow, args.params).await?;
     let request = RunStartRequest {
         space: args.space,
         workflow: args.workflow,
-        params: BTreeMap::new(),
+        params,
     };
     let response = ask(client, &request).await?;
     let text = if args.output.json {
