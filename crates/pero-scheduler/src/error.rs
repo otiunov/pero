@@ -16,6 +16,14 @@ pub enum LoadError {
     ActiveRuns(#[source] StorageError),
 }
 
+/// Why a recovery did not take place.
+#[derive(Debug, thiserror::Error)]
+pub enum RecoverError {
+    /// The markers of the active runs cannot be listed.
+    #[error("cannot list the active runs")]
+    ActiveRuns(#[source] StorageError),
+}
+
 /// Why a manual run without dates has no interval.
 #[derive(Debug, thiserror::Error)]
 pub enum ManualIntervalError {
