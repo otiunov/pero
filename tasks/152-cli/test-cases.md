@@ -60,7 +60,7 @@ The widths of the tables below were computed by the rule of 5.4 for this design.
 | 2 | `parse::<StatusArgs>` of `["extra"]`, `["--json", "--json"]`, `["--json=true"]`, `["--jsn"]` | Each refused | G6, G7 |
 | 3 | `parse::<ReloadArgs>` of `[]`, `["team"]`, `["team", "--json"]`, `["--json", "team"]` | `Ok`: no space and false; `team` and false; `team` and true; `team` and true | G6, 5.1 |
 | 4 | `parse::<ReloadArgs>` of `["team", "other"]` and of `["Not A Space"]`; `parse::<SecretsArgs>` and `parse::<VarsArgs>` of `[]` and of `["team", "other"]` | Each refused | G7 |
-| 5 | `parse::<SecretsArgs>` and `parse::<VarsArgs>` of `["team"]` and of `["--json", "team"]`; `parse::<RunArgs>` of `["demo", "hello"]`, of `["demo", "hello", "--json"]`, and of `["demo"]` | `Ok` with `team` and false, and with `team` and true; `Ok` with `demo`, `hello` and false, then true; the last refused | G6, 5.1, RN1 |
+| 5 | `parse::<SecretsArgs>` and `parse::<VarsArgs>` of `["team"]` and of `["--json", "team"]`; `parse::<RunArgs>` of `["demo", "hello"]`, of `["demo", "hello", "--json"]`, and of `["demo"]` | `Ok` with `team` and false, and with `team` and true; `Ok` with `demo`, `hello` and false, then true; the last refused. (Text of 167: from the merge of 167 the literal of `RunArgs` that the case compares with has one more line, `params: pero_api::cli::ParamArgs::default(),`, added through design review 1 of 167; the command lines and the expected values are unchanged.) | G6, 5.1, RN1 |
 | 6 | `parse` of `["--help"]` for each of the five argument types | `Err` whose `exit_code()` is 0 and whose rendered text holds `--json` | G7 |
 
 ## `pero status` (A)
