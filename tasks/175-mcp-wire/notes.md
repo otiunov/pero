@@ -272,3 +272,85 @@ In the worktree, below the ignored `target/`. Only `rm` removes them, so they st
 - `target/acc-175/compare.py`, `target/acc-175/faults.py`, `target/acc-175/fault.txt`.
 
 The build folder `target/acc-175/build/` was cleared with `cargo clean` (7.0 GiB, and once more after the two last fault runs). In the build volume of the Linux container, `cargo clean` removed the build of this step (3.2 GiB); the empty folder `u175a` stays in the volume. Nothing was written outside the worktree but the temporary folders of the tests, which the tests removed, and that folder of the volume.
+
+## Development 1
+
+Development, iteration 1. The branch was first updated with main `57ee0d5` by an ordinary local merge, which was clean (`docs/open-questions.md` merged by union). Nothing was fetched and nothing was pushed. The designer's prototype, the reviewer's probes and the test author's stand-in (`target/design1-175`, `target/dr1-175`, `target/acc-175`) were not read.
+
+### What was built, file by file
+
+- `crates/pero/src/main.rs`, sections 5.1 to 5.3 of the specification, letter for letter:
+  - the variant `Mcp(pero_api::mcp::McpArgs)` of `Commands`, behind `Prune` and in front of the hidden `Wrapper`, with the doc comment of section 5.1;
+  - the variant `Mcp(#[from] pero_api::mcp::McpError)` of `CommandError`, `#[error(transparent)]`, behind `Cli`;
+  - the arm `Commands::Mcp(_) => false` of `reads_config`, with the client commands;
+  - the arm of `command`, the four statements of section 5.3 and nothing else, behind the arm of `Prune`;
+  - one sentence in the module documentation: it names the command `mcp` and says that its standard output belongs to the protocol (WK3).
+- `crates/pero/src/tests.rs`:
+  - unit case 33: the line `mcp` in `COMMAND_NAMES`, behind `prune` and directly in front of `wrapper`; the test of unit case 37 of 166 compares the list and that only `wrapper` is hidden;
+  - unit case 28: `the_command_mcp_parses_into_its_variant`;
+  - unit case 29: `mcp_reads_no_configuration_and_refuses_the_option_config`, the one test that holds MC1 and MC2 (seeded fault 46);
+  - unit case 30: `an_argument_behind_mcp_is_a_wrong_usage_with_the_text_of_the_parser`;
+  - unit case 31: `the_helps_name_mcp_with_its_line`;
+  - unit case 32: `the_errors_of_the_bridge_are_one_line_each`;
+  - two lines of the module comment that say where the cases are.
+- `tasks/175-mcp-wire/notes.md`: this section.
+
+Nothing else changed: no file below `crates/pero-api/`, no contract type, no `Cargo.toml`, not `Cargo.lock`, not `crates/pero/src/prune.rs`, and no file below `tests/acceptance/`. No dependency was added. No task is proposed.
+
+WK4 holds for the five new tests: none reads a variable of its process, starts a process, opens a socket or calls `command` with `Commands::Mcp`. WK6 holds: the text `"pero: ` stands once in `main.rs`, and `std::io::stdout()` is named only in the arms of `command` and in `prune.rs`. `settings::client(` stands once in `main.rs` (MW4).
+
+### Departures from the specification
+
+None. No statement of the brief differed from the specification.
+
+Unit case 30 also asserts that no line of a wrong usage starts with `pero: `, which is MU1 and not in the row of the case.
+
+### Acceptance test defects
+
+None found. All 20 tests of `mcp_wire` pass unchanged.
+
+### The runs
+
+The outputs are in the ignored `target/dev1-175/`, under the names in brackets. Every cargo command had `--locked`.
+
+On macOS 27.3 (arm64), with the pinned toolchain 1.101.0, in the worktree:
+
+1. `cargo test -p pero-acceptance --test ops_wire_prune case_67 --locked`, alone and first: 1 passed (`01-case67.txt`).
+2. `cargo test -p pero --locked`: 45 passed, the 40 of main and the five new ones (`02-unit-pero.txt`).
+3. `cargo test -p pero-acceptance --locked --no-fail-fast --lib --test mcp_wire`: the unit tests of the harness 22 passed; `mcp_wire` 20 passed (`03-harness-mcp-wire-1.txt`).
+4. `mcp_wire` a second and a third time: 20 passed each (`04-mcp-wire-2.txt`, `05-mcp-wire-3.txt`).
+5. The frozen targets of section 3 of the specification: `skeleton` 42, `api_server` 48, `cli` 54, `cli_wire` 27 (`06-frozen-a.txt`); `mcp` 93, `ops_wire_prune` 47, `ops_system_space` 41 (`07-frozen-b.txt`). All passed, with their numbers.
+6. `cargo fmt --all -- --check`: clean.
+7. `scripts/check.sh`, whole: green, “all checks passed”; 109 lines `test result: ok` and no failed one (`08-check.txt`).
+
+On Linux, one container `pero-linux-dev1-175` of `ubuntu:26.04` (aarch64, kernel 7.0.12-linuxkit, rustc 1.101.0), the source mounted read-only, the build in the folder `u175d` of the build volume, temporary folders on a memory file system, builds and tests as the ordinary user with the id 1001 (`09-linux.txt`):
+
+1. `cargo clippy --workspace --all-targets --locked -- -D warnings`: no warning.
+2. Case 67 of `ops_wire_prune` alone: 1 passed.
+3. `cargo test -p pero --locked`: 45 passed.
+4. The unit tests of the harness: 22 passed. `mcp_wire`: 20 passed with its tests in parallel, 20 one at a time (`--test-threads=1`), and 20 in parallel once more. The signal and pipe cases (14, 15, and 21 to 23 and 26 of the harness) are among them.
+5. No `.pero` folder was in the home folder of that user at the start or at the end.
+
+### What was not run
+
+- The seven frozen targets and the whole `scripts/check.sh` on Linux: the container ran the linter, the unit tests of `pero`, the unit tests of the harness and `mcp_wire`, as the brief of this step asked.
+- Linux on x86-64, which is what the check on GitHub runs.
+- The seeded faults of the test cases 44 to 49, which are the code reviewer's.
+- The `pero` binary by hand: never. Every process of it was started by a test through the harness.
+
+`ls -d ~/.pero` on the Mac at the start and at the end: the folder does not exist.
+
+### Leftovers
+
+In the worktree, below the ignored `target/`. Only `rm` removes them, so they stay:
+
+- `target/dev1-175/`: the nine output files named above, and `linux/` with the two scripts of the container run, `root.sh` and `user.sh`.
+
+The build of the worktree itself in `target/` was not cleaned, as the brief asked. In the build volume of the Linux container, `cargo clean` removed the build of this step (9862 files, 3.5 GiB); the folder `u175d` stays in the volume with nothing of the build in it. No container is left.
+
+### Refused commands, and slips
+
+- No command was refused.
+- One `grep` over the output of the check was written wrongly and read nothing; it was replaced by two counts.
+- The outputs of the runs were read with `grep` for their result lines, and not with the Read tool alone.
+- No `rm`, no `kill`, no push, no fetch, no switch of a branch, nothing as root on the Mac.
