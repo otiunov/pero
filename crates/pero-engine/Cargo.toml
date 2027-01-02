@@ -18,7 +18,7 @@ pero-workflow = { workspace = true }
 pero-wrapper = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["rt"] }
+tokio = { workspace = true, features = ["macros", "rt", "sync"] }
 
 [dev-dependencies]
 tempfile = { workspace = true }

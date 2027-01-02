@@ -157,9 +157,10 @@ impl<S: RunStore, L: StepLauncher> Watch<S, L> {
     }
 
     /// Waits until the wrapper of an attempt that was recorded as lost is gone or its time
-    /// is up. No result is read: the record stays as it is.
-    pub(crate) async fn settle(self) {
-        self.look_until_ended(false).await;
+    /// is up. No result is read: the record stays as it is. The answer says which of the
+    /// two it was: only `Gone` says that the wrapper has ended.
+    pub(crate) async fn settle(self) -> WatchEnd {
+        self.look_until_ended(false).await
     }
 
     async fn look_until_ended(self, reads: bool) -> WatchEnd {

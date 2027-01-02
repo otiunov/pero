@@ -1,10 +1,10 @@
-//! The error types of the engine, and the two fixed texts of `Attempt::detail`.
+//! The error types of the engine, and the fixed texts of `Attempt::detail`.
 //!
 //! Every cause is boxed, so that an error value of this crate stays small.
 
 use pero_config::{SecretsError, WorkdirError};
 use pero_contracts::api::RunRef;
-use pero_contracts::state::StepKey;
+use pero_contracts::state::{RunStatus, StepKey};
 use pero_contracts::workflow::{ParamName, ParamValueError, SecretName};
 use pero_contracts::{SpaceName, WorkflowName};
 use pero_state::{
@@ -216,14 +216,76 @@ pub enum AdoptError {
         /// The first such command, in the order of the workflow file and then of the keys.
         step: StepKey,
     },
-    /// The run state holds a cancel request. Until 204 such a run is not adopted.
-    #[error("the run {} has a cancel request", .run.run_id)]
-    CancelRequested {
+    /// The store refused the write that removes the marker of the run: the write of the
+    /// state of a run that was found finished, or the write of `cancelled` for a run with a
+    /// cancel request that is given up.
+    #[error("cannot write the finished state of the run {}", .run.run_id)]
+    Write {
+        /// The run.
+        run: RunRef,
+        /// The answer of the store.
+        #[source]
+        source: Box<WriteStateError>,
+    },
+}
+
+/// Why a run was not cancelled.
+#[derive(Debug, thiserror::Error)]
+pub enum CancelError {
+    /// The store has no such run.
+    #[error("the run {} is not known", .run.run_id)]
+    NotFound {
         /// The run.
         run: RunRef,
     },
-    /// The run was found finished, and the store refused the write that removes its marker.
-    #[error("cannot write the finished state of the run {}", .run.run_id)]
+    /// The run is finished.
+    #[error("the run {} is finished as {status} and cannot be cancelled", .run.run_id)]
+    Finished {
+        /// The run.
+        run: RunRef,
+        /// The finished status that the store holds.
+        status: RunStatus,
+    },
+    /// The run has a state that is not finished and no marker.
+    #[error("the run {} has the status {status} and no marker", .run.run_id)]
+    NotActive {
+        /// The run.
+        run: RunRef,
+        /// The status of the state.
+        status: RunStatus,
+    },
+    /// The store could not take the run.
+    #[error("cannot take the run {}", .run.run_id)]
+    Take {
+        /// The run.
+        run: RunRef,
+        /// The answer of the store.
+        #[source]
+        source: Box<StorageError>,
+    },
+    /// The run state or the context of the run could not be read.
+    #[error("cannot read the documents of the run {}", .run.run_id)]
+    Read {
+        /// The run.
+        run: RunRef,
+        /// The answer of the store.
+        #[source]
+        source: Box<ReadStateError>,
+    },
+    /// The run has a marker and no run state.
+    #[error("the run {} has no run state", .run.run_id)]
+    NoRunState {
+        /// The run.
+        run: RunRef,
+    },
+    /// The run has no context.
+    #[error("the run {} has no run context", .run.run_id)]
+    NoContext {
+        /// The run.
+        run: RunRef,
+    },
+    /// The store refused a write of the run state.
+    #[error("cannot write the state of the run {}", .run.run_id)]
     Write {
         /// The run.
         run: RunRef,
@@ -273,6 +335,9 @@ pub enum StepStartError {
 
 /// The detail of an attempt whose wrapper ended and left no result.
 pub const DETAIL_NO_RESULT: &str = "the process is gone and left no result";
+
+/// `Attempt::detail` of an attempt whose wrapper was stopped before it started the command.
+pub const DETAIL_STOPPED_EARLY: &str = "the wrapper was stopped before it started the command";
 
 /// The beginning of the detail of an attempt whose result cannot be read; the line of the
 /// error follows.
