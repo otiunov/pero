@@ -90,6 +90,7 @@ fn case_40_a_forward_holds_no_sleep_and_has_no_time_limit() {
 #[test]
 fn case_41_an_answer_that_its_client_does_not_take_is_cut_after_the_answer_time() {
     let limits = UiLimits {
+        max_connections: 1,
         answer_timeout: secs(20),
         ..UiLimits::default()
     };
@@ -105,21 +106,27 @@ fn case_41_an_answer_that_its_client_does_not_take_is_cut_after_the_answer_time(
     // Nothing is read. The answer is ready at `t0()`, so its client has until T(20); the
     // sleep of the request, until T(30), is gone by then. The case rests on one fact of the
     // system: a loopback connection without a reader takes less than the 16 MiB of the
-    // answer. Where that does not hold, the connection ends, this wait does not end and the
-    // case fails; it cannot pass. On Linux the fact is unverified until the first run there
-    // (case 87 of the test cases).
+    // answer. Where that does not hold, the connection ends: this wait does not end, or the
+    // whole answer is read below, and the case fails; it cannot pass. The fact was measured
+    // on macOS and on Linux (174-api-answer-cut-flaky, section 4).
     wait_for("the sleep of the answer, until T(20)", || {
         (ui.clock.next_deadline() == Some(t(20))).then_some(())
     });
 
     ui.clock.advance(secs(20));
-    let bytes = x.rest();
+    // Still nothing is read of `x`: a test that reads here lets the server write on before
+    // it has looked at its clock, and the whole answer can arrive (174-api-answer-cut-flaky,
+    // section 3). The limit is one open connection, so `g` is accepted only when the
+    // connection of `x` has ended (N4): the answer of `g` shows that the server has closed
+    // the connection of `x`, and what `x` then reads is what the connection took while
+    // nobody read.
     let g = ui.get(&ui.at(""));
+    let bytes = x.rest();
 
+    assert_eq!(g.status, 200, "{}", described(&g));
     // The answer was cut: its body alone has `BIG16_BYTES` bytes.
     assert!(bytes.len() < BIG16_BYTES, "{} bytes", bytes.len());
     assert_eq!(script.finished(), 1);
-    assert_eq!(g.status, 200, "{}", described(&g));
 }
 
 #[test]

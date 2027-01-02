@@ -189,3 +189,111 @@ Nothing of this design can be removed without `rm`, so it all stays. Every path 
 - In the Docker volume `pero-linux-target-137`: the folder `u174d`, and in it what `cargo clean` left of the build folders `w`, `s` and `n`, which each container cleared at its end.
 
 The two build folders on macOS, `target/design1-174/build/` and `target/design1-174/build2/`, are gone: `cargo clean` removed them, 3.7 GiB together. No container of this design is left: each was started with `--rm` and ended by itself.
+
+## Acceptance tests (the change of the frozen cases)
+
+Step 2a, iteration 1, after design review 1 (`Ruling: the change stands`). No test was written anew: the two frozen cases got the text of `frozen-change.diff`, and no other line under `tests/acceptance/` was written.
+
+### The files and the tests
+
+| File | Test | Test case |
+| --- | --- | --- |
+| `tests/acceptance/tests/api_server/time_limits.rs` (changed, 17 lines added and 3 removed) | `time_limits::case_51_an_answer_that_its_client_does_not_take_is_cut_after_the_answer_time` of the target `api_server` | 1 (O1, O3, O4, H1) |
+| `tests/acceptance/tests/dashboard_ui/time_limits.rs` (changed, 12 lines added and 5 removed) | `time_limits::case_41_an_answer_that_its_client_does_not_take_is_cut_after_the_answer_time` of the target `dashboard_ui` | 2 (O2, O3, O4, H1) |
+
+No other file under `tests/acceptance/` was added or changed by this task.
+
+### The merges of main
+
+The branch was updated with main twice, each time by a merge, never a rebase, and without a conflict:
+
+| Merge commit | Main that was merged | What main brought |
+| --- | --- | --- |
+| `2be2b52` | `e30dee5` (211-scheduler-limits) | `crates/pero-scheduler`, the target `scheduler_limits`, a section of `docs/open-questions.md` |
+| `619a9b2` | `80a1c1c` (303-daemon-run-queries) | `crates/pero-api` (a new module and its unit tests, one line of `Cargo.lock`), the target `daemon_run_queries`, a section of `docs/open-questions.md` |
+
+Main moved from `e30dee5` to `80a1c1c` while the runs on the first merge were under way. The second merge was made with the change of the two files already in the working tree and not yet committed; main touches neither file. Everything below that counts was run again on the tree of the second merge.
+
+`docs/open-questions.md` after the merges: the sections of 211 and 303 stand where main has them, and the section `## 174-api-answer-cut-flaky` stands whole at the end. Against main `80a1c1c` the file has 15 lines added and none removed, which is the section of 174; against the first merge it has 16 lines added and none removed, which is the section of 303.
+
+### How the diff was applied
+
+- `frozen-change.diff` in the tree is the git blob `c7c2a4fd50fe23d14b48cda24ceb2b5505b4e64f`, the one of `cbf9c61` that the ruling names.
+- On the tree of the first merge: `git apply --check tasks/174-api-answer-cut-flaky/frozen-change.diff` ended with 0, `git apply --numstat` printed `17 3 tests/acceptance/tests/api_server/time_limits.rs` and `12 5 tests/acceptance/tests/dashboard_ui/time_limits.rs`, and `git apply` with the same file ended with 0. Nothing was typed by hand.
+- `git apply --check --reverse` with the same file ends with 0 on the changed tree, after the first and after the second merge.
+- `git diff --numstat 619a9b2 -- tests/acceptance crates`, and the same with `--stat`, names exactly the two files with 17 and 3, and 12 and 5 (29 lines added, 8 removed), and nothing under `crates/`. `git status --short` shows the two files and nothing else, also after the whole check.
+- The diff of the two files against the merge was read against the block of the ruling in `design-review-1.md`: the same lines, word for word.
+
+### What ran
+
+macOS 27.3, arm64, in the worktree, every cargo command with `--locked`, one command at a time. Another session worked on the machine at the same time. The logs are in `target/acc-174/`.
+
+On the tree of the second merge `619a9b2` with the change, which is the tree of the commit of this step:
+
+| Log | Test case | Command | Result |
+| --- | --- | --- | --- |
+| `11-case67.log` | 3 | `cargo test -p pero-acceptance --test ops_wire_prune case_67 --locked`, alone and first | 1 passed, 46 filtered out |
+| `12-list-api-after.log`, `12-list-ui-after.log` | 7 | `cargo test -p pero-acceptance --test api_server --locked -- --list`, and the same for `dashboard_ui` | 48 tests and 49 tests. Each list is byte for byte the list taken before the diff was applied (`02-list-api-before.log`, `02-list-ui-before.log`, on the tree of the first merge; main `80a1c1c` touches neither target) |
+| `13-fmt.log` | 8 | `cargo fmt --all -- --check` | Ended with 0, no output |
+| `14-clippy.log` | 8 | `cargo clippy -p pero-acceptance --all-targets --locked -- -D warnings` | Ended with 0, no warning |
+| `15-api-1.log` to `15-api-3.log` | 5 | `cargo test -p pero-acceptance --test api_server --locked`, three runs, one at a time | 48 passed, 0 failed, each; case 51 is among them |
+| `16-ui-1.log` to `16-ui-3.log` | 6 | `cargo test -p pero-acceptance --test dashboard_ui --locked`, three runs, one at a time | 49 passed, 0 failed, each; case 41 is among them |
+| `17-check.log` | 10 | `scripts/check.sh`, whole | Ended with 0; the last line is `==> all checks passed`. 113 lines `test result: ok` (99 test programs and 14 documentation test runs), none that is not `ok`; 5 748 tests passed, 0 failed, 0 ignored, 0 filtered out. No line has `FAILED` or `panicked`. `api_server` 48 passed and `dashboard_ui` 49 passed, with case 51 and case 41 |
+
+On the tree of the first merge `2be2b52`, before main moved (the same commands; they are superseded by the table above):
+
+| Log | Command | Result |
+| --- | --- | --- |
+| `01-case67.log` | Case 67, alone and first | 1 passed |
+| `02-list-api-before.log`, `02-list-ui-before.log` | The two lists, before the diff was applied | 48 tests and 49 tests |
+| `03-fmt.log`, `05-clippy.log` | The two commands of case 8, with the change | Both ended with 0 |
+| `04-list-api-after.log`, `04-list-ui-after.log` | The two lists, with the change | The same as before the change |
+| `06-api-1.log` to `06-api-3.log`, `07-ui-1.log` to `07-ui-3.log` | The two targets with the change, three runs each, one at a time | 48 passed and 49 passed, each |
+| `08-check.log` | `scripts/check.sh`, whole | Ended with 0. Only its first 590 lines were read: 8 result lines, all `ok`, 393 passed. It was not tallied further, because the tree was replaced |
+
+So the changed target `api_server` ran 8 times and the changed target `dashboard_ui` 8 times in this step, 6 alone and 2 inside a whole check each, with no failure. The 8 runs of `dashboard_ui` were spread over about twenty minutes, at most three within a minute, far below 100.
+
+Nothing was flaky: no test failed in any run of this step, and nothing was rerun because of a failure.
+
+Seen in `17-check.log` and not of this task: four notices of the test harness that a test `has been running for over 60 seconds` (case 25 of `platform_attempt`; cases 26, 27 and 28 of `platform_walk`); each of the four then passed.
+
+### How the log of the whole check was counted
+
+`17-check.log` has 6 613 lines. A helper session of this step read it whole with the Read tool, in 13 pages without a gap, and returned every result line with its line number, its target and its numbers; it used no search command. This session checked that report against the file at the lines 278, 2001 to 2003, 2040 to 2056, 3264 to 3270, 4841 to 4843, 5255 and 6525 to 6614, and against the first eight result lines that it had read itself in `08-check.log`; all agree. That no line has `FAILED` or `panicked` is by that reading of every line, without a search tool, and by the exit code 0 of a script that runs `cargo test --no-fail-fast` under `set -e`.
+
+### The plan of section 9, and what remains
+
+Section 9.2 gives this step one part of row 1, on macOS: the two targets alone, once each, and `scripts/check.sh` once. It is done, above. No run on Linux belongs to this step, and none was made.
+
+What remains, by sections 9 and 10 and the test cases:
+
+- **Code reviewer:** row 1 again (the two targets and `scripts/check.sh`, after case 67); row 2, the loop of the fault F3 on macOS with its control (cases 17 and 18); the seeded faults F1, F2, F4 and F5 (cases 13 to 16); the second half of case 4 and case 9 on `git diff main...HEAD`; the reading cases 23 to 26.
+- **Integration tester:** row 1 again; row 3, on macOS, 24 runs of `dashboard_ui` and 12 of `api_server`, four at once (case 19); rows 4 and 5, in a Linux container: the old failure for a scratch copy of main, then the branch, 1 600 runs of `api_server` four at once and 40 runs of each target one at a time (cases 20 to 22).
+- **The session that publishes:** row 6, the check of the pull request on Linux on x86-64 (case 12).
+- **Main session:** the freeze of the two files at the commit of this step, and case 11 before the merge.
+
+### Not run, and not verified by this step
+
+- Anything on Linux, in a container or on x86-64.
+- The old order of the two cases, any loop under load, any seeded fault, any run with copies of a target at once.
+- The unchanged targets of main as a comparison: the lists of case 7 are the only thing taken before the change.
+- The count of the log of the whole check is a helper's reading, checked at the lines named above and not line by line by this session.
+
+### Where this step left the brief or its rules
+
+- The brief of the step names case 67, the two targets three times each, `cargo fmt` and `scripts/check.sh`. The test cases also give the author case 7 (the two lists before and after) and the second command of case 8 (clippy on the acceptance crate); both were run, as the specification has them.
+- The second merge of main was not in the brief of the step; main had moved, and the runs were repeated on the new tree.
+- The lists of case 7 were compared with `diff` and `cmp`, and the headings of `docs/open-questions.md` were listed with `grep -n`; the brief asks that the output of long commands is read with the Read tool. The lists and the ends of the logs were also read with it.
+- The log of the whole check was read by a helper session and not by this one, as said above.
+
+### Refused commands
+
+None.
+
+### `~/.pero` and processes
+
+`ls -d ~/.pero` at the start and at the end: no such folder. `pgrep -fl "pero "` at the end shows no process of this step. The `pero` binary was never started by hand, and `pero prune` was not started.
+
+### Leftovers
+
+Nothing of this step can be removed without `rm`, so it stays: the folder `target/acc-174/` in the worktree, which git ignores, with 32 files, about 1.1 MiB: the logs named above and six small files that took the standard error of the list commands, which were not read. It goes with the worktree when the main session removes it. This step made no scratch copy, no build folder of its own, no container and no Docker volume.
