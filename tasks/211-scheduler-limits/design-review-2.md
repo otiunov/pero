@@ -207,3 +207,148 @@ The build folder `target/dr2-211/build/` is gone: `cargo clean` removed it whole
 Two slips of mine, neither of which touched a tracked file: the diff named above was written to `target/` and not to `target/dr2-211/`; and once I listed the result lines of a log with `grep` where the rule asks for the Read tool.
 
 No command was refused.
+
+## Ruling on the acceptance tests (97e3eae)
+Ruling: the tests stand
+
+Ruled on: the 13 files of `tests/acceptance/tests/scheduler_limits/` as committed at 97e3eae, and in `notes.md` the section “Beyond the case texts” with the statement at line 7. No change of a test is asked for, so the freeze can be recorded for these files as they are at 97e3eae; the commit of this ruling changes this file only. Two findings are new, both P3 (18 and 19). Two rulings of section 6 above are corrected (R.7). I built nothing and ran nothing for this ruling: it rests on reading all 13 files against the case texts and the specification, and on reading the run task of the engine on the branch, which holds main at 57ee0d5 (R.11).
+
+### R.1 What the engine does around a launch
+
+Read in `crates/pero-engine/src/run.rs`, `run/close.rs` and `pending.rs`, and in `crates/pero-state/src/file/`.
+
+- The run task leaves the thread of the runtime in one place. `Driver::prepare` hands the lookup of the working directory (`pero_config::resolve_workdir`) to `tokio::task::spawn_blocking`. `start_attempt` calls it for a step and `run_entry` for a hook, an `always` or a notification command; in both it comes after the gate has answered, and before the state with the open attempt is written and the launcher is called.
+- Nothing else on the way of a run of this target changes the thread. A search of `pero-engine`, `pero-state`, `pero-config` and `pero-scheduler` for `spawn_blocking`, `off_thread`, `block_in_place` and `yield_now` finds, outside tests, that call, the same lookup for a notification without a run (`notice.rs`), and in the file store the read of a log, the pages of the history, the log of a command without a run and the calls of prune. The writes of run states and step states, the markers, `create_run` and the read of a result are done in place. One more change of thread exists for a workflow that no case of this target has: a close with a notification list reads the run history before the commands of that list ask the gate (`run/close.rs`), and the file store reads the history on a blocking thread. No workflow text and no configuration text that this target uses has such a list (its space files name pools and a parent and nothing else, and the main file of the fixture is empty), so no case comes there.
+- So these are reached on the thread, within a few polls of the tasks: the first request of a run (`Gate::run`, or `Gate::run_again` for a run that was found), the write of `running`, `step_again` for what was found, every `Gate::step` of a step that is ready (all requests of one look are polled before the first of them is started), the `Gate::step` of an entry, which is the first thing `run_entry` does, the drop of a permit when an end is recorded, the turn of a cancel up to its stop requests and to the request of its `always` entries, and the last write of a run, with `leave()`, which gives the run permit back, right behind it.
+- And these come after a wake from another thread, which no number of turns bounds: the step state `running`, the call of the launcher, and whatever a case can see only behind that launch.
+
+The diagnosis of the author is right, and its sentence “the statement of section 1 holds up to the moment a step gets its place” is exact.
+
+### R.2 The waits are a faithful reading
+
+Every wait of the first table of “Beyond the case texts” is for something its case expects anyway, it is followed by a settling and by the reading the case names, and no expectation is left out. “Needed” says whether, by my reading of the engine, the thing waited for lies behind a lookup; where it does not, a settling alone would do and the wait changes nothing.
+
+| Case | The wait | Needed | Ruling |
+| --- | --- | --- | --- |
+| 83 | the launches of `a` and `c` of R1, after `is_open()` and `steps()` were read | Yes | Stands. `{8, 2, 0}` is read after the settling alone, as the case says; the two launches are the ruling of section 6 and lie behind two lookups, one after the other. |
+| 56, 71, 72 | the event `start a` after `waits_pass(1)` | Yes | Stands, and corrects my ruling (R.7). |
+| 67 | two launches before the cancel | Yes | Stands. The case says that the cancel “asks its attempt to stop”; a cancel that comes during the lookup finds no attempt, so the wait makes the start of the case true. |
+| 67 | after the cancel: the run reads `cancelled`, the active runs are that of `h` alone | No, once the attempt is there | Stands: it is what the case says the settling gives. |
+| 68 | one launch | Yes | Stands: “one step is launched”. The number is then read again after a settling, as exactly one. |
+| 68, 65, 66, 64 | the runs read `running`; `steps()` reads `{1, 1, 1}` or `{8, 2, 0}` | No | Stands. `running` and the place of a step come before any lookup. |
+| 44, 84 | `steps()` reads `{1, 1, 1}`, then a settling, then the same reading again | No | Stands. The request of an entry is made on the thread, and the test has already waited for the launch that precedes it. The second reading after the settling is what keeps a passing value from being a passing moment. |
+| 84, 81, 88, 51, 85, 60 | the write of the run state the case names (`cancelled`, `needs_attention`, `success`, `running`), then a settling | No | Stands: each is the state the case reads next. |
+| 46, 49, 50, 52, 53, 54, 84 | “wait for the end of the run”, “wait until it reads `cancelled`”: the write of that run state, then a settling | The text names the wait | Stands. The settling lets the run task give its permit back and end, which the `reserve` that follows needs (L37, L20); both happen in place behind the write. |
+| 45 | `b running` and `c running` four times each | Yes | Stands. Two writes of `running` for each launch is what `Fixture::launched` of the frozen `engine_core/support.rs` rests on, and the frozen targets `engine_hooks` and `engine_check` count four in the same way. |
+
+None of these waits can make a case pass that should fail: a wait ends only when the thing the case expects is there, and the assertion that follows is made all the same.
+
+### R.3 A case that expects no launch can still fail
+
+Yes, in every such case, and not through the list of launches. A place counts as taken from the moment a request is served (`spec.md` 5.1, L44), and a run that got its place writes `running` before any lookup. So a launch that a limit forbids shows on the thread, at the gate or in a run state that the same test reads in the same place, also when the launch itself has not happened yet:
+
+- a number of the gate: cases 43, 44, 55, 68, 69, 70, 80, 81, 84, 89 and 90 (`steps()`), and 45, 56, 71 and 72 (the pool and `steps()`);
+- a run that must still read `queued`: cases 49, 50, 53, 54, 64 and 79;
+- a run task that has ended: case 52.
+
+The fault table of the author agrees: a global limit that is one too high fails the first group, a pool limit that is one too high the second, a `max_runs` that is one too high the third.
+
+The comparison of the launch list after a settling, taken alone, could miss a wrong launch that is still in its lookup. That is how the frozen `Fixture::settle` describes itself (“it only gives a wrong engine room to do what a case says must not happen”), and it is why these comparisons stand beside a number and never in its place. No test rests on such a comparison alone.
+
+### R.4 A wait under the watchdog hides nothing
+
+Every wait goes through `pero_acceptance::within`, which panics after 60 seconds with the name of what was waited for. The two loops of the target (`steps_read` in `own.rs`, `Stage::until` in `scheduler.rs`) give way with `yield_now` inside `within`, read no clock and sleep nowhere. Such a loop goes back to the runtime at every turn, so the timer of the watchdog can fire; in the fault table of the author case 65 fails under a starter that puts another gate into the engine, and by my reading of that test the loop on `steps()` is the only place where that fault can show. A missing event is a failed test. This is the wait that “Tests and time” of `CLAUDE.md` allows: for a state that the test polls for, with a watchdog that only ends a failing test.
+
+### R.5 Section 1 of `test-cases.md`
+
+The sentence “‘Settled’ means: every task has run as far as it can; it is `Fixture::settle()`” is not exact across a launch: after 32 turns a task that waits for its lookup has not run as far as it can. It stands with a note, and the note is this ruling. It is not a change of the approved design: the sentence defines a word of the harness, no statement of `spec.md` and no expectation of a case changes, and the tests keep the first half of the definition where the second half falls short. The frozen `Fixture::settle` itself says that nothing depends on the number of turns.
+
+The sentence is read as follows, and these are the words for it if the document is opened again (finding 18):
+
+> “Settled” means: every task has run as far as it can on the thread of the runtime; it is `Fixture::settle()`. A settling does not reach a launch: the engine looks the working directory up on a blocking thread after the gate has given the place and before it writes the step as `running` and calls the launcher. Where a case reads a launch, or something that is written only after one, the test waits for that event under the watchdog and then lets the tasks settle.
+
+### R.6 The remaining readings after a settling alone do not race
+
+I went through every reading that follows `Fixture::settle()` or `Stage::settle()` with no wait before it, the list of the author and the files themselves. None reads a launch or anything behind one:
+
+- cases 43, 44 (first stage), 49, 50 and 84 (first two stages): the test has waited for the one launch that is expected; what it then reads of the other step or run (`waiting`, `queued`, `steps()`) was asked before that launch or needs none. In case 84 the cancel drops the waiting request of R2 and its `always` entry asks at once, all on the thread.
+- case 45: the five launches are waited for; the request of `a` of R2 is made in the same poll as those of `b` and `c`.
+- cases 53 to 56, 58, 61, 62, 69 to 72, 79, 80, 81 (first stage), 86, 89 and 90: after the adoptions and `release()` each run task reaches its `run_again`, its `step_again` calls and the request of its ready step without a lookup; an attempt that was found is watched and not launched. In case 89 the end of `a` is recorded from a result that is already there, in place.
+- case 83: the gate and `{8, 2, 0}`. Both requests of R1 are polled in one look, before the first lookup.
+- cases 63 to 68: the turn, `create_run`, the active runs and the file of the last interval need no launch.
+
+What these readings rest on, outside the tests: the file store completes its calls in place (the premise of K3); the engine has no other change of thread before a request to the gate; and `Limits` and `LimitedStarts` add no point at which a task gives way (L2, L6, L23, L24, L43), which the specification already asks of the developer. `is_open()` read as false right after `release()` (cases 53, 54, 61, 69, 70 and the setting H(n)) also rests on `Engine::adopt` completing in place, as the case texts and section 12 say. If a later task puts a change of thread before a request to the gate, these readings fail; they cannot pass wrongly.
+
+### R.7 Two rulings of section 6 above are corrected
+
+Both said “settling” where a launch lay in between. My probes ran on macOS only and passed there; the author found it on Linux.
+
+- “On the kit (cases 45, 56, 71, 72) the launch of a run other than `RID` is read from `Fixture::launches()`, after `waits_pass(1)` and a settling”: it is read after `waits_pass(1)` and the event `start a` of the fixture, as the tests do.
+- “Case 67: after `Engine::cancel` and a few rounds of `let_run` there is one active run and `steps()` is `{8, 1, 0}`”: that holds once both steps were launched before the cancel and the run of `k` reads `cancelled`; the test waits for both.
+
+### R.8 The assertions that a text does not name
+
+None freezes something the design left to the developer. Each follows from a statement of the specification, from a ruling, or from the merged engine and contracts, which the developer of 211 cannot change.
+
+| Cases | Asserted in addition | Ruling |
+| --- | --- | --- |
+| 44, 51, 84, 85 | the run ids: `RID` for the entropy 7 and for `support::start()`, `SECOND` for the entropy 8 | Carried. L41 and L43 pass the one entropy value on unchanged, `RunId::new(start, entropy)` is a contract (`CLAUDE.md`, “Randomness”), and section 12 of the test cases rules `RID` for the entropy 7. In cases 44 and 85 the runs are started by the engine itself. |
+| 46, 51, 52, 88 | the run of the later start is not the first run | Carried: another entropy value, and in cases 46 and 51 also another time of the clock, gives another id (L41, L43). |
+| 46, 49, 53, 54 | the run whose step ended with exit 0 reads `success` | Carried: it is the end the case waits for (X4, X5, X8); the status is the engine’s. |
+| 47 | the whole `RunRef` of the answer, and the run id in the stored context | Carried: L41 names the space and the workflow of the `DueRun`, L42 answers the `run_ref` of the started run. |
+| 48 | after the second start the active runs are that run alone | Carried: the case says that no run exists after the failed start, and L41 and L42 that the second start creates one. The error is asserted by its variant only, as ruled. |
+| 49 | the first run reads `running` while the second is `queued` | Carried: X5, L43. |
+| 50 | the launches are still `a` of the first run alone | Carried: X5; a run that is `queued` or was cancelled before it asked launches nothing. |
+| 64 | one active run after the first turn; two calls of `create_run` after the third turn; the same two active runs | Carried: L40 (“the store is not called”), L42, X10. |
+| 66 | one active run after the first turn | Carried: it is the start of the case, which is case 63 after its first turn. |
+| 67 | `create_run` once for `h` and twice for `k`; the new run of `k` is not the cancelled one | Carried: the ruling of three calls in section 6, L40, L21, X10. |
+| 40 | the whole `Busy` error with the space that is not configured | Carried: `spec.md` 4.3, “the fields are the arguments of the `reserve` call that was refused”. |
+| 44, 49, 53, 54, 55, 69, 70, 73, 79, 80, 81, 89, 90 | the whole list of launches where a case says that a step is launched | Carried: X5, X8, X11. At each of these places the limits and the workflow leave exactly the launches that are listed. Cases 45 and 83 compare sorted lists, which asks less than the order and is enough. |
+| every case on an open gate; 63 to 68 | `is_open()` is true after the `release()` that opens | Carried: L28 with L1, nothing is awaited. |
+
+The assertions on `steps()` in cases 43, 45, 65 and 68 are the additions of section 6; `{8, 1, 0}` in case 67, `{8, 1, 0}` in case 58, `{8, 0, 0}` in case 51 and the `Busy` of case 52 are rulings of section 6 and of section 12 of the test cases. Case 74 asserts that the waker was called at least once and not a number, so both forms of L53 that ruling 3.1 leaves to the developer pass. Case 88 asserts at least one turn of its loop and no number that belongs to Tokio.
+
+The tests use nothing of `pero_scheduler` beyond section 4 of the specification: `Limits::new`, `reserve`, `adopted`, `release`, `is_open`, `steps`, `pools_of`, the four methods of `Gate` with the two permit types, `Reservation::bind`, `OverlapError` with its fields, its text and its equality, and `LimitedStarts::new`, `engine`, `limits` with `StartRuns`.
+
+### R.9 The other direction
+
+I found no test that passes against an implementation the design forbids.
+
+- Every assertion was read against its case text; none asks less than its case. The direct cases and the cases 74 to 78 poll by hand, so nothing in them depends on a turn, and where an order matters the later request is polled first (cases 7, 14, 15), so a gate that serves whoever is polled first fails; in case 26 the later request, whose own `max_runs` would let it in, is polled twice and must stay Pending.
+- I went through the statements L1 to L54 for a neighbour that the 61 faults of the author do not name. Two that I tried in thought are caught: a starter that gives way between `start_run` and `bind` (L42) lets the run ask first, its reservation then counts beside its permit (L38), and the second start of cases 49 and 64 is refused where the case expects a run; a gate that opens at the last `run_again` without `release()` (L28) fails case 80, which reads the gate as held before `release()`.
+- What the acceptance tests cannot see stays with the unit cases and the code review, as before: the log lines (U1 to U4), a waker that calls back (U5), the collections (U6, U7, finding 14), and L2 and finding 16 (nothing that gives way or takes part in the budget inside the gate).
+- Case 34 makes its waiting reservations with `reserve(demo, w, 100, Skip)`. That is sound: a reservation counts as one waiting run of its workflow whatever it was asked with (L33, L34), so the setting does not depend on the decision the row tests. The reason `notes.md` gives for it is not right (finding 19).
+
+The search the author made in the engine after the first Linux run is not a breach of “without reading the implementation code”: the code of 211 does not exist, the lines read are of merged crates, and no assertion was taken from them; every wait is for an event that a case names.
+
+### R.10 Findings
+
+Both P3, for the backlog. Neither asks for a change of a test.
+
+**18. The sentence on “settled” in section 1 of `test-cases.md` is not exact across a launch.** `test-cases.md` section 1, “Engine cases”; `CLAUDE.md`, “Tests and time”. R.5 has the ruling and the words. Two rulings of section 6 of this review had the same flaw and are corrected in R.7.
+
+**19. Two reasons in the record are not exact.** `notes.md`, “How the cases are built”, case 34: it says that with the values of the row itself the second waiting reservation of a row with two would be refused. It would be allowed: the one row with two waiting is `1, queue, 0, 2`, and its two reservations, asked with `1, queue`, would meet holding 0 with waiting 0 and then with waiting 1, which L33 allows both times (the second is the row `1, queue, 0, 1`). The choice of `100, Skip` stands for the reason in R.9. And the comment of `steps_read` in `own.rs` says that what the engine does between the end of an attempt and its next request is not all done on the thread of the runtime; by R.1 the request is made on the thread, and it is the launch behind a place that is not. The helper is right; only its reason is loose. A comment in a frozen file is not worth a change of the freeze.
+
+### Rows for the board
+
+For the row of 211, for the developer and the code reviewer:
+
+“From the ruling on the acceptance tests of 211 (design review 2, last section): the tests stand as committed at 97e3eae. The engine looks the working directory of a command up on a blocking thread before every launch, after the gate has given the place. So the tests read the gate, a run state and a waiting step after a settling, and wait for a launch, and for what is written after one, by its event under the watchdog. A unit test of the developer that goes through the engine does the same. Limits and LimitedStarts add no point at which a task gives way (L2, L6, L23, L24, L43): the readings after a settling rest on that.”
+
+For the rows of 212, 304 and 300, the same text for each:
+
+“From the ruling on the acceptance tests of 211: in a test with the engine in process a settling bounds only what is reached on the thread of the runtime, which for a step, a hook and an always command is everything up to the answer of the gate. A launch comes after a lookup on a blocking thread, and the commands of a notification ask the gate only after a read of the run history, which the file store also makes on a blocking thread. The test cases define settled so: they read Limits::is_open, Limits::steps and the run states after a settling, and wait for a launch, or for a state that is written after one, by its event under the watchdog.”
+
+For the follow-up list, not a row (the backlog):
+
+“From 211 design review 2, findings 18 and 19 (P3): if test-cases.md of 211 is opened again, the sentence on settled in its section 1 gets the words of R.5 of the ruling on the acceptance tests; the reason for case 34 in notes.md and the comment of steps_read in own.rs are not exact. No test changes.”
+
+### R.11 Read and run
+
+Read, whole: the 13 files of the target; `test-cases.md`; in `notes.md` the section “Acceptance tests”; of `spec.md` sections 4 and 5. Of the engine on the branch: the run task in `run.rs` (the run, the wait, the start of an attempt with `prepare`, the turn of a cancel, `finish` and `leave`), `run/close.rs` up to the launch of an entry, `pending.rs`, the lookup in `notice.rs`; of the file store `blocking.rs` and the callers of `off_thread`. Of the frozen support files: the waits and the settling of `engine_core/support.rs`, the launch and end helpers of `engine_cancel/kit.rs` and `engine_adopt/kit.rs`, the bench of `scheduler_schedule/support.rs`, and `within` of the acceptance crate. Searched with `grep` over tracked files: the changes of thread named in R.1, the frozen targets that count `running` four times, and the uses of the types of 211 in the new target.
+
+Not read: the fault matrix files under `target/acc-211/` (the tables of `notes.md` were read), the stand-in of the author, the scratch of the designer.
+
+Not run: anything. No build, no test, no container; nothing on Linux. The statements of R.1 and R.6 are from reading the code, and the runs they agree with are those of the author: 96 passed on macOS and, on the final text, five times on Linux.
+
+`ls -d ~/.pero` found nothing at the start and at the end. Nothing new was left on disk. No command was refused.
