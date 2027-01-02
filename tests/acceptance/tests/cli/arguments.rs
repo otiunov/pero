@@ -126,6 +126,7 @@ fn case_05_secrets_vars_and_run_take_their_names_and_the_flag_json() {
         space: space("demo"),
         workflow: workflow("hello"),
         output: json(on),
+        params: pero_api::cli::ParamArgs::default(),
     };
     assert_eq!(parsed::<RunArgs>(&["demo", "hello"]), run(false));
     assert_eq!(parsed::<RunArgs>(&["demo", "hello", "--json"]), run(true));
