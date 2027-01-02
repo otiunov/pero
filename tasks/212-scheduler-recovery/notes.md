@@ -436,3 +436,73 @@ A second, short container of the same name only listed the two volumes, as uid 1
 ### Leftovers
 
 Under the ignored `target/` of the worktree, removable only with `rm`: `target/dev1-212/` with the outputs of the runs, the two summary files, `summary.py` and `linux/` with the two scripts of the container. The build folder of the worktree was not cleaned, as the brief orders. In the Docker volume `pero-linux-target-137`: the folder `u212d`, owned by uid 1001, empty after `cargo clean`.
+
+## Development, iteration 2
+
+After `code-review-1.md` (changes requested, one P2). The behaviour of `recover`, the frozen tests, `spec.md` and `test-cases.md` did not change. Nothing was merged: `origin/main` is still `80a1c1c`.
+
+### P2-1, closed: tests that call `recover` and read the log
+
+The way taken is the first of section 11 of the specification: unit tests through `recover` with an engine, and `pero-wrapper` as a development dependency of `pero-scheduler`. Why this way: U3 says “a recovery without a marker logs it with zeros” and U4 says “`recover` logs nothing for it”, and only a call of `recover` shows either; and it needs no change of the product code, while the second way would move the whole body of the call into another function for the sake of the tests.
+
+What it costs, exactly what section 11 names: one line in `[dev-dependencies]` of `crates/pero-scheduler/Cargo.toml`, `pero-wrapper = { workspace = true }`, for the three types that the stand-in launcher names, and with it one line in `Cargo.lock`, `"pero-wrapper"` in the dependency list of `pero-scheduler`. The lock line was written by hand and is held by every later run with `--locked`. No feature was turned on and nothing new is compiled: `pero-engine` already depends on the crate.
+
+The new tests are in `crates/pero-scheduler/src/tests/recovery.rs`, a child module of `tests.rs`, so that they use its bench and its store. The store of `tests.rs` got two switches: `fail_active`, under which `active_runs` answers an error, and `extra_active`, addresses that it lists beside the markers and that have no marker. The engine is the merged one with a provider without secrets and a launcher that refuses every start; no run is driven in these tests, so nothing is launched, nothing is spawned, and the tests move no clock. Each test compares every record of the call, as a whole list.
+
+| Test (`tests::recovery::…`) | Holds | Fails under |
+| --- | --- | --- |
+| `a_recovery_without_a_marker_logs_the_line_at_the_end_with_zeros` | U3 (R46) through the call | the line at the end not written |
+| `a_recovery_whose_list_cannot_be_read_logs_nothing` | U4 (R2, R47) through the call; also that the schedule is not released | a line written on the path that answers `Err` |
+| `a_recovery_logs_each_marker_once_and_then_the_line_at_the_end` | R44, R45 and R46 through the call: an address without a marker (`NotActive`, info) and a run without its context (`Failed(NoContext)`, error), then the line at the end with the counts | the line of a marker not written; that line written twice; the line at the end not written |
+
+That each fails under its faults is reasoned from the comparison of the whole list and was not run: I seeded no fault, as the brief orders. One record of such a call is not written by `recover`: the gate writes `the limits are open; run places taken: 0` inside `Limits::release` (211). The tests expect it at its place, between the lines of the markers and the line at the end.
+
+### The P3 findings
+
+- **P3-1, closed.** The two U3 tests on `log_end` compare the whole line.
+- **P3-3, closed.** The comment of `recover` now says that nothing in the crate enforces the order of the loop (KL9) and that a dropped future leaves the gate and the schedule held until a second call (KL7). The words of 4.2 stand before it unchanged.
+- **P3-2, not changed.** R44 fixes the members of the line and not its words, and no sentence of the specification gives words for a run that was given up, so the line stays.
+- **P3-4**: about the frozen cases, not touched.
+
+### Files
+
+`git diff --stat 268a1f3 HEAD`, without this file: `Cargo.lock` +1; `crates/pero-scheduler/Cargo.toml` +1; `src/recover.rs` +7 (comment only); `src/recover/tests.rs` 30 lines changed; `src/tests.rs` 24 lines changed; `src/tests/recovery.rs` new, 220 lines.
+
+### What ran
+
+macOS only, in the order of the brief, each its own command, on the code commit `c1c0dba`; the outputs and the summary are under `target/dev2-212/`.
+
+| What | Result |
+| --- | --- |
+| `ops_wire_prune case_67`, alone and first | 1 passed |
+| `cargo test -p pero-scheduler --lib --locked` | 50 passed (47 + 3 new) |
+| `scheduler_recovery` | 46 passed |
+| `scheduler_limits` | 96 passed |
+| `scheduler_schedule` | 78 passed |
+| `scripts/check.sh`, whole | `==> all checks passed`; 114 lines `test result: ok`, none that is not ok, 5806 passed, 0 failed, 0 ignored |
+| `git diff --exit-code 257d93c HEAD -- tests/acceptance/tests/scheduler_recovery` | empty |
+
+The first run of the unit tests had two of the three new tests red: they did not expect the line of the gate. The expectation was corrected; the product was not touched.
+
+### Not verified
+
+- Nothing ran on Linux in this iteration: the new tests, the changed manifest and the lock line are shown on macOS only.
+- The four faults of P2-1 were not seeded against the new tests; the code reviewer seeds them.
+- No test through `recover` has a run that is driven, finished or left over: the lines of those outcomes are held on `log_outcome` alone, and that `recover` logs nothing for `Driven` is still held by reading (RD3).
+- `scheduler_recovery` ran once, and not with one test thread; the product code did not change since iteration 1.
+
+### Checks around the work
+
+- `ls -d ~/.pero` at the start and at the end: the folder does not exist.
+- `pgrep -fl "pero "` at the end: no process of Pero; the one match is a command of another session that watches a pull request and has the name of the repository in its arguments.
+- `df -h /System/Volumes/Data`: 40 GiB free at the start and before the whole check, 38 at the end. No container was started.
+- No command was refused.
+
+### Slips
+
+- The first state of the new tests was wrong in what it expected (the line of the gate, above).
+- The lookups of two constructors and of the lock entry were made with `grep` and not with the Read tool.
+
+### Leftovers
+
+Under the ignored `target/` of the worktree, removable only with `rm`: `target/dev2-212/` with eight output files and the summary. Nothing new in a Docker volume.
