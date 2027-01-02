@@ -540,6 +540,20 @@ What the probes show and what nothing shows is section 16 of the specification. 
 
 No `pero` binary was started by hand, `pero prune` was not run, no container was used, and nothing was pushed. `ls -d ~/.pero` found nothing at the start and at the end; `pgrep -fl "pero wrapper"` found nothing after the runs. Free disk before the builds: 96 GiB. No command was refused.
 
+## Publish
+
+Attempt 1. The head before this section was 39cfd9c (integration 1 approved); the pushed head is the commit that adds this section.
+
+- `ls -d ~/.pero` found nothing at the start.
+- `git fetch origin`: `origin/main` is still bffecbd and is an ancestor of the head, so nothing was merged, and no cargo command and no container was run. The green runs that stand for this head are those of `integration-1.md`: the whole check on macOS and on Linux (aarch64).
+- The tree was clean.
+- The freeze holds: `git diff --exit-code 97e3eae HEAD -- tests/acceptance/tests/scheduler_limits` is empty.
+- Against `origin/main` the branch changes under `tests/acceptance/` only the 13 new files of `tests/acceptance/tests/scheduler_limits/`. Outside the task folder and `docs/open-questions.md`, the changes are in `crates/pero-scheduler/` only (its `src` and its manifest).
+- The added lines of the diff against `origin/main` (8282 lines that start with `+`) were searched for `/Users/`, `/home/` and `@`: nothing was found.
+- Nothing was changed in code or tests. No command was refused before the push.
+
+Leftovers of the publish, under the worktree’s `target/publish-211/`: `diff-main.patch` (the diff that was searched) and `pr-body.txt` (the body of the pull request).
+
 ## Leftovers
 
 Only `rm` could remove these; they lie in the worktree’s `target/`, which git ignores.
