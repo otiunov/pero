@@ -1,5 +1,56 @@
 # 208-engine-resume: notes
 
+## Publish
+
+Publish, attempt 1, by a developer session whose only job was to publish. No code and no test was changed.
+
+### The merge
+
+Main had moved since integration 1: `origin/main` at abf5bfc, with 175-mcp-wire. `git fetch origin`, then `git merge --no-edit origin/main` into the branch at 23cb73d: merge commit 18a7fac, no conflict, one file auto-merged (`docs/open-questions.md`). The merge brings nothing into `crates/pero-engine`.
+
+### What ran on the merged tree
+
+On the Mac, in the worktree, always `--locked`, each command under a time limit, one at a time, the output under `target/publish-208/`:
+
+| # | Command | Result |
+| --- | --- | --- |
+| a | `cargo test -p pero-acceptance --test ops_wire_prune case_67`, alone and first | 1 passed, 0 failed, 46 filtered out |
+| b | `cargo test -p pero-engine --lib` | 193 passed, 0 failed |
+| b | `cargo test -p pero-acceptance --test engine_resume` | 86 passed, 0 failed |
+| b | `cargo test -p pero-acceptance --test engine_resume_real`, its own command under `timeout 600`, not interrupted | 2 passed, 0 failed; `pgrep -fl "pero wrapper"` afterwards found nothing |
+| c | `scripts/check.sh`, whole, under `timeout 2400` | exit 0, last line `==> all checks passed`; 111 test programs ok, 5543 passed, 0 failed, 0 ignored. Inside it `engine_resume` 86, `engine_resume_real` 2 and every frozen engine target at the numbers of integration 1 |
+
+On Linux, one container (`docker run --rm --init --name pero-linux-publish-208` under `timeout 3300`, image `ubuntu:26.04`, kernel `7.0.12-linuxkit` aarch64, `rustc 1.101.0`): the worktree read-only at `/src`, `pero-linux-cargo` at `/cargo`, `pero-linux-target-137` at `/tgt` with the build in `/tgt/u208p`, `--tmpfs /t:exec,mode=1777`, `target/publish-208/linux/` at `/out` for the two scripts and the logs. None of `--privileged`, host network, `--cap-add`, `--security-opt`, `mount`, `unshare`; no new volume. Root installed `ca-certificates`, `build-essential`, `procps` and `tzdata` and made the user `tester` (1001); the rest ran as that user, offline.
+
+| # | Command | Result |
+| --- | --- | --- |
+| d | `cargo clippy --workspace --all-targets --locked -- -D warnings` | exit 0, no warning and no error |
+| d | `cargo clean` of `/tgt/u208p` | exit 0, 2499 files, 858.5 MiB removed; the folder itself is gone |
+
+The script of the container ended with the exit code 2 only because its last line lists the build folder, which `cargo clean` had removed.
+
+Disk: 140 GiB free at the start, 139 GiB before the container. No other container ran when this one started.
+
+### What was checked on the merged head
+
+- `git status --short`: clean.
+- The freeze: `git diff --exit-code 96f6c9a HEAD -- tests/acceptance/tests/engine_resume tests/acceptance/tests/engine_resume_real` is empty.
+- `git diff --name-status origin/main HEAD`: under `tests/acceptance/` only the 14 new files of `tests/engine_resume/` and `tests/engine_resume_real/`; under `crates/` only `crates/pero-engine/src/` (11 files); beside them `docs/open-questions.md` and the seven files of this task folder. No manifest and no lock file.
+- The diff against main was searched with `git diff -G` for a home path of macOS, a home path of Linux, an at sign and the account name of the machine: no line found.
+- `ls -d ~/.pero`: no such folder, at the start.
+
+### What was not run
+
+- The whole check on Linux on the merged tree: only the lint ran there. The whole check on Linux ran in integration 1, before the merge of 175; on the merged tree it runs on GitHub.
+- The other engine targets as commands of their own; they ran inside the check.
+
+### Leftovers, slips and refused commands
+
+- `target/publish-208/` in the worktree, git-ignored: the logs of the runs, `pr-body.txt`, and `linux/` with the two scripts and the logs of the container.
+- No container is left (`docker run --rm`), and nothing of this step is left in the build volume.
+- Refused commands: none.
+- Slips: result lines of the logs were collected with `grep`, and those of the check log were summed with `target/it1-208/sum.py` of the integration tester, because the check log is too large for one read.
+
 ## Development 1
 
 Step 3, iteration 1, on 8673eee. `Engine::resume` and `ResumeError` as the approved specification says, all inside `crates/pero-engine`. No file under `tests/acceptance/` was touched, no contract type, no public trait of the engine and no `Gate` was changed, and no dependency was added. The prototype of the designer, the probes of the reviewers and the stand-in of the test author (`target/design1-208`, `target/design2-208`, `target/dr1-208`, `target/dr2-208`, `target/acc-208`) were not read.
