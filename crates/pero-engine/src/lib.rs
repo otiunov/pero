@@ -49,9 +49,16 @@
 //! [`check_result`] is the function that judges: a checker calls it where its time and its
 //! stack are bounded from outside, and nothing that runs for an engine calls it.
 //!
+//! [`Engine::cancel`] records a cancel request in the run state and answers at once. The
+//! run task of the run acts on it at its next turn: it asks every command that runs to
+//! stop, through the wrapper, marks the steps that have not started, records the ends of
+//! the attempts, runs the `always` hooks and writes `cancelled` last. The engine sends no
+//! signal and holds no timer for the grace: both are the wrapper's. A run that rests is
+//! taken up again for its cancel, and a run whose documents cannot be taken up is given up:
+//! its wrappers are asked to stop and the run is written `cancelled` at once.
+//!
 //! What this crate does not do yet, each with a task of its own: the checker that starts a
-//! process for a check, rerun and resume, cancel. Until then nothing here asks a wrapper
-//! to stop its command, and nothing drives a run that rests.
+//! process for a check, rerun and resume.
 //!
 //! The engine takes its time from the clock it was built with. It awaits three kinds of
 //! sleep: the wait of a step for its retry, the wait of [`WATCH_POLL`] between two looks
@@ -64,6 +71,7 @@
 
 mod adopt;
 mod attempt;
+mod cancel;
 mod check;
 mod checker;
 mod engine;
@@ -83,6 +91,7 @@ mod watch;
 mod tests;
 
 pub use adopt::Adoption;
+pub use cancel::Cancel;
 pub use check::{
     CheckError, CheckField, JsonFault, MAX_CHECK_DETAIL_CHARS, MAX_RESULT_BYTES, MAX_SCHEMA_BYTES,
     check_detail, check_result,
@@ -96,7 +105,8 @@ pub use environment::{
     base_environment, close_environment, error_line, is_reserved, param_text, step_environment,
 };
 pub use error::{
-    AdoptError, DETAIL_BAD_RESULT, DETAIL_NO_RESULT, RunError, StartRunError, StepStartError,
+    AdoptError, CancelError, DETAIL_BAD_RESULT, DETAIL_NO_RESULT, DETAIL_STOPPED_EARLY, RunError,
+    StartRunError, StepStartError,
 };
 pub use gate::{Gate, Unlimited};
 pub use launch::{StartedAttempt, StepLaunch, StepLauncher, StopFn};

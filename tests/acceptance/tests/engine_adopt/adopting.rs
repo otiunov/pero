@@ -5,7 +5,7 @@ use std::path::Path;
 
 use pero_contracts::ContentHash;
 use pero_contracts::api::{RunRef, RunSummary};
-use pero_contracts::state::{RunRequest, RunRequestKind, RunState, RunStatus, StepStatus};
+use pero_contracts::state::{RunState, RunStatus, StepStatus};
 use pero_engine::{AdoptError, Adoption};
 use pero_state::NewRun;
 
@@ -14,8 +14,8 @@ use crate::kit::{
     start_run, write_file,
 };
 use crate::support::{
-    CHAIN, HEAD, ONE, PAR, alice, assert_status, at, context, ended, names, rid_ref, run_state,
-    space, waiting,
+    CHAIN, HEAD, ONE, PAR, assert_status, at, context, ended, names, rid_ref, run_state, space,
+    waiting,
 };
 
 // ------------------------------------------------------------------ case 1
@@ -451,35 +451,6 @@ async fn case_06_a_run_that_lost_its_state_after_the_store_took_it() {
         matches!(second, Err(AdoptError::NoRunState { .. })),
         "{second:?}"
     );
-    assert_eq!(kit.fx.active().await, vec![rid_ref()]);
-}
-
-// ------------------------------------------------------------------ case 7
-
-#[tokio::test(flavor = "local")]
-async fn case_07_a_run_with_a_cancel_request_is_not_adopted() {
-    let kit = Kit::bare();
-    let requested = RunState {
-        requests: vec![RunRequest {
-            kind: RunRequestKind::Cancel,
-            by: alice(),
-            at: at(50),
-        }],
-        ..run_state(RunStatus::Running, None)
-    };
-    kit.seed_with(&new_run(ONE), &[kit.open_with("a", &p1())], &[requested])
-        .await;
-    kit.launcher.script(&p1(), Liveness::Alive);
-    let engine = kit.engine();
-
-    let answer = kit.adopt_at(&engine, 100).await;
-    assert!(
-        matches!(answer, Err(AdoptError::CancelRequested { .. })),
-        "{answer:?}"
-    );
-    kit.fx.settle().await;
-    assert_eq!(kit.fx.names(), names(&[]));
-    assert_eq!(kit.launcher.questions(&p1()), 0);
     assert_eq!(kit.fx.active().await, vec![rid_ref()]);
 }
 
