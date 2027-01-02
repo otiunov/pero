@@ -1,5 +1,84 @@
 # 167-cli-run-changes: notes
 
+## Development 1
+
+Development, iteration 1, from `spec.md` and `test-cases.md` of design 2 and the frozen acceptance tests at 56d587e. The prototype of the designer, the probes of the reviewers and the stand-in of the acceptance test author (`target/design1-167/`, `target/design2-167/`, `target/dr1-167/`, `target/dr2-167/`, `target/acc-167/`) were not read. No file under `tests/acceptance/` was touched.
+
+### What was built, file by file
+
+- `crates/pero-api/src/cli/run_changes.rs` (new, 308 lines): everything of section 5 but `RunArgs` and `run`.
+  - `ParamArgs { values }`, with `clap::Args` and `clap::FromArgMatches` written by hand as section 5.2 suggests: a private struct `Occurrences` with `#[derive(clap::Args)]` and the one field `#[arg(long = "param", value_name = "NAME=VALUE")] params: Vec<Param>` builds the option, and `ParamArgs` collects what it read. The two update functions replace the value with what the two reading functions return. `Occurrences` has an ordinary comment and no doc comment, so that only the line of the option is a help text.
+  - `Param { name, value }` (`pub(crate)`), the one parsed `--param`, with a `FromStr` that splits at the first `=` and trims nothing, and its error `ParamError` (`pub(crate)`, `thiserror`): `NoEquals { argument }` with the reason of section 5.2, and `Name(ParamNameError)`, transparent, so its text is the text of the name error unchanged.
+  - The repeated name: `clap::Error::new(ErrorKind::ArgumentConflict)` with `ContextKind::InvalidArg` and `ContextKind::PriorArg` both `--param <name>=<VALUE>`. The first name that stands a second time, in the order of the command line, is the one that is named. The error holds no value.
+  - `value_of(kind: Option<ParamType>, text: String) -> ParamValue` (`pub(crate)`), the conversion of section 5.3, without an error, and the private `number_of`, which checks the first and the last character and then asks `serde_json::from_str::<serde_json::Number>`.
+  - `typed(client, space, workflow, params)` (`pub(super)`): no request and an empty map for an empty `ParamArgs`; otherwise `workflow_show` through `ask`, and of the answer only `definition.params`.
+  - `RerunArgs`, `ResumeArgs`, `CancelArgs` and `rerun`, `resume`, `cancel`, each one request through `ask`, `json_line` or the text of section 5.4, and `emit`.
+- `crates/pero-api/src/cli/mod.rs`: the five places of WRK2 and no other, 11 added and 5 removed lines. `pub(crate) mod run_changes;` (the form that WRK2 allows, because the unit cases 39 and 40 name `Param`, `ParamError` and `value_of`); the `pub use` statement of the seven names; the two lines of the field `params`; the doc comment and the body of `run`, which now gets its map from `run_changes::typed`; and the `use` of `std::collections::BTreeMap` is gone.
+- `crates/pero-api/src/tests/cli_run_changes.rs` (new): the unit cases 39 to 43, as seven tests. Case 39 is `the_conversion_gives_each_text_the_value_of_its_type_and_refuses_nothing` (38 texts, each for the four types and without a definition); case 40 is `one_param_is_split_at_its_first_equals_sign_and_nothing_is_trimmed`; case 41 is `param_args_collects_the_occurrences_and_refuses_a_name_that_stands_twice`; case 42 is three tests (`a_writer_that_fails_gives_the_output_error_of_every_command`, `every_command_writes_once_when_it_succeeds`, `a_command_that_fails_writes_nothing_and_sends_nothing_more`, the last one over the six situations, five kinds of failure of the cases 34 to 37, with and without `--json`); case 43 is `run_asks_the_definitions_first_and_stops_when_they_do_not_come`. The file has its own `Canned`, `Counting` and `Refusing`, because those of `tests/cli_commands.rs` are private to that file and WRK4 allows one line there.
+- `crates/pero-api/src/tests.rs`: the line `mod cli_run_changes;` behind `mod cli_commands;`, and the line `params: crate::cli::ParamArgs::default(),` in the one `RunArgs` literal (2 added, 0 removed).
+- `crates/pero-api/src/tests/cli_commands.rs`: the same one line in its one `RunArgs` literal (1 added, 0 removed).
+
+No file of the crate `pero`, of `stub/`, of `server/`, of the contracts or of another crate changed; `Cargo.toml` and `Cargo.lock` are as they were; no dependency is new.
+
+### Departures from the specification
+
+None. Two places where the specification leaves a choice: the module is `pub(crate) mod run_changes;`, and the conversion function takes the type of the definition (`Option<ParamType>`) and the text, not the whole definition, so that it can read nothing else of it (CNV6). For whole numbers that fit no 64-bit type, case 39 asserts `is_f64()` and no text, as design review 1 advises.
+
+### Acceptance test defects
+
+None found. No acceptance test was changed.
+
+### The runs
+
+macOS (arm64, rustc 1.101.0, `--locked`, in the worktree; the output of each is under `target/dev1-167/`):
+
+| Run | Result | Log |
+| --- | --- | --- |
+| `cargo test -p pero-acceptance --test ops_wire_prune case_67 --locked`, alone and first | 1 passed, 46 filtered out | `01-case67.log` |
+| `cargo test -p pero-acceptance --test cli_run_changes --locked`, three times | 43 passed, 0 failed, each time | `02-new-target-1.log`, `03-new-target-2.log`, `04-new-target-3.log` |
+| `cargo test -p pero-acceptance --test cli --test cli_wire --test skeleton --locked` | 54, 27 and 42 passed | `05-frozen-targets.log` |
+| `cargo test -p pero-api -p pero --locked` | `pero` 40 passed; `pero-api` 143 passed (136 and the seven new ones) | `06-unit.log` |
+| `scripts/check.sh`, whole | exit code 0, last line `==> all checks passed` | `07-check.log` |
+
+Every test passed at its first run; no product line changed after the first build.
+
+Linux (one container, `pero-linux-dev1-167`; kernel 7.0.12-linuxkit aarch64, 12 processors, rustc 1.101.0; `docker run --rm --init` under an outer `timeout`, image `ubuntu:26.04`, the volumes `pero-linux-cargo` at `/cargo` and `pero-linux-target-137` at `/tgt` with the build in `/tgt/u167d`, `--tmpfs /t:exec,mode=1777` for the home and the temporary folders, the worktree read-only at `/src`, `target/dev1-167/linux/` for the two scripts and the log `run.log`). Root in the container only installed `ca-certificates`, `build-essential`, `procps`, `tzdata` and `curl`, made the user with the id 1001 and the folder `/tgt/u167d`, and started the rest as that user. Before it: no container was running, and `df -h /System/Volumes/Data` showed 87 GiB free.
+
+| Run | Result |
+| --- | --- |
+| `cargo test -p pero-acceptance --test ops_wire_prune case_67 --locked`, alone and first | 1 passed, 46 filtered out |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | clean, exit code 0 |
+| `cargo test -p pero-acceptance --test cli_run_changes --locked` | 43 passed, 0 failed |
+| `cargo test -p pero-api --locked` | 143 passed, 0 failed |
+| `cargo clean` of `/tgt/u167d` | exit code 0, 8991 files, 3.5 GiB removed; the folder itself is gone |
+
+The container ended with the exit code 0 and is gone.
+
+`ls -d ~/.pero` at the start and at the end on the Mac, and for the user of the container before and after its tests: no such folder.
+
+### What was not run
+
+- The seeded faults 54 to 60 and 66 to 70: they are the code reviewer's.
+- On Linux: the targets `cli`, `cli_wire` and `skeleton`, the unit tests of the crate `pero` (no file of it changed) and `scripts/check.sh` as a whole. The new target was run once there, and three times on the Mac.
+- `pero rerun`, `pero resume` and `pero cancel` through the binary, which 172 wires, and anything against a `pero daemon` process.
+
+### For the reviewer
+
+- The first build in the worktree and the first build in the container each printed `Compiling` for every crate and finished in about 11 seconds. I did not look for the reason (a compiler cache is one explanation); the new target cannot compile without the product code, and the binary of the cases 61 to 65 is built by the harness from this tree, so the results do not rest on it.
+- `ParamError::NoEquals` holds the whole argument. That argument has no `=`, so it holds no value of a parameter (reading case 49).
+
+### Leftovers
+
+Scratch files that only `rm` removes, all under the git-ignored folder `target/` of the task worktree:
+
+- `target/dev1-167/`: the seven logs of the Mac, and `linux/` with `root.sh`, `user.sh` and `run.log`.
+
+The build output of this session on the Mac is in the worktree's own `target`, which is not cleaned. In the Docker volume `pero-linux-target-137` nothing of this session is left.
+
+### Slips and refused commands
+
+No command was refused. One slip: the result lines of four logs (`03` to `06`) were searched with `grep` and not read with the Read tool; every other log was read with the Read tool.
+
 ## Acceptance tests
 
 Step 2a, from `spec.md` and `test-cases.md` of design 2, approved by `design-review-2.md`. No implementation code of this task exists, and none was read. The prototype of the designer and the probes of the reviewer (`target/design1-167/`, `target/design2-167/`, `target/dr1-167/`, `target/dr2-167/`) were not read.

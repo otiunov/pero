@@ -11,6 +11,7 @@
 //! user id 0 reports that through `skipped_for_root` (156, UT2).
 
 mod cli_commands;
+mod cli_run_changes;
 mod limits;
 mod mcp;
 mod server;
@@ -747,6 +748,7 @@ async fn run_prints_the_run_id_alone_and_does_not_hide_a_failure() {
         space: space(),
         workflow: workflow(),
         output: OutputArgs::default(),
+        params: crate::cli::ParamArgs::default(),
     };
 
     let backend = Fixed::new(Ok(run_response()));

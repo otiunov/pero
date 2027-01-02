@@ -162,6 +162,7 @@ async fn five<W: Write + Default>(
         space: space(),
         workflow: workflow(),
         output,
+        params: crate::cli::ParamArgs::default(),
     };
     let result = bounded("the command run", run(args, client, &mut out)).await;
     results.push(("run", result, out));
