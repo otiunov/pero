@@ -544,3 +544,64 @@ No command was refused.
 - The first run of the unit tests had one red test, my own: the log line of a copy that does not parse said "is not a workflow", which is the text of the file of case 61 that the test looks for. The private message now says "does not parse". `ManualIntervalError::Parse` keeps the words of 4.4.
 - The first run of the linter refused a test that asserted on a constant; the size of the entry is now asked from a function.
 - The acceptance target passed at its first run; nothing in it was read as wrong, and there is no entry under "Acceptance test defects".
+
+## Publish
+
+Attempt 1. No code and no test was changed in this step.
+
+### What was merged
+
+The branch was at `5e9b2b2` (code review 1 and integration 1 approved). Main had moved by one commit, to `6495c0f`, which is task 207 (rerun with reuse). `origin/main` was merged into the branch with an ordinary merge commit, `f3d0c94`, without a conflict; git merged `docs/open-questions.md` by itself. The merge changes nothing in `crates/pero-scheduler/`, `crates/pero-state/`, `crates/pero-contracts/`, `Cargo.lock`, `Cargo.toml` or `tests/acceptance/tests/scheduler_schedule/`.
+
+### The three points of code review 1, section 5, for the later of 207 and 210
+
+210 is the later one.
+
+1. **`crates/pero-scheduler/src/start.rs` still builds against the bounds of `start_run`.** It does. The `impl` block of `start_run` in `crates/pero-engine/src/engine.rs` has the same six bounds as before (`S: RunStore + WorkflowStore`, `P: SecretProvider`, `L: StepLauncher`, `G: Gate`, `H: HistoryStore`, `C: ResultChecker`, each `'static`), and `start.rs` has them word for word. The signatures of `Engine::start_run`, `RunStart::scheduled` and `StartedRun::run_ref` are as they were. The crate builds and is clean under the linter on both systems.
+2. **`engine::case_68` and `engine::case_69` of `scheduler_schedule` still pass.** Both pass, by name and inside the whole target, on the Mac; inside the whole target on Linux.
+3. **The run state is still the last write of a creation.** It is. As 207 left it, `start_run` reads the accepted copy, then calls the private `create`, which builds a `Creation` and calls `create_run`; `rerun` ends in the same `create_run`. `create_run` builds one `NewRun` (the run state, the context, the workflow bytes and every step state, a reused step among them with the status `reused`) and makes exactly one writing call of the store, `RunStore::create_run`, in a loop that only repeats it for a taken id. After that call it writes nothing: it logs, takes the place in the list of the engine and starts the run task. Before it, neither `start_run` nor `rerun` writes anything: `rerun` only reads (`run_state`, `run_context`, `step_states` of the base, the look at the output folders, `is_alive` of the launcher). The order inside that one call is that of `pero-state`, which 207 did not touch: `FileStore::create` writes the marker, then the workflow copy, the context, the step states, and the run state last (`write_new_run`, steps 5 to 8 of N5). So K2 and K3 of the specification rest on what they rested on before. A rerun writes `Trigger::Rerun`, which settles no fire time (S20).
+
+### What ran
+
+Every command under an explicit time limit, the output in `target/publish-210/`. No `pero` process was started by hand and `pero prune` was not run.
+
+**macOS** (rustc 1.101.0), in the worktree with its own `target`, at the merge `f3d0c94`:
+
+- `ls -d ~/.pero`: no such folder. `df -h /System/Volumes/Data`: 86 GiB free before the check, 90 GiB before the container.
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67 --locked`, alone and first: 1 passed, 46 filtered out.
+- `cargo test -p pero-scheduler --locked`: 13 passed, 0 failed.
+- `cargo test -p pero-acceptance --test scheduler_schedule --locked`: 78 passed, 0 failed, in 0.27 s.
+- The same target with `engine::case_68`, and with `engine::case_69`: 1 passed and 77 filtered out, each.
+- `scripts/check.sh`, once: exit code 0, "all checks passed"; 107 lines `test result: ok`, no `FAILED` and no `panicked at` (`target/publish-210/06-check.txt`). The two programs more than in the earlier runs are the targets `engine_rerun` and `engine_rerun_real` of 207. Neither of the two known flaky tests of task 174 failed, so nothing was rerun. After the check `pgrep -fl "pero wrapper"` found nothing.
+
+**Linux**, one container `pero-linux-publish-210` (`docker run --rm --init` under `timeout 3300`, image `ubuntu:26.04`, kernel `7.0.12-linuxkit` aarch64, 12 processors, rustc 1.101.0, tzdata `2026f`), at the same merge: the worktree read-only at `/src`, `pero-linux-cargo` at `/cargo`, `pero-linux-target-137` at `/tgt` with the build in `/tgt/u210p/t`, `--tmpfs /t:exec,mode=1777` for the home and the temporary folders. Root in the container installed `ca-certificates`, `build-essential`, `procps` and `tzdata` and made the user `tester` (1001); everything else ran as that user with `--locked --offline`.
+
+- `cargo clippy --workspace --all-targets --locked --offline -- -D warnings`: exit code 0.
+- `cargo test -p pero-scheduler`: 13 passed, 0 failed.
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67`, before the target: 1 passed, 46 filtered out. It was not in the list of the main session; it is the usual first program of the acceptance crate.
+- `cargo test -p pero-acceptance --test scheduler_schedule`: 78 passed, 0 failed, in 0.05 s.
+- `cargo clean` of `/tgt/u210p/t`: 7435 files, 2.8 GiB removed. No wrapper process was left. The container ended with exit code 0 and is gone.
+
+### What was checked
+
+- The tree was clean before the merge and after the runs.
+- `git diff --exit-code 5a037e6 HEAD -- tests/acceptance/tests/scheduler_schedule tests/acceptance/Cargo.toml` is silent.
+- `git diff --name-only origin/main HEAD -- tests/acceptance` names the eleven files of `tests/acceptance/tests/scheduler_schedule/` and `tests/acceptance/Cargo.toml` and nothing else.
+- No changed line of `git diff origin/main HEAD` holds a path of a home folder, the user name of this machine or an email address.
+- The home folder has no `.pero`. No pull request was open before this one.
+
+### What was not run
+
+- The whole check on Linux at the merge: the container ran the linter over the workspace and the programs of this task. The whole workspace on Linux is the check of GitHub Actions on the pull request.
+- The engine targets of 207 (`engine_rerun`, `engine_rerun_real`) alone or on Linux: they ran inside the check on the Mac only.
+- No repeated rounds, no seeded fault, no measurement.
+
+### Left on disk
+
+- In the worktree, ignored by git: `target/publish-210/` with the logs `01-case67.txt` to `06-check.txt`, the body of the pull request, and `linux/` with the three scripts and the logs of the container. Only `rm` removes it. The worktree's own `target` holds the build of the check and was not cleaned.
+- On the Docker volume `pero-linux-target-137`: the folder `u210p`, owned by uid 1001, emptied by `cargo clean`.
+- No container and no process of this session is left.
+
+### Slips and refused commands
+
+No command was refused. One search named a file that does not exist (a guessed file name in `crates/pero-state/src/`); `grep` answered with a warning.
