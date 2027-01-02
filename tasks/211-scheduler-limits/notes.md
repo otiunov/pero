@@ -351,6 +351,77 @@ Only `rm` could remove these; they lie in the worktree’s `target/`, which git 
 
 No scratch build folder was made.
 
+## Development 2
+
+Development, iteration 2, on `code-review-1.md` (no P0 or P1, five P2 on tests, five P3). Main is still `bffecbd`, which the branch holds: nothing was merged.
+
+### What changed
+
+Two files, both in `crates/pero-scheduler/`: `src/limits.rs` (product code, three small changes) and `src/limits/tests.rs` (eleven new unit tests, two changed). Nothing else in the crate, nothing outside it but this file. No dependency, no manifest and no `Cargo.lock` change. No departure from the specification.
+
+Product code:
+
+- Finding 6: `State::pass` no longer drops the waker of the request whose own poll it serves. It returns that waker, and `StepWait::poll` drops it after the borrow of the state has ended, with the waker that a later poll replaces. The other callers of `pass` name no request of their own and get `None`.
+- Finding 9: the line of the opening (L48) now reads `the limits are open; run places taken: N`, which is right for one place too. The specification does not fix the text and no frozen test compares it; the two unit assertions of U3 that read it were changed with it.
+- Finding 8: `impl fmt::Debug for Limits` was removed: nothing uses it and the specification does not name it.
+
+### The findings, one by one
+
+Every new test was seen to fail under the fault its finding names. The faults were seeded only in a scratch copy of the tree (an export of the index under `target/dev2-211/tree/`, built in `target/dev2-211/build`, which `cargo clean` cleared afterwards), each behind a switch read from an environment variable, one fault per run of `cargo test -p pero-scheduler --lib --offline`. Without a fault the copy gave 38 passed. No tracked file of the worktree ever held a fault.
+
+| Finding | Closed by | Fault, and what failed under it |
+| --- | --- | --- |
+| 1 (P2) | `finding_1_a_freed_place_goes_past_a_request_whose_pool_is_full`, `finding_1_the_pass_of_a_polled_request_goes_past_a_full_pool` | `continue` made `break` in the pass: both failed, nothing else |
+| 2 (P2) | `finding_2_the_opening_serves_no_run_request_past_an_earlier_one` | `Flow::serve` gives a place to every waiting request that fits its own `max_runs`: it failed alone |
+| 2 (P2) | `finding_2_a_dropped_waiting_run_request_lets_the_next_be_served` | the drop of a run request serves only when the dropped request had been served: it failed alone |
+| 3 (P2) | `finding_3_a_run_permit_dropped_on_a_held_gate_serves_nothing` | `if open` removed where a run permit is dropped: it failed alone. `Flow::is_empty` without the line of the waiting requests: it and the next test failed |
+| 3 (P2) | `finding_3_a_run_request_dropped_on_a_held_gate_serves_nothing` | `if open` removed in the drop of a run request: it failed alone |
+| 3 (P2) | `finding_3_a_dropped_reservation_leaves_the_awaited_run_of_its_workflow` | `Flow::is_empty` without the line of the awaited runs: it failed alone |
+| 4 (P2) | `finding_4_nothing_is_served_in_a_pool_above_its_limit` | `<` made `!=` in the room of a pool: it failed alone |
+| 5 (P2) | `finding_5_a_second_release_does_not_open_a_gate_that_awaits_a_run` | a second `release()` opens a gate that is not open: it failed alone |
+| 6 (P3) | the fix above, and `finding_6_a_waker_may_call_the_gate_when_it_is_dropped`: a waker that calls the gate when it is woken and when its last clone is dropped, for a request served by its own poll, for a waker replaced by a later poll (step and run) and for a dropped waiting request | the code before the fix (the waker dropped inside the borrow): it failed alone with `RefCell already mutably borrowed`. It also fails when a later poll keeps the old waker, for a step and for a run |
+| 7 (P3) | `finding_7_a_request_is_woken_through_the_waker_of_its_last_poll`, for a step request and a run request | the replacement of the waker removed, once for the run request and once for the step request: it failed both times |
+| 8 (P3) | `Debug for Limits` removed | no test: the build and the lint hold it |
+| 9 (P3) | the wording of the opening line, as above | the two assertions of U3 read the new text |
+| 10 (P3) | the unit case of design review finding 16 now polls a run request of a caller whose budget is used up as well as a step request | not seeded: the case already failed under its own fault in iteration 1 and the added lines are of the same form |
+
+Nothing is left for the backlog from this review.
+
+One thing happened on the way: the first whole check of this iteration stopped at the linter, which rejects a waker whose `wake` does nothing (`clippy::manual_noop_waker`) in the new test of finding 6. The waker now calls the gate when it is woken too; the three faults of finding 6 and 7 were run again on that text, with the same result. That check is not counted below.
+
+### The runs
+
+**macOS**:
+
+| Run | Result |
+| --- | --- |
+| `cargo test -p pero-acceptance --test ops_wire_prune case_67 --locked`, alone, first | 1 passed |
+| `cargo test -p pero-scheduler --lib --locked` | 38 passed (27 of iteration 1 and 11 new) |
+| `cargo test -p pero-acceptance --test scheduler_limits --locked`, three times, the third with `-- --test-threads=1` | 96 passed each |
+| `cargo test -p pero-acceptance --test scheduler_schedule --locked` | 78 passed |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | clean |
+| `scripts/check.sh` | exit 0, “all checks passed” |
+
+The three runs of `scheduler_limits` and the run of `scheduler_schedule` were made before the waker of the finding 6 test got its body, which changed one unit test and no product code; the whole check, which runs both targets, came after it.
+
+**Linux**, one container `pero-linux-dev2-211`, started as in iteration 1 (`docker run --rm --init` under `timeout 3300`, image `ubuntu:26.04`, kernel `7.0.12-linuxkit` aarch64, rustc 1.101.0, the worktree read-only at `/src`, the build in `/tgt/u211d` of the volume `pero-linux-target-137`, everything but the packages and the user as uid 1001 with `--locked --offline`), with a script that has no loop:
+
+| Run | Result |
+| --- | --- |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | clean |
+| `cargo test -p pero-acceptance --test scheduler_limits --locked`, three times | 96 passed each |
+| `cargo test -p pero-scheduler --lib --locked` | 38 passed |
+| `cargo clean` of `/tgt/u211d` | 7,470 files, 2.8 GiB removed |
+
+No test failed and then passed. The freeze command `git diff --exit-code 97e3eae HEAD -- tests/acceptance/tests/scheduler_limits` is empty and no other file under `tests/acceptance/` differs from main. `pgrep -fl "pero wrapper"` found nothing after the check. `ls -d ~/.pero` found nothing at the start and at the end. Free disk: 131 GiB before the check, 134 GiB before the container. The folder `target/cr1-211/` of the reviewer was not read. Nothing was pushed and no command was refused.
+
+### Leftovers of development 2
+
+Only `rm` could remove these; they lie in the worktree’s `target/`, which git ignores.
+
+- `target/dev2-211/`: the outputs of the runs (`ops-case67.log`, `lib-1.log`, `lib-2.log`, `limits-1.log`, `limits-2.log`, `limits-3-single.log`, `schedule.log`, `clippy.log`, `check.log`, `check-2.log`, `linux.log`, the thirteen `f-*.log` and four `g-*.log` of the fault runs); `tree/`, the scratch copy of the tree with the fault switches (its build folder `build/` was removed whole by `cargo clean`); and `linux/root.sh` and `linux/user.sh`;
+- in the Docker volume `pero-linux-target-137`: the folder `u211d`, as after iteration 1.
+
 ## Design, iteration 2: the findings of design review 1
 
 `design-review-1.md` has one P1, one P2 and ten P3. Every one is listed, with where it is answered. “Spec” is `spec.md`, “cases” is `test-cases.md`. No statement and no case of iteration 1 was renumbered.

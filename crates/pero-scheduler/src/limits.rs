@@ -168,11 +168,13 @@ impl State {
 
     /// The pass: serves the waiting step requests in the order of arrival, each one for
     /// which a place of the global limit and, when it has a pool, a place of that pool is
-    /// free. The waker of the request `own` is not collected: that request is being polled.
-    fn pass(&mut self, max_steps: u32, own: Option<u64>, woken: &mut Vec<Waker>) {
+    /// free. The waker of the request `own` is not woken, because that request is being
+    /// polled: it is the answer, for the caller to drop when the borrow has ended.
+    fn pass(&mut self, max_steps: u32, own: Option<u64>, woken: &mut Vec<Waker>) -> Option<Waker> {
         if !self.open {
-            return;
+            return None;
         }
+        let mut own_waker = None;
         let mut served = Vec::new();
         for (id, waiter) in &self.step_waiting {
             if self.steps_taken >= max_steps {
@@ -190,11 +192,14 @@ impl State {
         for id in served {
             if let Some(waiter) = self.step_waiting.remove(&id) {
                 self.step_served.insert(id);
-                if own != Some(id) {
+                if own == Some(id) {
+                    own_waker = Some(waiter.waker);
+                } else {
                     woken.push(waiter.waker);
                 }
             }
         }
+        own_waker
     }
 
     /// Opens the gate and serves the waiting run requests of every workflow. Answers the
@@ -231,7 +236,8 @@ impl Shared {
         {
             let mut state = self.state.borrow_mut();
             state.free_step(pool);
-            state.pass(self.max_steps, None, &mut woken);
+            // No request is being polled, so the pass keeps no waker back.
+            let _ = state.pass(self.max_steps, None, &mut woken);
         }
         wake(woken);
     }
@@ -281,16 +287,6 @@ pub(crate) fn ended_of(started: StartedRun) -> Ended {
 /// The limits of one daemon: the gate of the engine.
 pub struct Limits {
     shared: Rc<Shared>,
-}
-
-impl fmt::Debug for Limits {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("Limits")
-            .field("max_steps", &self.shared.max_steps)
-            .field("open", &self.is_open())
-            .finish_non_exhaustive()
-    }
 }
 
 impl Limits {
@@ -608,7 +604,7 @@ impl Limits {
 }
 
 fn log_opening(taken: u64) {
-    log::info!("the limits are open: {taken} run places are taken");
+    log::info!("the limits are open; run places taken: {taken}");
 }
 
 impl Gate for Limits {
@@ -809,8 +805,9 @@ impl Future for StepWait {
                 Some(id) => {
                     if !state.step_served.contains(&id) {
                         // A waiting request that is polled makes the pass before it
-                        // answers.
-                        state.pass(max_steps, Some(id), &mut woken);
+                        // answers. When the pass serves this request, its waker comes back
+                        // and is dropped after the borrow.
+                        old_waker = state.pass(max_steps, Some(id), &mut woken);
                     }
                     if state.step_served.remove(&id) {
                         true
