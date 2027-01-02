@@ -22,8 +22,18 @@
 //! no folder itself.
 //!
 //! [`manual_interval`] gives the interval of a manual run that is started without dates.
+//!
+//! [`Limits`] is the gate of the engine: the global limit on concurrent commands, the pools
+//! of the spaces, shared with the parent space, and the parallel runs of one workflow. It
+//! never refuses a request, it only makes it wait. Whether a new run is created at all is
+//! decided before, by [`Limits::reserve`]: start it, let it wait in the queue of one, or
+//! skip it. [`LimitedStarts`] is the starter of the schedule that takes that decision for
+//! every fire time. The gate starts held, counts at once what a restart found running, and
+//! admits nothing new until [`Limits::release`] was called and every adopted run that
+//! already ran has told its place.
 
 mod error;
+mod limits;
 mod manual;
 mod read;
 mod scheduler;
@@ -32,7 +42,8 @@ mod start;
 #[cfg(test)]
 mod tests;
 
-pub use error::{LoadError, ManualIntervalError};
+pub use error::{LoadError, ManualIntervalError, OverlapError};
+pub use limits::{Limits, Reservation, RunPermit, StepPermit};
 pub use manual::manual_interval;
 pub use scheduler::{EntropySource, Scheduler};
-pub use start::{DueRun, StartRuns, Started};
+pub use start::{DueRun, LimitedStarts, StartRuns, Started};
