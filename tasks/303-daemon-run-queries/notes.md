@@ -33,9 +33,176 @@ Not run: `scripts/check.sh`, the acceptance crate, anything on Linux, the `pero`
 - Free disk before each build: above 130 GB.
 - No command was refused by the permission check.
 
+## Acceptance tests
+
+Step 2a, written from `spec.md` and `test-cases.md` as approved by design review 1, after the task branch was updated with main (the merge commit 9645203, main at bffecbd). No code of the task exists, and none was read. The designer's prototype under `target/design1-303/` was not read.
+
+### Files
+
+New, all in `tests/acceptance/tests/daemon_run_queries/`: `main.rs`, `support.rs`, `general.rs`, `caller.rs`, `list.rs`, `show.rs`, `log.rs`, `twin.rs`, `records.rs`, `runtime.rs`.
+
+Changed: none. No existing file under `tests/acceptance/` changed and `tests/acceptance/Cargo.toml` has no new line: `cargo metadata` names the target `daemon_run_queries` once, found by its folder. The target takes no support file of another target: no `#[path]`, no `include!`, no copy. Of the library of the acceptance crate it uses `pero_acceptance::tree` alone.
+
+The target cannot build on the branch until `pero_api::queries::RunQueries` and the dependency of `pero-api` on `pero-state` exist.
+
+### The tests by case
+
+66 test functions for the 57 acceptance cases.
+
+| Case | Module | Test functions |
+| --- | --- | --- |
+| 1 | `general` | `case_1_the_surface` |
+| 2 | `general` | `case_2_nothing_is_written_and_nothing_is_created` |
+| 3 | `general` | `case_3_nothing_is_kept` |
+| 4 | `general` | `case_4_only_six_methods_of_the_store` |
+| 5 | `general` | `case_5_ready_at_the_first_poll_outside_a_runtime` |
+| 6 | `caller` | `case_6_validate_comes_first` |
+| 7 | `caller` | `case_7_a_user_id_without_a_user` |
+| 8 | `caller` | `case_8_a_space_that_the_caller_does_not_see` |
+| 9 | `caller` | `case_9_every_level_may_read` |
+| 10 | `caller` | `case_10_a_forbidden_of_the_authorizer_is_passed_on` |
+| 11 | `caller` | `case_11_a_lookup_that_fails_is_logged` (a), `case_11_a_lookup_that_fails_is_logged_with_its_cause_on_a_runtime` (b) |
+| 12 | `caller` | `case_12_one_admit_with_the_arguments_of_the_request` |
+| 13 | `list` | `case_13_the_query` |
+| 14 | `list` | `case_14_one_call_also_for_no_space` |
+| 15 | `list` | `case_15_the_page_is_sent_as_it_is` |
+| 16 | `list` | `case_16_the_spaces_of_the_caller` |
+| 17 | `list` | `case_17_a_walk` |
+| 18 | `list` | `case_18_the_filters` |
+| 19 | `list` | `case_19_a_run_that_cannot_be_listed_is_left_out_and_logged` |
+| 20 | `list` | `case_20_the_count_and_the_first_of_the_unlisted` |
+| 21 | `list` | `case_21_entries_that_are_no_part_of_the_layout` |
+| 22 | `list` | `case_22_a_cut_page_and_the_order_of_the_three_records` (a to c), `case_22_a_cut_page_over_files` (d) |
+| 23 | `list` | `case_23_the_list_cannot_be_read` (the first two rows and the file store), `case_23_the_list_cannot_be_read_on_a_runtime` (the row of the worker) |
+| 24 | `list` | `case_24_a_healthy_page_writes_no_record` |
+| 25 | `show` | `case_25_the_view_of_a_run` |
+| 26 | `show` | `case_26_no_such_run` |
+| 27 | `show` | `case_27_the_reads_in_order` |
+| 28 | `show` | `case_28_a_run_that_is_removed_while_it_is_read` |
+| 29 | `show` | `case_29_a_run_that_is_there_and_cannot_be_read` |
+| 30 | `show` | `case_30_the_same_over_files` |
+| 31 | `show` | `case_31_the_first_read_fails` |
+| 32 | `show` | `case_32_the_second_read_fails` |
+| 33 | `show` | `case_33_a_run_that_is_not_finished_and_a_view_without_any_step_state` |
+| 34 | `log` | `case_34_the_request_as_it_came_one_call_the_answer_unchanged` |
+| 35 | `log` | `case_35_the_end_of_a_log_a_search_and_the_attempts` |
+| 36 | `log` | `case_36_following_a_log` |
+| 37 | `log` | `case_37_what_is_not_found_and_what_is_invalid` |
+| 38 | `log` | `case_38_the_same_over_files` |
+| 39 | `log` | `case_39_a_log_that_cannot_be_read` (a, six rows), `case_39_a_log_that_cannot_be_read_on_a_runtime` (a, the row of the worker), `case_39_a_log_that_cannot_be_read_over_files` (b) |
+| 40 | `log` | `case_40_a_cut_read_that_goes_on_from_a_position_is_sent` |
+| 41 | `log` | `case_41_a_cut_read_from_the_end` |
+| 42 | `log` | `case_42_the_largest_number` |
+| 43 | `log` | `case_43_an_answer_that_does_not_go_on` |
+| 44 | `log` | `case_44_an_attempt_that_a_signal_ended` |
+| 45 | `log` | `case_45_one_attempt_number_twice` |
+| 46 | `log` | `case_46_damaged_lines` |
+| 47 | `log` | `case_47_the_search_text_is_in_no_record_and_no_message` (21 rows), `case_47_the_search_text_is_in_no_record_and_no_message_on_a_runtime` (the row of the worker), `case_47_the_search_text_is_in_no_message_over_files` |
+| 48 | `log` | `case_48_the_limits_the_size_of_the_json_and_the_text_of_a_line` |
+| 49 | `twin` | `case_49_the_lists_are_alike` |
+| 50 | `twin` | `case_50_the_views_are_alike` |
+| 51 | `twin` | `case_51_the_logs_are_alike` |
+| 52 | `twin` | `case_52_two_walks_are_alike` |
+| 53 | `records` | `case_53_the_order_of_the_records_of_one_read` |
+| 54 | `records` | `case_54_an_everyday_answer_writes_no_record` |
+| 55 | `records` | `case_55_the_form_of_a_message_with_the_longest_names` |
+| 56 | `records` | `case_56_the_codes`, `case_56_the_codes_on_a_runtime` (the errors that hold a `JoinError`) |
+| 57 | `runtime` | `case_57_on_a_runtime_over_both_scenes` (a), `case_57_on_a_runtime_the_stub_and_the_value_answer_alike` (b) |
+
+Cases 58 to 66 are not acceptance cases and have no test here.
+
+### How the tests were checked
+
+The interface does not exist, so the tests ran against a stand-in of the author's own, written from the specification alone as `crates/pero-api/src/queries.rs` of an exported copy of the tree under `target/acc-303/tree/`, with its own build folder, offline. The stand-in is not committed and is not meant for the developer.
+
+macOS (aarch64, rustc 1.101.0), in the scratch tree:
+
+- The premise, `cargo test -p pero-acceptance --test ops_wire_prune case_67 --offline --locked`, alone and first: passed.
+- `cargo test -p pero-acceptance --test daemon_run_queries --offline --locked`: the first run failed 10 of 66 by two mistakes of the tests (below); after them five runs passed, 66 of 66 each, one of them with `-- --test-threads=1`.
+- `cargo clippy -p pero-acceptance --all-targets --offline --locked -- -D warnings`: clean. `cargo fmt -p pero-acceptance --check` in the worktree: clean.
+- The neighbours, unchanged, with the stand-in in the tree: `access` 56, `api_stub_log` 42, `api_stub_runs` 40, `state_history` 62, `state_logs` 67, all passed.
+
+Linux (one container, `ubuntu:26.04`, kernel 7.0.12, aarch64, 12 processors, rustc 1.101.0, an ordinary user, the scratch tree read-only, offline and locked): the premise passed; the new target passed three times, 66 of 66 each, and a fourth time with `-- --test-threads=1`. One container run was enough. The fourth run is more than was asked.
+
+The time of the target (design review 1, P3-13), debug build, the test program alone: 0.73 to 0.75 seconds on macOS and 1.29 seconds on one thread; 0.39 to 0.40 seconds on Linux and 0.64 seconds on one thread. The three grids of cases 49 to 51 and case 57 (b) make 2 × (29 715 + 1 122) calls in that time. No grid needs thinning.
+
+The two mistakes of the first run:
+
+- `checked` refused M8, which begins with a number. See “Beyond the case texts”, item 1.
+- A helper that takes some rows of a table dropped the scripted stores of the other rows with their staged results, and the net of 2.5 (every queue is empty at the end) fired. The rows that a case does not take are now thrown away explicitly.
+
+### The fault matrix
+
+Faults were seeded in the stand-in one at a time, through an environment variable, and the whole target ran under each: 101 faults, one gross and 100 narrow. The matrix is the scratch file `target/acc-303/fault-matrix.md`.
+
+- The gross fault (every command answers `internal`) fails 65 of the 66 tests; the one that passes, case 1, fails under a fault of `Debug`.
+- 97 faults are caught. Every one of the 66 tests fails under at least one narrow fault.
+- The access faults are all caught: a command that does not admit the caller (one fault for each command); a caller of another space that is let through (one for each command); a list without a space that takes every space of the store; a view that reads the store before it admits the caller; `forbidden` in the place of `not_found` for a space that is not visible; and `run_log` telling a caller without access that a run does not exist (case 8).
+- One fault is equivalent: a list of one space that uses the whole scope and the space. By the contract of `Authorizer::check` the scope for a named space holds exactly that space.
+- Three faults survive. None is carried by a case, so no assertion was added. They are rules for a unit test of the developer or for the code review:
+  1. L1: a `limit` above 500 that is sent to the store as it came and not as `effective_limit()`. No case has a limit above 500.
+  2. R5.6: the entries of a log answer sorted by their positions. The staged answer of case 34 (b), `[e4@131, e1@140]`, is out of the order of time and in the order of positions, so a sort by time is caught and a sort by position is not.
+  3. R5.3 before R5.4: the third row of case 42 (`after: 5`, `[] next 18446744073709551615 more`) does not break R5.4, so the tests cannot tell which check comes first. A unit test needs an answer that breaks both, for example an entry at the largest number with a `next` below `after`.
+- Not seedable: in case 27 the two staged run states are equal, so the tests cannot tell whether the view is built from the first or from the second (S2).
+
+### The choices for the inexact places
+
+Design review 1, P3-8, and what else the texts leave open:
+
+- 2.1, damage: the one byte `{` is written over the file.
+- Case 11 (a): the list of the three commands is the list of the space `team`.
+- Case 15 (e): `foreign.first` is set, to `/staged/runs/team/portal-export/notes.txt`.
+- Case 25: the `log_stop` of the attempt is `WriteFailed`. The step that reuses a run has the status `success`, as the case says (P3-7 is left for the next change).
+- Case 41: the staged answers have `next` 45 times the number of their entries and `more` false.
+- Case 42: the staged answers have the attempt number 1.
+- Case 47, over `LOGS`: the state is that of case 38 (`LOGS` and its two step states), because the rows of case 38 give their codes only there.
+- `TWIN`: the running run has the workflow version 3, is started by the schedule and its lines are `out`; the lines of attempt 2 of the finished runs are at the start of the run.
+- Case 51: the order of the grid is the nesting of the case's list: run, step, attempt, `after`, `search`, `limit`, `max_bytes`. Case 57 (b) takes every seventh request from the first on: 804 requests, and 312 + 6 + 804 = 1 122, the number of the designer's probe.
+- Case 55: M7 and M8 with the attempt 4294967295; M10 with the attempt 7 of case 41.
+- Case 57 (a): the walk of case 17 is made over both scenes, where `r(0)` is `running`; the expected summaries are those of that state. The oracle comparison of case 35 is made too. “No record” of those cases is not asserted again.
+- Case 54: the codes alone are asserted inside the one `heard`; the messages are those of the named cases.
+
+### Beyond the case texts
+
+Every assertion or wait of the target that goes beyond what a case or section 2 of the test cases says. Item 1 differs from the letter of 2.7 and needs a ruling; items 2 to 8 add to the texts.
+
+1. **`checked` accepts a digit as the first character of a message.** 2.7 says “the message starts with a lower-case letter”. M8 of section 6 of the specification is `<after> is not a position of the log of …` and begins with a decimal number, and cases 37, 38, 47 and 55 state that message whole; case 54 meets it too. A `checked` by the letter fails every value that follows section 6. The helper asserts: the first character is a lower-case letter or an ASCII digit. It rests on G7 (“starts in lower case”: no upper-case letter begins a message) and on M8. This is weaker than the letter of 2.7.
+2. **The listener writes a record of its own.** Each `heard` begins with one `trace` record with a target of the test, looks for it in what the listener kept, and fails the case when it is not there. That record is never counted as a record of a case. It rests on 2.6 (“no record” means at every level) and on 11.5 of the specification: it proves that the listener hears the lowest level.
+3. **The calls of a scripted read, in cases that name none.** In every row over a `Script` of cases 39 (a), 40, 42, 43, 46 (a) to (c), 47 and 53 the test asserts that the calls are exactly one `ReadLog` whose request equals the request of the caller, followed by the calls that the row names. Case 39 says only that `run_state` is not called, and the others name no calls. It rests on R1 and R6, and on 2.5: one read is staged, every queue is empty at the end, and a call without a staged result fails the test.
+4. **The answer of a scripted list, in cases that name only records or calls.** Case 14 (every row: the answer is the page without runs that was staged), cases 20, 21 (a), 22 (b) and 22 (c) (the answer is the `answer` of the staged page). It rests on L3.
+5. **Case 38, the request after the table.** `LOAD` without an attempt, after the last `put_step`, is asserted to write no record. The case says “no record in any row”, and this request stands below the table. It rests on W10.
+6. **Case 52, two guards of the walk.** A walk fails when it has 64 answers and has not ended (the longest log of the scene is six answers long), and an error answer inside a walk fails the case. The case names neither. They rest on R5.6 and on the rule that a test never waits: a walk that does not end would not return.
+7. **Case 55, the codes.** Beside each of its seven messages the test asserts the code of the answer as the row of section 6 has it (M1, M4, M5 and M7 `not_found`, M8 `invalid`, M2 and M10 `internal`). The case names the messages alone. It rests on section 6.
+8. **Assertions about the fixtures themselves.** The number of rows of a table (cases 8, 37, 39, 41, 47, 49 to 51, 54 and the fifteen runs of `TWIN`), the 35 bytes of a line of case 48, the version 41 of the context of case 27, the literal texts of M2 in case 29 and of M9 in case 39 against the helpers that build them, and the code `bad_request` of `validate()` in case 6. They hold what the case texts state about their own data, and no fault of the value can reach them.
+
+Waits: none. No test sleeps, polls, reads a clock or sets a timer. The tests on a runtime await `handle` and, when a scene is built, the calls of the store.
+
+### Specification against brief
+
+- **The watchdog.** The brief of the step asks that a case which waits for a blocking thread does so under the watchdog of the harness. Section 1 of the test cases says that no test reads a clock or sleeps, and that a case on a runtime awaits `handle`. The test cases won: case 57 awaits the file store on a local runtime without `pero_acceptance::within`. The consequence: a value or a store that never answers on a runtime makes those tests hang and not fail. Wrapping the two functions of case 57 in `within` would be a test change.
+- **2.7 against M8**: inside the approved documents; item 1 above.
+- **The premise in the worktree.** The brief asks for `ops_wire_prune case_67` before the first run of the acceptance crate on the worktree. The acceptance crate was never run there: only `cargo fmt` and `cargo metadata` were, because the new target cannot build before development. The premise ran in the scratch tree, on macOS and on Linux.
+- **The manifest**: brief and test cases agree, and `cargo metadata` confirms it: no line.
+- Nothing else differs. Nothing was added to `docs/open-questions.md`: the step met no question that the concept leaves open.
+
+### Checks of the session
+
+- `ls -d ~/.pero` at the start and at the end: the folder does not exist. In the container the home of the user had none either.
+- Free disk before the builds and before the container: above 130 GB.
+- No command was refused by the permission check.
+- The scratch build folder on macOS and the build folder `u303a` in the volume of the container were cleared with `cargo clean`.
+
 ## Leftovers
 
-What only `rm` could remove, all below `target/`, which git ignores:
+Of the acceptance tests step, all below `target/acc-303/`, which git ignores:
+
+- `target/acc-303/tree/`: the exported copy of the tree with the stand-in (`crates/pero-api/src/queries.rs`, the three changed lines in `crates/pero-api/Cargo.toml`, `crates/pero-api/src/lib.rs` and `Cargo.lock`) and a copy of the test folder.
+- `target/acc-303/faults/`: the output of the fault runs.
+- `target/acc-303/linux/`: the two scripts of the container and `out/run.log`.
+- `target/acc-303/fault-matrix.md`, `target/acc-303/metadata.json` and the logs `premise.log`, `build-1.log`, `run-1.log` to `run-4.log`, `run-5-one-thread.log`, `run-6.log`, `clippy-1.log`, `clippy-2.log`, `standin-clippy-1.log`, `neighbours-1.log`.
+- In the Docker volume `pero-linux-target-137`: the empty folder `u303a`.
+
+Of the design step. What only `rm` could remove, all below `target/`, which git ignores:
 
 - `target/design1-303/tree/`: the exported copy of the tree with the prototype files (`crates/pero-api/src/queries.rs`, `crates/pero-api/tests/proto.rs`, `crates/pero-api/tests/proto2.rs`, and the three changed lines in `crates/pero-api/Cargo.toml`, `crates/pero-api/src/lib.rs` and `Cargo.lock`).
 - `target/design1-303/proto-1.log`, `target/design1-303/proto-2.log`, `target/design1-303/proto-3.log`, `target/design1-303/proto-clippy.log`: the output of the prototype runs.
