@@ -354,3 +354,20 @@ The build of the worktree itself in `target/` was not cleaned, as the brief aske
 - One `grep` over the output of the check was written wrongly and read nothing; it was replaced by two counts.
 - The outputs of the runs were read with `grep` for their result lines, and not with the Read tool alone.
 - No `rm`, no `kill`, no push, no fetch, no switch of a branch, nothing as root on the Mac.
+
+## Publish
+
+Attempt 1, by a developer session whose only job was to publish. No code and no test was changed.
+
+What was checked before the push:
+
+- `git fetch origin`: `origin/main` is still 57ee0d5 and is an ancestor of the branch head ba27264, so nothing was merged and no check was run again. The last whole check is the one of integration 1.
+- The working tree was clean.
+- The freeze holds: `git diff --exit-code 940a607 HEAD -- tests/acceptance/src tests/acceptance/tests/mcp_wire` is empty.
+- Against `origin/main` the branch changes nine files under `tests/acceptance/` and no other: `src/conversation.rs` (new, 755 lines), `src/lib.rs` (two added lines, `mod conversation;` and `pub use conversation::Conversation;`, nothing removed) and the seven new files of `tests/mcp_wire/`.
+- The added lines of the whole diff against `origin/main` were searched for `/Users/`, `/home/` and `@`, and for the name of the local account: nothing was found.
+- `ls -d ~/.pero` at the start: the folder does not exist.
+
+The pushed head is the commit that adds this section, on top of ba27264. The push is the one push of the task, without force. The pull request and the result of the check on GitHub are in the final message of the session and on the board, because nothing is committed after the push.
+
+Leftovers: `target/publish-175/` in the worktree, below the ignored `target/`, with the diff that was searched and the body of the pull request. Only `rm` removes it, so it stays.
