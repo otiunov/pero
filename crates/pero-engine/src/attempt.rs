@@ -1,7 +1,8 @@
-//! What the end of an attempt writes into its record, and the output folder of a step.
+//! What the end of an attempt writes into its record, the output folder of a step, and
+//! the output of a reused step: the look, the link and the check at a start.
 
-use pero_contracts::Timestamp;
 use pero_contracts::state::{Attempt, Exit, FailureReason, StepResult, StepStatus, StopCause};
+use pero_contracts::{RunId, StepId, Timestamp};
 
 use crate::environment::one_line;
 use crate::error::StepStartError;
@@ -76,6 +77,57 @@ pub(crate) fn record_start_failure(attempt: &mut Attempt, detail: String) {
     attempt.ended_at = Some(attempt.started_at);
     attempt.reason = Some(FailureReason::StartFailed);
     attempt.detail = Some(detail);
+}
+
+/// The look at the output of a step in the run that a rerun would reuse it from: whether a
+/// folder stands at the place. A symbolic link is no folder, and a look that answers an
+/// error shows none.
+pub(crate) fn is_output_folder(path: &str) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|found| found.file_type().is_dir())
+}
+
+/// Makes the symbolic link of a reused step: at `place`, the place of the output of the
+/// step in its run, with the text `origin`, the output folder of the step in the run that
+/// holds it. The link is made whatever is at `origin`, also nothing.
+///
+/// Whatever stands at `place` already is left as it is, and that is no error: a link of an
+/// earlier take-up, a folder, a file, a link with another text. Every other answer of the
+/// system is returned, for the log of the caller.
+pub(crate) fn link_reused_output(origin: &str, place: &str) -> Result<(), std::io::Error> {
+    match std::os::unix::fs::symlink(origin, place) {
+        Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => Err(error),
+        _ => Ok(()),
+    }
+}
+
+/// The check of the output of a reused step at the start of a step that needs it: `place`
+/// holds a symbolic link whose text is `origin`, unchanged, and the folder behind it opens.
+///
+/// Two calls, in this order: the text of the link is read and compared, then the folder is
+/// opened through the link and closed at once. Neither text is made canonical. A text that
+/// is not UTF-8 is another text.
+pub(crate) fn check_reused_output(
+    step: &StepId,
+    run: &RunId,
+    origin: &str,
+    place: &str,
+) -> Result<(), StepStartError> {
+    let not_reached = |source| StepStartError::ReusedOutput {
+        step: step.clone(),
+        run: run.clone(),
+        path: place.to_owned(),
+        source,
+    };
+    let found = std::fs::read_link(place).map_err(not_reached)?;
+    if found.as_os_str() != std::ffi::OsStr::new(origin) {
+        return Err(StepStartError::ReusedLink {
+            step: step.clone(),
+            run: run.clone(),
+            path: place.to_owned(),
+            found: found.to_string_lossy().into_owned(),
+        });
+    }
+    std::fs::read_dir(place).map(drop).map_err(not_reached)
 }
 
 /// Makes sure that the output folder of a step is a folder.

@@ -42,12 +42,13 @@ use pero_contracts::state::{
     RunState, RunStatus, StepKey, StepResult, StepState, StepStatus,
 };
 use pero_contracts::workflow::{DEFAULT_GRACE, Hook, PoolName, SecretName, Workflow};
-use pero_contracts::{Duration, StepId, Timestamp};
+use pero_contracts::{Duration, RunId, StepId, Timestamp};
 use pero_state::{HistoryStore, ReadStateError, RunStore, WorkflowStore};
 use pero_wrapper::{StopError, StopRequest, WaitError};
 
 use crate::attempt::{
-    ensure_output_dir, open, record_check_failure, record_lost, record_result, record_start_failure,
+    check_reused_output, ensure_output_dir, link_reused_output, open, record_check_failure,
+    record_lost, record_result, record_start_failure,
 };
 use crate::check::cut;
 use crate::checker::{
@@ -308,6 +309,8 @@ struct Command<'a> {
     run: &'a str,
     workdir: Option<&'a str>,
     secrets: &'a [SecretName],
+    /// The steps that a step names in its `needs`. Empty for an entry of a close.
+    needs: &'a [StepId],
     /// `None`: the command does not start.
     timeout: Option<Duration>,
     grace: Duration,
@@ -506,6 +509,13 @@ where
             self.run_permit = Some(permit);
         }
 
+        // The links of the reused steps, before anything of the take-up, in every run task
+        // that has its place: of a run that was started, rerun or adopted, and also of one
+        // that is taken up with the request, whose `always` entries read the outputs. A
+        // run whose write of `running` was refused gets none.
+        if self.broken.is_none() {
+            self.link_reused();
+        }
         self.take_up().await;
         self.look().await;
         loop {
@@ -648,6 +658,47 @@ where
 
     // ------------------------------------------------------------ the take-up
 
+    /// Makes the symbolic link of every reused step, in the order of the workflow file: at
+    /// the place of the output of the step in this run, to its output folder in the run
+    /// that its state names, which has the space and the workflow of this run. The text
+    /// of the link is the path that the store gives, unchanged.
+    ///
+    /// The steps are those of the workflow copy of the run, so a `reused` state whose key
+    /// is no step of that workflow gets no link. Nothing is looked at first and nothing is
+    /// replaced: what stands at the place stays, and a start of a step that needs the
+    /// reused step decides whether it may be read. A link that cannot be made is logged,
+    /// and the run goes on.
+    fn link_reused(&self) {
+        for state in &self.steps {
+            let (StepStatus::Reused, Some(origin)) = (state.status, &state.reused_from) else {
+                continue;
+            };
+            let store = &self.engine.store;
+            let from = store.step_files(&self.origin_of(origin), &state.step);
+            let place = store.step_files(&self.run, &state.step).output_dir;
+            if let Err(error) = link_reused_output(&from.output_dir, &place) {
+                log::warn!(
+                    "run {} of the workflow {} in the space {}, step {}: cannot make the link to the output that is reused from the run {origin}: {}",
+                    self.run.run_id,
+                    self.run.workflow,
+                    self.run.space,
+                    state.step,
+                    error_line(&error)
+                );
+            }
+        }
+    }
+
+    /// The address of the run that a reused step of this run names: it has the space and
+    /// the workflow of this run.
+    fn origin_of(&self, origin: &RunId) -> RunRef {
+        RunRef {
+            space: self.run.space.clone(),
+            workflow: self.run.workflow.clone(),
+            run_id: origin.clone(),
+        }
+    }
+
     /// Brings the run task to the state that a run task of an earlier daemon would have
     /// had. Every write of it is one that such a task would have made at this place, and a
     /// take-up that finds nothing to repair writes nothing. For a run that was just
@@ -655,7 +706,9 @@ where
     ///
     /// The requests are looked at first: the gate has just answered, and nothing of the
     /// take-up is written yet. A take-up with the request only watches the attempts that
-    /// were left open; the cancel turn, which follows at once, does the rest.
+    /// were left open; the cancel turn, which follows at once, does the rest. The links of
+    /// the reused steps are made before every take-up, also before this one: they stand
+    /// before the take-up and are no part of what the request drops.
     async fn take_up(&mut self) {
         // A lost step that a daemon did not get to answer with the status of the run.
         let lost = self
@@ -1238,6 +1291,7 @@ where
             run: &step.run,
             workdir: step.workdir.as_deref(),
             secrets: &step.secrets,
+            needs: &step.needs,
             timeout: settings.timeout,
             grace: settings.grace,
             told: None,
@@ -1324,8 +1378,9 @@ where
         u32::try_from(attempts).unwrap_or(u32::MAX - 1)
     }
 
-    /// The five checks of a start, in their order, and what a launch needs when all pass.
-    /// The command is a step or an entry of a close: the sequence is the same.
+    /// The checks of a start, in their order, and what a launch needs when all pass: five
+    /// for an entry of a close, and six for a step, whose reused needs are checked between
+    /// the output folder and the secrets. Otherwise the sequence is the same for both.
     async fn prepare(
         &self,
         command: &Command<'_>,
@@ -1365,6 +1420,25 @@ where
         let store = &self.engine.store;
         let step_files = store.step_files(&self.run, key);
         ensure_output_dir(&step_files.output_dir)?;
+
+        // The reused steps that the step names itself, in the order in which they are
+        // written: each is read only through the link of this run that names its origin.
+        // The first that cannot be reached so ends the start, before any secret is asked
+        // for. An entry of a close names no step.
+        for needed in command.needs {
+            let reused = self.steps.iter().find_map(|state| {
+                let named = state.step.as_step() == Some(needed);
+                let origin = state.reused_from.as_ref()?;
+                (named && state.status == StepStatus::Reused).then_some(origin)
+            });
+            let Some(origin) = reused else {
+                continue;
+            };
+            let needed_key = StepKey::Step(needed.clone());
+            let from = store.step_files(&self.origin_of(origin), &needed_key);
+            let place = store.step_files(&self.run, &needed_key).output_dir;
+            check_reused_output(needed, origin, &from.output_dir, &place)?;
+        }
 
         let path = &self.engine.settings.path;
         let run_files = store.run_files(&self.run);
