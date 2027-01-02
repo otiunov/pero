@@ -2,7 +2,9 @@
 //!
 //! The store of these tests is the file store in a temporary folder behind a wrapper whose
 //! calls can wait, which the file store itself never does, and which can hide the context
-//! of every run.
+//! of every run, fail the listing of the active runs and list addresses that have no marker.
+//!
+//! The tests that call `Scheduler::recover` and read the log are in `tests/recovery.rs`.
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
@@ -33,6 +35,8 @@ use tempfile::TempDir;
 use crate::error::Chain;
 use crate::scheduler::entry_bytes;
 use crate::{DueRun, Scheduler, StartRuns, Started};
+
+mod recovery;
 
 // ------------------------------------------------------------------ the log
 
@@ -94,6 +98,11 @@ struct Store {
     hold_write: Cell<bool>,
     /// `run_context` answers `Ok(None)` while this is set.
     no_context: Cell<bool>,
+    /// `active_runs` answers an error while this is set.
+    fail_active: Cell<bool>,
+    /// Addresses that `active_runs` lists beside the markers of the file store. They have
+    /// no marker and no run.
+    extra_active: RefCell<Vec<RunRef>>,
     accepted_calls: Cell<u32>,
 }
 
@@ -254,7 +263,16 @@ impl RunStore for Store {
     }
 
     async fn active_runs(&self) -> Result<Vec<RunRef>, StorageError> {
-        self.inner.active_runs().await
+        if self.fail_active.get() {
+            return Err(StorageError::ListFolder {
+                path: "/data/active".to_owned(),
+                source: io::Error::other("the disk is on fire"),
+            });
+        }
+        let mut runs = self.inner.active_runs().await?;
+        runs.extend(self.extra_active.borrow().iter().cloned());
+        runs.sort_by(RunRef::list_order);
+        Ok(runs)
     }
 
     async fn take_run(&self, run: &RunRef) -> Result<Take, StorageError> {
@@ -404,6 +422,8 @@ impl Bench {
                 hold_accepted: Cell::new(false),
                 hold_write: Cell::new(false),
                 no_context: Cell::new(false),
+                fail_active: Cell::new(false),
+                extra_active: RefCell::default(),
                 accepted_calls: Cell::new(0),
             }),
             files,

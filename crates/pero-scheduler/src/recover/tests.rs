@@ -190,16 +190,11 @@ fn u3_the_line_at_the_end_counts_the_markers_and_each_outcome() {
     assert_eq!(all.len(), 1, "{all:?}");
     let (level, line) = &all[0];
     assert_eq!(*level, log::Level::Info, "{line}");
-    for part in [
-        "15 markers",
-        "5 driven",
-        "4 finished",
-        "3 leftover",
-        "2 not active",
-        "1 failed",
-    ] {
-        assert!(line.contains(part), "{part:?} is not in {line:?}");
-    }
+    assert_eq!(
+        line,
+        "the recovery is done: 15 markers; 5 driven, 4 finished, 3 leftover, 2 not active, \
+         1 failed"
+    );
 }
 
 /// U3 (R46): a recovery without a marker logs the line with zeros.
@@ -212,16 +207,11 @@ fn u3_a_recovery_without_a_marker_logs_the_line_with_zeros() {
     assert_eq!(all.len(), 1, "{all:?}");
     let (level, line) = &all[0];
     assert_eq!(*level, log::Level::Info, "{line}");
-    for part in [
-        "0 markers",
-        "0 driven",
-        "0 finished",
-        "0 leftover",
-        "0 not active",
-        "0 failed",
-    ] {
-        assert!(line.contains(part), "{part:?} is not in {line:?}");
-    }
+    assert_eq!(
+        line,
+        "the recovery is done: 0 markers; 0 driven, 0 finished, 0 leftover, 0 not active, \
+         0 failed"
+    );
 }
 
 /// U4 (R2, R47): the text of `RecoverError::ActiveRuns` starts in lower case and has no full

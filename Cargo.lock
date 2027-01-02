@@ -882,6 +882,7 @@ dependencies = [
  "pero-engine",
  "pero-state",
  "pero-workflow",
+ "pero-wrapper",
  "tempfile",
  "thiserror",
  "tokio",

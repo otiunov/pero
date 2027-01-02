@@ -67,6 +67,13 @@ where
     /// A list of markers that cannot be read is the only error, and nothing is released
     /// after it. An adoption that fails is an entry of the report: the run keeps its marker,
     /// the other runs are adopted, and the gate and the schedule are released all the same.
+    ///
+    /// Two things are the caller's to keep, because nothing in this crate enforces them.
+    /// The order: a loop of `Scheduler::run` that is spawned before this call and was not
+    /// polled before it takes its first turn before the run task of any adopted run, and
+    /// a fire time that was missed is then decided against runs as they were found. And
+    /// the call is awaited to its end: a future that is dropped before it completes leaves
+    /// the gate and the schedule held, until a second call completes the recovery.
     pub async fn recover(&self) -> Result<Recovery, RecoverError> {
         let addresses = ordered(self.store.active_runs().await)?;
         let engine = self.starter.engine();
