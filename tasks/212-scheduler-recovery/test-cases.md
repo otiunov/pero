@@ -1,8 +1,8 @@
 # 212-scheduler-recovery: test cases
 
-Design iteration 1. The statement numbers (R, G, KL) are those of `spec.md`.
+Design iteration 2. The statement numbers (R, G, KL) are those of `spec.md`. Against iteration 1 the cases 45 and 46 and the unit case U5 are new, section 1 has the paragraph “The history”, and the table of the faults has the rows F9 and F10 and longer lists for F2, F3 and F7. No acceptance case of iteration 1 changed; the unit case U2 is narrowed to the errors other than `Held`, and RD3 has one more sentence. The numbers of the cases are kept, so case 45 stands in section 6 and case 46 in section 2.
 
-Cases 1 to 44 are acceptance tests (kind A), in the new target `tests/acceptance/tests/scheduler_recovery/`. Cases U1 to U4 are unit tests (kind U) in `crates/pero-scheduler/src/`, written by the developer. Cases RD1 to RD3 are checked by reading the code (kind R), by the code reviewer.
+Cases 1 to 46 are acceptance tests (kind A), in the new target `tests/acceptance/tests/scheduler_recovery/`. Cases U1 to U5 are unit tests (kind U) in `crates/pero-scheduler/src/`, written by the developer. Cases RD1 to RD3 are checked by reading the code (kind R), by the code reviewer.
 
 Where a general rule of a brief differs from this document, this document wins.
 
@@ -41,12 +41,12 @@ The target adds its own files beside `main.rs` for what the five lack: the stage
 **The stage: a daemon at its start.** Built after the seeds of the case, so that the store value of the case has created none of the runs, as in a new daemon:
 
 1. `limits = own::gate(n, &fixture.spaces)`: a held `Limits` with `max_steps` n. “Gate(n)” in a case names n.
-2. `starter = Rc::new(LimitedStarts::new(engine, Rc::clone(&limits)))`, where `engine` is `rig.engine()` on `cancel_kit::Rig` and `kit.engine()` on `adopt_kit::Kit`.
+2. `starter = Rc::new(LimitedStarts::new(engine, Rc::clone(&limits)))`, where `engine` is `rig.engine()` on `cancel_kit::Rig` and `kit.engine()` on `adopt_kit::Kit`. Case 45 alone takes another engine on the rig (“The history”, below).
 3. `scheduler = Scheduler::load(Rc::clone(&fixture.store), Rc::clone(&fixture.spaces), Rc::clone(&starter), fixture.clock.clone(), bench::Entropy::default().source())`, which the case expects to answer `Ok`.
 
-“The recovery” is `scheduler.recover()` under `within`, which the case expects to answer `Ok` unless it says otherwise. “The report” is its answer, written as a list of address and outcome. “At the return” means: read after the recovery with nothing else awaited in between. `is_open()` is `limits.is_open()`, `is_released()` is `scheduler.is_released()`, and “`reserve` is refused as `Busy`” is `own::assert_busy(…, &limits, 1)`: `reserve` of `demo/w` with `max_runs` 1 and `Skip`.
+“The recovery” is `scheduler.recover()` under `within`, which the case expects to answer `Ok` unless it says otherwise. “The report” is its answer, written as a list of address and outcome; an `AdoptError` is named by its variant alone, so `Failed(AdoptError::Held)` stands for `Failed(AdoptError::Held { .. })`. “At the return” means: read after the recovery with nothing else awaited in between. `is_open()` is `limits.is_open()`, `is_released()` is `scheduler.is_released()`, and “`reserve` is refused as `Busy`” is `own::assert_busy(…, &limits, 1)`: `reserve` of `demo/w` with `max_runs` 1 and `Skip`.
 
-Every case stands on the rig, which serves every engine case and whose launcher can be asked to stop. Two kinds stand elsewhere: the cases 22 and 23 on the kit, because the rig has no constructor with a space file, and the cases 3 and 4 on the bench of `scheduler_schedule`, whose store can fail a call and add an address.
+Every case stands on the rig, which serves every engine case and whose launcher can be asked to stop. Two kinds stand elsewhere: the cases 22 and 23 on the kit, because the rig has no constructor with a space file, and the cases 3, 4 and 46 on the bench of `scheduler_schedule`, whose store can fail a call and add an address.
 
 **The runs.** The workflow is `w` of the space `demo`. R is the run `RID` of the fixture (`support::rid_ref()`, id `2026-12-25T03-00-00Z_0007`). N is a newer run, `own::second()` (id `…_0008`), and O an older one, `own::run_w(6)` (id `…_0006`). The helpers that end an attempt that was found (`res`, `stop_result`, `open_with`, `waits_pass`, `own::found_ends`) are tied to R. So the run with an open attempt is always R, and “in both orders” is made by giving the other run the id N or the id O: the recovery adopts in the order of the ids (R3).
 
@@ -68,6 +68,17 @@ Every case stands on the rig, which serves every engine case and whose launcher 
 
 **Settled, and what is waited for.** By the ruling on the acceptance tests of 211: a settling (`Fixture::settle()`) bounds only what is reached on the thread of the runtime, which for a step, a hook and an `always` command is everything up to the answer of the gate. A launch comes after a lookup on a blocking thread. So a case reads `is_open()`, `steps()`, `pools_of`, stored states and “nothing is launched” after a settling, and the last only where the gate has not admitted the command or the engine asks no gate for it. A case waits for a launch (`Rig::launched_in(&run_id, key)`, `Fixture::seen("start a")`), or for a state that is written after one (`own::run_written(&fixture, status, times)`), by its event under the watchdog.
 
+**The history.** The sentence of the ruling in full: “A launch comes after a lookup on a blocking thread, and the commands of a notification ask the gate only after a read of the run history, which the file store also makes on a blocking thread.” The second half matters here beyond the launches. A close whose notification list for its event is not empty reads the run history before it decides anything, so over the file store the run task gives way there, before the finished state is written, whether or not a notification fires (`spec.md`, KL5 (b)). Which history the engine of a case has:
+
+- `rig.engine()`, the engine of every case on the rig but case 45: `NoHistory`, whose answer is ready at once. A close on it never leaves the thread of the runtime for the history, whatever the workflow says of notifications.
+- `kit.engine()`, the cases 22 and 23: the file store of the fixture. Their workflow `TWO_DB` has no `notify` block and the space file `DB1` has no notification default, so the history is not asked.
+- Case 45 alone: `rig.engine().with_history(Rc::clone(&rig.history))`. `rig.history` is the recording history of the adopt kit (`adopt_kit::RecHistory`), which passes every query on to the file store of the fixture, as the history of the daemon does, and counts the queries (`asked()`).
+- The engine that the target builds over the bench for the cases 3, 4 and 46, with `Engine::new`: `NoHistory`. It adopts no run that exists.
+
+No workflow of a case has a notification list and no space file of a case has a notification default: the texts of the adopt kit that have a `notify` block (`PAIR`, `NOTE`, `NOTE2`, `NOTE_PAR`) and its space file `SPACE_N` are not used. The two cases whose run has hooks, 42 and 44, are runs with a cancel request and take no turn of the schedule.
+
+What no case of this task shows, said plainly. A fire time that was missed beside a run whose last step ended while the daemon was down, in a workflow whose close has a hook to run or a notification list for its event: with `skip` the run of that fire time is not started (KL5), and whether it should be is A8, for the person. No case freezes it, because the answer of the person would change the case. A case on `rig.engine()` could not show it either: over `NoHistory` a workflow with a list gets its run, which is not what the daemon does. Who shows what: case 45 shows the workflow without a hook and without a list, over the file history; 300 shows the same start with a real daemon; the start with a hook or a list is frozen by the task that builds the answer to A8, or by 300 if the answer keeps the default. The runs of the designer and of the design reviewer for it are in `spec.md`, section 17, and in `design-review-1.md`.
+
 “The attempt that was found ends” is `own::found_ends(&kit)`: the result of attempt 1 of `a` of R is written with exit 0, and one wait of the watch passes. Loads are written `{limit, running, waiting}`.
 
 **The workflow texts.** `ONE`, one step `a`, with `max_runs` 1 and `skip` by default (`support`); `SAFE`, the step `a` with `safe_to_restart: true` and a step `b` that needs it, and `HOOKS`, one step with one command each of `on_success`, `on_failure` and `always` (`adopt_kit`); `FAILB`, four steps (`cancel_kit`); `TWO`, `max_runs: 2` and one step, `TWO_DB`, the same with the step in the pool `db`, `QUEUE1`, `max_runs: 1` with `on_overlap: queue`, and `DB1`, the space file with `db = 1` (`own`).
@@ -81,6 +92,7 @@ Every case stands on the rig, which serves every engine case and whose launcher 
 | 3 | A | The bench at 02:30 with the hourly workflow `h` of `team` accepted; `fs.add_active` of an address of `team/h` that has no marker and no run; an engine over `bench.fs` with the stand-ins of the target; gate(8); `bench.load_over` | Read `fs.count_of("active_runs")`; the recovery; read it again, `fs.count_of("take_run")`, the report, `is_open()` and `is_released()` | 1 before and 2 after: the recovery listed once. One `take_run`. One entry, that address, `NotActive`. Both true | R1, R4, R6, R9 |
 | 4 | A | As case 3 without the added address; after the load `fs.fail("active_runs")` | The recovery; read; `fs.lift("active_runs")`; the recovery again; read | `Err(RecoverError::ActiveRuns(_))`; `is_open()` and `is_released()` are false, and `fs.count_of("take_run")` is 0. The second call answers `Ok` with an empty report, and both are true | R2, R12 |
 | 5 | A | `ONE`; R found running with an open attempt that is alive; gate(8); the recovery; settle | The recovery again; read the report and `is_open()`; the attempt that was found ends; wait for `run success` | One entry, R `Failed(AdoptError::Held)`. `is_open()` is true. The run ends as `success`: the second call did not disturb it | R12 |
+| 46 | A | The bench of case 3 without its added address; `fs.add_active` of three addresses that have no marker and no run and share one run id, `own::run(space, workflow, 5)`, added in this order: `team/h`, `alpha/z`, `team/b`; the engine, the gate and the load as in case 3 | The recovery; read the report, `fs.count_of("take_run")`, `is_open()` and `is_released()` | Three entries, in the order `alpha/z`, `team/b`, `team/h`: the space first, then the workflow. Each is `NotActive`. Three `take_run`. Both true | R3, R9 |
 
 ## 3. A run whose adoption failed
 
@@ -134,6 +146,7 @@ The workflow is the hourly workflow with the step of `ONE`, unless the case name
 | 34 | A | The file ends at T0; R a scheduled run for T0, found running with an open attempt that is alive; the clock at T0 + 1 h + 5 min | The recovery and then a turn, with nothing else awaited between the two calls; read | The turn answers T0 + 2 h. R is the one active run. The file ends at T0 + 1 h: the fire time is settled | R30, R20 |
 | 35 | A | As case 34 with the hourly workflow of `QUEUE1` | The recovery; a turn; settle; read the active runs, the new run, the launches and the file; the attempt that was found ends; wait for the launch of `a` of the new run; read it | The turn answers T0 + 2 h. Two runs are active; the new one reads `queued`, and nothing is launched. The file ends at T0 + 1 h. Then `a` of the new run is launched and the run reads `running` | R30 |
 | 36 | A | As case 34, with the result of the attempt there in place of a live process | The recovery; wait for `run success`; a turn; read | The turn answers T0 + 2 h. One run is active, and its context has `scheduled_for` T0 + 1 h | R30 |
+| 45 | A | As case 36, with the engine of the stage `rig.engine().with_history(Rc::clone(&rig.history))` (section 1, “The history”) and the scheduler in an `Rc` | The recovery; then, with nothing awaited in between, `spawn_local` of `Scheduler::run`; wait for `start a` and settle; read the runs that were created, `rig.history.asked()`, R, the active runs, the context of the active run, the launches and `is_open()`; abort the task. The case makes no turn by hand and does not wait for `run success` | One run was created. The history was not asked: `asked()` is 0. R reads `success`. One run is active; it is not R, and its context has the trigger `schedule` with `scheduled_for` T0 + 1 h. The one launch is `a` of that run. `is_open()` is true | R50, R30 |
 
 ## 7. What 204 and 208 ask of the recovery
 
@@ -153,12 +166,13 @@ The workflow is the hourly workflow with the step of `ONE`, unless the case name
 | # | Kind | What | Expected | Checks |
 | --- | --- | --- | --- | --- |
 | U1 | U | The lines of the outcomes `Finished`, `Leftover` and `NotActive` | One line at `info` each, with the run id, the workflow and the space, and for `Finished` the status | R44 |
-| U2 | U | The line of a failed adoption, for an `AdoptError` that has a source, such as `Take` with a `StorageError` | One line at `error` with the run id, the workflow, the space, the text of the error and the text of its source; it says that the run keeps its marker and is tried again at the next start | R45 |
+| U2 | U | The line of a failed adoption, for an `AdoptError` other than `Held` that has a source, such as `Take` with a `StorageError` | One line at `error` with the run id, the workflow, the space, the text of the error and the text of its source; it says that the run keeps its marker and is tried again at the next start | R45 |
 | U3 | U | The line at the end | One line at `info` with the number of markers and the number of each outcome; a recovery without a marker logs it with zeros | R46 |
 | U4 | U | `RecoverError::ActiveRuns` | Its text is “cannot list the active runs”: lower case at the start, no full stop, no secret. Its source is the `StorageError`. `recover` logs nothing for it | R2, R47 |
+| U5 | U | The line of `Failed(AdoptError::Held)`, which a second call meets for a run that the engine holds | One line at `warn` with the run id, the workflow and the space and the words that the engine of this daemon already holds the run. No line at `error`, and no words that the run keeps its marker or is tried again at the next start | R45, R12 |
 | RD1 | R | The code between the answer of `Engine::adopt` and `Limits::adopted` | No `await` stands between them; the `StartedRun` is not kept for a later loop | R5 |
 | RD2 | R | The code after the last adoption | No `await` stands between the last `adopted` and `Limits::release`, or between the two releases; both are reached on every path that answers `Ok` | R8 |
-| RD3 | R | The whole of `recover` | It calls nothing that R11 excludes, spawns nothing, reads no clock, logs nothing for `Driven`, keeps nothing in the scheduler or the gate, and awaits only `active_runs` and `adopt` | R11, R44, R48, R49 |
+| RD3 | R | The whole of `recover` | It calls nothing that R11 excludes, spawns nothing, reads no clock, logs nothing for `Driven`, keeps nothing in the scheduler or the gate, and awaits only `active_runs` and `adopt`. The order of the adoptions is a sort that names the three keys of R3, not the list of the store as it came or turned round | R3, R11, R44, R48, R49 |
 
 ## 9. Statements and their cases
 
@@ -166,16 +180,16 @@ The workflow is the hourly workflow with the step of `ONE`, unless the case name
 | --- | --- |
 | R1 | 3 |
 | R2 | 4, U4 |
-| R3 | 2, 6, 7, 18, 19, 24 |
+| R3 | 2, 6, 7, 18, 19, 24 for the run id; 46 for the space and the workflow; RD3 |
 | R4 | 3, and every case that adopts |
 | R5 | 14, 18, RD1 |
 | R6 | 2, 3, 31, 43 |
 | R7 | 6 to 12 |
 | R8 | 1, 6, 8, RD2 |
-| R9 | 1, 2, 3, 6, 7 |
+| R9 | 1, 2, 3, 6, 7, 46 |
 | R10 | 1, 2, 15, 18, 20, 25, 41, 43 |
-| R11 | RD3; 13 for the cancel |
-| R12 | 4, 5 |
+| R11 | RD3; 13 for the cancel; 36 and 45 for the turn (fault F10) |
+| R12 | 4, 5, U5 |
 | R13 | 6 to 12 |
 | R14 | 8, 11 |
 | R15 | 8 |
@@ -193,7 +207,7 @@ The workflow is the hourly workflow with the step of `ONE`, unless the case name
 | R27 | 28 (a), 29 (b), 30 (c), 31 (d) |
 | R28 | 32 |
 | R29 | 33 |
-| R30 | 34, 35, 36 |
+| R30 | 34, 35, 36, 45 |
 | R31 | 14, 29 |
 | R32 | 15 |
 | R33 | 16, 30 |
@@ -208,26 +222,37 @@ The workflow is the hourly workflow with the step of `ONE`, unless the case name
 | R42 | 44 |
 | R43 | None: 207 holds it |
 | R44 | U1, RD3 |
-| R45 | U2 |
+| R45 | U2, U5 |
 | R46 | U3 |
 | R47 | U4 |
 | R48, R49 | RD3 |
+| R50 | 45 |
 
 ## 10. Deliberate faults
 
-Each fault was put into the prototype of the designer, one at a time, and the probes of the cases were run against it. “Fails” lists the cases that were seen to fail; a developer or a reviewer who seeds the fault must see at least these fail. F1 and F6 to F8 were run against the probes of all 44 cases. F2 to F5 were run before the probes of the cases 14, 15 and 30 existed, so those three are not in their lists either way.
+Each fault was put into the prototype of the designer, one at a time, and the probes of the cases were run against it. “Fails” lists the cases that were seen to fail; a developer or a reviewer who seeds the fault must see at least these fail. In iteration 2 all ten faults were run against probes of all 46 cases, so every list is whole: a case that is not in a list was seen to pass under that fault. For F1 to F8 and the 44 cases of iteration 1 the lists are those that design review 1 saw with an implementation of its own.
 
 | # | The fault | Fails |
 | --- | --- | --- |
 | F1 | `Limits::adopted` is not called: the `StartedRun` is dropped | 18 to 23, 25, 34 |
-| F2 | `Limits::release` is not called | 1 to 13, 16 to 25, 27, 35, 37 to 43 |
-| F3 | `Scheduler::release` is not called | 1, 3, 4, 6, 8, 18, 19, 26 to 29, 31 to 36 |
+| F2 | `Limits::release` is not called | 1 to 25, 27, 35, 37 to 43, 45, 46 |
+| F3 | `Scheduler::release` is not called | 1, 3, 4, 6, 8, 18, 19, 26 to 36, 45, 46 |
 | F4 | The recovery stops at the first adoption that fails, and then releases | 6 |
 | F5 | The addresses are adopted in the order of the list, the newest first | 2, 6, 7, 18, 19, 24 |
 | F6 | `Limits::release` is called before the adoptions | 18 to 23, 25, 34 |
-| F7 | The daemon cancels a run whose adoption failed: `Engine::cancel` with `Actor::Daemon` after every error | 5, 6, 10, 11, 12, 13 |
+| F7 | The daemon cancels a run whose adoption failed: `Engine::cancel` with `Actor::Daemon`, awaited after every error | 5, 6, 7, 10, 11, 12, 13 |
 | F8 | The gate and the schedule are released although the list could not be read | 4 |
+| F9 | The list of the store is turned round in place of the sort of R3 | 46 |
+| F10 | `recover` takes a turn of the schedule itself, after the two releases | 36, 45 |
 
-What the table shows about the cases. Under F1, case 22, in which the ready run is the newer one, fails only at the reading of `is_open()` at the return: a probe of it without that reading passed, because the later readings hold by the order of the first polls alone. Case 20 is built in the same way. So that reading is not to be left out of the cases 20 to 23. Case 34 fails under them because its turn comes before any run task was polled. Under F4 only a failing run that is older than a good one shows the fault, which is case 6 and not case 7.
+What the table shows about the cases.
+
+- Under F1, case 22, in which the ready run is the newer one, fails only at the reading of `is_open()` at the return: a probe of it without that reading passed, because the later readings hold by the order of the first polls alone. Case 20 is built in the same way. So that reading is not to be left out of the cases 20 to 23. Case 34 fails under F1 and F6 because its turn comes before any run task was polled.
+- Under F4 only a failing run that is older than a good one shows the fault, which is case 6 and not case 7.
+- Under F7 both orders fail, case 6 and case 7: the run that is cancelled ends in the first poll of its run task, before the launch of the other run is seen, so its marker is gone whichever of the two is older. Iteration 1 listed case 7 as passing; that was wrong (design review 1, F3).
+- F5 and F9 are the two ways to leave the sort out, and no case sees both. The store answers the newest run id first and, for one run id, the space and then the workflow in rising order (`RunRef::list_order`). The list as it came is wrong in the run id and right in the other two keys, so F5 fails the cases with two run ids and passes case 46. The list turned round is right in the run id and wrong in the other two, so F9 passes those cases and fails case 46 alone. A sort by the run id alone that keeps the order of equal ids gives the order of R3 over every store that answers in `list_order`; no case can tell it from R3, and RD3 reads the three keys.
+- F10 is the turn that R11 excludes. It comes before the run task of any adopted run was polled, so it skips the fire time that the cases 36 and 45 expect to be started. The other cases of the schedule, 26 to 35, pass under it: the turn inside `recover` decides what their own first turn after the recovery would have decided. So the turn is held by RD3 and by these two cases.
+
+The order of D12 is the assembly’s and not a fault of this crate, so it has no row. Case 45 holds it from the side of the test: it spawns the loop after the recovery. The same start with the loop spawned before the recovery and not polled before it creates no run, with a correct `recover` (a probe of the designer and of design review 1).
 
 Two faults of the order cannot be seen from outside over the file store, because no task is polled inside `recover` (G6): the `StartedRun`s handed to `adopted` in a second loop after the adoptions, and `Scheduler::release` called before the adoptions. They are left to RD1 and RD2.
