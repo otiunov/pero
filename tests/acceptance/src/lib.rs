@@ -23,6 +23,7 @@
 
 mod child;
 mod clock;
+mod conversation;
 mod daemon;
 mod exe;
 mod http;
@@ -37,6 +38,7 @@ mod within;
 mod wrapper;
 
 pub use clock::{TestClock, t0};
+pub use conversation::Conversation;
 pub use daemon::Daemon;
 pub use http::{HttpAnswer, http_request};
 pub use piped::{run_closed_stdout, run_piped};
