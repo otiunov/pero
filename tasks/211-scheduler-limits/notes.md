@@ -1,5 +1,239 @@
 # 211-scheduler-limits: notes
 
+## Acceptance tests
+
+Step 2a, on the design that design review 2 approved, after a local merge of main (`57ee0d5`) into the branch. Written from `spec.md`, `test-cases.md`, `design-review-1.md` and `design-review-2.md`. The product code of 211 does not exist, so the target does not build on the branch; it was proved against a stand-in of my own in a scratch copy, as “How the tests were proved” says.
+
+**One thing needs a ruling before the freeze is recorded:** “Beyond the case texts” below, and in it first the part “A wait where the case says settle”, which names a statement of `test-cases.md`, section 1, that does not hold across a launch; a run on Linux showed it.
+
+### Files
+
+All new. No existing file under `tests/acceptance/` was changed, no frozen file, and no manifest: Cargo finds the folder by itself (`cargo metadata --locked --offline --no-deps` in the worktree lists the target `scheduler_limits` with `tests/acceptance/tests/scheduler_limits/main.rs`).
+
+| File | Holds |
+| --- | --- |
+| `tests/acceptance/tests/scheduler_limits/main.rs` | The modules, and the four frozen support files taken in by `#[path]` with `#[allow(dead_code)]`: `engine_core/support.rs`, `engine_adopt/kit.rs`, `engine_cancel/kit.rs`, `scheduler_schedule/support.rs` |
+| `tests/acceptance/tests/scheduler_limits/own.rs` | What the four files lack: one poll of a future, a waker that counts, the spaces S, the gates, the workflow texts `TWO`, `TWO_DB`, `PAR2`, `ALWAYS2`, `SKIP1` and `QUEUE1`, the space file `DB1`, the seeds of a second run, the words of the engine cases. No test |
+| `tests/acceptance/tests/scheduler_limits/general.rs` | Cases 1 to 4 |
+| `tests/acceptance/tests/scheduler_limits/steps.rs` | Cases 5 to 11 |
+| `tests/acceptance/tests/scheduler_limits/pools.rs` | Cases 12 to 22 and 87 |
+| `tests/acceptance/tests/scheduler_limits/runs.rs` | Cases 23 to 27 |
+| `tests/acceptance/tests/scheduler_limits/held.rs` | Cases 28 to 33 |
+| `tests/acceptance/tests/scheduler_limits/reserve.rs` | Cases 34 to 41 |
+| `tests/acceptance/tests/scheduler_limits/engine.rs` | Cases 42 to 52, 84, 85, 88 |
+| `tests/acceptance/tests/scheduler_limits/restart.rs` | Cases 53 to 62 and 86 |
+| `tests/acceptance/tests/scheduler_limits/scheduler.rs` | Cases 63 to 68 |
+| `tests/acceptance/tests/scheduler_limits/opening.rs` | Cases 69 to 73, 79 to 83, 89, 90 |
+| `tests/acceptance/tests/scheduler_limits/by_hand.rs` | Cases 74 to 78 |
+
+The names `pero_exe`, `get_program`, `get_envs` and `current_exe` do not appear in the target. It starts no binary and no wrapper, and no case needed a change of a frozen file.
+
+### The tests, by case
+
+96 tests for the 90 cases. The name of a test starts with the number of its case. Six cases have two tests, one for each form that the case text names: 27 (the two orders of the drops), 73, 80, 89 and 90 (R1 adopted first, R2 adopted first) and 75 (its two forms). The cases 69 and 70, 71 and 72, 53 and 54 are two cases each in the texts and share one body. The cases 8, 34 and 35 are one test each: the two orders of case 8, the twelve rows of case 34 and the six rows of case 35 are made inside the test on a new gate each.
+
+| Module | Tests |
+| --- | --- |
+| `general` | `case_1_a_new_gate`, `case_2_release`, `case_3_a_future_that_never_asked`, `case_4_a_permit_and_a_reservation_outlive_the_gate` |
+| `steps` | `case_5_the_limit`, `case_6_a_freed_place_is_given_on_inside_the_drop`, `case_7_the_order_of_arrival`, `case_8_an_entry_takes_a_place`, `case_9_a_waiting_request_that_is_dropped`, `case_10_a_served_request_that_is_dropped_before_its_next_poll`, `case_11_a_limit_of_0` |
+| `pools` | `case_12_the_limit_of_a_pool`, `case_13_a_request_that_waits_for_its_pool_takes_no_global_place`, `case_14_an_earlier_request_of_the_pool_goes_first`, `case_15_a_later_request_of_the_pool_does_not_overtake`, `case_16_a_pool_of_the_parent_is_shared_with_a_child`, `case_17_a_child_with_a_pool_of_its_own_under_the_same_name`, `case_18_a_pool_of_the_main_file_is_one_pool_for_every_space`, `case_19_a_child_that_overrides_one_name_still_shares_the_others`, `case_20_a_pool_that_the_space_does_not_have`, `case_21_a_space_that_is_not_configured`, `case_22_both_places_are_freed_together`, `case_87_a_served_request_of_a_pool_that_is_dropped` |
+| `runs` | `case_23_one_run_at_a_time`, `case_24_two_at_a_time`, `case_25_workflows_are_apart`, `case_26_strict_order_within_a_workflow`, `case_27_dropped_run_requests_the_permit_first`, `case_27_dropped_run_requests_the_future_first` |
+| `held` | `case_28_run_again_never_waits`, `case_29_step_again_never_waits`, `case_30_step_again_with_a_pool`, `case_31_a_held_gate_admits_nothing`, `case_32_the_order_of_arrival_is_kept_through_the_opening`, `case_33_what_already_runs_is_counted_before_anything_new` |
+| `reserve` | `case_34_the_table_of_l33`, `case_35_the_same_table_with_requests_that_wait`, `case_36_the_errors`, `case_37_a_refusal_changes_nothing`, `case_38_a_reservation_that_is_dropped`, `case_39_a_reservation_delays_no_request`, `case_40_reserve_does_not_look_at_the_gate_or_the_configuration`, `case_41_a_request_that_was_served_counts_as_holding` |
+| `engine` | `case_42_the_starter_and_its_engine`, `case_43_two_steps_and_one_place`, `case_44_a_hook_waits_like_a_step`, `case_45_a_step_waits_for_its_pool_the_others_do_not`, `case_46_a_scheduled_start_is_skipped`, `case_47_what_a_scheduled_run_is`, `case_48_a_start_that_fails_is_an_error_and_keeps_no_place`, `case_49_the_queue_of_one`, `case_50_a_cancel_frees_the_queue`, `case_51_a_run_that_needs_attention_keeps_its_place`, `case_52_a_run_that_is_cancelled_before_it_asked`, `case_84_the_always_command_of_a_cancelled_run_waits`, `case_85_a_bind_that_comes_late`, `case_88_the_look_does_not_depend_on_the_budget_of_the_caller` |
+| `restart` | `case_53_the_run_that_was_found_running_holds_the_place`, `case_54_the_same_in_the_other_order_of_the_adoptions`, `case_55_the_found_attempt_holds_the_place_of_the_global_limit`, `case_56_the_found_attempt_holds_the_place_of_its_pool`, `case_57_reserve_counts_an_adopted_run_before_any_task_has_run`, `case_58_an_adopted_that_comes_late_does_not_hold_the_gate`, `case_59_a_queued_run_with_a_cancel_request_is_not_counted`, `case_60_an_adopted_queued_run_is_counted_and_takes_its_place`, `case_61_a_run_that_is_found_in_needs_attention`, `case_62_a_cancel_of_a_run_that_this_engine_never_adopted`, `case_86_adopted_on_an_open_gate` |
+| `scheduler` | `case_63_a_skipped_fire_time_is_settled`, `case_64_the_queue_of_one_through_the_scheduler`, `case_65_the_values_of_the_copy_reach_the_decision`, `case_66_a_new_version_changes_the_limit_for_the_next_fire_time`, `case_67_two_workflows_at_one_fire_time_one_at_its_limit`, `case_68_a_step_limit_does_not_hold_a_turn` |
+| `opening` | `case_69_a_ready_step_the_global_limit_the_ready_run_first`, `case_70_a_ready_step_the_global_limit_the_open_run_first`, `case_71_a_ready_step_a_pool_the_ready_run_first`, `case_72_a_ready_step_a_pool_the_open_run_first`, `case_73_with_a_place_free_the_step_starts_the_ready_run_first`, `case_73_with_a_place_free_the_step_starts_the_open_run_first`, `case_79_the_first_opening_with_no_run_to_wait_for`, `case_80_release_comes_while_requests_wait_the_ready_run_first`, `case_80_release_comes_while_requests_wait_the_open_run_first`, `case_81_a_cancel_of_an_awaited_run_while_the_gate_is_held`, `case_82_a_run_that_adopt_gives_up_is_never_awaited`, `case_83_a_cancel_that_gives_a_run_up_while_the_gate_is_held`, `case_89_the_run_that_opens_has_an_ended_attempt_the_ready_run_first`, `case_89_the_run_that_opens_has_an_ended_attempt_the_open_run_first`, `case_90_the_run_that_opens_has_two_open_attempts_the_ready_run_first`, `case_90_the_run_that_opens_has_two_open_attempts_the_open_run_first` |
+| `by_hand` | `case_74_no_step_is_served_inside_the_run_again_that_opens`, `case_75_a_waiting_request_that_is_polled_makes_the_pass`, `case_75_a_waiting_request_is_served_in_the_poll_that_makes_the_pass`, `case_76_a_new_request_makes_the_pass_and_does_not_overtake`, `case_77_a_freed_place_makes_the_pass_a_free_place_alone_does_not`, `case_78_only_a_step_request_or_a_freed_step_place_makes_the_pass` |
+
+The unit cases U1 to U9 are the developer’s.
+
+### How the cases are built, where the texts leave a choice
+
+- **Which run is which.** The run with an attempt that a helper of a kit ends is the run `RID` of the fixture; the other run of `w` has the id `2026-12-25T03-00-00Z_0008` (`SECOND`), which is also what a start at T0 with the entropy 8 gives. So R and R2 of the restart cases are `RID`, and Q and R1 are `SECOND`.
+- **The rig, the kit, the fixture.** Case 42 stands on the fixture alone. The cases 45, 56, 71 and 72, which need a pool in the space file of `demo`, stand on `Kit::with_space_file` and read the launches of a run other than `RID` from `Fixture::launches()`. Every other engine case stands on `cancel_kit::Rig`, the restart cases 53 to 62 included: section 12 of the test cases says that the rig serves every engine case.
+- **Case 45.** “Wait until nothing more is launched” is: the fixture has seen the event `b running` four times and `c running` four times (each launch writes it twice, around the call of the launcher), and then the tasks settle.
+- **Case 34.** “Waiting” is made with reservations that are kept. They are made with `reserve(demo, w, 100, Skip)`: with the values of the row itself the second waiting reservation of a row with two of them would be refused. “Holding” is made with `run_again` permits.
+- **Case 35.** The six rows of the table that have one or two waiting, on a held gate, with requests at `Gate::run` that are boxed and kept.
+- **The cases 63 to 68.** `Bench::new` with the clock at 02:30, half an hour before the first fire time, so that a workflow without a file of its last interval starts nothing for the past; workflows with an hourly schedule (`bench::H`) and the block `concurrency`; a launcher of the target that keeps the run and the key of each launch, and whose attempt answers its wait with the exit status 0 once its stop function was called and never otherwise; a provider that knows no secret; `Engine::new` over the store of the bench; `Scheduler::load` through `Bench::load_over` with an `Rc<LimitedStarts<…>>`; the gate and the scheduler are released. “A turn” is `bench::turn` after the clock was set, and 32 turns of the runtime after it. The bench has no fixture, so the settling of these cases is a loop of the target with the same number of turns as `Fixture::settle()`.
+- **Futures.** A future that a case drops before the end of its scope is boxed, every other one is pinned; a permit that is counted later is bound to a name. `ready` and `allowed` of `own.rs` are `#[must_use]`, so a permit that is dropped at once is a compile warning.
+- **Time limits.** Every wait goes through `pero_acceptance::within`; no test sleeps, and none reads the system time.
+
+### How the tests were proved
+
+The stand-in: a scratch copy of the tracked tree under `target/acc-211/tree/` (exported with `git checkout-index`), with `crates/pero-scheduler/src/limits.rs` written by me from the specification (`Limits`, `Reservation`, `OverlapError`, `LimitedStarts` with `StartRuns`), two lines added to `lib.rs` of that crate and the feature `rt` of `tokio` in its manifest. In that copy the test folder is a link to the folder of the worktree, so the tests that ran are the files that are committed; Cargo finds no target behind a link, so the manifest of the acceptance crate of the copy names the target (on the branch it needs no line). The build folder was `target/acc-211/build/`, every command `--offline`. Nothing of the product was built in the worktree, and no tracked file was edited for the stand-in. Of the crate of the task I opened `src/lib.rs` and `Cargo.toml` in the copy, to add the module and the feature; no other file of it. The prototype of the designer and the probes of the reviewer (`target/design1-211`, `target/design2-211`, `target/dr1-211`, `target/dr2-211`) were not read. The developer does not read the stand-in.
+
+**macOS** (rustc 1.101.0):
+
+| Run | Result |
+| --- | --- |
+| `cargo test -p pero-acceptance --test ops_wire_prune case_67 --offline`, alone, before any other acceptance target on the copy | 1 passed |
+| The new target, three times in a row, on the first text | 96 passed each |
+| The new target on the final text, three times in a row, the third with `--test-threads=1` | 96 passed each |
+| `cargo clippy -p pero-acceptance --all-targets --offline -- -D warnings`, on the first and on the final text | clean, no warning |
+| `engine_core`, `engine_adopt`, `engine_cancel`, `engine_check`, `engine_hooks`, `engine_notice`, `engine_rerun`, `engine_retries`, `scheduler_schedule`, with the stand-in in the tree | 72, 116, 109, 48, 64, 56, 75, 27 and 78 passed, none failed |
+| `cargo fmt --all -- --check` in the worktree, on the final text | clean |
+| 61 seeded faults, one at a time, on the final text | each fails at least one test; the table below |
+| `cargo clean` of the scratch build | 16,544 files, 3.4 GiB removed |
+
+**Linux** (container `pero-linux-acc-211`, `docker run --rm --init` under an outer `timeout`, image `ubuntu:26.04`, kernel 7.0.12-linuxkit aarch64, 12 processors, rustc 1.101.0; the worktree read-only at `/src`, the volumes `pero-linux-cargo` at `/cargo` and `pero-linux-target-137` at `/tgt` with the build in `/tgt/u211a/t`, `--tmpfs /t:exec,mode=1777` for the home and the temporary folders; root only installed `ca-certificates`, `build-essential`, `procps` and `tzdata` and made the user, everything else ran as uid 1001 with `--offline`):
+
+| Run | Result |
+| --- | --- |
+| First run, on the first text: the new target three times | 95 passed and 1 failed (case 83), then twice 93 passed and 3 failed (cases 83, 67, 68). `scheduler_schedule` did not run: Cargo stops at the first target that fails |
+| Second run, on the final text: the new target and `scheduler_schedule` with `--no-fail-fast`, then the new target four times more, the last two with `--test-threads=1` | 96 passed five times; `scheduler_schedule` 78 passed |
+| `cargo clean` of `/tgt/u211a/t`, at the end of each run | 4,231 files, 1.8 GiB removed each time |
+
+The three failures of the first Linux run were a fault of my tests, not of the stand-in, and are the reason for the part “A wait where the case says settle” below. The first text read a launch, or a state that comes after a launch, after a fixed number of turns of the runtime. The engine leaves the thread of the runtime before it calls the launcher: a search for `spawn_blocking`, `tokio::fs` and `yield_now` in `crates/pero-engine`, `crates/pero-state` and `crates/pero-config` finds a `spawn_blocking` in `run.rs` of the engine on the way to every launch, and one in `notice.rs`. I read no more of those crates than the lines that the search printed. So the launch comes some time after the place was given, and a number of turns does not say when. On the Mac the first text passed in every run but one: in the first round of the fault runs, case 83 failed once under a fault that cannot touch it, and I took that for an effect of the fault. On the final text the counts of the 59 faults of the first round are the same as in that round except that one (5 then, 4 now); two faults were added for the final round.
+
+### The seeded faults
+
+One at a time, through an environment variable that the stand-in reads; all on the final text, on macOS. A number with `r` or `o` is the form of a case with the ready run or with the run of the open attempt adopted first; `75a` and `75b` are the two forms of case 75 and `27p` and `27f` the two orders of case 27. A test that waits for an event which never comes fails at the watchdog of the harness.
+
+Gross faults, run first:
+
+| Fault | Fails |
+| --- | --- |
+| A new gate is open | 28: 1, 2, 31, 32, 33, 35, 53 to 57, 61, 69, 70, 71, 79, 80r, 80o, 81, 83, 89r, 90r, 74, 75a, 75b, 76, 77, 78 |
+| `release` does nothing | 91: all but 1, 35, 40, 57, 59 |
+
+The faults of the two reviews and of the test cases:
+
+| Fault | Fails |
+| --- | --- |
+| A step is served inside the `run_again` that opens (design 1) | 10: 69, 71, 74, 75a, 75b, 77, 78, 81, 89r, 90r |
+| The wake of L52 is left out | 2: 73r (at its watchdog), 74 |
+| `step_again` makes a pass before it counts its own place | 7: 69, 71, 74, 78, 81, 89r, 90r |
+| `step_again` makes a pass after it has counted its own place | 2: 78, 90r |
+| The look of L37 is made under the cooperative budget | 1: 88 |
+| A waiting step request makes no pass when it is polled | 4: 73r, 75a, 75b, 78 |
+| In the `run_again` that opens, the run requests are served before the place of that run is taken | 2: 53, 74 |
+| A pass over the step requests at the drop of a run permit | 1: 78 |
+
+Neighbours of my own:
+
+| Fault | Fails |
+| --- | --- |
+| The global limit is one too high | 31: 5 to 11, 13, 14, 15, 20, 29, 32, 33, 43, 44, 55, 68, 69, 70, 74, 75a, 76, 80r, 80o, 81, 84, 89r, 89o, 90r, 90o |
+| The limit of a pool is one too high | 12: 12, 13, 14, 16, 17, 18, 19, 45, 56, 71, 72, 87 |
+| `max_runs` is one too high | 14: 23, 24, 26, 27p, 27f, 28, 33, 41, 49, 50, 53, 54, 64, 74 |
+| A `max_runs` above 1 is no limit | 1: 24 |
+| The step requests are served newest first | 10: 7, 14, 15, 32, 75a, 76, 89r, 89o, 90r, 90o |
+| A step request that cannot be served holds back those behind it | 4: 13, 14, 17, 45 |
+| A pool belongs to the space that names it, not to its owner | 3: 16, 18, 19 |
+| A pool is known by its name alone | 1: 17 |
+| A pool that the space does not have is a pool without a place | 2: 20, 21 |
+| `pools_of` leaves out a pool without load | 3: 1, 20, 21 |
+| A workflow is known by its name without the space | 1: 25 |
+| A run request is served past an earlier one of its workflow | 1: 26 |
+| A step request is made at the call, and a future that is never polled leaves it behind | 1: 3 |
+| A dropped request stays in the order | 7: 9, 10, 27p, 27f, 50, 84, 87 |
+| A served request that is dropped keeps its place | 3: 10, 27p, 87 |
+| The drop of a step permit makes no pass | 23: 6, 10, 22, 43, 44, 45, 55, 56, 69, 70, 71, 72, 74, 77, 80r, 80o, 81, 84, 87, 89r, 89o, 90r, 90o |
+| The drop of a run permit serves no run request | 9: 23, 26, 27f, 28, 33, 49, 53, 54, 74 |
+| A step request that is served is not woken | 17: 43, 44, 45, 55, 56, 69, 70, 71, 72, 80r, 80o, 81, 84, 89r, 89o, 90r, 90o |
+| A run request that is served is not woken | 6: 49, 53, 54, 55, 56, 79 |
+| A run takes a place of the global limit | 26: 21, 25, 31, 42, 43, 44, 45, 51, 55, 56, 65, 67, 68, 69, 70, 71, 72, 74, 78, 79, 80r, 80o, 81, 84, 89r, 89o |
+| An entry takes no place | 3: 8, 44, 84 |
+| A permit or a reservation that is dropped after the gate panics | 1: 4 (the test program ends) |
+| `run_again` and `step_again` wait like `run` and `step` | 33: 11, 28, 29, 30, 33, 34, 35, 53, 54, 55, 56, 58, 61, 69 to 72, 73r, 73o, 74 to 78, 80r, 80o, 81, 83, 89r, 89o, 90r, 90o |
+| `step_again` takes no place of the global limit | 26: 11, 21, 29, 30, 33, 55, 56, 58, 62, 69 to 72, 73r, 73o, 74, 77, 78, 80r, 80o, 81, 86, 89r, 89o, 90r, 90o |
+| `step_again` takes no place of its pool | 4: 30, 56, 71, 72 |
+| `run_again` on an open gate marks its run as awaited, so it stays counted | 3: 34, 37, 62 |
+| `release` never opens the gate itself, only a `run_again` does | 67, among them 2, 79 and 82; 73 and 83 pass |
+| A second `release` holds the gate again | 1: 2 |
+| The opening inside `release` makes no pass | 1: 31 |
+| `steps()` counts no waiting request while the gate is held | 4: 31, 77, 80r, 80o |
+| `adopted` does not count a run that is `running` or in `needs_attention` | 18: 53 to 57, 61, 69, 70, 71, 74, 75a, 75b, 76, 77, 78, 81, 89r, 90r |
+| `adopted` does not count a run that is `queued` | 2: 57, 60 |
+| `adopted` counts a `queued` run with a cancel request | 1: 59 |
+| `adopted` on an open gate awaits the run | 1: 86 |
+| An `adopted` that comes after the `run_again` of its run awaits it | 1: 58 |
+| `reserve` counts no run that waits | 15: 34, 35, 36, 38, 39, 40, 46, 49, 50, 52, 57, 60, 64, 79, 85 |
+| A request that was served and not polled is not counted as holding | 1: 41 |
+| `reserve` refuses on a held gate | 4: 35, 40, 57, 59 |
+| A refusal leaves a reservation behind | 12: 36, 37, 38, 41, 46, 49, 51, 52, 57, 60, 83, 85 |
+| A reservation that is dropped keeps its place | 2: 38, 48 |
+| A reservation holds back a run request (against L34) | 5: 39, 49, 50, 84, 85 |
+| A bound reservation is not removed when its run asks (L36) | 6: 49, 50, 60, 64, 65, 66 |
+| No look at the run task of a bound reservation (L37) | 3: 52, 85, 88 |
+| The starter puts another gate into the engine | 10: 42, 43, 44, 45, 51, 65, 67, 68, 84, 85 |
+| The starter decides with `max_runs` 1 and `skip`, not with the values of the `DueRun` | 6: 49, 50, 64, 65, 66, 84 |
+| The starter reserves nothing | 9: 46, 49, 50, 51, 52, 63, 64, 65, 67 |
+| The starter does not bind the reservation | 3: 46, 49, 52 |
+| The starter changes the entropy | 3: 47, 51, 84 |
+| The starter answers only when the run has its place | 3: 49, 50, 64 (at the watchdog) |
+| The starter keeps the reservation when the start fails | 1: 48 |
+| The starter answers `Skipped` for a start that fails | 1: 48 |
+
+Every fault is caught. Sixteen of them are caught by one test alone, which says which test carries that statement: 88 (the budget), 78 (the pass at a run-permit drop), 25, 26, 17, 4, 41, 86, 58, 59, 2, 31, 3, 24, and 48 twice.
+
+### Survivors
+
+None: every one of the 96 tests fails under at least one fault, and every test but one under a fault that is not gross.
+
+The one is **case 82**. It fails only when a gate with nothing awaited does not open at `release` (the two faults “`release` does nothing” and “only a `run_again` opens”), like case 79. Nothing on the side of the gate tells it from case 79: what it guards is that `adopt` hands out no `StartedRun` for a run it gives up, and that is the engine. No unit test is asked for it.
+
+What the acceptance tests cannot see, and the unit cases of `test-cases.md` cover: the log lines (U1 to U4), a waker that calls back into the gate (U5), the collections after everything is gone (U6, U7). I ask for nothing beyond U1 to U9.
+
+### Beyond the case texts
+
+Everything here goes beyond the literal text of a case and beyond the rulings of section 12 of `test-cases.md` and section 6 of `design-review-2.md`. The expectations of the cases are all kept; nothing of a case is left out.
+
+**A wait where the case says settle.** Section 1 of `test-cases.md` says: “Settled means: every task has run as far as it can; it is `Fixture::settle()`.” `Fixture::settle` is 32 turns of the runtime, and its own documentation in the frozen `engine_core/support.rs` says that nothing depends on how many. The statement of section 1 holds up to the moment a step gets its place. It does not hold across a launch, because the engine leaves the thread of the runtime before it calls the launcher. So where a case reads, after a settling, something that lies behind a launch, the test waits for that event under the watchdog and then reads, as “Tests and time” of `CLAUDE.md` asks (a test waits for an event and never depends on how long something takes):
+
+| Case | The case says | The test does |
+| --- | --- | --- |
+| 83 | after the settling `steps()` is `{8, 2, 0}`, which are `a` and `c` of R1 (the ruling: the two launches at the end are `a` and `c` of R1) | reads `is_open()` and `steps()` after the settling, then waits for the launches of `a` and of `c` of R1 and compares the launches |
+| 44 | `steps()` may be asserted after each stage | after the end of `a` of R1 and after the end of `a` of R2, waits until `steps()` reads `{1, 1, 1}`, lets the tasks settle and reads it again |
+| 84 | after settling `steps()` is `{1, 1, 1}`, the `always` command of R1 waiting; after settling R2 reads `cancelled` | the same wait for `steps()`; waits for the write of a run state `cancelled`, settles, then reads R2 |
+| 81 | wait for the launch of `a` of R1; let the tasks settle; read the stored status of R2 | waits for the write of a run state `cancelled`, settles, then reads |
+| 60 | `release()`; settle; after the settling Q is `running` | waits for the write of a run state `running`, settles, then reads |
+| 85 | end `a` with exit 0 and let the tasks settle; read the stored status | waits for the write of a run state `success`, settles, then reads |
+| 88 | let the tasks settle, so the run reads `cancelled` and its run task has ended | waits for the write of a run state `cancelled`, settles, then reads |
+| 51 | the ruling: after the tasks have settled the run reads `needs_attention`; the cancel reaches `cancelled` by settling | waits for the write of a run state `needs_attention`, and later of `cancelled`, settles after each, then reads |
+| 56, 71, 72 | the ruling: the launch is read from `Fixture::launches()` after `waits_pass(1)` and a settling | after `waits_pass(1)` waits for the event `start a` of the fixture, settles, then reads |
+| 64 | after the second turn a second run exists and is `queued` | waits until the first run reads `running`, settles, then reads the second as `queued` |
+| 65, 66 | two runs that are `running` | two active runs, then waits until both read `running`; case 65 waits until `steps()` reads `{8, 2, 0}` |
+| 67 | the run of `k` is cancelled and the tasks settle, so the run reads `cancelled` and its run task has ended | waits until both steps are launched before the cancel, so that the cancel has an attempt to ask; after it waits until the run reads `cancelled` and until the active runs are that of `h` alone, then settles |
+| 68 | both runs are `running`; one step is launched and the other reads `waiting` | waits until both read `running`, until one launch is there and until `steps()` reads `{1, 1, 1}`; settles; then one launch, and the step of the other run reads `waiting` |
+
+In each of these rows the wait is for something that the case expects anyway, so a test that passes has seen what the case says; the wait only takes the number of turns out of the result. Where a case says “wait for the end of the run” or “wait until it reads `cancelled`” (46, 49, 50, 52, 53, 54, 84), the test waits for the write of that run state and then settles, which is the wait the text names.
+
+Every other reading after a settling is made as the texts say, with `Fixture::settle()` alone. They are of two kinds. Either the reading says that something has not happened (nothing more is launched, a run is still `queued`), or it reads what is there before any launch is needed: `is_open()`, `steps()`, a pool, a step that reads `waiting`, a run that reads `running`. These are in the cases 43, 44 (the first stage), 45, 49, 50, 53 to 56, 58, 61, 62, 69 to 72, 79, 80, 81 (the first stage), 83 (the gate and `steps()`), 84 (the first two stages), 86, 89 and 90. They passed in every run on both systems, the five on Linux included, which is what I have for the statement that the engine comes to its step request without leaving the thread; I did not read the engine to prove it. If one of them ever fails and then passes, the first place to look is the sentence of section 1.
+
+**Assertions that a text does not name.** Each follows from the statement beside it and was added so that a failure says what went wrong, or because a helper of a kit rests on it:
+
+| Case | Asserted in addition | Rests on |
+| --- | --- | --- |
+| 44, 51, 84, 85 | the run ids of the runs that were started: `RID` for the entropy 7 or for `support::start()`, `SECOND` for the entropy 8 | the ruling of section 12 on the run id of a start with the entropy 7; L41. The helpers `launched`, `ends`, `ends_without` are tied to `RID` |
+| 46, 51, 52, 88 | the run of the later start is not the first run | L41, L43 |
+| 46, 49, 53, 54 | the run whose step ended with exit 0 reads `success` | X4, X5, X8: the case waits for the end of that run |
+| 47 | the whole `RunRef` of the answer, with the space and the workflow of the `DueRun`, and the run id in the stored context | L41 |
+| 48 | after the second start the active runs are that run alone | L41 |
+| 49 | the first run reads `running` while the second is `queued` | X5 |
+| 50 | after the two last starts the launches are still `a` of the first run alone | X5 |
+| 64 | one active run after the first turn; two calls of `create_run` after the third turn; the two active runs after the third turn are the two of the second | L40, L42: a start that is skipped calls no store |
+| 66 | one active run after the first turn | the start of the case |
+| 67 | `create_run` was called once for `h` and twice for `k`; the new run of `k` is not the cancelled one | the ruling of three calls; X10, L21 |
+| 40 | the whole `Busy` error, with the space that is not configured | section 4.3 of the specification |
+| 44, 49, 53, 54, 55, 69, 70, 73, 79, 80, 81, 89, 90 | where a case says that a step is launched, the list of all launches is compared, so no other launch is there | X5, X8, X11 |
+| every case on an open gate | `is_open()` is true after the `release()` that opens it | L28 |
+| 63 to 68 | `is_open()` is true after `release()` with nothing adopted | L28 |
+
+### Where the specification and the brief differ
+
+Nowhere in a way that changed a test. Two remarks:
+
+- The brief asks for one Linux run. There were two, and one start of a container that only listed the two volumes read-only, to find the toolchain: the first run showed the fault of my tests, the second proved the final text.
+- The brief asks that every test fail under at least one fault. It does; case 82 only under a fault that stops the plain opening, as “Survivors” says.
+
+### What was run where, and what was not
+
+`ls -d ~/.pero` found nothing at the start and at the end. No `pero` binary was started by hand and `pero prune` was not run. Free disk: 63 GiB at the start, 46 to 47 GiB before the first two starts of a container and 45 GiB before the third. A container of another session was running meanwhile and was left alone; no container of this session is left. Nothing was pushed. No command was refused.
+
+Not run: `scripts/check.sh`, the whole acceptance crate, any target with a real wrapper, and anything in the worktree’s own build folder (the product code is not there, so the target cannot build on the branch).
+
 ## Design, iteration 2: the findings of design review 1
 
 `design-review-1.md` has one P1, one P2 and ten P3. Every one is listed, with where it is answered. “Spec” is `spec.md`, “cases” is `test-cases.md`. No statement and no case of iteration 1 was renumbered.
@@ -121,6 +355,16 @@ No `pero` binary was started by hand, `pero prune` was not run, no container was
 ## Leftovers
 
 Only `rm` could remove these; they lie in the worktree’s `target/`, which git ignores.
+
+From the acceptance tests (step 2a):
+
+- `target/acc-211/tree/`: the scratch copy of the tree with the stand-in (`crates/pero-scheduler/src/limits.rs`, the two lines in `lib.rs` and the feature in `Cargo.toml` of that crate, the `[[test]]` entry in `tests/acceptance/Cargo.toml`), and in it the link `tests/acceptance/tests/scheduler_limits`, which points at the folder of the worktree. Whoever removes the tree removes the link and not what it points at: `rm -r` does not follow it;
+- `target/acc-211/build1.log`, `prune.log`, `compile1.log`, `run1.log` to `run7.log`, `clippy1.log` to `clippy3.log`, `fmt1.log`, `frozen1.log`, `metadata.json`, `linux.log`, `linux2.log`: the outputs of the runs;
+- `target/acc-211/fault_<name>.log` (59 files, the first round of the faults) and `f2_<name>.log` (61 files, the round on the final text), `matrix.txt` and `matrix2.txt`;
+- `target/acc-211/linux/root.sh` and `user.sh`: the two scripts that ran in the container;
+- in the Docker volume `pero-linux-target-137`: the folder `u211a`, owned by uid 1001, with what `cargo clean` leaves of its build folder `t`.
+
+The build folder `target/acc-211/build/` is gone: `cargo clean` removed it whole.
 
 From iteration 2:
 
