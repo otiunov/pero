@@ -265,7 +265,84 @@ None. Every test passed at the first run against the specification as written.
 - Free disk: 126 GB before the builds, 113 GB before the container.
 - No command was refused by the permission check.
 
+## Development 2
+
+Development, iteration 2, after code review 1 (`code-review-1.md`, changes requested). No finding was on the product code, and `crates/pero-api/src/queries.rs` is unchanged. The one file changed is `crates/pero-api/src/tests/queries.rs`, by eleven tests and their helpers. The frozen acceptance tests, `spec.md` and `test-cases.md` are untouched. The reviewer's scratch under `target/cr1-303/` was not read. The branch was merged with main at e30dee5 (211-scheduler-limits) before the final runs; the merge was clean.
+
+### What closes which finding
+
+New doubles of the test file: `Counting`, an authenticator that records every call, and `Turns`, an authorizer that gives staged answers in turn, records the space of every call and fails the test on a call that nothing is staged for. The scripted store fails the test on a call that nothing is staged for, so "the store is not called" is held by staging the reads of the first call alone.
+
+| Finding | Fault of the review | The test that fails with it |
+| --- | --- | --- |
+| P1-1 | 174, `run_show` | `p1_1_run_show_checks_the_caller_again_at_every_call` |
+| P1-1 | 174, `run_log` | `p1_1_run_log_checks_the_caller_again_at_every_call` |
+| P1-1 | 175 | `p1_1_run_list_of_a_space_checks_the_caller_again_at_every_call` |
+| P1-1 | 177 | `p1_1_run_list_without_a_space_takes_the_spaces_of_each_call` |
+| P2-1 | 119 | `p2_1_a_log_answer_above_its_limit_is_sent_as_it_is` |
+| P2-1 | 172 | `p2_1_two_entries_at_one_position_are_sent_as_they_are` |
+| P2-1 | 170 | `p2_1_a_page_above_its_limit_is_sent_as_it_is` |
+| P2-1 | 183 | `p2_1_a_named_space_is_the_scope_whatever_the_authorizer_answers` |
+
+The three tests of a named space (show, log, list of `team`) have an authorizer that admits the first call and answers `NotVisible` for the second, by the same caller for the same space: the second answer is `not_found` with `no space team is visible to the caller`, both interfaces were asked once for each call, and the store was asked for the first call alone. The list without a space gets three scopes in turn (`team` and `ops`, `ops`, none), and the three queries have the spaces of their own call.
+
+The P3 findings:
+
+- P3-1, closed: the search of case 58 now reads `src/queries.rs` and every `.rs` file below `src/queries/`, both when both are there (`module_source`). It reads more than the words of the case and never less.
+- P3-2, closed by a test of its own, so that the list of case 58 stays that of its case text: `p3_2_the_module_names_nothing_that_keeps_a_value_between_two_calls` refuses `static`, `thread_local!`, `Cell` (and so `RefCell`), `Mutex`, `RwLock`, `OnceLock`, `LazyLock` and `Atomic` in the module.
+- P3-3, left: it asks for a change of four case texts, which is the designer's.
+- P3-4, left as the review accepts it: the four helpers stay `pub(crate)`; no other module names them. Moving them to a private module is for the task that first needs them elsewhere (the note for 304 in the review).
+
+No product behaviour changed for any finding.
+
+### The seeded faults
+
+Seeded by the developer in a scratch copy of the committed tree (`target/dev2-303/tree`, exported with `git checkout-index`, its own build folder, `--locked --offline`), never in the worktree. The scratch module holds the faults behind one environment variable, and what a faulty value remembers is in a scratch file outside the module, so that the two searches of the source pass in the scratch copy. Run: `cargo test -p pero-api --lib`, once without a fault and once with each.
+
+| Fault | Result | The tests that fail |
+| --- | --- | --- |
+| none | 161 passed | |
+| gross: no caller is admitted, every command answers `internal` | 148 passed, 13 failed | the thirteen tests of the file that call the value |
+| 174 | 159 passed, 2 failed | the two `p1_1` tests of `run_show` and `run_log` |
+| 175 | 160 passed, 1 failed | `p1_1_run_list_of_a_space_…` |
+| 177 | 160 passed, 1 failed | `p1_1_run_list_without_a_space_…` |
+| 119 | 160 passed, 1 failed | `p2_1_a_log_answer_above_its_limit_…` |
+| 172 | 160 passed, 1 failed | `p2_1_two_entries_at_one_position_…` |
+| 170 | 160 passed, 1 failed | `p2_1_a_page_above_its_limit_…` |
+| 183 | 160 passed, 1 failed | `p2_1_a_named_space_is_the_scope_…` |
+
+The seeds are the developer's reading of the one sentence that the review gives for each fault; they are not the reviewer's seeds, which were not read.
+
+### The runs, on the merged tree
+
+macOS, in the worktree, output below `target/dev2-303/`:
+
+- The premise, `ops_wire_prune case_67`, alone and first: 1 passed.
+- `cargo test -p pero-api --lib --locked`: 161 passed (152 and the nine new tests).
+- `cargo test -p pero-acceptance --test daemon_run_queries --locked`: 66 of 66, once.
+- `scripts/check.sh`, whole, on the committed tests and the merged tree: exit 0, "all checks passed".
+- The freeze command is empty.
+
+### What was not verified
+
+- Nothing ran on Linux in this iteration: the change is test code without anything that differs by system, and GitHub's check will run it.
+- The seven neighbour targets were not run alone; they ran inside `scripts/check.sh`.
+- The new tests were not run against the reviewer's own seeds.
+- The first sentences of the test file still describe the tests of development 1 alone; the new tests carry their finding in their names and comments.
+
+### Slips of the developer
+
+- In both iterations several logs were searched with `grep` or `tail` where the rule asks for the Read tool.
+
+### Checks of the session
+
+- `ls -d ~/.pero` at the start and at the end: the folder does not exist.
+- Free disk: 107 GB before the whole check.
+- No command was refused by the permission check.
+
 ## Leftovers
+
+Of development 2, all below `target/dev2-303/`, which git ignores: the exported tree `tree/` with the scratch module and `crates/pero-api/src/fault.rs`, and the logs `premise.log`, `lib-1.log`, `acc-1.log`, `check-1.log`, `f-none.log`, `f-gross.log` and the seven `f-<number>.log`. The scratch build folder `target/dev2-303/build` was cleared with `cargo clean`.
 
 Of development 1, all below `target/dev1-303/`, which git ignores: the script `linux.sh` and the logs `premise.log`, `lib-1.log`, `acc-1.log` to `acc-3.log`, `acc-4-one-thread.log`, the seven `n-*.log`, `check-1.log` and `linux-1.log`. The build folder `u303d` of the Docker volume is gone.
 
