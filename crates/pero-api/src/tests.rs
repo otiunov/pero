@@ -14,6 +14,7 @@ mod cli_commands;
 mod cli_run_changes;
 mod limits;
 mod mcp;
+mod queries;
 mod server;
 mod socket;
 mod stub;
