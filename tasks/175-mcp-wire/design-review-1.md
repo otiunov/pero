@@ -184,3 +184,173 @@ A note on section 14 of the specification: its two sizes for case 12 differ from
 Left, because only `rm` removes it: `target/dr1-175/` in the worktree, ignored by git, with `tree/` (the scratch copy with the prototype), `tree.tar`, `logs/` (12 files) and `linux/` (four scripts). Its build folder was removed with `cargo clean` (2.9 GiB). In the build volume of the Linux container the folder of this review is empty after `cargo clean` in both runs and stays as an empty folder. Nothing is at `.pero` in the home folder, at the start and at the end.
 
 No command was refused. No tracked file was changed but this one.
+
+Ruling: the tests stand
+
+# 175-mcp-wire: ruling on the acceptance tests of step 2a
+
+Asked by the main session before it records the freeze. Ruled at `940a607` (“Add the acceptance tests of 175-mcp-wire”), which stands on the merge of main `b160ce5` and on this review. Against `b160ce5` the branch changes nine files below `tests/acceptance/` and no other there: `src/conversation.rs` (new), `src/lib.rs` (two added lines) and the seven new files of `tests/mcp_wire/`.
+
+No P0, no P1 and no P2 finding. Two more P3 findings, P3-7 and P3-8, for the documents and the backlog. The author changes nothing, and I need not see the tests again. The freeze record is those nine files as they are at `940a607`; the commit of this ruling changes this file alone.
+
+How the ruling was made: the nine files were read whole, and the section “Acceptance tests” of `notes.md`. Then the committed files were run, unchanged, on macOS and on Linux, against the product change of sections 5.1 to 5.3, written once more from the specification into a scratch copy. The author's stand-in was not read.
+
+## The six items of “Beyond the case texts”
+
+### 1. The support file of 153 is included and not copied: the include stands
+
+**What is there.** `tests/acceptance/tests/mcp_wire/main.rs`, lines 68 to 70, takes the frozen `tests/acceptance/tests/mcp/support.rs` of 153 in as the module `mcp_support`, with `#[path]` and `#[allow(dead_code)]`. `mcp_wire/support.rs` holds what 175 adds, and `HELLO` and `BASE` written anew, because the target `mcp` keeps those two in `stub.rs`, a file of cases.
+
+**What the specification says.** D15: “Its `support.rs` is written anew from the frozen files of the target `mcp`, which are copied and not included.” The first paragraph of “Conventions” of the test cases says the same. The target departs from the letter of both. That is no reading of D15: it is a departure, made on the brief of the main session, and this ruling accepts it. For this target the two sentences are replaced by: the helpers of `tests/acceptance/tests/mcp/support.rs` are taken in unchanged with `#[path]`, and what the target `mcp` keeps in a file of cases is written anew (P3-7).
+
+**Why it stands.**
+
+- The reason behind D15 is met. D15 rests on 166, whose section 5.5 gives the reason for a copy: “the file of 152 is frozen and is not touched”. The include touches nothing: the branch changes no file below `tests/acceptance/tests/mcp/`.
+- D15 fixes a means. No statement of section 6 and no row of a case is involved. What the rows ask is that the helpers have “the meaning that `tasks/153-mcp/test-cases.md` gives them”. Included, they are the very code that the 93 tests of 153 run on and that went through the reviews and the seeded faults of 153. A copy would be several hundred new lines in a file that is frozen with this step, which nobody has compared with their original and which can differ from it only by a mistake.
+- The rules of the target hold for the included file too. It names none of `pero_exe`, `get_program`, `get_envs` and `current_exe`, builds no `Command`, sends no signal and has no pause (searched). So WK5 holds whether “a file of the target” means a file of its folder or a file that is compiled into it. The search of reading case 38 is over the folder and finds nothing.
+- No case uses the helpers of that file that run the bridge inside the test process (`On::bridge`, `talk`, `talk_bytes`, the field `client`): searched in the target, and none is named. Every case talks to a `pero mcp` process.
+- The repository does both: the frozen targets `cli`, `mcp` and `cli_wire` say of themselves that they include no file of another target, and the `engine_*` targets and `workflow_parse` take support files in with `#[path]`. `CLAUDE.md` has no rule on it. This ruling binds no other task.
+- My own probe of the cases 1 to 18 in the review above took the same file in the same way. What I approved was seen to work in this form and not in the other.
+
+**What it costs.**
+
+- The nine files of the freeze record are not everything the target is compiled from. The tenth is frozen by the record of 153 and by the check that a branch changes no other file below `tests/acceptance/` compared with main, so nothing unreviewed reaches `mcp_wire` through it.
+- The module comment of `tests/acceptance/tests/mcp/support.rs` (“Helpers shared by the test modules of this task”) becomes inexact, as two comments of `daemon.rs` did (P3-3). A frozen file is not changed for a comment.
+- The helpers of that file that `mcp_wire` does not use are compiled into it unused.
+
+**What each choice means for a later change of `tests/acceptance/tests/mcp/support.rs`.** Such a change comes only through a specification review, whichever holds.
+
+- With the include, as ruled: the change is one review over two targets. A changed text or comparison (the instructions `I`, a form of a tool result, `assert_same`) reaches the 20 tests of `mcp_wire` while no file of 175 changes: the diff of the nine files stays empty, and the target compares with something else. So that review names both targets, runs both and reads the 18 cases of 175 against the change. A comparison that is loosened is loosened for both. An item that is removed or renamed and that `mcp_wire` names stops the target from compiling, which `scripts/check.sh` shows, and the case files of 175 then change in the same review. A helper that only the target `mcp` should get does not go into the shared file. The row below says this for the board.
+- With a copy, as D15 was written: the change would not reach `mcp_wire`. Where the bridge itself changed what it says, `mcp_wire` would fail until its own `support.rs` got the same change: two frozen files of two tasks in one review, each time. Nothing is silent either way. The copy pays with a second edit and with two definitions that can drift apart; the include pays with a file that has two users and does not say so itself.
+
+**If the person prefers D15 as written**, the change is small and changes no test. The acceptance test author copies into `tests/acceptance/tests/mcp_wire/support.rs` the 32 items of the file of 153 that the target names (`Canned`, `On`, `nobody`, `canned`, `stub`, `serve`, `refused`, `REFUSED`, `ONE`, `E_PARSE`, `E_METHOD`, `req`, `req_with`, `mreq`, `note`, `note_with`, `call`, `call_with`, `mcall_with`, `res`, `err`, `err0`, `m`, `ack`, `good`, `bad`, `fail`, `listed`, `listed_modern`, `discovered`, `initialized`, `assert_same`), with the private items they rest on and without `On::bridge`, `talk`, `talk_bytes` and the field `client`. The lines 68 to 70 of `main.rs` go, the `use` lines of the five case modules name `crate::support`, and the paragraph “The helpers” of `main.rs` and the module comment of `support.rs` are reworded. That result I would have to see, the copied items against their originals.
+
+### 2. Case 18 also fails when it cannot judge an answer: stands
+
+`assert_judged` in `tests/acceptance/tests/mcp_wire/process.rs`. The row lets the case assert that neither answer of the daemon is an error with the code `unknown_command` or `bad_request`. An answer whose status is not 200 and whose body does not read as an `ErrorBody` has no code to look at, and the expected value of the row is not defined for it: `RESULT(d)` is `BAD(body)` for every status but 200, and the bridge answers `BAD` only for a body that reads as an error (153, TR2); for one that does not it answers `FAIL` and asks the daemon for its version (153, TR3 and DV1). So the test fails closed, with a text that says that the case cannot judge. It can fail so only for a daemon that breaks the contract of the API, and then the failure is right.
+
+### 3. Case 2, “the same standard output”: stands
+
+`tests/acceptance/tests/mcp_wire/help.rs`: the output of the process with the open input is compared with that of `["mcp","--help"]` through `sb.run`, the same arguments in the same case. The three forms are not compared with each other, which the row does not ask.
+
+### 4. Case 1, the order of `prune`, `mcp` and `help`: stands
+
+The test looks for the three as first words of lines in this order and lets other lines stand between them. That is MH1 word for word (“a later task may put other names between them”) and what the row for 172, 162 and 232 above rests on. Unit case 33 holds the exact list.
+
+### 5. The checks of a case's own premises: stand
+
+`BIG` has more than 800 000 bytes (the row of case 12 says so); the text that `say` sends has no line feed (“which is one line” in “Conventions”); nothing is at the path of `NO_CLOCK` (“at which nothing is”). Each looks at what the test itself made, before a process is started with it, and none can fail for the product.
+
+### 6. The thread of case 14 (a): stands
+
+It polls its listener through `wait_for`, sets the connection to blocking, reads one whole request, hands it over and waits on the second channel: rule 3 and the row. It also gives up when the test has let go before a connection came. That is the wait of rule 2 (“which ends when the test lets go or ends”), and it asserts nothing. The join that fails the case for a panic of the thread is rule 5.
+
+## The three faults of the harness that no test caught
+
+Reading is enough for all three, and no unit case is added in this step.
+
+The reason holds for a harness file as for any other frozen file. `conversation.rs` is frozen with this step, so the code that is there stays as it is: a reading that is made now holds until a specification review changes the file, and a unit case would guard only that later change. For the code that is there, each of the three is a few lines, read here at `940a607`:
+
+- Fault 75, `end` closes the input (CV4, CV7). `end` names `self.child`, `self.heard` and `self.errors` and nothing else: not the input, not the sender. The input is let go when the conversation is dropped at the return of `end`, behind both waits.
+- Fault 85, a part of a line is returned (CV5). `Heard::next_line` gives a line only from the arm that found a line feed. `line` returns what that function gives and nothing else: without a line it waits, or panics when the output has ended.
+- Fault 88, `end` does not wait for the end of the output (CV7). The second wait of `end` returns only when `ended` is set. `take_in` sets it only when the channel is empty and the reading thread has gone, and that thread goes only at the end of the pipe, or behind a read error that it has handed over, at which `take_in` panics.
+
+The notes leave the three to reading case 40, whose text does not name them. The code reviewer reads these three sentences with that case; the row for 175 below says so.
+
+Whether a case could exist at all:
+
+- Fault 75: none without a wait that only the watchdog ends, as the author says: the right `end` waits for ever for a process that waits for its input. I ran that wait once against the committed file, as a probe and not as a test: `end` of a `cat` whose input is open ends by the watchdog after 60 seconds, and the same process ends with the code 0 when the test closes the input first. So the committed `end` closes no input, on both systems. It matters: the cases 2, 3, 14 (b), 15 (a) and 16 prove that a process ends “with the input left open” only because of it.
+- Fault 88: none that fails for certain. A test cannot call anything between the collecting of the child and the return of `end`. What the fault could hide is a byte that the product writes behind the last line a case heard. Case 5 (a) holds that without a conversation, for an input that ends at once.
+- Fault 85: it cannot make a case of `mcp_wire` pass wrongly: a part of a line is no JSON object, and `ONLY` compares the whole output. A case that fails for certain does exist, without a process and without a pause, through the private `Heard` alone. It is owed by the task that next changes the file (P3-8).
+
+## What else the nine files assert, and `conversation.rs` against CV1 to CV12
+
+Read whole: `tests/acceptance/src/conversation.rs` with its nine unit tests; the diff of `tests/acceptance/src/lib.rs`; `main.rs`, `support.rs`, `help.rs`, `lines.rs`, `talks.rs`, `ends.rs` and `process.rs` of `tests/acceptance/tests/mcp_wire/`. Of `tests/acceptance/tests/mcp/support.rs`, the items that the target names.
+
+**The cases.** Each of the 20 tests was read against its row, the rules and “Conventions”, and each of the nine unit tests of `conversation.rs` against its row of the cases 19 to 27. None asserts more than its row, the conventions and the six items above, and none asserts less. What I looked for in particular and did not find: a comparison of a cause that the system words; a literal text of the stub engine or of the skeleton; a comparison of the three helps of case 2 with each other; a look at the standard error in case 17; a comparison as bytes of a message; a process command that a case builds. The cases 2, 3, 15 and 16 end a conversation without `ONLY`, as P3-5 ruled. `BASE` and `HELLO` are those of `tests/acceptance/tests/mcp/stub.rs`.
+
+**The harness file.**
+
+| Statement | In the file |
+| --- | --- |
+| CV1 | `begin` makes two pipes and a temporary file without a name, starts through `HeldChild::spawn` and drops the command behind the start |
+| CV2 | The reading thread is started before the child |
+| CV3 | A thread writes; `send_bytes` waits for it through `wait_for`; a failed write and a `send` behind `close_input` panic |
+| CV4 | `close_input` takes the input, lets go of it and waits until the thread has closed the pipe; a second call returns at once; no other function takes the input |
+| CV5 | As under fault 85 above; the panic at the end of the output has the bytes behind the last line and the standard error so far |
+| CV6 | `terminate` looks at `is_held` first, then builds the target from the id that `std` gave and calls the sender, with no call on the child between them. It is the form of `Daemon::signal` |
+| CV7 | `end` waits through `wait_for` for `collect_if_ended`, then for the end of the output; the output is every byte from the first |
+| CV8 | `start_unread` drops the reading end before the start, under the lock; `line` panics |
+| CV9 | The drop is `kill_and_collect` and nothing else |
+| CV10 | The file sets the three streams of the command and nothing else of it. It does not hold the texts `send_signal`, `sleep` and `Child::kill`. `Command::new` stands three times, all in the unit tests: `/bin/cat`, `/bin/sh` and the name `pero` of case 24 |
+| CV11 | One static lock is held from before the first pipe to behind the start; it covers the two pipes, the file of the standard error, the two threads and the start. A poisoned lock is taken |
+| CV12 | `lib.rs` has the two lines at their places in the alphabet, and nothing else of it changed |
+
+The module comment does what P3-3 asked: it names `terminate` as the second function that passes a signal to the sender, gives the rows that the table of H15 would have, and says what the lock of CV11 does not close. Only `end` and the drop collect the child.
+
+Two things that are no findings. `terminate` does nothing when `Pid::new` refuses the id; that cannot happen for an id that `std` gave, and `Daemon::signal` has the same form. Unit case 21 (c) asserts that `line` panics and not the text of the panic, which is what its row says.
+
+## Two more findings
+
+### P3-7. D15 and “Conventions” say copied, and the target includes
+
+Specification, D15, second sentence; `test-cases.md`, “Conventions”, first paragraph; `tests/acceptance/tests/mcp_wire/main.rs`, lines 17 to 24 and 68 to 70. Item 1 above.
+
+The two sentences are not changed by a role session now: the design is approved. This ruling is the record. If the task returns to design for another reason, the designer rewords both to what item 1 says. The comment of the frozen `tests/acceptance/tests/mcp/support.rs` stays.
+
+How it came about is for the main session: its brief for step 2a carried a general rule that the approved specification of this task contradicts. A brief for step 2a repeats what the specification of the task says about its support files and adds no rule beside it. The next place where the two meet is 172, which 166 tells to copy (its section 11); the row below asks its design to say which holds.
+
+### P3-8. A part of a line is no line: the one of the three faults that a unit case can hold
+
+CV5; `tests/acceptance/src/conversation.rs`, `Heard::next_line` and `line`; `notes.md`, “Survivors”; reading case 40.
+
+The code is right (above). What is missing is a case for the day the file changes. The task that next changes `conversation.rs` adds it, in that file, with no process: `Heard::reading` on a pipe whose writing end the test holds. The test writes `a`, a line feed and `thr`, waits through `wait_for` until five bytes are taken in, and sees that `next_line` gives `a` and then nothing while the output has not ended. It writes `ee` and a line feed, waits for eight bytes and sees `three`. It lets go of the writing end and waits for the end. The faults 75 and 88 can have no such case; they stay with the reading.
+
+## Rows for the board, added by this ruling
+
+For the row of 175 itself, behind the text of the review above:
+
+“From the ruling on the acceptance tests of 175 (the last part of design review 1): the tests stand as they are at `940a607`. The freeze record is nine files: `tests/acceptance/src/conversation.rs`, `tests/acceptance/src/lib.rs` with its two added lines, and `main.rs`, `support.rs`, `help.rs`, `lines.rs`, `talks.rs`, `ends.rs` and `process.rs` below `tests/acceptance/tests/mcp_wire/`. The target also compiles `tests/acceptance/tests/mcp/support.rs` of 153, taken in unchanged with `#[path]`; that file is not in the record of 175 and stays frozen by the record of 153. The code reviewer reads three more sentences with reading case 40: `end` names neither the input nor the sender; `line` returns a line only at a line feed; `end` returns only behind the end of the output. Still to do before the publish: the section `## 175-mcp-wire` of `docs/open-questions.md` (P3-1).”
+
+For every later task that changes `tests/acceptance/tests/mcp/support.rs`; no row covers it today, so it goes to the backlog of the harness and to 300 if it changes what the bridge says:
+
+“From the ruling on the acceptance tests of 175: `tests/acceptance/tests/mcp/support.rs` is compiled into two targets, `mcp` of 153 and `mcp_wire` of 175. A change of it, which only a specification review can make, is reviewed against the cases of both tasks, and both targets are run. A changed text or comparison reaches the 20 tests of `mcp_wire` with no file of 175 changing. A removed or renamed item that `mcp_wire` names needs the case files of 175 changed in the same review. What only the target `mcp` needs goes into a file of its own and not into the shared one.”
+
+For the row of 173-harness-log-follow-process and for the backlog of the harness: the task that next changes `tests/acceptance/src/conversation.rs`:
+
+“From the ruling on the acceptance tests of 175 (P3-8): the task that next changes `tests/acceptance/src/conversation.rs` adds a unit case to that file that no test holds today, a part of a line is no line, with no process: `Heard::reading` on a pipe whose writing end the test holds. The test writes `a`, a line feed and `thr`, waits through `wait_for` until five bytes are taken in, and sees that `next_line` gives `a` and then nothing while the output has not ended; it writes `ee` and a line feed, waits for eight bytes and sees `three`; it lets go of the writing end and waits for the end. That `end` closes no input and that `end` waits for the end of the output can have no case without a pause: they stay with the reading of that file.”
+
+For the row of 172-cli-wire-rest:
+
+“From the ruling on the acceptance tests of 175 (P3-7): 166 tells 172 that `support.rs` of `cli_wire` is copied and not included (its section 11), and the brief of the loop for step 2a said for 175 that a new target takes earlier support files in unchanged with `#[path]`. For 175 the two disagreed and were ruled after the tests were written; the include stood. The design of 172 says in its specification which of the two holds for its target and why, and the brief of its step 2a repeats the specification and no general rule beside it.”
+
+## What I ran for the ruling, and what I only read
+
+Run, in a second scratch copy of the tracked tree at `940a607` under the ignored `target/dr1-175/`, with its own build folder, `--locked` and `--offline`. The nine files are the committed ones, unchanged. `crates/pero/src/main.rs` of the copy got the variant, the error variant, the arm of `reads_config` and the arm of four statements, letter for letter from sections 5.1 to 5.3. No `pero` process was started by hand.
+
+On macOS 27 (arm64), with the pinned toolchain:
+
+- Case 67 of `ops_wire_prune`, alone and first: passed.
+- The unit tests of the harness: 22 passed, the nine of `conversation.rs` among them.
+- The target `mcp_wire`: 20 passed with its tests in parallel, and 20 one at a time.
+- A probe of my own with four tests, the three waits that only the watchdog ends and one counterpart: a `send_bytes` of 4 MiB that the process does not take, a `line` that does not come, and an `end` of a `cat` whose input is open each end after 60 seconds with the panic of the watchdog, and the child is gone behind the drop; the same `cat` ends with the code 0 and its whole output when the test closes the input first.
+
+On Linux (one container of `ubuntu:26.04`, aarch64, Rust 1.101.0, an ordinary user, the source read-only):
+
+- Case 67 alone and first; the unit tests of the harness (22); `mcp_wire` four times with its tests in parallel and once one at a time (20 each); the nine unit cases of `conversation.rs` three times more, one of them one at a time; the probe of the four waits. All passed. `/bin/sh` there is `dash`, and `/bin/cat` is the `coreutils` of that release.
+
+Why a run at all: the notes say that the faults of the harness were seeded in the scratch copy of `conversation.rs` and switched by a variable, and they do not say whether the runs that passed used that file or the committed one. So the committed file was run here as it is.
+
+Only read: the seeded faults of the author and their table; the author's run of the seven frozen targets and of the whole crate before and after; its run of the linter and of the formatter. Not run by me in this step: the unit tests of `pero` (the list of unit case 37 of 166 is the developer's to change), the seven frozen targets, `scripts/check.sh`.
+
+## What nobody has verified, in addition
+
+- The three properties of the faults 75, 85 and 88 by a test that is kept. The first was seen once by the probe; the other two rest on the reading above.
+- The committed files on Linux on x86-64, which is what the check on GitHub runs.
+- The copy that D15 describes: nobody has written it.
+
+## Left on disk by the ruling, and refused commands
+
+Left in addition, because only `rm` removes it: below the ignored `target/dr1-175/` the folder `tree2/` (the second scratch copy, sources only), six more files in `logs/` (`r2-…`) and two more scripts in `linux/` (`outer3.sh`, `inner3.sh`). The build folder `build2/` was removed with `cargo clean` (1.8 GiB). In the build volume of the Linux container the folder of this review is empty after `cargo clean` and stays as an empty folder. Nothing is at `.pero` in the home folder, at the start and at the end.
+
+No command was refused. No tracked file was changed but this one. Still open from the review above: P3-1, the section `## 175-mcp-wire` of `docs/open-questions.md` is not on the branch.
