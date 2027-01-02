@@ -29,6 +29,7 @@ pero-config = { workspace = true }
 pero-engine = { workspace = true }
 pero-ops = { workspace = true }
 pero-preflight = { workspace = true }
+pero-scheduler = { workspace = true }
 pero-state = { workspace = true }
 pero-workflow = { workspace = true }
 schemars = { workspace = true }
