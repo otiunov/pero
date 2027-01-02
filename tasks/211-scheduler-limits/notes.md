@@ -234,6 +234,123 @@ Nowhere in a way that changed a test. Two remarks:
 
 Not run: `scripts/check.sh`, the whole acceptance crate, any target with a real wrapper, and anything in the worktree’s own build folder (the product code is not there, so the target cannot build on the branch).
 
+## Development 1
+
+Development, iteration 1, on the specification that design review 2 approved and on the tests frozen at `97e3eae`. Main was merged into the branch twice, cleanly; “The runs” says when.
+
+### What was built, and where
+
+Everything is in `crates/pero-scheduler/`. No other crate, no contract and no file under `tests/acceptance/` was changed.
+
+| File | What |
+| --- | --- |
+| `src/limits.rs`, new | `Limits` with `new`, `reserve`, `adopted`, `release`, `is_open`, `steps`, `pools_of`; `impl pero_engine::Gate for Limits` with all four methods; `RunPermit`, `StepPermit`, `Reservation` with `bind` |
+| `src/limits/tests.rs`, new | The unit tests of the gate and of the scheduled start |
+| `src/start.rs` | `LimitedStarts` with `new`, `engine`, `limits` and `impl StartRuns`; the private `start_limited`, which holds the three steps of section 4.5 |
+| `src/error.rs` | `OverlapError` |
+| `src/lib.rs` | The module, the exports, one paragraph of the crate documentation |
+| `src/tests.rs` | The switch `hold` of the unit starter and the two tests from the code review of 210 (U8, U9); four helpers became `pub(crate)` for the tests of the gate |
+| `Cargo.toml` | The feature `rt` of `tokio` under `[dependencies]` (section 10) |
+
+`Cargo.lock` did not change: the feature adds no package.
+
+How the gate is made, for the reviewer:
+
+- One `Rc` of a value that holds `max_steps`, the `Rc<Spaces>` and one `RefCell` of the state (D1). The permits, the reservation and the two request futures hold that `Rc`, so they outlive every `Rc<Limits>` (L5).
+- The state: the number of step places taken; the waiting step requests in a map by their number of arrival, each with its pool and its waker; the numbers of the step requests that were served and not polled since; the places taken of each pool that has one taken; and one entry for each workflow that has something (places taken, awaited runs, waiting run requests, served ones, reservations). While the gate is held it also keeps the set of runs that asked `run_again` (L27, L50).
+- `Gate::run` and `Gate::step` are hand-written futures behind the `async fn`; `run_again` and `step_again` have no `await` at all, so they answer in the poll that asks, whatever the budget of the caller (L23, L24; finding 16 of design review 2). Nothing in the gate awaits anything of Tokio.
+- L53 is built in its second form: a waiting step request makes the pass at every poll, with no mark that a pass is owed. A request that asks makes the pass first and then takes its own places if they are free, which is the same as asking and being served in the order of arrival.
+- No waker is called, no log line is written and nothing of another crate is polled or dropped while the state is borrowed (L4). The look of L37 takes the reservations of the workflow out of the state, polls each bound one once with `Waker::noop()` through `tokio::task::coop::unconstrained`, and puts back those that have not ended.
+- A `StartedRun` exists only behind an engine, and the crate cannot build an engine in a unit test (the launcher trait names error types of `pero-wrapper`, which is no dependency of this crate and is not added). So `adopted` and `bind` each have a private half that takes what they read from the `StartedRun`: `await_run(&RunRef)`, `expect_run(&RunRef, Ended)` and `Reservation::bind_ended(RunId, Ended)`, where `Ended` is a boxed future that completes when the run task has ended. `start_scheduled` is `start_limited` with the call of `Engine::start_run` and the call of `bind` passed in. The unit tests use these halves; the acceptance tests go through the public functions with the real engine.
+
+### Departures from the specification
+
+None in behaviour or in the public interface of section 4. Three things a reader may look for:
+
+- `RunPermit`, `StepPermit` and `Reservation` implement `Debug` by hand (the names of the space, the workflow and the pool) and not with `#[derive(Debug)]`, because the state they hold has wakers and boxed futures. `Limits` has a `Debug` too, which section 4 does not ask for.
+- The log line of L47 calls the key “the command”, because the key may be an entry; it holds the space, the workflow, the run id, the key and the pool, as L47 asks.
+- A waiting run request that is dropped lets the gate serve the requests behind it as far as L19 allows, inside the drop. L3 and L20 do not say it in one sentence; without it a later request with a larger `max_runs` would stay behind a request that no longer exists.
+
+### Unit tests
+
+27 in the crate: 12 new for the gate, 2 new in `src/tests.rs`, 13 that were there.
+
+| Test | Covers |
+| --- | --- |
+| `limits::tests::a_skipped_start_is_logged_at_info_and_a_start_that_creates_a_run_is_not` | U1 (L46, L40, L42) |
+| `limits::tests::a_start_that_fails_gives_its_place_back` | L41, in the crate beside case 48 |
+| `limits::tests::a_pool_that_is_not_found_is_logged_at_warn_for_each_call` | U2 (L47, L16) |
+| `limits::tests::the_opening_is_logged_once_at_info_with_the_run_places` | U3 (L48), both openings |
+| `limits::tests::serving_waiting_and_dropping_log_nothing` | U4 (L2, L49) |
+| `limits::tests::a_waker_may_call_the_gate` | U5 (L4): a step request, a run request, and both openings |
+| `limits::tests::nothing_is_left_when_everything_is_gone` | U6 (L50), and finding 14 of design review 2: the notes of runs that asked `run_again` are dropped at the opening and none is made on an open gate |
+| `limits::tests::a_new_gate_keeps_nothing` | U7 (L51) |
+| `limits::tests::a_run_again_after_the_opening_serves_no_step_request` | Finding 15, first clause (L53) |
+| `limits::tests::a_late_adopted_of_a_queued_run_counts_until_its_run_task_has_ended` | Finding 15, second clause (L27, L38) |
+| `limits::tests::a_bound_reservation_ends_by_what_its_run_does` | L36, L37, in the crate |
+| `limits::tests::the_gate_answers_at_the_first_poll_of_a_task_without_budget` | Finding 16 (L23, L24, L6): `run_again`, two `step_again` and a `step` with a free place, asked by a task that has used up its cooperative budget |
+| `tests::a_turn_dropped_inside_the_start_makes_one_call_for_its_fire_time` | U8 (210 S4, S13) |
+| `tests::two_changes_of_a_schedule_in_a_row_give_the_values_of_the_last_copy` | U9 (210 S41, S47) |
+
+Findings 13 and 17 of design review 2 ask nothing of the code. Finding 13 is carried by case 74, which counts the calls of the waker; the unit test of U5 also counts one wake of the waiting step request at the opening inside `run_again`.
+
+No unit test goes through the engine, so the ruling on the waits around a launch has nothing to apply to in the crate.
+
+### What a frozen test made me question
+
+Nothing. The 96 tests passed at the first run against the code, and no test was read as wrong. The freeze command `git diff --exit-code 97e3eae HEAD -- tests/acceptance/tests/scheduler_limits` is empty, and no other file under `tests/acceptance/` differs from main.
+
+### The runs
+
+Main moved twice during the work and was merged twice, cleanly both times: `abf5bfc` (175-mcp-wire) before the first line of code, and `bffecbd` (208-engine-resume, which changes the engine that the new target drives) after the code was committed. No frozen test of `scheduler_limits` behaved differently after the second merge. The numbers to go by are those of the second table.
+
+**macOS**, on the tree with `abf5bfc` (the code as committed in `0f97a71`):
+
+| Run | Result |
+| --- | --- |
+| `cargo test -p pero-acceptance --test ops_wire_prune case_67 --locked`, alone, first | 1 passed |
+| `cargo test -p pero-scheduler --lib --locked` | 27 passed |
+| `cargo test -p pero-acceptance --test scheduler_limits --locked`, three times, the third with `-- --test-threads=1` | 96 passed each |
+| `cargo test -p pero-acceptance --test scheduler_schedule --locked` | 78 passed |
+| `cargo clippy -p pero-scheduler -p pero-acceptance --all-targets --locked -- -D warnings` | clean |
+| `scripts/check.sh` | exit 0, “all checks passed” |
+
+**macOS**, on the tree with `bffecbd` merged:
+
+| Run | Result |
+| --- | --- |
+| `cargo test -p pero-acceptance --test ops_wire_prune case_67 --locked`, alone, first after the merge | 1 passed |
+| `cargo test -p pero-scheduler --lib --locked` | 27 passed |
+| `cargo test -p pero-acceptance --test scheduler_limits --locked`, three times, the third with `-- --test-threads=1` | 96 passed each |
+| `cargo test -p pero-acceptance --test scheduler_schedule --locked` | 78 passed |
+| `scripts/check.sh` | exit 0, “all checks passed” |
+
+**Linux**, one container `pero-linux-dev1-211` on the tree with `bffecbd` merged (`docker run --rm --init` under `timeout 3300`, image `ubuntu:26.04`, kernel `7.0.12-linuxkit` aarch64, rustc 1.101.0; the worktree read-only at `/src`, `pero-linux-cargo` at `/cargo`, `pero-linux-target-137` at `/tgt` with the build in `/tgt/u211d`, `--tmpfs /t:exec,mode=1777` for the home and the temporary folders; root installed `ca-certificates`, `build-essential`, `procps` and `tzdata` and made the user `tester` (1001); everything else ran as that user with `--locked --offline`):
+
+| Run | Result |
+| --- | --- |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | clean |
+| `cargo test -p pero-acceptance --test scheduler_limits --locked`, three times | 96 passed each |
+| the same with `-- --test-threads=1` | 96 passed |
+| `cargo test -p pero-scheduler --lib --locked` | 27 passed |
+| `cargo test -p pero-acceptance --test scheduler_schedule --locked` | 78 passed |
+| `cargo clean` of `/tgt/u211d` | 7,717 files, 3.1 GiB removed |
+
+One more start of a container, `pero-linux-dev1-211-ls`, only listed the two volumes read-only, to find the toolchain.
+
+No test failed and then passed. No real-wrapper target of the engine was run by itself, only inside `scripts/check.sh`; `pgrep -fl "pero wrapper"` found nothing after the second check. `ls -d ~/.pero` found nothing at the start and at the end. Free disk: 138 GiB at the start, 141 GiB before the container. No `pero` binary was started by hand, nothing was pushed, and no command was refused.
+
+One thing about how the commands were run: the brief asks for the output of each run in a file under `target/dev1-211/` and also forbids writing files with a shell redirect. Cargo has no option for an output file, so each run was one command with `> target/dev1-211/<name>.log 2>&1`; source files were written with the file tools only.
+
+### Leftovers of development 1
+
+Only `rm` could remove these; they lie in the worktree’s `target/`, which git ignores.
+
+- `target/dev1-211/`: the outputs `ops-case67.log`, `lib-1.log`, `limits-1.log` to `limits-3.log`, `schedule-1.log`, `clippy-1.log`, `check-1.log`, the six `m2-*.log` of the runs after the second merge, `check-2.log` and `linux.log`; and `linux/root.sh` and `linux/user.sh`, the two scripts that ran in the container;
+- in the Docker volume `pero-linux-target-137`: the folder `u211d`, owned by uid 1001, with what `cargo clean` leaves of it.
+
+No scratch build folder was made.
+
 ## Design, iteration 2: the findings of design review 1
 
 `design-review-1.md` has one P1, one P2 and ten P3. Every one is listed, with where it is answered. “Spec” is `spec.md`, “cases” is `test-cases.md`. No statement and no case of iteration 1 was renumbered.
