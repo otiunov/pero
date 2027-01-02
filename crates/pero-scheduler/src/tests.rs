@@ -8,6 +8,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::io;
+use std::num::NonZeroU32;
 use std::path::Path;
 use std::pin::{Pin, pin};
 use std::rc::Rc;
@@ -20,6 +21,7 @@ use pero_contracts::state::{
     AcceptedThrough, AcceptedWorkflow, Actor, LastInterval, PausedState, RunContext, RunState,
     RunStatus, StateFile, StepKey, StepResult, StepState, Trigger,
 };
+use pero_contracts::workflow::OnOverlap;
 use pero_contracts::{Interval, ManualClock, RunId, SpaceName, Timestamp, WorkflowName};
 use pero_state::{
     Acceptance, AcceptedCopy, AttemptFiles, AuditTrail, ChangeWorkflowError, CreateRunError,
@@ -60,7 +62,7 @@ impl log::Log for Capture {
 static CAPTURE: Capture = Capture;
 
 /// Installs the logger that keeps the records, and forgets those of this thread.
-fn capture() {
+pub(crate) fn capture() {
     static INSTALL: Once = Once::new();
     INSTALL.call_once(|| {
         log::set_logger(&CAPTURE).unwrap();
@@ -69,11 +71,11 @@ fn capture() {
     RECORDS.with(|records| records.borrow_mut().clear());
 }
 
-fn records() -> Vec<(log::Level, String)> {
+pub(crate) fn records() -> Vec<(log::Level, String)> {
     RECORDS.with(|records| records.borrow().clone())
 }
 
-fn records_at(level: log::Level) -> Vec<String> {
+pub(crate) fn records_at(level: log::Level) -> Vec<String> {
     records()
         .into_iter()
         .filter(|(found, _)| *found == level)
@@ -289,6 +291,8 @@ enum Answer {
 struct Starter {
     calls: RefCell<Vec<(DueRun, u32)>>,
     answer: Cell<Answer>,
+    /// `start_scheduled` records its call and does not answer while this is set.
+    hold: Cell<bool>,
 }
 
 impl Starter {
@@ -296,6 +300,7 @@ impl Starter {
         Starter {
             calls: RefCell::default(),
             answer: Cell::new(Answer::Run),
+            hold: Cell::new(false),
         }
     }
 
@@ -313,6 +318,7 @@ impl StartRuns for Starter {
 
     async fn start_scheduled(&self, due: &DueRun, entropy: u32) -> Result<Started, Refused> {
         self.calls.borrow_mut().push((due.clone(), entropy));
+        held(&self.hold).await;
         match self.answer.get() {
             Answer::Run => Ok(Started::Run(RunRef {
                 space: due.space.clone(),
@@ -537,7 +543,7 @@ async fn daily() -> Bench {
 }
 
 /// One poll of a future, with a waker that does nothing.
-fn poll_once<F: Future>(future: Pin<&mut F>) -> Poll<F::Output> {
+pub(crate) fn poll_once<F: Future + ?Sized>(future: Pin<&mut F>) -> Poll<F::Output> {
     future.poll(&mut Context::from_waker(Waker::noop()))
 }
 
@@ -799,6 +805,77 @@ async fn a_dropped_turn_frees_the_place_for_the_next_one() {
     assert_eq!(scheduler.turn().await, Some(t(27)));
     assert_eq!(bench.starter.fire_times(), [t(25), t(26)]);
     assert_eq!(bench.file("daily").await, Some(i(25, 26)));
+}
+
+/// 211 U8, from the code review of 210, finding 2 (210 S4, S13): a turn that is dropped
+/// inside `start_scheduled` and a second turn at the same time make one call for that fire
+/// time, and the next fire time is started as always.
+#[tokio::test(flavor = "local")]
+async fn a_turn_dropped_inside_the_start_makes_one_call_for_its_fire_time() {
+    let bench = daily().await;
+    let scheduler = bench.released().await;
+    bench.clock.set(t(25));
+    bench.starter.hold.set(true);
+    {
+        let mut turn = pin!(scheduler.turn());
+        assert_eq!(poll_once(turn.as_mut()), Poll::Pending);
+        assert_eq!(bench.starter.fire_times(), [t(25)]);
+        assert_eq!(poll_once(turn.as_mut()), Poll::Pending);
+    }
+    // The turn is gone inside the start. Its fire time counts as tried.
+    bench.starter.hold.set(false);
+    assert_eq!(scheduler.turn().await, Some(t(26)));
+    assert_eq!(bench.starter.fire_times(), [t(25)], "no second start");
+
+    bench.clock.set(t(26));
+    assert_eq!(scheduler.turn().await, Some(t(27)));
+    assert_eq!(bench.starter.fire_times(), [t(25), t(26)]);
+    assert_eq!(bench.file("daily").await, Some(i(25, 26)));
+}
+
+/// 211 U9, from the code review of 210, finding 4 (210 S41, S47): after two changes of a
+/// schedule in a row the entry follows the last one, and `max_runs` and `on_overlap` of the
+/// `DueRun` are those of the copy with the other schedule.
+#[tokio::test(flavor = "local")]
+async fn two_changes_of_a_schedule_in_a_row_give_the_values_of_the_last_copy() {
+    let bench = daily().await;
+    let scheduler = bench.released().await;
+    assert_eq!(scheduler.next_fire_of(&team(), &name("daily")), Some(t(25)));
+
+    bench
+        .accept(
+            "daily",
+            "schedule: {cron: \"0 4 * * *\"}\nconcurrency: {max_runs: 2, on_overlap: skip}\n",
+        )
+        .await;
+    scheduler.changed(&team(), &name("daily"));
+    assert_eq!(scheduler.turn().await, Some(ts("2026-12-25T04:00:00.000Z")));
+
+    bench
+        .accept(
+            "daily",
+            "schedule: {cron: \"0 5 * * *\"}\nconcurrency: {max_runs: 3, on_overlap: queue}\n",
+        )
+        .await;
+    scheduler.changed(&team(), &name("daily"));
+    let five = ts("2026-12-25T05:00:00.000Z");
+    assert_eq!(scheduler.turn().await, Some(five));
+    assert_eq!(scheduler.next_fire_of(&team(), &name("daily")), Some(five));
+    assert_eq!(bench.starter.fire_times(), [], "a change starts nothing");
+
+    // Neither the first schedule nor the second fires.
+    bench.clock.set(ts("2026-12-25T04:30:00.000Z"));
+    assert_eq!(scheduler.turn().await, Some(five));
+    assert_eq!(bench.starter.fire_times(), []);
+
+    bench.clock.set(five);
+    scheduler.turn().await;
+    let calls = bench.starter.calls.borrow();
+    assert_eq!(calls.len(), 1, "{calls:?}");
+    let due = &calls[0].0;
+    assert_eq!(due.scheduled_for, five);
+    assert_eq!(due.max_runs, NonZeroU32::new(3).unwrap());
+    assert_eq!(due.on_overlap, OnOverlap::Queue);
 }
 
 /// 4.2: an entry without a mark answers the first fire time of its timetable, also when that

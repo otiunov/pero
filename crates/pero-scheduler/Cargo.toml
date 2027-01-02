@@ -15,7 +15,7 @@ pero-engine = { workspace = true }
 pero-state = { workspace = true }
 pero-workflow = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["macros", "sync"] }
+tokio = { workspace = true, features = ["macros", "rt", "sync"] }
 
 [dev-dependencies]
 tempfile = { workspace = true }
