@@ -342,19 +342,49 @@ fn holds_none(files: &[(PathBuf, String)], forbidden: &[&str]) {
     }
 }
 
-/// Case 58 (G3, G4, D1): what the module does not name.
-#[test]
-fn the_module_names_no_file_no_runtime_and_no_writing_method_of_the_store() {
+/// The source of the module: `src/queries.rs` and every `.rs` file below `src/queries/`,
+/// both when both are there (code review 1, P3-1). Neither fails the test.
+fn module_source() -> Vec<(PathBuf, String)> {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let file = src.join("queries.rs");
     let folder = src.join("queries");
-    let files = if file.is_file() {
-        vec![source_file(&file)]
-    } else if folder.is_dir() {
-        rust_files(&folder)
-    } else {
-        panic!("neither src/queries.rs nor src/queries/ is there");
-    };
+    let mut files = Vec::new();
+    if file.is_file() {
+        files.push(source_file(&file));
+    }
+    if folder.is_dir() {
+        files.extend(rust_files(&folder));
+    }
+    assert!(
+        !files.is_empty(),
+        "neither src/queries.rs nor src/queries/ is there"
+    );
+    files
+}
+
+/// Code review 1, P3-2 (G2, D11, case 63): the module has nothing in which a value could be
+/// kept between two calls.
+#[test]
+fn p3_2_the_module_names_nothing_that_keeps_a_value_between_two_calls() {
+    holds_none(
+        &module_source(),
+        &[
+            "static",
+            "thread_local!",
+            "Cell",
+            "Mutex",
+            "RwLock",
+            "OnceLock",
+            "LazyLock",
+            "Atomic",
+        ],
+    );
+}
+
+/// Case 58 (G3, G4, D1): what the module does not name.
+#[test]
+fn the_module_names_no_file_no_runtime_and_no_writing_method_of_the_store() {
+    let files = module_source();
     holds_none(
         &files,
         &[
@@ -632,4 +662,353 @@ async fn the_view_of_a_run_has_the_run_state_of_the_first_read() {
     assert_eq!(answer.run.ended_at, None);
     // Both reads of the run state were made.
     assert!(store.states.borrow().is_empty());
+}
+
+// ---------------------------------------------------------------------------------------
+// Code review 1, P1-1: a caller is checked again at every call (C1, C4, G2).
+// ---------------------------------------------------------------------------------------
+
+/// An authenticator for which every caller is `alice`, and which counts its calls.
+#[derive(Default)]
+struct Counting {
+    calls: RefCell<Vec<Caller>>,
+}
+
+impl Authenticator for Counting {
+    async fn authenticate(&self, caller: &Caller) -> Result<Identity, AuthenticationError> {
+        self.calls.borrow_mut().push(caller.clone());
+        Ok(Identity::new("alice", Vec::<String>::new()))
+    }
+}
+
+/// An authorizer that gives its staged answers in turn and records the space of every call.
+/// A call that nothing was staged for fails the test.
+#[derive(Default)]
+struct Turns {
+    answers: Staged<Result<Scope, AuthorizationError>>,
+    asked: RefCell<Vec<Option<SpaceName>>>,
+}
+
+impl Turns {
+    fn new(answers: impl IntoIterator<Item = Result<Scope, AuthorizationError>>) -> Turns {
+        Turns {
+            answers: RefCell::new(answers.into_iter().collect()),
+            asked: RefCell::new(Vec::new()),
+        }
+    }
+}
+
+impl Authorizer for Turns {
+    fn check(
+        &self,
+        _identity: &Identity,
+        space: Option<&SpaceName>,
+        _needed: AccessLevel,
+    ) -> Result<Scope, AuthorizationError> {
+        self.asked.borrow_mut().push(space.cloned());
+        next(&self.answers, "check")
+    }
+}
+
+fn space(name: &str) -> SpaceName {
+    SpaceName::new(name).unwrap()
+}
+
+/// The scope of a reader of these spaces.
+fn readers(names: &[&str]) -> Scope {
+    Scope::new(
+        names
+            .iter()
+            .map(|name| (space(name), AccessLevel::Reader))
+            .collect(),
+    )
+}
+
+/// The refusal of an authorizer for the space `team`.
+fn team_not_visible() -> Result<Scope, AuthorizationError> {
+    Err(AuthorizationError::NotVisible { space: team() })
+}
+
+/// The parts of a value whose authorizer admits the first call for `team` and refuses the
+/// second as not visible.
+fn admitted_then_refused() -> (Rc<Scripted>, Rc<Counting>, Rc<Turns>) {
+    (
+        Rc::new(Scripted::default()),
+        Rc::new(Counting::default()),
+        Rc::new(Turns::new([Ok(readers(&["team"])), team_not_visible()])),
+    )
+}
+
+/// Asserts the second answer of a caller whose level was withdrawn between two calls, and
+/// that both interfaces were asked at each of the two calls.
+fn assert_refused_at_the_second_call(
+    error: &pero_contracts::api::ApiError,
+    users: &Counting,
+    access: &Turns,
+) {
+    assert_eq!(error.code, ErrorCode::NotFound);
+    assert_eq!(error.message, "no space team is visible to the caller");
+    assert_eq!(*users.calls.borrow(), [caller(), caller()]);
+    assert_eq!(*access.asked.borrow(), [Some(team()), Some(team())]);
+    assert!(access.answers.borrow().is_empty());
+}
+
+fn show_request() -> RunShowRequest {
+    let run = run();
+    RunShowRequest {
+        space: run.space,
+        workflow: run.workflow,
+        run_id: run.run_id,
+    }
+}
+
+/// Code review 1, P1-1 (fault 174): `run_show` asks both interfaces at every call. A caller
+/// that was admitted and whose level is then withdrawn is refused, and nothing is read.
+#[tokio::test(flavor = "local")]
+async fn p1_1_run_show_checks_the_caller_again_at_every_call() {
+    let (store, users, access) = admitted_then_refused();
+    // The reads of the first call alone: a read at the second call finds nothing staged.
+    store
+        .states
+        .borrow_mut()
+        .push_back(Ok(Some(run_state(RunStatus::Success))));
+    store
+        .states
+        .borrow_mut()
+        .push_back(Ok(Some(run_state(RunStatus::Success))));
+    store
+        .contexts
+        .borrow_mut()
+        .push_back(Ok(Some(run_context())));
+    store.copies.borrow_mut().push_back(Ok(YAML.to_vec()));
+    store.steps.borrow_mut().push_back(Ok(Vec::new()));
+    let queries = RunQueries::new(Rc::clone(&store), Rc::clone(&users), Rc::clone(&access));
+
+    let first = queries.handle(&caller(), show_request()).await.unwrap();
+    assert_eq!(first.run.status, RunStatus::Success);
+    assert!(store.states.borrow().is_empty());
+
+    let second = queries.handle(&caller(), show_request()).await.unwrap_err();
+    assert_refused_at_the_second_call(&second, &users, &access);
+}
+
+/// Code review 1, P1-1 (fault 174): `run_log` asks both interfaces at every call.
+#[tokio::test(flavor = "local")]
+async fn p1_1_run_log_checks_the_caller_again_at_every_call() {
+    let (store, users, access) = admitted_then_refused();
+    let staged = RunLogResponse {
+        attempt: 1,
+        entries: vec![item("fetching page 1", 0)],
+        next: LogPosition::new(45),
+        more: false,
+        ended: true,
+    };
+    store
+        .reads
+        .borrow_mut()
+        .push_back(Ok(clean(staged.clone())));
+    let queries = RunQueries::new(Rc::clone(&store), Rc::clone(&users), Rc::clone(&access));
+
+    let first = queries.handle(&caller(), log_request()).await.unwrap();
+    assert_eq!(first, staged);
+    assert!(store.reads.borrow().is_empty());
+
+    let second = queries.handle(&caller(), log_request()).await.unwrap_err();
+    assert_refused_at_the_second_call(&second, &users, &access);
+}
+
+/// Code review 1, P1-1 (fault 175): `run_list` with a named space asks both interfaces at
+/// every call.
+#[tokio::test(flavor = "local")]
+async fn p1_1_run_list_of_a_space_checks_the_caller_again_at_every_call() {
+    let (store, users, access) = admitted_then_refused();
+    store.pages.borrow_mut().push_back(Ok(empty_page()));
+    let queries = RunQueries::new(Rc::clone(&store), Rc::clone(&users), Rc::clone(&access));
+    let request = || RunListRequest {
+        space: Some(team()),
+        ..RunListRequest::default()
+    };
+
+    queries.handle(&caller(), request()).await.unwrap();
+    assert!(store.pages.borrow().is_empty());
+
+    let second = queries.handle(&caller(), request()).await.unwrap_err();
+    assert_refused_at_the_second_call(&second, &users, &access);
+    // The store was asked for the first call alone.
+    assert_eq!(store.queries.borrow().len(), 1);
+}
+
+/// Code review 1, P1-1 (fault 177): `run_list` without a space takes the spaces of the
+/// authorizer's answer to this call, never those of an earlier call of the same caller.
+#[tokio::test(flavor = "local")]
+async fn p1_1_run_list_without_a_space_takes_the_spaces_of_each_call() {
+    let store = Rc::new(Scripted::default());
+    let users = Rc::new(Counting::default());
+    let access = Rc::new(Turns::new([
+        Ok(readers(&["team", "ops"])),
+        Ok(readers(&["ops"])),
+        Ok(readers(&[])),
+    ]));
+    let queries = RunQueries::new(Rc::clone(&store), Rc::clone(&users), Rc::clone(&access));
+    for _ in 0..3 {
+        store.pages.borrow_mut().push_back(Ok(empty_page()));
+        queries
+            .handle(&caller(), RunListRequest::default())
+            .await
+            .unwrap();
+    }
+
+    let scopes: Vec<RunScope> = store
+        .queries
+        .borrow()
+        .iter()
+        .map(|query| query.scope.clone())
+        .collect();
+    assert_eq!(
+        scopes,
+        [
+            RunScope::Spaces(BTreeSet::from([space("ops"), space("team")])),
+            RunScope::Spaces(BTreeSet::from([space("ops")])),
+            RunScope::Spaces(BTreeSet::new()),
+        ]
+    );
+    assert_eq!(*users.calls.borrow(), [caller(), caller(), caller()]);
+    assert_eq!(*access.asked.borrow(), [None, None, None]);
+    assert!(access.answers.borrow().is_empty());
+}
+
+// ---------------------------------------------------------------------------------------
+// Code review 1, P2-1: an answer of a part that breaks its contract is sent unchanged
+// (L3, R5.6, A8), and a named space is the scope (L1).
+// ---------------------------------------------------------------------------------------
+
+/// Code review 1, P2-1 (fault 119): a clean read whose answer has more entries than the
+/// limit of the request is sent as it is, without `after` and with it.
+#[tokio::test(flavor = "local")]
+async fn p2_1_a_log_answer_above_its_limit_is_sent_as_it_is() {
+    let staged = RunLogResponse {
+        attempt: 1,
+        entries: vec![
+            item("fetching page 1", 0),
+            item("fetching page 2", 45),
+            item("fetching page 3", 90),
+        ],
+        next: LogPosition::new(135),
+        more: false,
+        ended: false,
+    };
+    for request in [
+        RunLogRequest {
+            limit: NonZeroU32::new(2),
+            ..log_request()
+        },
+        RunLogRequest {
+            attempt: Some(1),
+            after: Some(LogPosition::new(0)),
+            limit: NonZeroU32::new(2),
+            ..log_request()
+        },
+    ] {
+        let store = Rc::new(Scripted::default());
+        store
+            .reads
+            .borrow_mut()
+            .push_back(Ok(clean(staged.clone())));
+        let answer = value(&store).handle(&caller(), request).await.unwrap();
+        assert_eq!(answer.entries.len(), 3);
+        assert_eq!(answer, staged);
+    }
+}
+
+/// Code review 1, P2-1 (fault 172): two entries at one position are both sent.
+#[tokio::test(flavor = "local")]
+async fn p2_1_two_entries_at_one_position_are_sent_as_they_are() {
+    let staged = RunLogResponse {
+        attempt: 1,
+        entries: vec![
+            item("fetching page 1", 45),
+            item("fetching page 2", 45),
+            item("fetching page 2", 45),
+        ],
+        next: LogPosition::new(90),
+        more: false,
+        ended: false,
+    };
+    for request in [
+        log_request(),
+        RunLogRequest {
+            attempt: Some(1),
+            after: Some(LogPosition::new(45)),
+            ..log_request()
+        },
+    ] {
+        let store = Rc::new(Scripted::default());
+        store
+            .reads
+            .borrow_mut()
+            .push_back(Ok(clean(staged.clone())));
+        let answer = value(&store).handle(&caller(), request).await.unwrap();
+        assert_eq!(answer.entries.len(), 3);
+        assert_eq!(answer, staged);
+    }
+}
+
+/// Code review 1, P2-1 (fault 170): a page with more runs than the limit of the query is
+/// sent as it is.
+#[tokio::test(flavor = "local")]
+async fn p2_1_a_page_above_its_limit_is_sent_as_it_is() {
+    let runs: Vec<_> = (0..3_u32)
+        .map(|entropy| {
+            let mut summary = pero_contracts::api::RunSummary::new(
+                &run_state(RunStatus::Success),
+                &run_context(),
+            );
+            summary.run_id = RunId::new(moment("2026-12-10T03:00:00.000Z"), entropy);
+            summary
+        })
+        .collect();
+    let staged = RunListResponse {
+        next: Some(runs[2].run_ref()),
+        runs,
+    };
+    let store = Rc::new(Scripted::default());
+    store.pages.borrow_mut().push_back(Ok(RunPage {
+        answer: staged.clone(),
+        ..empty_page()
+    }));
+    let request = RunListRequest {
+        space: Some(team()),
+        limit: NonZeroU32::new(2),
+        ..RunListRequest::default()
+    };
+
+    let answer = value(&store).handle(&caller(), request).await.unwrap();
+    assert_eq!(store.queries.borrow()[0].limit, 2);
+    assert_eq!(answer.runs.len(), 3);
+    assert_eq!(answer, staged);
+}
+
+/// Code review 1, P2-1 (fault 183): a request that names a space asks the store for that
+/// space alone, also when the authorizer answers more spaces than the one that was named.
+#[tokio::test(flavor = "local")]
+async fn p2_1_a_named_space_is_the_scope_whatever_the_authorizer_answers() {
+    let store = Rc::new(Scripted::default());
+    store.pages.borrow_mut().push_back(Ok(empty_page()));
+    let access = Rc::new(Turns::new([Ok(readers(&["team", "ops", "alpha"]))]));
+    let queries = RunQueries::new(
+        Rc::clone(&store),
+        Rc::new(Counting::default()),
+        Rc::clone(&access),
+    );
+    let request = RunListRequest {
+        space: Some(team()),
+        ..RunListRequest::default()
+    };
+
+    queries.handle(&caller(), request).await.unwrap();
+    assert_eq!(*access.asked.borrow(), [Some(team())]);
+    assert_eq!(
+        store.queries.borrow()[0].scope,
+        RunScope::Spaces(BTreeSet::from([team()]))
+    );
 }
