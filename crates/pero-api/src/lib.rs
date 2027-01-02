@@ -5,7 +5,9 @@
 //! command to a backend. [`client`] is the client of that socket, which the tasks 153 and 160
 //! use too and which grows by addition. [`cli`] holds the client commands, each as a `clap`
 //! arguments type and an async function: the rules that all of them keep and the first of
-//! them (`run`, `status`, `reload`, `secrets`, `vars`) are of task 152-cli. [`stub`] is the
+//! them (`run`, `status`, `reload`, `secrets`, `vars`) are of task 152-cli. [`mcp`] is the
+//! bridge of task 153-mcp: the arguments type of `pero mcp` and the function that serves the
+//! commands of the API as MCP tools over a reader and a writer it is given. [`stub`] is the
 //! stub engine of the tasks 154-api-stub,
 //! 156-api-stub-apply, 151-api-runs, 158-api-stub-run-log, 155-api-stub-reload and
 //! 159-api-stub-run-changes: a backend in memory for the tests of the clients, which nothing
@@ -17,6 +19,7 @@
 
 pub mod cli;
 pub mod client;
+pub mod mcp;
 pub mod server;
 pub mod stub;
 
