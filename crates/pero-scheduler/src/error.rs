@@ -2,6 +2,7 @@
 
 use std::error::Error;
 use std::fmt;
+use std::num::NonZeroU32;
 
 use pero_contracts::{IntervalError, SpaceName, Timestamp, WorkflowName};
 use pero_state::{ReadWorkflowError, StorageError};
@@ -58,6 +59,29 @@ pub enum ManualIntervalError {
         at: Timestamp,
         #[source]
         source: IntervalError,
+    },
+}
+
+/// Why a new run of a workflow is not created now.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum OverlapError {
+    /// `on_overlap: skip`, and the workflow has no place for a further run.
+    #[error(
+        "workflow {workflow} in the space {space} is at its limit of parallel runs ({max_runs}): a further run is skipped"
+    )]
+    Busy {
+        space: SpaceName,
+        workflow: WorkflowName,
+        max_runs: NonZeroU32,
+    },
+    /// `on_overlap: queue`, and a run already waits.
+    #[error(
+        "workflow {workflow} in the space {space} is at its limit of parallel runs ({max_runs}) and a run already waits: the queue holds one run"
+    )]
+    QueueTaken {
+        space: SpaceName,
+        workflow: WorkflowName,
+        max_runs: NonZeroU32,
     },
 }
 
