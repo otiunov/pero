@@ -556,3 +556,77 @@ A fault of the stand-in is switched on by an environment variable of the test pr
 Not run for this change: `engine_rerun_real` and the other engine targets (no file of them changed, and the ruling asks for none); anything on Linux (the ruling asks for none, and no container was started); the other 77 faults again. The two new tests have run on no Linux system.
 
 No slip that I know of in this round, and no command was refused. At its end `pgrep -fl "pero wrapper"` found nothing, and the folder `.pero` in the home folder does not exist.
+
+## Development 1
+
+The branch was first updated with main `a2f0d1e` (tasks 204 and 153) by an ordinary merge commit, `5f741c8`; the merge was clean. The code of the task is one commit on top of it, `6ddb848`. Everything is in `crates/pero-engine/src/`; no file under `tests/acceptance/` was touched, no dependency was added and `Cargo.lock` is unchanged. `Engine` has no new member, so `notify_failed` and `bare` of the notice tests are as 204 left them. No open question was added.
+
+### Files
+
+| File | Lines added / removed | What |
+| --- | --- | --- |
+| `rerun.rs` (new) | 374 / 0 | `Rerun`, `Engine::rerun`, `plan_reuse`, `rerun_params` |
+| `engine.rs` | 220 changed | the creation of a run shared by `start_run` and `rerun`: `create_run`, `Creation`, `NotCreated`; the read of the accepted version (`accepted`, `NotAccepted`) and of the space variables (`vars_of`) |
+| `error.rs` | 160 changed | `RerunError` with its 14 variants; `StepStartError::ReusedOutput` and `ReusedLink` |
+| `run.rs` | 84 changed | LK1 in `Driver::run` (`link_reused`, `origin_of`), LK3 in `prepare`, `Command.needs` |
+| `attempt.rs` | 56 changed | `is_output_folder`, `link_reused_output`, `check_reused_output` |
+| `lib.rs` | 25 changed | the module, the exports, the text of the crate |
+| `run/close.rs` | 1 / 0 | `needs: &[]` in the command of an entry |
+| `tests/mod.rs` | 1 / 0 | the module of the unit tests |
+| `tests/rerun.rs` (new) | 1333 / 0 | 20 unit tests |
+
+In all 9 files, 2181 lines added and 73 removed.
+
+### Unit cases
+
+All of U1 to U13 of `test-cases.md` are written, and the case of finding F10. U1 is one table of 72 rows plus the row of a step with no state; it holds the row the ruling names, a state `reused` without `reused_from` with a folder at the place of that step in the base, and the step runs again. U2 is as written. U12 uses a bench with no accepted version and no run: the answer is `NoWorkflow` and the only read is that of the accepted workflow; a second test shows that no read follows a refusal. U6, U8 and U13 are each more than one test. F10 has two tests: a run taken up as running with the cancel request gets its links before the first `always` entry starts, and a rerun cancelled while queued gets none.
+
+### Readings, for the code reviewer to rule on
+
+1. **Where LK1 stands after 204.** The specification names `run_admitted` in `run.rs`. After 204 the links are made in `Driver::run`, directly before `take_up()`, under the condition that the write of `running` was not refused (`broken.is_none()`). That one place also stands before a take-up with the cancel request, which is the part of LK1 and F10 that falls to the second of 204 and 207 to land. A run that is cancelled while queued returns before this place and gets no link.
+2. **`run/close.rs`.** Section 12 does not list it. It got one line, because `Command` has a new field `needs` and the command of an entry is built there.
+3. **More shared in `engine.rs` than the creation.** Besides `create_run`, the read of the accepted version and the read of the space variables are shared by `start_run` and `rerun` (`accepted`, `vars_of`), so that both answer alike. `json_value` became `pub(crate)`.
+4. **The looks of `plan_reuse`.** The look at the folder (RU1) is made for every step whose state allows reuse, before the closure over `needs`. So a step that runs again only because a step it needs runs again may have been looked at. RU5 allows it; the look is never made for `from_step` or for a state that cannot be reused, which U3 shows.
+5. **NR4.** A carried value is checked with `check_value` only. The specification names no other check for it, so the check for a NUL byte that a value given to `start_run` gets is not made.
+6. **U6, “a missing parent is only logged”.** The helper returns the error and the run task logs it at warn level. One test shows the helper, another shows the run with the log line.
+7. **Where the unit tests live.** In `src/tests/rerun.rs`, next to the other unit tests of the engine; `plan_reuse` and `rerun_params` are `pub(crate)` for them.
+8. **Size.** The product code is about 570 lines and the unit tests 1333, both above the estimate of section 10. The table of U1 is most of the difference.
+9. **`engine_adopt` has 116 tests**, one fewer than before 204, as design review 2 foresaw.
+
+No departure from the specification that I know of, and no acceptance test defect.
+
+### What ran
+
+On the Mac, in the worktree, with `--locked` and a time limit on every run:
+
+| Command | Result |
+| --- | --- |
+| `cargo clippy -p pero-engine --all-targets -- -D warnings` | exit 0 (after one type alias and six lints in the tests were fixed) |
+| `cargo test -p pero-acceptance --test ops_wire_prune case_67`, first and alone | 1 passed |
+| `cargo test -p pero-engine --lib` | 166 passed (146 of main and the 20 new) |
+| `engine_rerun` | 75 passed |
+| `engine_adopt`, `engine_cancel`, `engine_check`, `engine_core`, `engine_hooks`, `engine_notice`, `engine_retries` | 116, 109, 48, 72, 64, 56, 27 passed |
+| `engine_rerun_real`, then `engine_cancel_real`, `engine_core_real`, `engine_retries_real`, `engine_hooks_real`, `engine_adopt_real`, `engine_notice_real`, each alone under 600 s, none interrupted | 1, 3, 8, 2, 3, 3, 2 passed; `pgrep -fl "pero wrapper"` found nothing after each |
+| `scripts/check.sh`, once | exit 0, “all checks passed”, 106 test programs, none failed |
+| the freeze check against `00b9097` | silent |
+
+On Linux, one container `pero-linux-dev1-207` (`ubuntu:26.04`, arm64, Rust 1.101.0, started with `--rm --init`, the source read-only, the tests as an ordinary user, with `--locked --offline`):
+
+| Command | Result |
+| --- | --- |
+| `ops_wire_prune case_67`, first and alone | 1 passed |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | exit 0 |
+| `cargo test -p pero-engine --lib` | 166 passed |
+| `engine_rerun`, `engine_adopt`, `engine_cancel` | 75, 116, 109 passed |
+| `engine_rerun_real`, alone under 600 s | 1 passed; `pgrep` found nothing |
+| `cargo clean` of the folder of this step | 9538 files removed |
+
+Not run: on Linux the whole check and the other real-wrapper targets; no fault was seeded anywhere. `design-review-1.md` was read in part only, and of task 204 only what the start message of this step says about it.
+
+No command was refused. The folder `.pero` in the home folder did not exist at the start and does not exist at the end.
+
+### Left on disk
+
+- `target/dev1-207/` in the worktree: the logs of the runs above and three scripts of the Linux run under `linux/`. Ignored by git; it can only be removed with `rm`.
+- The build output in `target/` of the worktree has grown.
+- In the Docker volume `pero-linux-target-137` the folder `u207d`, emptied by `cargo clean`. No container is left; no volume and no image was made.
