@@ -86,3 +86,314 @@ Nothing of this session beyond the edited files. `target/design2-210/` does not 
 ### Slips and refused commands
 
 None.
+
+## Acceptance tests
+
+Step 2a, written from `spec.md` and `test-cases.md` as design review 2 approved them, before any code of the task. The branch was first updated with main: merge commit `d377a40` (main at `18b3f04`), a clean merge. The prototype and the scratch of the design reviewer under `target/dr1-210/` were neither listed nor opened.
+
+The tests do not compile in the worktree until the developer has written the items of section 4 of the specification. They were checked against a stand-in of my own in a scratch copy (see “What I ran”). **They are not to be recorded as frozen before the design reviewer has ruled on the two lists below**, “Assertions beyond the words of the cases” (12 entries) and “Decisions” (19 entries), and on the proposal for the one surviving fault that is not a survivor by design.
+
+### Files
+
+| File | What it holds |
+| --- | --- |
+| `tests/acceptance/tests/scheduler_schedule/main.rs` | new; the modules and what the target is |
+| `tests/acceptance/tests/scheduler_schedule/support.rs` | new; the bench of section 2 of the test cases: FS, REC, the entropy source, the spaces, the workflow texts, the moments |
+| `tests/acceptance/tests/scheduler_schedule/which.rs` | new; cases 1 to 4 |
+| `tests/acceptance/tests/scheduler_schedule/fire.rs` | new; cases 6 to 15, 70 and 81 |
+| `tests/acceptance/tests/scheduler_schedule/crash.rs` | new; cases 17 to 27, 75 and 76 |
+| `tests/acceptance/tests/scheduler_schedule/start.rs` | new; cases 28 to 39 and 79 |
+| `tests/acceptance/tests/scheduler_schedule/manual.rs` | new; cases 40 to 45 |
+| `tests/acceptance/tests/scheduler_schedule/changes.rs` | new; cases 46 to 56 and 80 |
+| `tests/acceptance/tests/scheduler_schedule/failures.rs` | new; cases 57 to 62 |
+| `tests/acceptance/tests/scheduler_schedule/timer.rs` | new; cases 65 to 67, 77 and 78 |
+| `tests/acceptance/tests/scheduler_schedule/engine.rs` | new; cases 68 and 69 |
+| `tests/acceptance/Cargo.toml` | changed by one line: `pero-scheduler = { workspace = true }` under `[dev-dependencies]` (specification, section 8) |
+| `Cargo.lock` | changed by one line: `"pero-scheduler",` in the dependency list of the package `pero-acceptance`, between `"pero-preflight",` and `"pero-state",`. Nothing else differs |
+
+No other file under `tests/acceptance/` is changed: no frozen target, no file of the harness. The target is found by Cargo by its folder; the manifest has no `[[test]]` entry. No file of an earlier target is taken in with `#[path]`: the bench is the target's own. The four texts of the search of task 027 (`pero_exe`, `get_program`, `get_envs`, `current_exe`) are not in the target, also not in a comment, and neither are `todo!`, `unimplemented!` and `unreachable!`.
+
+On `Cargo.lock`: the specification gives it to the developer “as far as the new dependencies of the two manifests change it”. The one line above is the edge that my manifest line needs, so that `--locked` holds on the branch from this commit on: `cargo metadata --locked --offline` passes in the worktree with it and names the target `scheduler_schedule`. The edges of `pero-scheduler` to its own dependencies are the developer's.
+
+The target has 77 tests for the 73 acceptance cases: one test for each case, and five for case 44, one for each of its five errors.
+
+### Tests and their cases
+
+The module is the file. Every test name starts with `case_<number>_`.
+
+| Case | Test |
+| --- | --- |
+| 1 | `which::case_1_load_makes_the_entry_and_writes_the_file` |
+| 2 | `which::case_2_only_active_schedules_get_an_entry_and_a_file` |
+| 3 | `which::case_3_the_system_space_fires_with_the_daemon_setting_off` |
+| 4 | `which::case_4_the_zone_is_that_of_the_schedule_or_of_the_space` |
+| 6 | `fire::case_6_a_fire_time_starts_one_run_and_writes_the_file` |
+| 7 | `fire::case_7_nothing_starts_before_the_fire_time` |
+| 8 | `fire::case_8_a_handled_fire_time_is_not_started_again` |
+| 9 | `fire::case_9_the_run_of_the_switch_to_summer_time_covers_23_hours` |
+| 10 | `fire::case_10_the_run_of_the_switch_to_winter_time_covers_25_hours` |
+| 11 | `fire::case_11_a_local_time_in_the_gap_fires_once` |
+| 12 | `fire::case_12_a_local_time_that_comes_twice_fires_once` |
+| 13 | `fire::case_13_due_runs_start_in_the_order_of_the_names` |
+| 14 | `fire::case_14_only_the_latest_of_several_fire_times_starts` |
+| 15 | `fire::case_15_a_clock_that_steps_back_starts_nothing_twice` |
+| 17 | `crash::case_17_a_missed_fire_time_starts_once_after_release` |
+| 18 | `crash::case_18_a_marker_without_a_run_counts_for_nothing` |
+| 19 | `crash::case_19_an_active_scheduled_run_settles_its_fire_time` |
+| 20 | `crash::case_20_a_later_missed_fire_time_still_starts` |
+| 21 | `crash::case_21_a_workflow_that_is_not_behind_has_no_run_read` |
+| 22 | `crash::case_22_a_manual_run_and_another_workflow_settle_nothing` |
+| 23 | `crash::case_23_the_latest_active_scheduled_run_gives_the_file` |
+| 24 | `crash::case_24_only_the_runs_of_a_workflow_that_is_behind_are_read` |
+| 25 | `crash::case_25_a_context_that_cannot_be_read_settles_nothing` |
+| 26 | `crash::case_26_a_failed_write_of_the_file_is_tried_again` |
+| 27 | `crash::case_27_a_later_write_replaces_the_one_that_failed` |
+| 28 | `start::case_28_a_held_scheduler_starts_nothing_until_release` |
+| 29 | `start::case_29_only_the_most_recent_missed_run_starts` |
+| 30 | `start::case_30_the_file_of_a_first_load_is_the_mark_of_the_next` |
+| 31 | `start::case_31_a_file_that_cannot_be_read_is_replaced` |
+| 32 | `start::case_32_a_paused_workflow_loses_its_file_at_load` |
+| 33 | `start::case_33_a_resume_after_load_starts_nothing_for_the_past` |
+| 34 | `start::case_34_the_mark_of_the_file_is_used_with_the_new_schedule` |
+| 35 | `start::case_35_a_missed_fire_time_in_a_gap_starts` |
+| 36 | `start::case_36_load_fails_when_the_active_runs_cannot_be_listed` |
+| 37 | `start::case_37_a_space_that_cannot_be_listed_leaves_the_others` |
+| 38 | `start::case_38_a_file_that_ends_in_the_future_is_the_mark` |
+| 39 | `start::case_39_a_space_switched_on_owes_nothing_for_the_past` |
+| 40 | `manual::case_40_the_interval_ends_at_the_latest_fire_time` |
+| 41 | `manual::case_41_the_interval_follows_the_zone_of_the_space` |
+| 42 | `manual::case_42_off_paused_and_a_quiet_space_change_nothing` |
+| 43 | `manual::case_43_no_schedule_gives_the_empty_interval_at_the_moment` |
+| 44 | `manual::case_44_unknown_space`, `manual::case_44_no_workflow`, `manual::case_44_parse`, `manual::case_44_schedule`, `manual::case_44_read` |
+| 45 | `manual::case_45_one_read_and_no_write` |
+| 46 | `changes::case_46_changed_reads_nothing_and_two_calls_are_one` |
+| 47 | `changes::case_47_changed_for_an_unknown_space_changes_nothing` |
+| 48 | `changes::case_48_a_new_workflow_gets_an_entry_and_owes_nothing` |
+| 49 | `changes::case_49_a_new_version_with_the_same_schedule_keeps_the_fire_time` |
+| 50 | `changes::case_50_another_schedule_raises_the_mark_and_starts_nothing` |
+| 51 | `changes::case_51_another_schedule_never_moves_the_mark_back` |
+| 52 | `changes::case_52_a_pause_before_the_turn_stops_the_run_of_the_turn` |
+| 53 | `changes::case_53_a_resume_starts_at_the_next_fire_time` |
+| 54 | `changes::case_54_a_removed_workflow_loses_its_file_and_returns_as_new` |
+| 55 | `changes::case_55_a_schedule_switched_off_and_on_owes_nothing` |
+| 56 | `changes::case_56_an_unknown_zone_takes_the_entry_and_keeps_the_file` |
+| 57 | `failures::case_57_a_failed_start_is_not_tried_again` |
+| 58 | `failures::case_58_a_failed_start_is_tried_once_after_a_restart` |
+| 59 | `failures::case_59_a_skipped_fire_time_is_settled` |
+| 60 | `failures::case_60_a_failure_for_one_workflow_leaves_the_others` |
+| 61 | `failures::case_61_workflows_that_cannot_be_scheduled_have_no_entry` |
+| 62 | `failures::case_62_an_entry_without_a_next_fire_time_asks_for_nothing` |
+| 65 | `timer::case_65_a_hundred_workflows_hold_one_sleep` |
+| 66 | `timer::case_66_changed_wakes_run` |
+| 67 | `timer::case_67_a_dropped_run_leaves_no_sleep_and_a_usable_scheduler` |
+| 68 | `engine::case_68_the_engine_creates_the_run_and_a_restart_adopts_its_fire_time` |
+| 69 | `engine::case_69_a_copy_that_is_not_valid_fails_at_its_start_alone` |
+| 70 | `fire::case_70_two_schedulers_do_not_affect_each_other` |
+| 75 | `crash::case_75_a_run_without_a_run_state_counts_for_nothing` |
+| 76 | `crash::case_76_a_run_state_that_cannot_be_read_is_a_run_that_exists` |
+| 77 | `timer::case_77_a_second_turn_waits_for_the_turn_in_flight` |
+| 78 | `timer::case_78_a_change_during_a_turn_is_taken_up_by_the_next` |
+| 79 | `start::case_79_a_change_told_while_held_is_taken_up_after_release` |
+| 80 | `changes::case_80_a_change_of_the_zone_alone_is_another_schedule` |
+| 81 | `fire::case_81_the_first_fire_time_of_the_range_starts_nothing` |
+
+The cases 63 and 71 (unit) and 5, 64, 72 and 73 (reading) are not acceptance tests. The numbers 16 and 74 are unused.
+
+### The bench in short
+
+`support.rs` holds everything that the cases share. `Bench` is one `FileStore` in a temporary folder, a `ManualClock`, the `Spaces`, and **FS** (`Fs`) around the store. The scheduler, and in the cases 68 and 69 the engine, get FS and nothing else of the store; the test itself reads and writes through the `FileStore`, so the record of FS holds the calls of the code under test only. FS hands every call on, keeps the name and the subject of each, fails a named call (always, the next time only, or for one subject), answers `None` from `run_state` for a named run, and adds an address to the answer of `active_runs`, which it then puts back into the order of `RunRef::list_order` that the store promises. **REC** (`Rec`) records every `DueRun` with its entropy and answers as section 2 says; it can wait inside `start_scheduled`, and a test can wait for its call. `Entropy` gives 7, 8, 9 and counts. A test awaits only through `pero_acceptance::within`; no test sleeps and none reads the time of the system.
+
+The seam of the row of the board: every space of the bench has its own `timezone` and `schedules_on` in its space file, and the main file is empty, so `Config` says “UTC, schedules on” throughout. A scheduler that took the zone from the configuration fails the cases 4, 9 to 12, 35, 37 and 41, and one that took the schedule default from it fails the cases 2, 3 and 39 (faults 7 and 8 below). Case 3 is the other way round: the main file has `schedules_on = false`, `team` inherits it, and the system space, added with `Spaces::add_system`, fires.
+
+The tests need the zone `Europe/Warsaw` in the zone database of the system; on Linux that is the package `tzdata`. A bench on a system without it fails with a message that says so.
+
+### What could not be written as the case gives it
+
+Nothing is left out: every acceptance case has its test, with the values of the case. Three things are not literally as written, each also under “Decisions”:
+
+- Section 5 says that every case starts with “a first scheduler that is gone”. The tests of that section build on disk what that scheduler and its crash leave and start with the new scheduler, as section 7 of the specification describes (“A crash is shown by building on disk what it leaves”). Where a case names what the first scheduler did (30, 58, 59), the test runs it and drops it.
+- The cases 65 (a), 66 and 77 let a task run “once (`tokio::task::yield_now`)”. The tests give the runtime eight such turns. For a correct scheduler that changes nothing; a wrong one gets more room to do what the case says must not happen.
+- Case 78 waits with `wait_for_pending(1)` as written, under the watchdog of the harness, so a scheduler that loses the wake ends the test after 60 seconds and does not hang it (design review 2, “Slips and refused commands”, the entry on case 78).
+
+Two sentences of the specification have no acceptance test, by finding 19 of design review 2: `run_context` that answers `None` for a run that exists (S22), and a name that a dropped turn leaves for the next one (S40). They are the developer's unit tests.
+
+### Assertions beyond the words of the cases
+
+Each is narrower than a statement of the specification and was passed by my stand-in on both systems.
+
+1. **Case 81: the values of finding 18 of design review 2.** After `load`, `next_fire_of(team, daily)` and `next_fire()` are `1970-01-01T03:00:00.000Z`; the first turn answers `1970-01-02T03:00:00.000Z` and leaves no file; the second answers `1970-01-03T03:00:00.000Z` and leaves the file `1970-01-01T03:00:00.000Z` to `1970-01-02T03:00:00.000Z`. Specification 4.2, S13, S15, S18; the finding says they may be asserted.
+2. **Every read of “the file”.** `Bench::file` compares the whole document: besides the interval of the case, `format` is `LastInterval::FORMAT` and `space` and `workflow` are those of the workflow. S13.
+3. **Case 28: no call of the store at all.** The case says “FS saw no read between them”. The test asserts that FS saw no call of any kind from before the first turn to after the second, with `changed` in between. S24 (“a turn does nothing”), S40 (“`changed` reads nothing and writes nothing”). It also asserts that `is_released()` is still true after the second `release` (4.2, “The second call does nothing”).
+4. **Case 60: the order of the calls.** The case names the calls; the test asserts them in the order `team/a`, `team/b`, `team/d`. S14.
+5. **Case 45: the answer, and the whole record.** The test asserts that the answer is `I(24, 25)` (S36, S37), and that the record of FS is exactly one call, `accepted_workflow` for `team/daily` (S35).
+6. **Cases 18 and 21: when the counts hold.** The cases say how often `run_state`, `run_context` and `active_runs` were called, not when. Case 18 asserts its two counts after `load` and again after the turn; case 21 asserts its three after the turn, so over `load` and the turn together. S21; K2 (“its context is not read”).
+7. **Case 49: the whole `DueRun`.** The case names four members; the test compares all six, with the space `team` and the workflow `daily`. S10.
+8. **Cases 3, 22, 37 and 61: “no call for” another workflow.** Besides the one call that the case names, the test asserts that the record of REC holds exactly one call. The cases 37 and 61 assert `scheduled()` after `load` and again after the turn. S14, S49.
+9. **Case 39: no call in either scheduler.** Also the first one, whose spaces have `team` off. S24, S28.
+10. **Case 65: the sleep still stands after the runtime ran.** In (b), (c) and (d) the test waits with `wait_for_pending(1)`, gives the runtime eight turns and then reads `pending_sleeps()` and `next_deadline()`. In (c) the record of REC is exactly the one call for `w000`; in (d) the subjects of the 100 calls, sorted, are the 100 names. S3.
+11. **Case 67: the end of the aborted task.** The test awaits the handle of the aborted task, which must end as cancelled, before it reads `pending_sleeps()`. S4.
+12. **Premises of the inputs.** Not assertions about the scheduler, but a failure of one ends a test: the spaces of the bench are `quiet`, `team`, `waw` with the values of section 2; in case 3 the spaces are the system space and `team`, the setting of the daemon is off, `team` inherits it and the system space is on; in case 39 the first spaces have `team` off; the texts of case 2 parse; `not a workflow` does not parse (case 44); the text of case 69 parses and `check_bytes` refuses it; the turn that a case starts from made its one call (cases 8, 15, 51, 57 to 59, 26, 27). Test cases, sections 2 and 5.
+
+### Decisions
+
+1. **The first scheduler of section 5 is not run** (see above). Specification, section 7.
+2. **Active runs.** `X(d)` and the other active runs are created with `RunStore::create_run` on the `FileStore`: id `RunId::new(started_at, 7)`, status `running`, no step state, the workflow bytes, the hash and the version of the accepted copy, `run_attempt` 1, no parameters. A scheduled one has `started_at: T(d)` and `started_by: daemon`. The manual run of case 22 is started at the clock of the case by the user `alice`, with the interval `I(24, 25)`.
+3. **Who uses FS.** The code under test only (see “The bench in short”). Case 31, which fails `last_interval` in FS, therefore still reads the file for its assertion.
+4. **What a failed call answers.** `StorageError::Read` with a made-up path and an `io::Error` of kind `Other`, converted into the error of the call. “FS fails `workflow_names` for `team`”, “`accepted_workflow` for `team/c`” and “`run_state` for `X(25)`” fail the call for that subject only; “FS fails `run_context`”, `last_interval`, `active_runs`, `accepted_workflow` (case 44) and `write_last_interval` fail every call of the name.
+5. **The configuration files.** The main file is empty; `team` is `timezone = "UTC"`, `schedules_on = true`; `waw` is `timezone = "Europe/Warsaw"`, `schedules_on = true`; `quiet` is `timezone = "UTC"`, `schedules_on = false`. Case 3: the main file is `timezone = "UTC"`, `schedules_on = false`, the space file of `team` is empty, and the system space is added with `SystemValues::default()`. Case 39: a second folder of configuration files over the same data root, with `team` off.
+6. **Who accepts and who pauses.** A workflow is accepted with `through: reload`, `accepted_by: daemon` and the time of the clock; a paused state is written with `changed_by` the user `alice` and the time of the clock; `remove_workflow` is called by `alice`.
+7. **Case 2: the two files.** The case says that exactly two workflows have a file. The test asserts that those two have one and the four others have none, and not the interval of the two.
+8. **Cases 11 and 12: the calls without values.** For a call of which the case gives no value (the first of each) the test asserts only that it is the one call of its turn; where the case gives the interval only (the fifth of 11, the second and the fourth of 12), only the interval.
+9. **Case 45: the start.** The paused state is `paused: true`, the file is `I(20, 21)`, the moment is `2026-12-25T10:00:00.000Z`.
+10. **Case 54: the paused state** `paused: false` is written before `load`.
+11. **Case 36: “any store”** is a store with `team/daily` (D) accepted.
+12. **One turn of the runtime is eight** (see above): `support::let_run`, in the cases 65, 66, 67, 77 and 78.
+13. **Case 77: “has not completed”** is `JoinHandle::is_finished()` of turn B after those eight turns; the position in the record of FS is taken right after REC got its call.
+14. **Cases 68 and 69: the engine.** `Engine::new` over FS with the spaces and the clock of the bench, `EngineSettings::new("/usr/bin:/bin", "testhost")`, a provider that knows no secret, and a launcher whose `start` answers at once and whose attempt has no process, a stopper that answers `NotSent` and a `wait` that never completes. The apps root of the bench exists. The first scheduler and the engine stay alive while the second scheduler of case 68 is loaded.
+15. **Case 69: the text** is `WF(twice, D)` with the step `{id: only, run: "true"}` twice.
+16. **Case 44: five tests**, one for each error; `Read` is shown with every `accepted_workflow` failing.
+17. **`LoadError`** has one variant and is matched by it, without a second arm for another error.
+18. **Shared starts.** The cases 66 and 67, 32 and 33, and 57 and 58 share a function that makes the start and asserts what the earlier case expects, so the later test fails with the earlier one.
+19. **No file of an earlier target is taken in.** The launcher and the fixture of `engine_core/support.rs` are tied to its own space and workflow; the two small stand-ins of decision 14 are written here.
+
+### The faults
+
+The stand-in reads the name of one fault from an environment variable, so one build serves every run, and the target ran once for each. 65 faults were seeded: 63 fail at least one test, 2 survive. The first is the gross fault that must fail many.
+
+| # | Fault | Caught by the cases |
+| --- | --- | --- |
+| 1 | Gross: a turn never calls `start_scheduled` | 42 tests: 3, 6, 8 to 15, 17, 18, 20, 22, 25 to 30, 34, 35, 37, 49 to 51, 53, 57 to 62, 65, 67 to 70, 75, 77, 78, 81 |
+| 2 | The file is written before the run is started | 57, 58, 60, 69, 77 |
+| 3 | The mark is taken from the file only: `load` looks at no active run | 18, 19, 20, 23, 24, 68, 75, 76 |
+| 4 | The context of a run without a run state counts: `run_state` is not asked | 18, 24, 75 |
+| 5 | A resume (a new entry by `changed`) starts the missed run | 33, 48, 53, 54, 55, 56, 78, 79 |
+| 6 | A step of the clock backwards starts again: due when the base differs from the mark | 15, 38, 51 |
+| 7 | The zone of the configuration, not of the space | 4, 9, 10, 11, 12, 35, 37, 41 |
+| 8 | The schedule default of the configuration, not of the space | 2, 3, 39 |
+| 9 | The system space is skipped | 3 |
+| 10 | Two missed runs at the start: the latest and the one before | 14, 20, 29 |
+| 11 | A failed start ends the turn for the others | 60 |
+| 12 | `run` polls: a short sleep after every turn, in place of one sleep until the next fire time | 65, 66, 67, 78 |
+| 13 | A held scheduler starts runs | 28, 65, 79 |
+| 14 | The oldest missed fire time, not the latest | 14, 20, 29 |
+| 15 | The interval starts at the end of the file | 14, 20, 29, 34, 51 |
+| 16 | A failed start is tried again in the next turn | 57, 58 |
+| 17 | A failed write of the file is not tried again | 26 |
+| 18 | A changed schedule does not raise the mark | 50, 80 |
+| 19 | The file is kept at `load` for a workflow off the schedule | 32, 33, 39 |
+| 20 | A skipped fire time is not settled | 59 |
+| 21 | Every new version is taken as a new entry | 28, 49, 51, 60 |
+| 22 | The space default wins over an explicit resume | 2 |
+| 23 | A mark in the future is not trusted | 38 |
+| 24 | A change of `timezone` only is not seen | 80 |
+| 25 | Due runs are handled before the changes | 26, 49, 52, 60, 68, 77 |
+| 26 | The file of a workflow whose zone is unknown is removed | 56, 61 |
+| 27 | The entropy is taken for every entry, also without a start | 6, 7, 13, 15, 68 |
+| 28 | `turn` answers the next fire time after the clock, not after the mark | 15 |
+| 29 | A manual run raises the mark with its interval | 22 |
+| 30 | The file is kept when a workflow leaves the schedule | 52, 53, 54, 55, 77 |
+| 31 | A `changed` while held is forgotten | 79 |
+| 32 | Turns overlap | 77 |
+| 33 | A wake during a turn is lost | 78 |
+| 34 | The mark follows the clock backwards | 15, 38 |
+| 35 | An unknown zone falls back to UTC | 44 (`Schedule`), 56, 61 |
+| 36 | An `Err` of `run_state` is a run that does not exist | 76 |
+| 37 | The context is read before the run state | 18, 24, 75, 76 |
+| 38 | The runs are looked at also when the mark is not behind | 21, 24 |
+| 39 | One sleep for every entry | 65 |
+| 40 | `manual_interval` reads the paused state | 45 |
+| 41 | `manual_interval` answers the empty interval for a workflow off the schedule | 42, 45 |
+| 42 | The engine starts the scheduled run as a manual one | 68 |
+| 43 | Two calls of `changed` for one workflow are two take-ups | 46 |
+| 44 | `max_runs` and `on_overlap` are not taken from a new version with the same schedule | 49 |
+| 45 | Due runs are handled in the falling order of the names | 13, 60 |
+| 46 | `load` starts the due runs itself | 17, 18, 20, 22, 25, 28, 29, 30, 34, 35, 58, 68, 75 |
+| 47 | A fire time without an interval (S18) is started with an empty interval | 81 |
+| 48 | A space that cannot be listed fails `load` | 37 |
+| 49 | The paused state of a workflow off the schedule is removed | 32, 33, 54 |
+| 50 | `manual_interval` at a fire time answers the interval before | 40 |
+| 51 | `run` sleeps while the scheduler is held | 65 |
+| 52 | Global state: the latest time that any scheduler of the thread has seen is the time of all | 70 |
+| 53 | A file whose end is no fire time of the present schedule is taken as missing | 34 |
+| 54 | The file repaired from an active run gets the interval of the timetable at the clock, not that of the context | 20 |
+| 55 | Of the active runs only the first that raises the mark counts | **none** |
+| 56 | `load` writes no file for a workflow without one | 1, 2, 7, 26, 30, 31, 39, 46, 47, 56, 57, 58, 60, 70, 77 |
+| 57 | The second `release` holds the scheduler again | 28 |
+| 58 | A copy that is not valid gets no entry | 69 |
+| 59 | `changed` for an unknown space removes the entry of a workflow of that name | 47 |
+| 60 | Every interval is 24 hours | 9, 10, 11, 12, 13, 35, 51, 62 |
+| 61 | `active_runs` is called again for every run that is looked at | 24 |
+| 62 | `manual_interval` answers `NoWorkflow` for a copy that cannot be read | 44 (`Read`) |
+| 63 | The mark follows a new schedule backwards | 51 |
+| 64 | A name is forgotten before its take-up | **none, by design** |
+| 65 | Of the active runs the last one that is later than the file gives the mark, also when it lowers it | 23 |
+
+The ten faults that the main session named are the numbers 2, 3, 4, 5, 6, 7 and 8 (the zone and the schedule default), 9, 10, 11 and 12. Fault 9 skips the system space whatever the setting is, and the faults 7 and 8 take the built-in values `UTC` and `true`, because a stand-in that is given only the `Spaces` cannot read the setting of the daemon; case 3 catches both forms.
+
+The survivors, each with a proposal:
+
+- **Fault 55.** `RunStore::active_runs` answers in the order of `RunRef::list_order`, the later run id first, and the ids of `X(24)` and `X(25)` of case 23 are in the order of their fire times. So the first run that raises the mark is also the one with the latest fire time, and the fault does what the specification asks. It differs only when the run with the later id has the earlier fire time, which takes a clock that stepped back between two scheduled starts of one workflow that are both still active. The mirror of the fault, number 65, is caught. Proposal: the design reviewer rules it equivalent within the first version, and nothing changes; or case 23 gets a second form through specification review, with `X(25)` and an active scheduled run for `T(24)` whose run id is later than that of `X(25)` (for example `RunId::new(2026-12-25T03:04:00.000Z, 7)`), and the same expected file `I(24, 25)`. The test is not written.
+- **Fault 64.** By design: the store of the bench never gives way inside a call, so a name that is forgotten before its take-up cannot be told from one that is forgotten after it. Design review 2, finding 19, and case 73, which reads it. Proposal: the unit test of the developer over a store whose call waits, as that finding says; no acceptance test.
+
+### What I ran
+
+Everything ran in a scratch copy of the tree, `target/acc-210/tree/`, made with `git checkout-index` from the index of the worktree with my manifest line and my lock line staged. The stand-in of `pero-scheduler` was written into the copy from the specification alone; nothing of it is committed and it is not for the developer. The build folder was `target/acc-210/build/`, through `CARGO_TARGET_DIR`. Every run had an explicit time limit and wrote to a file under `target/acc-210/logs/` or `target/acc-210/linux/`. At most one cargo command ran at a time. No `pero` process was started by hand, and `pero prune` was not run.
+
+Where `--locked` cannot hold, and why: the lock file of the copy, and only that one, had to take the edges of the stand-in to its own dependencies (`log`, `pero-config`, `pero-contracts`, `pero-engine`, `pero-state`, `pero-workflow`, `thiserror`, `tokio`; ten lines, no new package, no new version). One `cargo metadata --offline` without `--locked` in the copy wrote them; `diff` of the two lock files shows exactly those lines. Every later command in the copy ran with `--locked --offline`. The tracked lock file differs from main by the one line named under “Files”.
+
+In the copy on the Mac the test folder of the target is a link to the folder of the worktree, so that the tests that ran are the files that are committed. Cargo does not find a test folder that is a link, so the manifest of the copy, and only that one, names the target in a `[[test]]` entry. That the target is found by its folder is shown twice: `cargo metadata --locked --offline` in the worktree lists it, and the Linux run below uses the manifest of the worktree and the real folder.
+
+**macOS** (rustc 1.101.0):
+
+- `ls -d ~/.pero` at the start: no such folder. `df -h /System/Volumes/Data` before the first build: 116 GiB free.
+- `cargo metadata --locked --offline` in the worktree, with the lock line: exit code 0, no warning.
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67 --locked --offline`, alone and first on the copy: 1 passed, 46 filtered out.
+- `cargo test -p pero-acceptance --test scheduler_schedule --locked --offline`: 77 passed, 0 failed, in 0.28 s. Run twice without a fault, after the first build and again with the final files, after the fault series: 77 passed both times.
+- `cargo fmt --all --check` on the copy: clean.
+- `cargo clippy -p pero-acceptance --all-targets --locked --offline -- -D warnings` on the copy: clean. It lints the stand-in too; the stand-in has one `allow`, for `clippy::large_enum_variant` on a private type of its own.
+- The fault series, `target/acc-210/faults.sh`: the target once for each of the 65 faults, 64 in one series and one in a second. The table above.
+
+- `cargo clean` of the build folder at the end: 9174 files, 1.8 GiB removed; the folder `target/acc-210/build/` is gone.
+- `ls -d ~/.pero` at the end: no such folder.
+
+**Linux** (one container, `pero-linux-acc-210`; kernel 7.0.12-linuxkit, 12 processors, rustc 1.101.0, the tests as the ordinary user with uid 1001):
+
+- Before it: `docker version` answered, `df -h /System/Volumes/Data` showed 112 GiB free. A container of another session was running and was left alone.
+- The form: `docker run --rm --init` under an outer `timeout`, image `ubuntu:26.04`, the volumes `pero-linux-cargo` at `/cargo` and `pero-linux-target-137` at `/tgt`, `--tmpfs /t:exec,mode=1777`, the copy read-only at `/src`, the test folder and the manifest of the worktree read-only, `target/acc-210/linux/` for the two scripts and the output. None of `--privileged`, host network, `--cap-add`, `--security-opt`, `mount`, `unshare`; no new volume. Root in the container only installed `ca-certificates`, `build-essential`, `procps` and `tzdata`, made the user and the folder `/tgt/u210a`, and started the rest as that user.
+- The tree that was built is a copy of `/src` in `/t/src`, without the link, with the real test folder and with the manifest of the worktree: the manifest there has no line that names the target (counted: 0), so the target was found by its folder. The zone file `/usr/share/zoneinfo/Europe/Warsaw` is that of the package `tzdata` of the image.
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67 --locked --offline`, alone and first: 1 passed, 46 filtered out.
+- `cargo test -p pero-acceptance --test scheduler_schedule --locked --offline`: 77 passed, 0 failed, in 0.15 s.
+- `cargo clean` of `/tgt/u210a/t`: exit code 0, 4034 files, 1.6 GiB removed.
+- The container ended with exit code 0 and is gone (`docker ps -a` shows none of that name).
+
+The format check, the linter and the fault series ran on the Mac only.
+
+### Not verified by anyone
+
+- The tests against an implementation other than my stand-in. The stand-in and the tests have one author, so a misreading of the specification that both share is not found by them; what speaks against one is that the expected values are those of `test-cases.md`, which the prototype of the design reviewer passed independently (design review 2, “What was run”).
+- `scripts/check.sh` was not run: the worktree does not build the acceptance crate until the developer has written the crate.
+- Whether the tests are stable under load was not measured. No test depends on a duration; the only wait on real time is the watchdog of 60 seconds, which ends a failing test.
+
+### Left on disk
+
+All of it is scratch of this session, ignored by git, and only `rm` removes it:
+
+- `target/acc-210/tree/`: the copy of the tree with the stand-in (`crates/pero-scheduler/` there), its lock file, its manifest with the `[[test]]` entry, and the link `tests/acceptance/tests/scheduler_schedule` to the test folder of the worktree. The link points at tracked files: whoever removes the copy removes the link, not what it points at.
+- `target/acc-210/logs/`: the logs of the runs on the Mac, one for each fault among them, and the two summaries of the fault series.
+- `target/acc-210/linux/`: `outer.sh`, `inner.sh` and the four logs of the container.
+- `target/acc-210/faults.sh`, `target/acc-210/faults.txt`, `target/acc-210/faults-2.txt`.
+- In the volume `pero-linux-target-137`: the folder `u210a`, owned by uid 1001, emptied by `cargo clean`.
+
+`target/acc-210/build/` was removed by `cargo clean`. The worktree's own `target` was not used by a build of this session. `~/.pero` did not exist at the start and does not exist at the end. No container and no process of this session is left.
+
+### Slips and refused commands
+
+No command was refused. The slips, none of which changed a tracked file or another session's work:
+
+- Four searches named a path that does not exist (a `.cargo` folder, and three guessed file names under `crates/`); `grep` answered with exit code 2 and a warning, and the search was repeated with the right path.
+- The first run of the new target on the copy failed with “no test target named `scheduler_schedule`”: Cargo does not find a test folder that is a link. The manifest of the copy got the `[[test]]` entry described above; the committed manifest has none.
+- The first run of the linter on the copy failed on the stand-in, which it lints as a path dependency (`clippy::large_enum_variant`); the stand-in got one `allow`. The tests had no finding.
+- The first build showed one warning in the tests, an unused helper of the bench, which was removed before the runs that are reported.
+- The first fault series left fault 55 alive; its mirror, fault 65, was added and run in a second series. Both are in the table.
+- One background command was given a limit of the tool above the tool's usual one; the `timeout` inside the command bounded it.
+- The lock file of the copy was changed once without `--locked`, as described under “What I ran”.

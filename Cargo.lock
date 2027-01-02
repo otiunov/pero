@@ -727,6 +727,7 @@ dependencies = [
  "pero-ops",
  "pero-platform",
  "pero-preflight",
+ "pero-scheduler",
  "pero-state",
  "pero-workflow",
  "pero-wrapper",
