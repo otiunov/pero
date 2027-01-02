@@ -403,7 +403,21 @@ macOS, in the worktree, on the committed tests, output below `target/dev3-303/`:
 - Free disk: 98 GB before the whole check.
 - No command was refused by the permission check.
 
+## Publish
+
+Attempt 1, after code review 3 (approved) and integration 1 (approved), on the head `8ea8286`.
+
+- `git fetch origin`: `origin/main` is `e30dee5` and is an ancestor of the head, so nothing was merged and no cargo command was run. The last whole check on this head is the one of integration 1, green on macOS and in a Linux container.
+- The tree was clean, the branch 16 commits ahead of `origin/main`.
+- The freeze: `git diff --exit-code c5c72f1 HEAD -- tests/acceptance/tests/daemon_run_queries` is empty.
+- `git diff --name-only origin/main HEAD -- tests/acceptance` lists only the ten files of `tests/acceptance/tests/daemon_run_queries/`: `caller.rs`, `general.rs`, `list.rs`, `log.rs`, `main.rs`, `records.rs`, `runtime.rs`, `show.rs`, `support.rs`, `twin.rs`.
+- The diff against `origin/main` was written to `target/publish-303/diff-main.patch` and its added lines were searched. No added line holds a path below a home folder of a user, in either of the two forms searched for. The at sign is in 61 added lines, and none is an address or an account name: 59 are log positions written as `e1@0` in the test cases, the reviews, the notes and the tests, one is the binding `error @ (…)` in `crates/pero-api/src/queries.rs`, and one is the pattern of the macro `items!` in the tests.
+- `ls -d ~/.pero` at the start: the folder does not exist.
+- No command was refused by the permission check.
+
 ## Leftovers
+
+Of the publish step, all below `target/publish-303/`, which git ignores: `diff-main.patch` and `pr-body.txt`.
 
 Of development 3, all below `target/dev3-303/`, which git ignores: the exported tree `tree/` with the scratch module and `crates/pero-api/src/fault.rs`, and the logs `lib-queries-0.log`, `premise.log`, `lib.log`, `target-1.log`, `check.log`, `f-none.log`, `f-gross.log` and the twenty-two `f-<number>.log`. The scratch build folder `target/dev3-303/build` was cleared with `cargo clean`.
 
