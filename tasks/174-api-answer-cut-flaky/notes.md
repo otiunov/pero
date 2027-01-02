@@ -297,3 +297,24 @@ None.
 ### Leftovers
 
 Nothing of this step can be removed without `rm`, so it stays: the folder `target/acc-174/` in the worktree, which git ignores, with 32 files, about 1.1 MiB: the logs named above and six small files that took the standard error of the list commands, which were not read. It goes with the worktree when the main session removes it. This step made no scratch copy, no build folder of its own, no container and no Docker volume.
+
+## Publish
+
+Attempt 1. The head that is pushed is the commit that adds this section; its parent is f0c8d4d, the head that code review 1 and integration 1 approved.
+
+### What was checked before the push
+
+- `git fetch origin`: `origin/main` is still 80a1c1c and is an ancestor of the branch, so main was not merged and nothing was run again. The tree that the integration tester checked differs from f0c8d4d only by `integration-1.md`; that run of `scripts/check.sh` is taken from its report and was not repeated here.
+- The tree was clean, and the branch was 7 commits ahead of `origin/main`.
+- The freeze: `git diff --exit-code c77f7b2 HEAD` for `tests/acceptance/tests/api_server/time_limits.rs` and `tests/acceptance/tests/dashboard_ui/time_limits.rs` is empty. `git diff --stat origin/main...HEAD` names ten files: those two, `docs/open-questions.md` and seven files of the task folder. No other file under `tests/acceptance/` differs from main.
+- No pull request was open in the repository.
+- The added lines of `git diff origin/main...HEAD` were searched, without regard to case, for a home folder path of macOS or of Linux, the temporary folders of macOS, the account name, the name of the folder that holds the checkout, the names of organizations, a host name, and the at sign. The only hits are the hunk headers of `frozen-change.diff` and two lines that name the `sysctl` settings of local sockets; none is a machine path, a name or an address.
+
+### Not verified by this step
+
+- No test and no check was run locally by this step.
+- Row 6 of section 9.2 of the specification (test case 12), the check of the pull request on Linux on x86-64, runs after the push; its result is in the report of this session to the main session and not in this file.
+
+### Refused commands, `~/.pero`, leftovers
+
+No command was refused up to this commit. `ls -d ~/.pero` at the start: no such folder; `pero` was not started. The folder `target/publish-174/` in the worktree, which git ignores, holds the scratch files of this step (the diff that was searched, the body of the pull request, and later the log of the check); it stays, and goes with the worktree.
