@@ -154,6 +154,38 @@ async fn case_23_the_latest_active_scheduled_run_gives_the_file() {
     assert_eq!(session.next_fire_of("team", "daily"), Some(t(26)));
 }
 
+/// Case 23, second form (the ruling at the end of design review 2, "The one change"): the
+/// run with the later run id has the earlier fire time, so the store lists it first, and
+/// the latest fire time still gives the mark and the file (S20).
+#[tokio::test(flavor = "local")]
+async fn case_23_the_latest_fire_time_counts_whatever_the_order_of_the_run_ids() {
+    let bench = daily_with_file(five_past(), 22, 23).await;
+    let x = bench.x(25).await;
+    let later_id = bench
+        .active_run(
+            "team",
+            "daily",
+            ts("2026-12-25T03:04:00.000Z"),
+            Trigger::Schedule {
+                scheduled_for: t(24),
+            },
+            pero_contracts::state::Actor::Daemon,
+            i(23, 24),
+        )
+        .await;
+    let listed: Vec<String> = bench.active_runs().await.iter().map(run_target).collect();
+    assert_eq!(
+        listed,
+        [run_target(&later_id), run_target(&x)],
+        "the premise: the store lists the run with the later run id first"
+    );
+
+    let session = bench.load().await;
+
+    assert_eq!(bench.file("team", "daily").await, Some(i(24, 25)));
+    assert_eq!(session.next_fire_of("team", "daily"), Some(t(26)));
+}
+
 /// Case 24: only the runs of a workflow that is behind are read.
 #[tokio::test(flavor = "local")]
 async fn case_24_only_the_runs_of_a_workflow_that_is_behind_are_read() {

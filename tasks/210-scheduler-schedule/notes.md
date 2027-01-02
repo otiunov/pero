@@ -91,7 +91,9 @@ None.
 
 Step 2a, written from `spec.md` and `test-cases.md` as design review 2 approved them, before any code of the task. The branch was first updated with main: merge commit `d377a40` (main at `18b3f04`), a clean merge. The prototype and the scratch of the design reviewer under `target/dr1-210/` were neither listed nor opened.
 
-The tests do not compile in the worktree until the developer has written the items of section 4 of the specification. They were checked against a stand-in of my own in a scratch copy (see “What I ran”). **They are not to be recorded as frozen before the design reviewer has ruled on the two lists below**, “Assertions beyond the words of the cases” (12 entries) and “Decisions” (19 entries), and on the proposal for the one surviving fault that is not a survivor by design.
+The tests do not compile in the worktree until the developer has written the items of section 4 of the specification. They were checked against a stand-in of my own in a scratch copy (see “What I ran”). They were not to be recorded as frozen before the design reviewer had ruled on the two lists below, “Assertions beyond the words of the cases” (12 entries) and “Decisions” (19 entries), and on the proposal for the one surviving fault that is not a survivor by design.
+
+**The ruling** is the section at the end of `design-review-2.md` that starts at the line “Ruling: changes requested” (commit `e696501`). The twelve assertions, the nineteen decisions, the three deviations, the bench, the manifest line and the lock line stand as written. One change was asked, and it only adds: a second test of case 23, written from the case text of the subsection “The one change” of the ruling, which closes seeded fault 55. It is made in the commit after the ruling, which changes `tests/acceptance/tests/scheduler_schedule/crash.rs` (lines added only) and this file and nothing else. What this section says below is the state after that change; the runs of the first round are kept as they were, and the runs of the change are under “What I ran after the ruling”.
 
 ### Files
 
@@ -115,7 +117,7 @@ No other file under `tests/acceptance/` is changed: no frozen target, no file of
 
 On `Cargo.lock`: the specification gives it to the developer “as far as the new dependencies of the two manifests change it”. The one line above is the edge that my manifest line needs, so that `--locked` holds on the branch from this commit on: `cargo metadata --locked --offline` passes in the worktree with it and names the target `scheduler_schedule`. The edges of `pero-scheduler` to its own dependencies are the developer's.
 
-The target has 77 tests for the 73 acceptance cases: one test for each case, and five for case 44, one for each of its five errors.
+The target has 78 tests for the 73 acceptance cases: one test for each case, two for case 23 (the case as `test-cases.md` gives it, and the second form of the ruling) and five for case 44, one for each of its five errors. Before the ruling it had 77.
 
 ### Tests and their cases
 
@@ -143,7 +145,7 @@ The module is the file. Every test name starts with `case_<number>_`.
 | 20 | `crash::case_20_a_later_missed_fire_time_still_starts` |
 | 21 | `crash::case_21_a_workflow_that_is_not_behind_has_no_run_read` |
 | 22 | `crash::case_22_a_manual_run_and_another_workflow_settle_nothing` |
-| 23 | `crash::case_23_the_latest_active_scheduled_run_gives_the_file` |
+| 23 | `crash::case_23_the_latest_active_scheduled_run_gives_the_file`, and for the second form of the ruling `crash::case_23_the_latest_fire_time_counts_whatever_the_order_of_the_run_ids` |
 | 24 | `crash::case_24_only_the_runs_of_a_workflow_that_is_behind_are_read` |
 | 25 | `crash::case_25_a_context_that_cannot_be_read_settles_nothing` |
 | 26 | `crash::case_26_a_failed_write_of_the_file_is_tried_again` |
@@ -258,7 +260,7 @@ Each is narrower than a statement of the specification and was passed by my stan
 
 ### The faults
 
-The stand-in reads the name of one fault from an environment variable, so one build serves every run, and the target ran once for each. 65 faults were seeded: 63 fail at least one test, 2 survive. The first is the gross fault that must fail many.
+The stand-in reads the name of one fault from an environment variable, so one build serves every run, and the target ran once for each. 65 faults were seeded: 64 fail at least one test, and 1 survives, number 64. Before the ruling 63 were caught and fault 55 survived as well; the second test of case 23 catches it. The first is the gross fault that must fail many. The counts of the table are those of the 77 tests of the first round; of the 65 faults only fault 55 was run again with the new test.
 
 | # | Fault | Caught by the cases |
 | --- | --- | --- |
@@ -316,7 +318,7 @@ The stand-in reads the name of one fault from an environment variable, so one bu
 | 52 | Global state: the latest time that any scheduler of the thread has seen is the time of all | 70 |
 | 53 | A file whose end is no fire time of the present schedule is taken as missing | 34 |
 | 54 | The file repaired from an active run gets the interval of the timetable at the clock, not that of the context | 20 |
-| 55 | Of the active runs only the first that raises the mark counts | **none** |
+| 55 | Of the active runs only the first that raises the mark counts | 23, by its second test `case_23_the_latest_fire_time_counts_whatever_the_order_of_the_run_ids` only (none before the ruling) |
 | 56 | `load` writes no file for a workflow without one | 1, 2, 7, 26, 30, 31, 39, 46, 47, 56, 57, 58, 60, 70, 77 |
 | 57 | The second `release` holds the scheduler again | 28 |
 | 58 | A copy that is not valid gets no entry | 69 |
@@ -330,9 +332,9 @@ The stand-in reads the name of one fault from an environment variable, so one bu
 
 The ten faults that the main session named are the numbers 2, 3, 4, 5, 6, 7 and 8 (the zone and the schedule default), 9, 10, 11 and 12. Fault 9 skips the system space whatever the setting is, and the faults 7 and 8 take the built-in values `UTC` and `true`, because a stand-in that is given only the `Spaces` cannot read the setting of the daemon; case 3 catches both forms.
 
-The survivors, each with a proposal:
+The survivors of the first round, each with the proposal made then. The ruling closed the first: one fault survives, number 64.
 
-- **Fault 55.** `RunStore::active_runs` answers in the order of `RunRef::list_order`, the later run id first, and the ids of `X(24)` and `X(25)` of case 23 are in the order of their fire times. So the first run that raises the mark is also the one with the latest fire time, and the fault does what the specification asks. It differs only when the run with the later id has the earlier fire time, which takes a clock that stepped back between two scheduled starts of one workflow that are both still active. The mirror of the fault, number 65, is caught. Proposal: the design reviewer rules it equivalent within the first version, and nothing changes; or case 23 gets a second form through specification review, with `X(25)` and an active scheduled run for `T(24)` whose run id is later than that of `X(25)` (for example `RunId::new(2026-12-25T03:04:00.000Z, 7)`), and the same expected file `I(24, 25)`. The test is not written.
+- **Fault 55: closed by the ruling.** The design reviewer ruled that it is a fault and not an equivalent (ruling, point 3): S20 speaks of every active run and has no premise on the order of `active_runs`. The second form of case 23 is the ruling's own text, and the test `crash::case_23_the_latest_fire_time_counts_whatever_the_order_of_the_run_ids` is written from it: the file `I(22, 23)`, the run `X(25)`, and a second active scheduled run with the run id `RunId::new(2026-12-25T03:04:00.000Z, 7)` for `T(24)` with the interval `I(23, 24)`. It first asserts, on the file store, that the run with the later run id is listed first, then expects the file `I(24, 25)` and the next fire time `T(26)` after `load`. With fault 55 seeded it fails on the file, `I(23, 24)` where `I(24, 25)` is expected, and the 77 other tests pass. What follows is the proposal as it was made before the ruling. `RunStore::active_runs` answers in the order of `RunRef::list_order`, the later run id first, and the ids of `X(24)` and `X(25)` of case 23 are in the order of their fire times. So the first run that raises the mark is also the one with the latest fire time, and the fault does what the specification asks. It differs only when the run with the later id has the earlier fire time, which takes a clock that stepped back between two scheduled starts of one workflow that are both still active. The mirror of the fault, number 65, is caught. Proposal: the design reviewer rules it equivalent within the first version, and nothing changes; or case 23 gets a second form through specification review, with `X(25)` and an active scheduled run for `T(24)` whose run id is later than that of `X(25)` (for example `RunId::new(2026-12-25T03:04:00.000Z, 7)`), and the same expected file `I(24, 25)`. The test is not written.
 - **Fault 64.** By design: the store of the bench never gives way inside a call, so a name that is forgotten before its take-up cannot be told from one that is forgotten after it. Design review 2, finding 19, and case 73, which reads it. Proposal: the unit test of the developer over a store whose call waits, as that finding says; no acceptance test.
 
 ### What I ran
@@ -368,9 +370,37 @@ In the copy on the Mac the test folder of the target is a link to the folder of 
 
 The format check, the linter and the fault series ran on the Mac only.
 
+### What I ran after the ruling
+
+The second test of case 23 was written from the case text of the ruling. The scratch of the design reviewer under `target/dr2-210/`, where a test of that form stands, was neither listed nor opened. The runs used the same scratch copy `target/acc-210/tree/` with the same stand-in, unchanged, and the test folder of the worktree through the link; the build folder `target/acc-210/build/` was built again from nothing. Every command had a time limit, ran with `--locked --offline` and wrote to `target/acc-210/logs/` (numbers 13 to 18) or `target/acc-210/linux2/`.
+
+**macOS** (rustc 1.101.0):
+
+- `ls -d ~/.pero` at the start: no such folder. `df -h /System/Volumes/Data` before the build: 121 GiB free.
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67 --locked --offline`, alone and first: 1 passed, 46 filtered out.
+- `cargo test -p pero-acceptance --test scheduler_schedule --locked --offline`, without a fault: **78 passed, 0 failed**, in 0.32 s. Both tests of case 23 are among them.
+- The same with fault 55 seeded in the stand-in: 77 passed, 1 failed. The one that fails is `crash::case_23_the_latest_fire_time_counts_whatever_the_order_of_the_run_ids`, on the file after `load`: `I(23, 24)` where `I(24, 25)` is expected. Its premise, the order of `active_runs` on the file store, held. The first test of case 23 passes with the fault, as before.
+- `cargo fmt --all --check` on the copy: clean, no output.
+- `cargo clippy -p pero-acceptance --all-targets --locked --offline -- -D warnings` on the copy: clean.
+- The 64 other faults were not run again: the change adds one test and changes no line of another.
+
+- `cargo clean` of the build folder at the end: 8690 files, 1.7 GiB removed.
+- `ls -d ~/.pero` at the end: no such folder.
+
+**Linux** (one container, `pero-linux-acc-210`, in the form of the first round; kernel 7.0.12-linuxkit, 12 processors, rustc 1.101.0, the tests as the ordinary user with uid 1001). The ruling does not ask for this run (“The one change”, point 4); the main session asked for it.
+
+- Before it: `docker version` answered, no container of that name existed, `df -h /System/Volumes/Data` showed 119 GiB free.
+- The tree that was built: the copy with the stand-in, the real test folder of the worktree with the new test, and the manifest of the worktree, which has no line that names the target (counted: 0).
+- `cargo test -p pero-acceptance --test ops_wire_prune case_67 --locked --offline`, alone and first: 1 passed, 46 filtered out.
+- `cargo test -p pero-acceptance --test scheduler_schedule --locked --offline`: **78 passed, 0 failed**, in 0.19 s, both tests of case 23 among them.
+- `cargo clean` of `/tgt/u210a/t`: exit code 0, 4034 files, 1.6 GiB removed.
+- The container ended with exit code 0 and is gone.
+
+Fault 55, the format check and the linter ran on the Mac only.
+
 ### Not verified by anyone
 
-- The tests against an implementation other than my stand-in. The stand-in and the tests have one author, so a misreading of the specification that both share is not found by them; what speaks against one is that the expected values are those of `test-cases.md`, which the prototype of the design reviewer passed independently (design review 2, “What was run”).
+- The tests against an implementation other than my stand-in. The stand-in and the tests have one author, so a misreading of the specification that both share is not found by them; what speaks against one is that the expected values are those of `test-cases.md`, which the prototype of the design reviewer passed independently (design review 2, “What was run”). Since then the ruling reports that the prototype passes the 77 tests of the first round and a test of the second form of case 23 in the reviewer's own scratch copy; that is the reviewer's run, not mine, and the second test as committed ran against my stand-in only.
 - `scripts/check.sh` was not run: the worktree does not build the acceptance crate until the developer has written the crate.
 - Whether the tests are stable under load was not measured. No test depends on a duration; the only wait on real time is the watchdog of 60 seconds, which ends a failing test.
 
@@ -381,6 +411,7 @@ All of it is scratch of this session, ignored by git, and only `rm` removes it:
 - `target/acc-210/tree/`: the copy of the tree with the stand-in (`crates/pero-scheduler/` there), its lock file, its manifest with the `[[test]]` entry, and the link `tests/acceptance/tests/scheduler_schedule` to the test folder of the worktree. The link points at tracked files: whoever removes the copy removes the link, not what it points at.
 - `target/acc-210/logs/`: the logs of the runs on the Mac, one for each fault among them, and the two summaries of the fault series.
 - `target/acc-210/linux/`: `outer.sh`, `inner.sh` and the four logs of the container.
+- `target/acc-210/linux2/`: the same two scripts and the logs of the container run after the ruling.
 - `target/acc-210/faults.sh`, `target/acc-210/faults.txt`, `target/acc-210/faults-2.txt`.
 - In the volume `pero-linux-target-137`: the folder `u210a`, owned by uid 1001, emptied by `cargo clean`.
 
@@ -397,3 +428,4 @@ No command was refused. The slips, none of which changed a tracked file or anoth
 - The first fault series left fault 55 alive; its mirror, fault 65, was added and run in a second series. Both are in the table.
 - One background command was given a limit of the tool above the tool's usual one; the `timeout` inside the command bounded it.
 - The lock file of the copy was changed once without `--locked`, as described under “What I ran”.
+- After the ruling: no command was refused and nothing failed that was not meant to. The run with fault 55 ends with exit code 101, which is its purpose.
