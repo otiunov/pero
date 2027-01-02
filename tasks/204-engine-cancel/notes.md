@@ -689,3 +689,29 @@ A first, short container of the same name ran `probe.sh`, which lists the volume
 - No command was refused.
 - One run of the linter was red before the commit (the size difference of point 5 above) and was fixed.
 - The check log was summed with one `awk` command, and the rest with `grep`; no pipe, no loop and no deletion was used on the Mac. The two scripts that ran inside the container hold a shell function and no deletion.
+
+## Publish
+
+Attempt 1, after code review 1 (`64db29f`) and integration 1 (`fcf434b`) were approved. No code and no test changed in this step.
+
+- **Merge.** After `git fetch origin`, `origin/main` is `18b3f04` (task 153). It was merged into the task branch at `fcf434b` with an ordinary merge commit, `21771c6`. No conflict; `docs/open-questions.md` merged by itself. The merge brings `crates/pero-api/`, `tests/acceptance/tests/mcp/`, the folder `tasks/153-mcp/` and the section of 153 in the open questions.
+- **The head that is pushed** is the commit that adds this section, which stands directly on `21771c6` and changes this file only.
+- **Case 67, alone and first.** `cargo test -p pero-acceptance --test ops_wire_prune case_67 --locked` on the merged tree: 1 passed, 46 filtered out.
+- **`scripts/check.sh`, macOS, merged tree**, once, under `timeout 2700`: exit code 0, `==> all checks passed`: the dashboard check, formatting, the linter, the build and the tests. 104 test programs, 5157 passed, 0 failed, 0 ignored; no `FAILED`, no `panicked at`. Integration 1 had 103 programs and 5052 tests; the difference is the target `mcp` and the unit tests of task 153. `pgrep -fl "pero wrapper"` after it found nothing. The output is `target/publish-204/check.log`.
+- **Linux lint, merged tree.** One container `pero-linux-publish-204` (`docker run --rm --init --memory 12g` under `timeout 3300`, `ubuntu:26.04`, kernel `7.0.12-linuxkit` aarch64, `rustc 1.101.0`; the worktree read-only at `/src`, `pero-linux-cargo` at `/cargo`, `pero-linux-target-137` at `/tgt` with the build in `/tgt/u204p/t`, a tmpfs at `/t`). The root of the container installed a C linker with apt and made the user `tester` (1001); as that user `cargo clippy --workspace --all-targets --locked -- -D warnings` ended with exit code 0 and no warning, and `cargo clean` then removed 789.9 MiB from the build folder. The output is `target/publish-204/clippy-linux.log`, the scripts `lint.sh` and `lint-inner.sh` beside it.
+- **Disk.** `df -h /System/Volumes/Data` showed 120 GiB free before the check and 116 GiB before the container.
+- **What was checked before the push**, each with one command:
+  - the tree is clean;
+  - `git diff --exit-code 0ba1b90 HEAD -- tests/acceptance/tests/engine_cancel tests/acceptance/tests/engine_cancel_real tests/acceptance/tests/engine_adopt/adopting.rs` is silent, so the frozen tests are as they were frozen;
+  - `git diff --name-only origin/main HEAD -- tests/acceptance` names the 15 files of `tests/acceptance/tests/engine_cancel/`, the 2 of `engine_cancel_real/` and `tests/acceptance/tests/engine_adopt/adopting.rs`, and no other;
+  - no added line of `git diff origin/main HEAD` holds a path of a home folder, the user name of this machine or an email address;
+  - the home folder has no `.pero`;
+  - the repository has no open pull request.
+- **What was not run in this step:** the tests on Linux (the merged tree was only linted there; integration 1 ran the whole check on Linux on the tree before the merge, and the merge brings no change of `crates/pero-engine/`); no engine target as a command of its own; no seeded fault; no `pero` process by hand.
+- The branch is pushed once, without force, and the pull request is opened against main. The result of the check `check (ubuntu-latest)` is in the report of this step to the main session, not in this file, because it is known only after the push.
+- No command was refused up to this commit.
+
+### Left on disk
+
+- `target/publish-204/` in the worktree, ignored by git: `case67.log`, `check.log`, `clippy-linux.log`, `lint.sh`, `lint-inner.sh`, `branch.diff` and `pr-body.txt`. It can only be removed with `rm`, so it stays and goes with the worktree.
+- In the Docker volume `pero-linux-target-137`: the folder `/tgt/u204p` with its build folder `t`, cleared with `cargo clean`. No container is left, and no volume or image was created.
